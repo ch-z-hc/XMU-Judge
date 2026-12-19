@@ -9,8 +9,10 @@
 <main class="ui main container xmu-problemset-page">
   <div class="padding">
     <div class="xmu-problem-tools">
-      {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目'} only %}
-      {% if mineCount > 0 %}
+      {% if totalCount %}
+        {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目'} only %}
+      {% endif %}
+      {% if mineCount > 0 and mineCount < totalCount %}
         <div class="xmu-segmented" role="group" aria-label="筛选题目">
           <button type="button" data-xmu-prob-filter="all" aria-pressed="true">全部 ({{ totalCount }})</button>
           <button type="button" data-xmu-prob-filter="mine" aria-pressed="false">我的 ({{ mineCount }})</button>
@@ -42,7 +44,7 @@
         </thead>
         <tbody>
         {% for p in problems %}
-          <tr data-xmu-prob-row data-xmu-mine="{{ p.mine ? '1' : '0' }}" data-xmu-search-text="#{{ p.probid }} {{ p.probid }} {{ p.name }}">
+          <tr data-xmu-prob-row="{{ p.probid }}" data-xmu-mine="{{ p.mine ? '1' : '0' }}" data-xmu-search-text="#{{ p.probid }} {{ p.name }}">
             {% if showStatus %}
               <td>
                 {% if p.userStatus == 'ac' %}
@@ -80,8 +82,9 @@
     <div class="ui placeholder segment" data-xmu-prob-empty hidden>
       <div class="ui icon header">
         <i class="search icon" aria-hidden="true"></i>
-        找不到符合条件的题目
+        <span role="status">没有匹配的题目</span>
       </div>
+      <button type="button" class="ui small button" data-xmu-clear-problems>清空筛选</button>
     </div>
   </div>
 </main>

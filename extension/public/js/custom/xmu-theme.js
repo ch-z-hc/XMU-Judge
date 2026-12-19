@@ -548,90 +548,40 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => {
-        // 比赛列表：分组筛选（All / Individual / Team）与实时过滤（兼容 ybtoj 单表和分节两种布局）。
         const contestRoot = document.querySelector('.xmu-contests');
-        if (contestRoot) {
-            const filterBtns = [...contestRoot.querySelectorAll('[data-xmu-filter]')];
-            const filterLabel = contestRoot.querySelector('[data-xmu-filter-label]');
-            const searchInput = contestRoot.querySelector('[data-xmu-search]');
-            const sections = [...contestRoot.querySelectorAll('section[data-xmu-division]')];
-            const allRows = [...contestRoot.querySelectorAll('[data-xmu-contest-row]')];
-            const emptyState = contestRoot.querySelector('[data-xmu-empty]');
-            let activeFilter = 'all';
+        const divisions = contestRoot?.querySelectorAll('[data-xmu-filter]');
+        if (divisions?.length) {
+            const label = contestRoot.querySelector('[data-xmu-filter-label]');
+            const rows = contestRoot.querySelectorAll('[data-xmu-contest-row]');
+            const table = contestRoot.querySelector('.xmu-contest-table');
+            const empty = contestRoot.querySelector('[data-xmu-empty]');
 
-            const updateFilter = () => {
-                const query = (searchInput?.value || '').trim().toLowerCase();
-                let visibleTotal = 0;
-
-                if (sections.length > 0) {
-                    sections.forEach(section => {
-                        const group = section.dataset.xmuDivision;
-                        const groupMatch = activeFilter === 'all' || activeFilter === group;
-                        const rows = [...section.querySelectorAll('[data-xmu-contest-row]')];
-                        let sectionVisible = 0;
-
-                        rows.forEach(row => {
-                            const haystack = (row.dataset.xmuSearchText || '').toLowerCase();
-                            const show = groupMatch && (!query || haystack.includes(query));
-                            row.hidden = !show;
-                            if (show) sectionVisible++;
-                        });
-
-                        const showSection = groupMatch && (sectionVisible > 0 || (!query && rows.length === 0));
-                        section.hidden = !showSection;
-                        visibleTotal += sectionVisible;
-                    });
-                } else {
-                    allRows.forEach(row => {
-                        const group = row.dataset.xmuDivision || '';
-                        const groupMatch = activeFilter === 'all' || activeFilter === group;
-                        const haystack = (row.dataset.xmuSearchText || '').toLowerCase();
-                        const show = groupMatch && (!query || haystack.includes(query));
-                        row.hidden = !show;
-                        if (show) visibleTotal++;
-                    });
+            function selectDivision(value) {
+                const selected = Array.from(divisions).find(button => button.dataset.xmuFilter === value) || divisions[0];
+                const group = selected.dataset.xmuFilter;
+                label.textContent = selected.dataset.xmuFilterText;
+                for (const button of divisions) {
+                    button.classList.toggle('active', button === selected);
+                    button.setAttribute('aria-pressed', String(button === selected));
                 }
-
-                if (emptyState) {
-                    emptyState.hidden = visibleTotal > 0 || (!query && activeFilter === 'all');
+                let count = 0;
+                for (const row of rows) {
+                    row.hidden = group !== 'all' && row.dataset.xmuDivision !== group;
+                    if (!row.hidden) count++;
                 }
-            };
-
-            filterBtns.forEach(btn => {
-                btn.addEventListener('click', e => {
-                    e.preventDefault();
-                    activeFilter = btn.dataset.xmuFilter || 'all';
-                    if (filterLabel && btn.dataset.xmuFilterText) {
-                        filterLabel.textContent = btn.dataset.xmuFilterText;
-                    }
-                    filterBtns.forEach(b => {
-                        const active = b === btn;
-                        b.classList.toggle('active', active);
-                        b.classList.toggle('is-active', active);
-                        b.setAttribute('aria-pressed', active ? 'true' : 'false');
-                    });
-                    updateFilter();
-                });
-            });
-
-            if (searchInput) {
-                searchInput.addEventListener('input', updateFilter);
-                document.addEventListener('keydown', e => {
-                    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                        const tag = document.activeElement?.tagName;
-                        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) {
-                            return;
-                        }
-                        e.preventDefault();
-                        searchInput.focus();
-                        searchInput.select();
-                    } else if (e.key === 'Escape' && document.activeElement === searchInput) {
-                        searchInput.value = '';
-                        updateFilter();
-                        searchInput.blur();
-                    }
-                });
+                table.hidden = !count;
+                empty.hidden = !!count;
+                history.replaceState({...history.state, contestDivision: group}, '');
             }
+
+            for (const button of divisions) {
+                button.addEventListener('click', () => selectDivision(button.dataset.xmuFilter));
+            }
+            empty.querySelector('button').addEventListener('click', () => {
+                selectDivision('all');
+                contestRoot.querySelector('#select_category summary').focus();
+            });
+            window.addEventListener('pageshow', () => selectDivision(history.state?.contestDivision));
         }
 
         // 支持 /team/p/new#zip 直接打开「导入题目」标签页。
@@ -659,19 +609,23 @@
             const search = probRoot.querySelector('[data-xmu-prob-search]');
             const rows = [...probRoot.querySelectorAll('[data-xmu-prob-row]')];
             const empty = probRoot.querySelector('[data-xmu-prob-empty]');
+            const table = rows[0]?.closest('table');
             let mode = 'all';
 
             const apply = () => {
                 const q = (search?.value || '').trim().toLowerCase();
+                const id = /^#\s*0*(\d+)$/.exec(q)?.[1];
                 let vis = 0;
                 rows.forEach(row => {
                     const mineOk = mode !== 'mine' || row.dataset.xmuMine === '1';
-                    const textOk = !q || (row.dataset.xmuSearchText || '').toLowerCase().includes(q);
+                    const textOk = id ? row.dataset.xmuProbRow === id :
+                        !q || row.dataset.xmuSearchText.toLowerCase().includes(q);
                     const show = mineOk && textOk;
                     row.hidden = !show;
                     if (show) vis++;
                 });
-                if (empty) empty.hidden = vis > 0 || rows.length === 0;
+                if (table) table.hidden = vis === 0;
+                if (empty) empty.hidden = vis > 0 || !table;
             };
 
             const selectMode = value => {
@@ -687,6 +641,13 @@
                 selectMode(btn.dataset.xmuProbFilter);
                 apply();
             }));
+
+            probRoot.querySelector('[data-xmu-clear-problems]')?.addEventListener('click', () => {
+                selectMode('all');
+                search.value = '';
+                apply();
+                search.focus();
+            });
 
             // 仅在本条历史记录里保存筛选，浏览器可能在 pageshow 之后才回填搜索框。
             window.addEventListener('pagehide', () => {

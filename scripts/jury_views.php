@@ -155,14 +155,35 @@ TWIG,
 ];
 
 $views['internal_error'] = [
+    '<div class="col-lg-6">' => '<div class="col-12">',
+    '{% if affectedText is not null %}' => <<<'TWIG'
+{% set kind = {judgehost:'评测机',language:'语言',problem:'题目',executable:'脚本'}[internalError.disabled.kind] ?? internalError.disabled.kind %}
+                {% if affectedText is not null %}
+TWIG,
+    "{% else %}\n                                {{ affectedText }}" => <<<'TWIG'
+{% elseif internalError.disabled.kind == 'judgehost' %}
+                                {{ internalError.disabled.hostname|default('') }} <span class="text-muted">已删除</span>
+                            {% else %}
+                                {{ affectedText }}
+TWIG,
+    '<pre class="output_text">{{ internalError.judgehostlog | base64_decode }}</pre>' => <<<'TWIG'
+{% set log = internalError.judgehostlog|base64_decode %}
+                        {% if log|trim != '' %}
+                            <pre class="output_text" tabindex="0" aria-label="评测机日志">{{ log }}</pre>
+                        {% else %}
+                            <span class="text-muted">暂无日志</span>
+                        {% endif %}
+TWIG,
+    "{% if internalError.status == 'open' %}" => "{% if internalError.status == 'open' %}\n        <div class=\"d-flex flex-wrap gap-2\">",
+    "</form>\n    {% endif %}" => "</form>\n        </div>\n    {% endif %}",
     '<th>Description</th>' => '<th>说明</th>',
     '<th>Time</th>' => '<th>时间</th>',
     '<th>Status</th>' => '<th>状态</th>',
     '<th>Related judging</th>' => '<th>关联评测</th>',
     '<th>Related judging run / testcase</th>' => '<th>关联测试点</th>',
-    '<th>All affected judgings</th>' => '<th>受影响的评测</th>',
+    '<th>All affected judgings</th>' => '<th>涉及评测</th>',
     '<th>Related contest</th>' => '<th>关联比赛</th>',
-    '<th>Judgehost log snippet</th>' => '<th>评测机日志</th>',
+    '<th>Judgehost log snippet</th>' => '<th>日志</th>',
     '{{ internalError.status | capitalize }}' =>
         '{{ {open:\'待处理\', ignored:\'已忽略\', resolved:\'已解决\'}[internalError.status] ?? internalError.status }}',
     '<span class="nodata">None</span>' => '<span class="nodata">无</span>',
@@ -170,8 +191,7 @@ $views['internal_error'] = [
     'description: {{ tc.description }}' => '说明 {{ tc.description }}',
     'original filename:' => '原文件名',
     'testcase group: {{ (tc.sample) ? \'sample\' : \'secret\' }}' => '{{ tc.sample ? \'样例\' : \'正式测试点\' }}',
-    '<th>Affected {{ internalError.disabled.kind }}</th>' =>
-        '{% set kind = {judgehost:\'评测机\',language:\'语言\',problem:\'题目\'}[internalError.disabled.kind] ?? internalError.disabled.kind %}<th>受影响的{{ kind }}</th>',
+    '<th>Affected {{ internalError.disabled.kind }}</th>' => '<th>{{ kind }}</th>',
     'class="btn btn-danger"' => 'class="btn btn-outline-danger"',
     'class="btn btn-success"' => 'class="btn btn-primary"',
     'Ignore error' => '忽略错误',

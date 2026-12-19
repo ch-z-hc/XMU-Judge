@@ -16,6 +16,7 @@
 }
 
 /* 赛外导航与表格。Semantic UI 在手机上会强制显示所有行。 */
+body .ui.table.xmu-contest-table[hidden],
 body .ui.table tr[data-xmu-prob-row][hidden],
 body .ui.table tr[data-xmu-contest-row][hidden],
 body .ui.main [data-xmu-empty][hidden],

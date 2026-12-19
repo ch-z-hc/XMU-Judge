@@ -915,6 +915,9 @@ def check(page, root, username, password):
         centered(page.locator('.xjury-page form').first)
 
     visit('/problems/add')
+    for field in ['#problem_name', '#problem_timelimit']:
+        assert page.locator(field).evaluate('el => !el.value && el.validity.valueMissing')
+    assert page.locator('#problem_timelimit').get_attribute('inputmode') == 'decimal'
     page.set_viewport_size({'width': 320, 'height': 568})
     languages = page.locator('#problem_languages')
     assert languages.evaluate('''el => {

@@ -1156,7 +1156,7 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
 .xjury-content .xjury-versions h3 { margin: .5rem 0; }
 .xjury-versions h3 span { margin-left: .75rem; }
 .xjury-versions .xjury-version { padding-block: .4rem .75rem; }
-:is(.xjury-versions, .xjury-language-config) .output_text {
+:is(.xjury-versions, .xjury-language-config, .xjury-attributes) .output_text {
     border: 0;
     font: inherit;
     font-size: .9rem;
@@ -1705,7 +1705,9 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-check-result.is-W { color: #975408; }
 .xjury-check > div { padding-inline: 1.15rem; font-size: .9rem; color: var(--jury-text); }
 .xjury-check pre { overflow: auto; }
-.xjury-attributes th { width: 30%; }
+.xjury-attributes { table-layout: fixed; }
+.xjury-attributes th { width: 7rem; }
+.xjury-content .xjury-attributes .output_text { margin: 0; max-width: 100%; }
 .xjury-attributes :is(th,td), .xjury-members-table td { overflow-wrap: anywhere; }
 .xjury-members-table th:first-child { width: 5.5rem; }
 .xjury-preview-problems :is(th,td) { white-space: nowrap; }

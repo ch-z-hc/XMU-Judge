@@ -123,6 +123,17 @@ def check(page, root):
         assert not page.locator(f'[data-xmu-contest-row]:not([data-xmu-division="{group}"]):visible').count()
         rows = page.locator(f'[data-xmu-division="{group}"]')
         assert rows.locator('td:first-child:visible').all_inner_texts() == [label] * rows.count()
+        if not rows.count():
+            assert page.locator('.xmu-contest-table').is_hidden()
+            page.locator('[data-xmu-empty] button').press('Enter')
+            assert category.evaluate('el => el === document.activeElement')
+            assert page.locator('.xmu-contest-table').is_visible()
+            category.click()
+            page.locator(f'[data-xmu-filter="{group}"]').click()
+
+    page.goto(root + '/p')
+    page.go_back()
+    page.locator('[data-xmu-filter="xmu-team"][aria-pressed="true"]').wait_for(state='attached')
 
     for group, label in [('solo', '个人榜'), ('team', '团队榜')]:
         visit('/rating/' + group)
@@ -332,6 +343,12 @@ def check(page, root):
         })"""), width
         search.fill('XMU-NO-MATCH-3a07')
         assert not page.locator('[data-xmu-prob-row]:visible').count(), width
+        assert page.locator('.xmu-problemset-page table').is_hidden()
+        page.locator('[data-xmu-clear-problems]').press('Enter')
+        assert not search.input_value() and search.evaluate('e => e === document.activeElement')
+        assert first.is_visible(), width
+        search.fill('#' + problem_id)
+        assert page.locator('[data-xmu-prob-row]:visible').count() == 1 and first.is_visible()
         search.fill(title)
         assert first.is_visible(), width
         search.fill('')

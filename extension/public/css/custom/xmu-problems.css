@@ -1,3 +1,11 @@
+.xmu-problemset-page .ui.table[hidden] { display: none; }
+.xmu-problem-tools:not(:has(.xmu-segmented)) .ui.search.xmu-list-search {
+    flex: 0 1 20rem;
+    min-width: 0;
+}
+@media (max-width: 767.98px) {
+    .xmu-problem-tools:not(:has(.xmu-segmented)) .ui.search.xmu-list-search { flex: 1 1 10rem; }
+}
 .xmu-statement-body :not(.katex-mathml) > math {
     font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', math, serif;
     font-size: 1.05em;

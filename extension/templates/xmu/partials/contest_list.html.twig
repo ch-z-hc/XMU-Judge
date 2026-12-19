@@ -1,34 +1,36 @@
 {# 前台在当前页筛选。评委列表按组别重新取第一页，避免漏掉其他页的比赛。 #}
 {% set selected = division|default('all') %}
-<div class="ui mini">
-  <div class="inline fields xmu-contest-toolbar">
-    <details class="ui dropdown xmu-action-menu" id="select_category">
-      <summary class="ui labeled icon mini blue button">
-        <i class="angle down icon" aria-hidden="true"></i> <span data-xmu-filter-label>{{ xmu_divisions[selected]|default('选择组别') }}</span>
-      </summary>
-      <div class="menu">
-        {% for key, label in {'all':'All'}|merge(xmu_divisions) %}
-          {% if juryList %}
-            <a class="item{{ key == selected ? ' active' }}"{% if key == selected %} aria-current="page"{% endif %}
-               href="{{ path('jury_index', key == 'all' ? {} : {division: key}) }}">{{ label }}</a>
-          {% else %}
-            <button type="button" class="item{{ key == selected ? ' active' }}" aria-pressed="{{ key == selected ? 'true' : 'false' }}"
-                    data-xmu-filter="{{ key }}" data-xmu-filter-text="{{ label }}">{{ label }}</button>
-          {% endif %}
-        {% endfor %}
-      </div>
-    </details>
-    {% if canCreate %}
-      {% if juryList %}
-        <a href="{{ path('jury_import_export', {_fragment: 'contests'}) }}" class="ui mini button">导入</a>
+{% if entries or selected != 'all' %}
+  <div class="ui mini">
+    <div class="inline fields xmu-contest-toolbar">
+      <details class="ui dropdown xmu-action-menu" id="select_category">
+        <summary class="ui labeled icon mini blue button">
+          <i class="angle down icon" aria-hidden="true"></i> <span data-xmu-filter-label>{{ xmu_divisions[selected]|default('全部组别') }}</span>
+        </summary>
+        <div class="menu">
+          {% for key, label in {'all':'全部组别'}|merge(xmu_divisions) %}
+            {% if juryList %}
+              <a class="item{{ key == selected ? ' active' }}"{% if key == selected %} aria-current="page"{% endif %}
+                 href="{{ path('jury_index', key == 'all' ? {} : {division: key}) }}">{{ label }}</a>
+            {% else %}
+              <button type="button" class="item{{ key == selected ? ' active' }}" aria-pressed="{{ key == selected ? 'true' : 'false' }}"
+                      data-xmu-filter="{{ key }}" data-xmu-filter-text="{{ label }}">{{ label }}</button>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </details>
+      {% if canCreate %}
+        {% if juryList %}
+          <a href="{{ path('jury_import_export', {_fragment: 'contests'}) }}" class="ui mini button">导入</a>
+        {% endif %}
+        <a href="{{ path(juryList ? 'jury_contest_add' : 'xmu_manage_add') }}" class="ui mini labeled icon button">
+          <i class="write icon" aria-hidden="true"></i>
+          {{ juryList ? '新建比赛' : '添加比赛' }}
+        </a>
       {% endif %}
-      <a href="{{ path(juryList ? 'jury_contest_add' : 'xmu_manage_add') }}" class="ui mini labeled icon button">
-        <i class="write icon" aria-hidden="true"></i>
-        {{ juryList ? '新建比赛' : '添加比赛' }}
-      </a>
-    {% endif %}
+    </div>
   </div>
-</div>
+{% endif %}
 
 {% if entries %}
   {% set stages = {
@@ -64,7 +66,7 @@
         {% set stage = not c.freezeData.started ? 'upcoming' : (c.freezeData.stopped ? 'finished' : 'live') %}
       {% endif %}
       {% set label = xmu_divisions[group]|default(c.open_to_all_teams|default(false) ? '不限' : '其他') %}
-      <tr data-xmu-contest-row data-xmu-division="{{ group }}" data-xmu-search-text="{{ c.name }} {{ c.shortname|default('draft 草稿') }} {{ label }}">
+      <tr data-xmu-contest-row data-xmu-division="{{ group }}">
         <td>{{ label }}</td>
         <td>
           <a href="{{ url }}"{% if juryList %} title="管理比赛"{% endif %}>
@@ -95,19 +97,23 @@
       <i class="calendar icon" aria-hidden="true"></i>
       {{ selected == 'all' ? '暂无比赛' : '没有找到匹配的比赛' }}
     </div>
-    {% if canCreate and selected == 'all' %}
+    {% if selected != 'all' %}
+      <a class="ui small button" href="{{ path('jury_index') }}">清空筛选</a>
+    {% elseif canCreate %}
       <a href="{{ path(juryList ? 'jury_contest_add' : 'xmu_manage_add') }}" class="ui primary labeled icon button">
         <i class="write icon" aria-hidden="true"></i>
         {{ juryList ? '新建第一场比赛' : '添加第一场比赛' }}
       </a>
+      {% if juryList %}<a href="{{ path('jury_import_export', {_fragment:'contests'}) }}">导入比赛</a>{% endif %}
     {% endif %}
   </div>
 {% endif %}
-{% if not juryList %}
+{% if not juryList and entries %}
   <div class="ui placeholder segment" data-xmu-empty hidden>
     <div class="ui icon header">
       <i class="search icon" aria-hidden="true"></i>
-      没有找到匹配的比赛
+      <span role="status">没有匹配的比赛</span>
     </div>
+    <button type="button" class="ui small button">清空筛选</button>
   </div>
 {% endif %}

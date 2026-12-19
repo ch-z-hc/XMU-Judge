@@ -1,5 +1,18 @@
 {% use 'form_theme.html.twig' %}
 
+{% block form_errors %}
+  {% for error in errors %}
+    {% set params = error.messageParameters %}
+    {% if error.messagePluralization is not null %}
+      {% set params = params|merge({'%count%':error.messagePluralization}) %}
+    {% endif %}
+    {% set message = error.messageTemplate|trans(params, 'validators', 'zh_CN') %}
+    <div class="{{ form is rootform ? 'alert alert-danger' : 'invalid-feedback' }} d-block">
+      {{ message == error.messageTemplate ? error.message : message|replace({' 。':'。'}) }}
+    </div>
+  {% endfor %}
+{% endblock %}
+
 {% block checkbox_radio_label %}
   {% set label = {
     Yes:'是', No:'否',

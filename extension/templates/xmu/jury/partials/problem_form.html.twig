@@ -1,6 +1,7 @@
 {% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
 {{ form_start(form, {attr:{class:'xjury-form'}}) }}
 {{ form_errors(form) }}
+{% set fresh = not problem.probid|default(null) and not form.vars.submitted %}
 <section>
   <h2 class="h5 d-flex align-items-center justify-content-between flex-wrap gap-2">
     题面与评测限制
@@ -13,12 +14,18 @@
     {% endif %}
   </h2>
   <div class="row row-cols-1 row-cols-md-2">
-    {{ form_row(form.name, {label:'题目名称'}) }}
+    {{ form_row(form.name, {
+      label:'题目名称',
+      value:fresh and form.name.vars.value == 'Unknown name' ? '' : form.name.vars.value
+    }) }}
     <div>
       {{ form_row(form.problemstatementFile, {label:'题面文件'}) }}
       {% if form.clearProblemstatement is defined %}{{ form_row(form.clearProblemstatement, {label:'删除题面'}) }}{% endif %}
     </div>
-    {{ form_row(form.timelimit, {label:'时间限制', input_group_after:'秒'}) }}
+    {{ form_row(form.timelimit, {
+      label:'时间限制', input_group_after:'秒', attr:{inputmode:'decimal', placeholder:'大于 0'},
+      value:fresh and form.timelimit.vars.data == 0 ? '' : form.timelimit.vars.value
+    }) }}
     {{ form_row(form.memlimit, {label:'内存限制', help:'', attr:{placeholder:'默认值'}}) }}
     {{ form_row(form.outputlimit, {label:'输出限制', help:'', attr:{placeholder:'默认值'}}) }}
     {{ form_row(form.languages, {label:'允许提交的语言', help:'', attr:{'data-placeholder':'使用比赛启用的全部语言'}}) }}
