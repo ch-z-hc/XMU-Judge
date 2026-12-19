@@ -12,7 +12,7 @@
     const modes = form.querySelectorAll('[data-source]');
     const limit = Number(form.dataset.limit);
     let editor, loading = false;
-    const activeLanguage = () => language.selectedOptions[0];
+    const activeLanguage = () => language.selectedOptions?.[0] ?? language;
     const meter = form.querySelector('#xmu-source-size');
     const encoder = new TextEncoder();
 

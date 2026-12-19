@@ -119,14 +119,23 @@
                 <button type="button" data-source="code" aria-pressed="true">在线编辑</button>
                 <button type="button" data-source="file" aria-pressed="false">上传文件</button>
               </div>
-              <select id="xmu-language-select" class="xmu-picker" name="language" aria-label="编程语言">
-                {% for lang in languages %}
-                  <option value="{{ lang.langid }}"{{ lang.langid == defaultLang ? ' selected' : '' }}
-                          data-mode="{{ modes[lang.langid]|default('plaintext') }}"
-                          data-require-entry="{{ lang.requireEntryPoint ? '1' : '0' }}"
-                          data-entry-desc="{{ lang.entryPointDescription|default('程序入口') }}">{{ labels[lang.langid] ?? lang.name }}</option>
-                {% endfor %}
-              </select>
+              {% if languages|length == 1 %}
+                {% set lang = languages|first %}
+                <span class="xmu-fixed-choice">{{ labels[lang.langid] ?? lang.name }}</span>
+                <input id="xmu-language-select" type="hidden" name="language" value="{{ lang.langid }}"
+                       data-mode="{{ modes[lang.langid]|default('plaintext') }}"
+                       data-require-entry="{{ lang.requireEntryPoint ? '1' : '0' }}"
+                       data-entry-desc="{{ lang.entryPointDescription|default('程序入口') }}">
+              {% else %}
+                <select id="xmu-language-select" class="xmu-picker" name="language" aria-label="编程语言">
+                  {% for lang in languages %}
+                    <option value="{{ lang.langid }}"{{ lang.langid == defaultLang ? ' selected' : '' }}
+                            data-mode="{{ modes[lang.langid]|default('plaintext') }}"
+                            data-require-entry="{{ lang.requireEntryPoint ? '1' : '0' }}"
+                            data-entry-desc="{{ lang.entryPointDescription|default('程序入口') }}">{{ labels[lang.langid] ?? lang.name }}</option>
+                  {% endfor %}
+                </select>
+              {% endif %}
               <div class="ui input" id="xmu-entry-field" hidden>
                 <label for="xmu-entry-input" id="xmu-entry-label">程序入口</label>
                 <input type="text" id="xmu-entry-input" name="entry_point" placeholder="Main" disabled>
@@ -151,6 +160,6 @@
   </div>
 </main>
 {% if canSubmit and languages is not empty %}
-<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=6" defer></script>
+<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=7" defer></script>
 {% endif %}
 {% endblock %}

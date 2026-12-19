@@ -34,6 +34,8 @@ body .ui.main [data-xmu-prob-empty][hidden] { display: none !important; }
     outline-offset: -2px;
 }
 .xmu-loj-menu .xmu-account, .xmu-loj-menu .xmu-account > .ui.dropdown.item { min-width: 0; flex-shrink: 1; }
+#menuDefault .xmu-account > .xmu-account-name { display: block; flex-shrink: 1; align-self: center; min-width: 0; padding-inline: .4rem; }
+#menuDefault .xmu-account > .xmu-logout { flex: none; white-space: nowrap; }
 .xmu-account-name { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 操作菜单沿用站点的菜单样式，用原生展开控件保留链接和按钮的键盘行为。 */
 .ui.dropdown.xmu-action-menu > summary {
@@ -50,6 +52,17 @@ body .ui.main [data-xmu-prob-empty][hidden] { display: none !important; }
 .xmu-action-menu[open] > summary > .dropdown.icon { transform: rotate(180deg); }
 #menuDefault.xmu-loj-menu > .ui.container > .right.menu > details.xmu-action-menu { padding: 0; }
 .xmu-account .xmu-action-menu > summary { align-self: stretch; padding-inline: 1.14em; }
+.xjury-single-contest { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xjury-current .xjury-unselect {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-inline: -.55rem;
+    color: inherit;
+}
+.xjury-current .xjury-unselect:hover { color: #1678c2; }
 .xjury-current .xmu-action-menu > summary { min-height: 2.25rem; }
 .ui.dropdown.xmu-action-menu[open] > .menu {
     display: block;

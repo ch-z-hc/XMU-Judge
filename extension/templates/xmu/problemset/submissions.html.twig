@@ -22,14 +22,16 @@
           <input name="submitter" type="text" placeholder="选手 / 队伍" value="{{ form.submitter }}">
         </label>
       {% endif %}
-      <label>语言
-        <select name="language">
-          <option value="">不限</option>
-          {% for lang in languages %}
-            <option value="{{ lang.langid }}" {{ form.language == lang.langid ? 'selected' }}>{{ lang.name }}</option>
-          {% endfor %}
-        </select>
-      </label>
+      {% if languages is not empty %}
+        <label>语言
+          <select name="language">
+            <option value="">不限</option>
+            {% for lang in languages %}
+              <option value="{{ lang.langid }}" {{ form.language == lang.langid ? 'selected' }}>{{ lang.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      {% endif %}
       <label>状态
         <select name="status">
           <option value="">不限</option>

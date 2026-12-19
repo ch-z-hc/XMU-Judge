@@ -29,12 +29,23 @@
       </div>
 
       <div class="field">
-        <label for="search_problems">题目列表</label>
-        <select class="ui fluid search dropdown" multiple="" id="search_problems" name="problems[]">
-          {% for item in allProblems %}
-            <option value="{{ item.probid }}"{% if item.probid in selectedPids %} selected{% endif %}>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
-          {% endfor %}
-        </select>
+        {% if allProblems|length == 1 %}
+          {% set item = allProblems|first %}
+          <label for="xmu-only-problem">题目列表</label>
+          <label class="xmu-only-option">
+            <input type="checkbox" id="xmu-only-problem" name="problems[]" value="{{ item.probid }}"{{ item.probid in selectedPids ? ' checked' }}>
+            <span>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
+          </label>
+        {% elseif allProblems %}
+          <label for="search_problems">题目列表</label>
+          <select class="ui fluid search dropdown" multiple="" id="search_problems" name="problems[]">
+            {% for item in allProblems %}
+              <option value="{{ item.probid }}"{% if item.probid in selectedPids %} selected{% endif %}>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <span class="xmu-fixed-choice">暂无可选题目</span>
+        {% endif %}
       </div>
 
       <div class="inline fields">

@@ -4,6 +4,8 @@
 {% block container_classes %} xjury-page xjury-medium{% endblock %}
 
 {% block content %}
+  {% form_theme contest_export_form 'xmu/partials/jury_form_theme.html.twig' %}
+  {% form_theme problems_import_form 'xmu/partials/jury_form_theme.html.twig' %}
   {% form_theme tsv_form 'xmu/partials/jury_form_theme.html.twig' %}
   {% form_theme json_form 'xmu/partials/jury_form_theme.html.twig' %}
   {% form_theme export_results_form 'xmu/partials/jury_form_theme.html.twig' %}

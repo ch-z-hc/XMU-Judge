@@ -594,6 +594,7 @@ TWIG,
     <div id="filter-card" class="collapse{{ hasFilters ? ' show' }}">
         <div class="card mb-3">
             <div class="card-body">
+                {% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
                 {{ form_start(form, {attr: {class: 'row row-cols-2 row-cols-lg-3 gx-2 gx-md-3'}}) }}
                 {% for key, label in {
                     problem_id:'题目', language_id:'编程语言', category_id:'参赛分组',
@@ -617,6 +618,10 @@ TWIG,
         'The following languages are currently not allowed to be judged:' => '以下语言已暂停评测',
         'The following problems are currently not allowed to be judged:' => '以下题目已暂停评测',
         $section('submissions', "$('input[name=viewtype]')", "            $('#submissions_filter_clear')") => '',
+        "$('select[data-filter-field]').val([]).trigger('change');" => <<<'TWIG'
+$('select[data-filter-field]').val([]).trigger('change');
+                $('input:checkbox[data-filter-field]').prop('checked', false);
+TWIG,
     ],
     'jury/rejudgings' => [
         '<div class="alert alert-warning">No rejudgings defined</div>' => "{% include 'xmu/partials/jury_empty.html.twig' with {message:'暂无重判记录', icon:'history'} only %}",

@@ -6,7 +6,11 @@
       {% set choices = column == 'key' ? option.key_options : option.value_options %}
       {% set selected = column == 'key' ? key : value %}
       {% set field = name ~ (option.type == 'array_keyval' ? '[' ~ column ~ ']' : '') %}
-      {% if choices is not null %}
+      {% if choices is not null and choices|length == 1 %}
+        {% set id = choices|keys|first %}
+        <span class="xmu-fixed-choice">{{ choices|first == '' ? label : text.choice(option.name, id, choices|first) }}</span>
+        <input type="hidden" name="{{ field }}" value="{{ id }}">
+      {% elseif choices is not null %}
         <select class="form-select" name="{{ field }}" aria-label="{{ label }}">
           {% for id, title in choices %}
             <option value="{{ id }}"{{ selected is not null and selected == id ? ' selected' }}>

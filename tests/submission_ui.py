@@ -26,7 +26,7 @@ def layout(page, form):
         assert form.evaluate("""async form => {
             await new Promise(requestAnimationFrame);
             const controls = form.querySelectorAll(
-                '.xmu-submit-method, .xmu-submit-actions, select, #xmu-entry-field, #editor, #xmu-submit-code, #answer, .xmu-file-choice, .xmu-file-choice bdi'
+                '.xmu-submit-method, .xmu-submit-actions, select, .xmu-fixed-choice, #xmu-entry-field, #editor, #xmu-submit-code, #answer, .xmu-file-choice, .xmu-file-choice bdi'
             );
             return document.documentElement.scrollWidth <= innerWidth && form.scrollWidth <= form.clientWidth + 1 &&
                 [...controls].every(e => !e.offsetWidth || (e.getBoundingClientRect().left >= 0 &&
@@ -35,9 +35,12 @@ def layout(page, form):
 
 
 def check_languages(page, language, entry, monaco):
-    options = language.locator('option').evaluate_all("""items => items.map(o =>
+    options = language.evaluate("""el => Array.from(el.options || [el], o =>
         [o.value, o.dataset.mode, o.dataset.requireEntry === '1'])""")
-    if page.evaluate("matchMedia('(pointer: fine) and (forced-colors: none)').matches && CSS.supports('appearance: base-select')"):
+    if len(options) == 1:
+        assert language.get_attribute('type') == 'hidden'
+        assert page.locator('#submit_code .xmu-fixed-choice').is_visible()
+    elif page.evaluate("matchMedia('(pointer: fine) and (forced-colors: none)').matches && CSS.supports('appearance: base-select')"):
         assert language.evaluate("e => getComputedStyle(e).appearance === 'base-select'")
         initial = language.input_value()
         language.press('Space')
@@ -45,11 +48,12 @@ def check_languages(page, language, entry, monaco):
         assert language.locator('option:focus').get_attribute('value') == options[-1][0]
         page.keyboard.press('Escape')
         assert language.input_value() == initial and language.evaluate("el => !el.matches(':open') && el === document.activeElement")
-    plain = next(value for value, _, required in options if not required)
+    plain = next((value for value, _, required in options if not required), None)
     entries = [value for value, _, required in options if required]
     required_lang = 'kt' if 'kt' in entries else next(iter(entries), None)
     for value, mode, required in options:
-        language.select_option(value)
+        if len(options) > 1:
+            language.select_option(value)
         assert entry.is_visible() == entry.is_enabled() == required
         assert entry.evaluate('e => e.required') == required
         if monaco:
@@ -96,7 +100,7 @@ def check(page, root, user, password, pid):
     page.wait_for_url(lambda url: url != root + '/login')
     logging_in = False
     form = page.locator('#submit_code')
-    language = form.locator('select[name=language]')
+    language = form.locator('[name=language]')
     entry = form.locator('[name=entry_point]')
     upload = form.locator('[name=answer]')
     text = form.locator('[name=code]')
@@ -104,6 +108,10 @@ def check(page, root, user, password, pid):
     error = form.locator('#xmu-submit-error')
     meter = form.locator('#xmu-source-size')
     editor = form.locator('#editor .monaco-editor')
+
+    def choose_language(value):
+        if language.input_value() != value:
+            language.select_option(value)
 
     def choose_file(data):
         upload.set_input_files({'name': 'sample.txt', 'mimeType': 'text/plain', 'buffer': data})
@@ -158,7 +166,12 @@ def check(page, root, user, password, pid):
         capacity = limit * 1024
         exact = sample + 'x' * (capacity - len(wire))
         file_bytes = sample.encode().ljust(capacity, b'x')
-        language.select_option(plain)
+        base = plain or required_lang
+        choose_language(base)
+        base_fields = {'language': base.encode()}
+        if not plain:
+            entry.fill('MainKt')
+            base_fields['entry_point'] = b'MainKt'
         size('0 B')
         rejected('输入代码')
         write('   \n')
@@ -166,7 +179,8 @@ def check(page, root, user, password, pid):
         write(sample)
         size(f'{len(wire)} B')
         if required_lang:
-            language.select_option(required_lang)
+            choose_language(required_lang)
+            entry.fill('')
             if required_lang == 'kt':
                 assert entry.get_attribute('placeholder') == 'MainKt'
             send.click()
@@ -209,21 +223,21 @@ def check(page, root, user, password, pid):
         layout(page, form)
 
         # 往返切换后两份内容都要保留，提交时只传当前来源。
-        language.select_option(plain)
+        choose_language(base)
         code_mode.press('Space')
         assert upload.is_disabled() and text.is_enabled() and editor.is_visible() == monaco
         size(f'{limit} KiB')
-        submit('reject', language=plain.encode(), code=wire.ljust(capacity, b'x'))
+        submit('reject', code=wire.ljust(capacity, b'x'), **base_fields)
         file_mode.click()
         assert file_mode.get_attribute('aria-pressed') == 'true'
         size(f'{limit} KiB')
-        submit('reject', language=plain.encode(), answer=file_bytes)
+        submit('reject', answer=file_bytes, **base_fields)
         code_mode.click()
         assert code_mode.get_attribute('aria-pressed') == 'true'
 
         write(sample)
         chosen = required_lang or plain
-        language.select_option(chosen)
+        choose_language(chosen)
         values = {'language': chosen.encode(), 'code': wire}
         if required_lang:
             entry.fill('MainKt')
@@ -241,7 +255,8 @@ def check(page, root, user, password, pid):
             assert entry.is_enabled() and entry.evaluate('e => e.required')
         if monaco:
             editor.wait_for()
-            assert page.evaluate('editor.getModel().getModeId()') == language.locator('option:checked').get_attribute('data-mode')
+            assert page.evaluate('editor.getModel().getModeId()') == language.evaluate(
+                "el => (el.selectedOptions?.[0] ?? el).dataset.mode")
         else:
             assert text.is_visible() and editor.is_hidden()
     assert not errors, errors

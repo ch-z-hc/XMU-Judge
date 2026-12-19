@@ -6,19 +6,31 @@
             {% set current = seats[seat] ?? null %}
             <div class="col-md-4">
                 <label for="seat-{{ seat }}" class="form-label">{{ label }}</label>
-                <select class="form-select" id="seat-{{ seat }}" name="seat[{{ seat }}]"{% if seat == 1 %} required{% endif %}>
-                    <option value="">{{ seat == 1 ? '请选择队长' : '空缺' }}</option>
-                    {% if current and eligible[current] is not defined %}
-                        <option value="{{ current }}" selected>{{ players[current].username|default('账号 #' ~ current) }}（不可用，请更换）</option>
-                    {% endif %}
-                    {% for id, player in players %}
-                        {% if eligible[id] is defined %}
-                            <option value="{{ id }}"{% if current == id %} selected{% endif %}>
-                                {{ player.full_name|default(player.nickname) }}（{{ player.username }}）
-                            </option>
+                {% if seat == 1 and eligible|length == 1 and (not current or eligible[current] is defined) %}
+                    {% set id = eligible|keys|first %}
+                    {% set player = players[id] %}
+                    <label class="xmu-only-option">
+                        <input type="checkbox" class="form-check-input" id="seat-1" name="seat[1]" value="{{ id }}" required{{ current == id ? ' checked' }}>
+                        <span>{{ player.full_name|default(player.nickname) }}（{{ player.username }}）</span>
+                    </label>
+                {% elseif not current and (eligible is empty or (seat != 1 and eligible|length == 1)) %}
+                    <output id="seat-{{ seat }}" class="xmu-fixed-choice">空缺</output>
+                    <input type="hidden" name="seat[{{ seat }}]" value="">
+                {% else %}
+                    <select class="form-select" id="seat-{{ seat }}" name="seat[{{ seat }}]"{% if seat == 1 %} required{% endif %}>
+                        <option value="">{{ seat == 1 ? '请选择队长' : '空缺' }}</option>
+                        {% if current and eligible[current] is not defined %}
+                            <option value="{{ current }}" selected>{{ players[current].username|default('账号 #' ~ current) }}（不可用，请更换）</option>
                         {% endif %}
-                    {% endfor %}
-                </select>
+                        {% for id, player in players %}
+                            {% if eligible[id] is defined %}
+                                <option value="{{ id }}"{% if current == id %} selected{% endif %}>
+                                    {{ player.full_name|default(player.nickname) }}（{{ player.username }}）
+                                </option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                {% endif %}
             </div>
         {% endfor %}
     </div>

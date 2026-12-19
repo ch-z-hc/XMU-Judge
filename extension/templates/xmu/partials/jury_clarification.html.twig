@@ -4,6 +4,7 @@
   <h1>答疑 #{{ origclar.clarid }}</h1>
   {% if claimed %}<span>{{ origclar.jurymember_is_me ? '由我处理' : '处理人 ' ~ origclar.from_jurymember }}</span>{% endif %}
 </header>
+{% set subjectCount = subjects|reduce((total, group) => total + group|length, 0) %}
 {% for clar in list %}
   <article class="xjury-message">
     <header>
@@ -32,37 +33,46 @@
         {% set value = which ? clar.subject : clar.queue %}
         {% set selected = which ? clar.categoryid : clar.queueid %}
         {% set cls = 'clarification-' ~ field %}
+        {% set editable = which ? subjectCount > 1 : queues|length > 0 %}
         <div>
-          <label for="{{ field }}-{{ clar.clarid }}">{{ name }}</label>
+          {% if editable %}
+            <label for="{{ field }}-{{ clar.clarid }}">{{ name }}</label>
+          {% else %}
+            <span class="text-muted">{{ name }}</span>
+          {% endif %}
           <span class="{{ cls }}">
             {% if which and clar.subjectlink %}
               <a href="{{ clar.subjectlink }}">{{ value }}</a>
             {% else %}
               {{ labels[value|trim] ?? value }}
             {% endif %}
-            <button type="button" class="btn btn-sm btn-link {{ cls }}-change-button" aria-label="修改{{ name }}"><i class="far fa-edit" aria-hidden="true"></i></button>
+            {% if editable %}
+              <button type="button" class="btn btn-sm btn-link {{ cls }}-change-button" aria-label="修改{{ name }}"><i class="far fa-edit" aria-hidden="true"></i></button>
+            {% endif %}
           </span>
-          <span class="{{ cls }}-form" data-current-selected-{{ field }}="{{ not which and selected is same as('') ? 'unassigned' : selected }}" data-clarification-id="{{ clar.clarid }}">
-            <form action="{{ path('jury_clarification_change_' ~ field,{clarId:clar.clarid}) }}" method="post" class="d-flex align-items-center">
-              <select class="form-select form-select-sm {{ field }}" name="{{ field }}" id="{{ field }}-{{ clar.clarid }}">
-                {% if which %}
-                  {% for contest, subject in subjects %}
-                    <optgroup label="{{ contest }}">
-                      {% for id,descr in subject %}
-                        <option value="{{ id }}"{{ selected == id ? ' selected' }}>{{ labels[descr|trim] ?? descr }}</option>
-                      {% endfor %}
-                    </optgroup>
-                  {% endfor %}
-                {% else %}
-                  <option value="unassigned">未分配</option>
-                  {% for id,queue in queues %}
-                    <option value="{{ id }}"{{ selected == id ? ' selected' }}>{{ queue }}</option>
-                  {% endfor %}
-                {% endif %}
-              </select>
-              <button type="button" class="btn-close {{ cls }}-cancel-button ms-2" aria-label="取消修改{{ name }}"></button>
-            </form>
-          </span>
+          {% if editable %}
+            <span class="{{ cls }}-form" data-current-selected-{{ field }}="{{ not which and selected is same as('') ? 'unassigned' : selected }}" data-clarification-id="{{ clar.clarid }}">
+              <form action="{{ path('jury_clarification_change_' ~ field,{clarId:clar.clarid}) }}" method="post" class="d-flex align-items-center">
+                <select class="form-select form-select-sm {{ field }}" name="{{ field }}" id="{{ field }}-{{ clar.clarid }}">
+                  {% if which %}
+                    {% for contest, subject in subjects %}
+                      <optgroup label="{{ contest }}">
+                        {% for id,descr in subject %}
+                          <option value="{{ id }}"{{ selected == id ? ' selected' }}>{{ labels[descr|trim] ?? descr }}</option>
+                        {% endfor %}
+                      </optgroup>
+                    {% endfor %}
+                  {% else %}
+                    <option value="unassigned">未分配</option>
+                    {% for id,queue in queues %}
+                      <option value="{{ id }}"{{ selected == id ? ' selected' }}>{{ queue }}</option>
+                    {% endfor %}
+                  {% endif %}
+                </select>
+                <button type="button" class="btn-close {{ cls }}-cancel-button ms-2" aria-label="取消修改{{ name }}"></button>
+              </form>
+            </span>
+          {% endif %}
         </div>
       {% endfor %}
     </div>

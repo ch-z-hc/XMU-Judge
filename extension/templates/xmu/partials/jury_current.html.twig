@@ -1,9 +1,17 @@
 {% set jury = is_granted('ROLE_JURY') %}
 {% set balloon = is_granted('ROLE_BALLOON') %}
 {% if current_contest or (current_contests and (jury or balloon)) %}
-  <div class="xjury-current">
-    {% if jury or balloon %}
-      <details class="ui dropdown xmu-action-menu" data-current-contest="{{ current_contest_id }}">
+  <div class="xjury-current"{% if jury or balloon %} data-current-contest="{{ current_contest_id }}"{% endif %}>
+    {% if (jury or balloon) and current_contests|length == 1 %}
+      {% set available = current_contests|first %}
+      {% if current_contest %}
+        <span class="xjury-single-contest" title="{{ current_contest.name|xmu_contest_label }}">{{ current_contest.shortname }}</span>
+        <a class="xjury-unselect" href="{{ path('jury_change_contest', {contestId: -1}) }}" aria-label="取消选择" title="取消选择"><i class="fas fa-times" aria-hidden="true"></i></a>
+      {% else %}
+        <a class="xjury-single-contest" href="{{ path('jury_change_contest', {contestId: available.cid}) }}" title="{{ available.name|xmu_contest_label }}">选择 {{ available.shortname }}</a>
+      {% endif %}
+    {% elseif (jury or balloon) and current_contests %}
+      <details class="ui dropdown xmu-action-menu">
         <summary>
           <span class="visually-hidden">切换比赛，</span>
           <span class="text" title="{{ current_contest.name|default('选择比赛')|xmu_contest_label }}">{{ current_contest.shortname|default('选择比赛') }}</span>

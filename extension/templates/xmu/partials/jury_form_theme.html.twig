@@ -13,6 +13,20 @@
   {{ parent() }}
 {% endblock %}
 
+{% block choice_widget_collapsed %}
+  {% set single = attr['data-ajax-url'] is not defined and not preferred_choices and choices|length == 1 and choices|first is not iterable
+    and not disabled and (multiple or placeholder is none) and not (choices|first).attr.disabled|default(false) %}
+  {% if single %}
+    {% set options = choices %}
+    {{ block('choice_widget_options') }}
+  {% elseif not choices and not preferred_choices and not required and not disabled and attr['data-ajax-url'] is not defined %}
+    <output class="xmu-fixed-choice" id="{{ id }}">{{ placeholder|default('暂无可选项') }}</output>
+    {% if not multiple and placeholder is not none %}<input type="hidden" name="{{ full_name }}" value="">{% endif %}
+  {% else %}
+    {{ parent() }}
+  {% endif %}
+{% endblock %}
+
 {% block choice_widget_options %}
   {% set labels = {
     enabled: {yes:'启用', no:'暂停'}, hidden: {yes:'隐藏', no:'显示'},
@@ -31,7 +45,7 @@
   }[name]|default({}) %}
   {% if name == 'subject' and options|first is iterable %}
     {{ parent() }}
-  {% elseif labels or name in ['sortorder', 'medalCategories', 'verdicts'] %}
+  {% elseif single or labels or name in ['sortorder', 'medalCategories', 'verdicts'] %}
     {% for choice in options %}
       {% if name == 'verdicts' %}
         {% import 'xmu/partials/jury_config_label.html.twig' as text %}
@@ -43,7 +57,18 @@
       {% else %}
         {% set caption = labels[choice.label|trim]|default(choice.label) %}
       {% endif %}
-      <option value="{{ choice.value }}"{% with {attr:choice.attr} %}{{ block('attributes') }}{% endwith %}{{ choice is selectedchoice(value) ? ' selected' }}>{{ caption }}</option>
+      {% if single and multiple %}
+        <label class="xmu-only-option">
+          {% set attr = attr|merge(choice.attr)|merge({class:'form-check-input'}) %}
+          <input type="checkbox" {{ block('widget_attributes') }} value="{{ choice.value }}"{{ choice is selectedchoice(value) ? ' checked' }}>
+          <span>{{ caption }}</span>
+        </label>
+      {% elseif single %}
+        <output id="{{ id }}" class="xmu-fixed-choice">{{ caption }}</output>
+        <input type="hidden" name="{{ full_name }}" value="{{ choice.value }}">
+      {% else %}
+        <option value="{{ choice.value }}"{% with {attr:choice.attr} %}{{ block('attributes') }}{% endwith %}{{ choice is selectedchoice(value) ? ' selected' }}>{{ caption }}</option>
+      {% endif %}
     {% endfor %}
   {% else %}
     {{ parent() }}

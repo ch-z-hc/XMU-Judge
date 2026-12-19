@@ -71,6 +71,28 @@
 }
 .xmu-segmented > :is(:focus-visible, label:has(:focus-visible)) { position: relative; outline: 2px solid #1769aa; outline-offset: 2px; }
 
+.xmu-fixed-choice {
+    display: block;
+    padding-block: .45rem;
+    color: #3e5164;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+:is(.xjury-content, .ui.form) label.xmu-only-option {
+    display: flex;
+    width: fit-content;
+    align-items: center;
+    gap: .55rem;
+    min-height: 38px;
+    max-width: 100%;
+    margin: 0;
+    font-weight: 400;
+    line-height: 1.45;
+    color: #3e5164;
+    cursor: pointer;
+}
+.xmu-only-option > span { overflow-wrap: anywhere; }
+.xmu-only-option input[type=checkbox] { margin: 0; flex: none; accent-color: #2185d0; }
 .ui.main .xmu-picker {
     max-width: 100%;
     min-height: 2.55rem;

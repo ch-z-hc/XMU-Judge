@@ -67,12 +67,20 @@
               <input type="hidden" name="_token" value="{{ csrf_token('contest-attach-' ~ contest.cid) }}">
               <div class="fields" style="margin-bottom: 0;">
                 <div class="nine wide field">
-                  <select name="probid" aria-label="从题库选择题目" style="height: 38px;" required>
-                    <option value="">从题库选择题目</option>
-                    {% for item in pickable %}
-                      <option value="{{ item.probid }}">#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
-                    {% endfor %}
-                  </select>
+                  {% if pickable|length == 1 %}
+                    {% set item = pickable|first %}
+                    <input type="hidden" name="probid" value="{{ item.probid }}">
+                    <span class="xmu-fixed-choice">#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
+                  {% elseif pickable %}
+                    <select name="probid" aria-label="从题库选择题目" style="height: 38px;" required>
+                      <option value="">从题库选择题目</option>
+                      {% for item in pickable %}
+                        <option value="{{ item.probid }}">#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
+                      {% endfor %}
+                    </select>
+                  {% else %}
+                    <span class="xmu-fixed-choice">暂无可选题目</span>
+                  {% endif %}
                 </div>
                 <div class="three wide field">
                   <input name="shortname" type="text" placeholder="题号（默认 {{ nextLabel }}）" maxlength="16" pattern="[A-Za-z0-9_-]{1,16}" aria-label="题号">

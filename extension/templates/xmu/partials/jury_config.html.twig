@@ -147,6 +147,12 @@
                 {% endfor %}
               {% elseif list %}
                 {% include 'xmu/partials/jury_config_list.html.twig' %}
+              {% elseif option.options is not null and option.options|length == 1 %}
+                {% set value = option.options|keys|first %}
+                <output class="xmu-fixed-choice" id="{{ field }}"{% if descriptions %} aria-describedby="{{ descriptions|join(' ') }}"{% endif %}>
+                  {{- key in ['default_compare','default_run','default_full_debug'] ? value : text.choice(key, value, option.options|first) -}}
+                </output>
+                <input type="hidden" name="{{ field }}" value="{{ value }}">
               {% elseif option.options is not null %}
                 <select class="form-select" {{ attributes }}>
                   {% for value, label in option.options %}
@@ -185,10 +191,10 @@
             const index = template.dataset.index++;
             row.querySelectorAll('[name]').forEach(input => input.name = input.name.replace('__idx__', index));
             template.before(row);
-            row.querySelector('input,select').focus();
+            row.querySelector('input:not([type=hidden]),select,.xjury-config-remove').focus();
         } else {
             const row = button.closest('[data-collection-item]');
-            const next = row.nextElementSibling.querySelector('input,select');
+            const next = row.nextElementSibling.querySelector('input:not([type=hidden]),select,.xjury-config-remove');
             row.remove();
             (next || list.querySelector('.xjury-config-add')).focus();
         }

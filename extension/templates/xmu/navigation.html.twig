@@ -202,7 +202,10 @@
         {% endif %}
 
         <div class="right menu xmu-account">
-            {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+            {% if is_granted('IS_AUTHENTICATED_FULLY') and not member and not juryArea %}
+                <span class="item xmu-account-name" title="{{ app.user.username }}">{{ app.user.username }}</span>
+                <a class="item xmu-logout" href="{{ path('logout') }}">注销</a>
+            {% elseif is_granted('IS_AUTHENTICATED_FULLY') %}
                 <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_teams', 'xmu_profile', 'xmu_register_team'] ? ' active' }}">
                     <summary>
                         <span class="visually-hidden">账号菜单，</span>

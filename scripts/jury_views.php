@@ -26,6 +26,13 @@ $views['partials/language_form'] = [
     '$extensionDiv.remove();' => '$extensionDiv.remove(); $addExtensionButton.trigger("focus");',
 ];
 $views['rejudging_form'] = [
+    $section('rejudging_form', '                var data = {};', '                $.ajax({') => <<<'TWIG'
+                const data = $contests.add($problems).add($teams).serializeArray();
+                data.push({name: 'refresh_form', value: 'true'});
+
+TWIG,
+    '$newProblems.select2();' => '$newProblems.filter("select").select2();',
+    '$newTeams.select2();' => '$newTeams.filter("select").select2();',
     $section('rejudging_form', '    <div class="row">', '{% endblock %}') =>
         "    {% include 'xmu/partials/jury_rejudging_fields.html.twig' %}\n",
 ];
@@ -106,6 +113,10 @@ $views['executable'] += [
     '<sub>x-bit</sub>' => '<small>可执行</small>',
 ];
 
+$views['balloons'] = [
+    '<label for="category-filter">' => '{% if filteredCategories|length + availableCategories|length > 1 %}<label for="category-filter">',
+    "</select>\n                    </div>" => "</select>{% endif %}\n                    </div>",
+];
 $views['partials/balloon_list'] = [
     'mark balloon as done' => '标为已发放',
 ];
@@ -115,6 +126,16 @@ $views['auditlog'] = [
 ];
 
 $views['clarification'] += [
+    "$('#clar_answers').change(clarificationAppendAnswer);" => <<<'TWIG'
+$('#clar_answers').change(clarificationAppendAnswer);
+        $('#xjury-insert-answer').on('click', function () {
+            const box = $('#jury_clarification_message');
+            const message = box.val().replace(/\n$/, '');
+            box.val(message ? message + '\n' + this.value : this.value).trigger('focus');
+            box.scrollTop(box[0].scrollHeight);
+            previewClarification(box, $('#messagepreview'));
+        });
+TWIG,
     '\'Are you sure you want to change the \' + field + \' of clarification \' + clarId + \' to "\' + value + \'"?\'' =>
         '\'将答疑 #\' + clarId + \' 的\' + (field === \'subject\' ? \'主题\' : \'队列\') + \'改为「\' + value + \'」吗？\'',
     '$(this).closest(\'div\').find(\'.clarification-\' + field + \'-form\').show();' =>
@@ -124,6 +145,11 @@ $views['clarification'] += [
 ];
 
 $views['partials/clarification_form'] = [
+    '{% if answers is defined and answers|length > 0 %}' => <<<'TWIG'
+{% if answers is defined and answers|length == 1 %}
+            <button type="button" class="btn btn-outline-secondary" id="xjury-insert-answer" value="{{ answers|first }}" title="{{ answers|first }}">插入常用回复</button>
+        {% elseif answers is defined and answers|length > 1 %}
+TWIG,
     '<span class="input-group-text"><i class="fas fa-fish"></i></span>' => '',
     'id="clar_answers"' => 'id="clar_answers" aria-label="常用回复"',
 ];

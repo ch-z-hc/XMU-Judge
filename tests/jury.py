@@ -42,8 +42,17 @@ def check_members(page, root):
         page.wait_for_url(url + '?teamId=*')
         assert name in roster.locator('h1').inner_text()
         if roster.locator('form').count():
-            assert roster.locator('select').count() == 3
-            assert roster.locator('#seat-1[required]').is_visible()
+            assert roster.locator('[name^="seat["]').count() == 3
+            first_seat = roster.locator('#seat-1[required]')
+            assert first_seat.is_visible()
+            if first_seat.get_attribute('type') == 'checkbox':
+                selected = first_seat.is_checked()
+                first_seat.check()
+                assert first_seat.evaluate('''el => {
+                    const data = new FormData(el.form)
+                    return data.get('seat[1]') === el.value && data.get('seat[2]') === '' && data.get('seat[3]') === ''
+                }''')
+                first_seat.set_checked(selected)
         else:
             assert roster.get_by_role('link', name='添加选手').is_visible()
         check_widths()
@@ -188,9 +197,16 @@ def check_list(page, path):
 
 
 def check_contest_menu(page):
+    scope = page.locator('.xjury-current[data-current-contest]')
+    if scope.locator('.xjury-single-contest').count():
+        assert not scope.locator('details').count()
+        assert scope.locator('a').count() == 1
+        assert scope.locator('a').is_visible()
+        return
     menu = page.locator('.xjury-current details.xmu-action-menu')
     if not menu.count():
         return
+    assert menu.locator('.menu a').count() >= 2
     # 用长赛名撑开菜单，横屏时右边缘也应留在屏幕内。只改当前页面的文字。
     label = menu.locator('.menu a').first
     original = label.evaluate("a => a.textContent")
@@ -239,15 +255,26 @@ def check_views(page, visit):
             toggle.press('Space')
         panel = page.locator('#filter-card.show')
         panel.wait_for()
-        assert panel.locator('label').all_inner_texts() == ['题目', '编程语言', '参赛分组', '学校与机构', '选手或队伍', '评测结果']
+        assert panel.locator('label[for]').all_inner_texts() == ['题目', '编程语言', '参赛分组', '学校与机构', '选手或队伍', '评测结果']
         assert panel.locator('button').all_inner_texts() == ['应用筛选', '清空筛选']
-        assert panel.locator('label').evaluate_all("""labels =>
+        assert panel.locator('label[for]').evaluate_all("""labels =>
             new Set(labels.map(label => label.getBoundingClientRect().top)).size === 3""")
-        assert panel.locator('label').evaluate_all("""labels => labels.every(label => {
-            const search = label.control.nextElementSibling.querySelector('.select2-search__field');
+        assert panel.locator('label[for]').evaluate_all("""labels => labels.every(label => {
+            const field = label.control;
+            if (field.matches('input[type=checkbox], output')) return field.offsetWidth > 0;
+            const search = field.nextElementSibling.querySelector('.select2-search__field');
             return label.id && search?.getAttribute('aria-labelledby') === label.id && search.offsetWidth > 0;
         })""")
         # 只在浏览器中选择和清除，不提交筛选表单。
+        for checkbox in panel.locator('.xmu-only-option input').all():
+            original = checkbox.is_checked()
+            for _ in range(2):
+                checkbox.press('Space')
+                assert checkbox.evaluate('''el => {
+                    const values = new FormData(el.form).getAll(el.name);
+                    return el.checked ? values.length === 1 && values[0] === el.value : !values.length;
+                }''')
+            assert checkbox.is_checked() == original
         languages = panel.locator('select[name*="language_id"]')
         if languages.locator('option').count() >= 2:
             original = languages.evaluate('el => Array.from(el.selectedOptions, option => option.value)')
@@ -360,10 +387,11 @@ def check_languages(page, visit):
 def check_import_export(page):
     section = page.locator('.xjury-transfer')
     assert section.locator('> details[open]').get_attribute('id') == 'problemarchive'
-    contest = section.locator('#problemarchive select')
+    contest = section.locator('#problemarchive select, #problemarchive output')
     assert contest.evaluate("""el => {
+        if (el.tagName === 'OUTPUT') return el.innerText.trim() !== '';
         const style = getComputedStyle(el);
-        return style.whiteSpace === 'normal' && style.textOverflow === 'ellipsis';
+        return el.options.length > 1 && style.whiteSpace === 'normal' && style.textOverflow === 'ellipsis';
     }""")
     for name in ['teams', 'contests', 'problems', 'results', 'problemarchive']:
         page.evaluate('name => location.hash = name', name)
@@ -388,7 +416,10 @@ def check_import_export(page):
                 radio.press('ArrowRight')
             assert panel.locator('#icpc_cms_access_token').get_attribute('type') == 'password'
         if name == 'results':
-            if panel.locator('#export_results_sortorder').count():
+            if panel.locator('output#export_results_sortorder').count():
+                assert panel.locator('input[name="export_results[sortorder]"]').evaluate(
+                    'el => document.querySelector("#export_results_sortorder").innerText.includes(el.value)')
+            elif panel.locator('#export_results_sortorder').count():
                 assert panel.locator('#export_results_sortorder option').evaluate_all("""options =>
                     options.length && options.every(o => JSON.parse(o.dataset.categories).every(c => o.text.includes(c)))""")
             else:
@@ -554,7 +585,8 @@ def check_config(page):
             pane = page.locator('#' + tab.get_attribute('aria-controls'))
             assert pane.is_visible() and page.locator('#save').is_visible()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
-            assert pane.locator('input, select, button').evaluate_all("""items => items.every(el => {
+            assert pane.locator('select').evaluate_all('els => els.every(el => el.options.length > 1)')
+            assert pane.locator('input:not([type=hidden]), select, output, button').evaluate_all("""items => items.every(el => {
                 const r = el.getBoundingClientRect();
                 return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1;
             })"""), width
@@ -570,6 +602,10 @@ def check_config(page):
             el.getBoundingClientRect().top >= document.querySelector('.xjury-config-bar').getBoundingClientRect().bottom
         """), width
 
+    assert page.locator('.xjury-setting-value output').evaluate_all("""fields => fields.every(el => {
+        const values = new FormData(el.form).getAll(el.id);
+        return el.textContent.trim() && values.length === 1 && values[0] === el.nextElementSibling.value;
+    })""")
     page.locator('#Clarifications-tab').click()
     group = page.locator('[data-collection=clar_answers]')
     items = group.locator('[data-collection-item]')
