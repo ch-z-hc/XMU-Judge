@@ -53,7 +53,7 @@
     {% include 'xmu/partials/judge_notice.html.twig' %}
 
     {% if items is not empty %}
-      <table class="ui very basic center aligned table">
+      <table class="ui very basic center aligned table xmu-submission-records">
         <thead>
           <tr>
             <th>编号</th>
@@ -71,7 +71,7 @@
             <tr>
               <td data-label="编号">
                 {% if isMine %}
-                  <a href="{{ path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid}) }}"><b>#{{ item.submitid }}</b></a>
+                  <a aria-label="提交 #{{ item.submitid }}" href="{{ path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid}) }}"><b>#{{ item.submitid }}</b></a>
                 {% else %}
                   <b>#{{ item.submitid }}</b>
                 {% endif %}
@@ -81,7 +81,7 @@
               </td>
               <td data-label="状态">
                 {% if isMine %}
-                  <a href="{{ path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid}) }}">
+                  <a tabindex="-1" href="{{ path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid}) }}">
                     {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
                   </a>
                 {% else %}

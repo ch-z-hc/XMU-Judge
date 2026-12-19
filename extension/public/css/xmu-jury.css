@@ -1630,6 +1630,8 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-form .form-text code { color: #24364b; font-size: 1em; }
 .xjury-form .select2-container--bootstrap-5 .select2-selection--multiple { min-height: calc(2.62rem + 2px); }
 .xjury-form .select2-selection:has([aria-invalid=true]) { border-color: #db726e; }
+.xjury-page .select2-search--inline,
+.xjury-page .select2-search--inline .select2-search__field { min-width: 0; max-width: 100%; }
 .xjury-form .select2-search__field:placeholder-shown { min-width: min(100%, 14em); }
 .xjury-form .select2-selection__choice__display { white-space: normal; }
 .xjury-import { border-top: var(--jury-rule); padding-top: 1rem; margin-top: 1.4rem; }

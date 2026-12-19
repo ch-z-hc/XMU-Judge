@@ -208,6 +208,18 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
 }
 .xmu-new-problem { margin-left: auto; }
 .xmu-problemset-page [data-xmu-prob-row] td { height: 44px; }
+.xmu-problemset-page .ui.table.unstackable [data-xmu-prob-row] td.left { padding-block: 0 !important; }
+.xmu-problem-link {
+    display: block;
+    min-height: 43px;
+    padding-block: 11px;
+    line-height: 1.5;
+    scroll-margin-block-start: 7rem;
+}
+.xmu-problem-link .ui.label { margin-inline-start: .5em; }
+.xmu-problemset-page .ui.table .xmu-problem-link:focus-visible { outline-offset: -2px; }
+.xmu-submission-records a { scroll-margin-block-start: 7rem; }
+.xmu-submission-list .ui.table.xmu-submission-records td:first-child { white-space: nowrap; }
 .xmu-submission-filters.ui.form {
     display: flex;
     align-items: end;
@@ -252,6 +264,9 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     line-height: 1.5;
 }
 @media (min-width: 768px) and (max-width: 991.98px) {
+    .xmu-submission-list .ui.table.xmu-submission-records :is(th,td) { font-size: 13px; padding-inline: .4rem; }
+    .xmu-submission-records td:nth-child(3) { min-width: 10rem; }
+    .xmu-submission-records td:last-child { min-width: 7.8rem; }
     .xmu-submission-filters.ui.form { gap: .4rem; }
     .xmu-submission-filters label:has([name=problem_id]) { width: 5rem; }
     .xmu-submission-filters label:has([name=submitter]) { width: 7rem; }
@@ -468,13 +483,44 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     .xmu-submission-actions { grid-column: 1 / -1; }
     .xmu-submission-filters.ui.form .ui.button { flex: 1; padding-inline: .7rem; }
     .xmu-submission-list .ui.table tbody tr { padding: .65rem 0 !important; }
-    .xmu-submission-list .ui.table tbody td[data-label] {
+    .xmu-submission-detail .ui.table tbody td[data-label] {
         display: grid !important;
         grid-template-columns: 5rem minmax(0, 1fr);
         text-align: left !important;
         padding: .22rem 0 !important;
     }
-    .xmu-submission-list td[data-label]::before { content: attr(data-label); color: #576476; font-weight: 400; }
+    .xmu-submission-detail td[data-label]::before { content: attr(data-label); color: #576476; font-weight: 400; }
+    .xmu-submission-list .ui.table.xmu-submission-records thead {
+        display: table-header-group !important;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .xmu-submission-list .ui.table.xmu-submission-records tbody tr {
+        display: grid !important;
+        grid-template-columns: max-content minmax(0, 1fr) auto fit-content(36%);
+        align-items: center;
+        row-gap: .1rem;
+        padding: .6rem 0 !important;
+    }
+    .xmu-submission-list .ui.table.xmu-submission-records td {
+        padding: 0 !important;
+        min-width: 0;
+        text-align: left !important;
+    }
+    .xmu-submission-records td a { display: inline-flex; align-items: center; min-height: 32px; max-width: 100%; }
+    .xmu-submission-records td:first-child a { min-width: 44px; }
+    .xmu-submission-records td:nth-child(2) { grid-column: 1 / 4; }
+    .xmu-submission-records td:nth-child(3) { grid-area: 1 / 2 / 2 / -1; }
+    .xmu-submission-records td:nth-child(5) { grid-column: 1 / 3; }
+    .xmu-submission-records td:last-child { grid-column: 3 / -1; }
+    .xmu-submission-records td:nth-child(n+4) { color: #536073; font-size: 13px; }
+    .xmu-submission-list .ui.table.xmu-submission-records td:is(:nth-child(3),:nth-child(4),:last-child) {
+        text-align: right !important;
+        padding-inline-start: .6rem !important;
+    }
 }
 @media (max-width: 389.98px) {
     .xmu-submission-filters.ui.form { grid-template-columns: minmax(0, 1fr); }

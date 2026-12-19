@@ -341,6 +341,7 @@ def check(page, root):
             const r = a.getBoundingClientRect();
             return r.left >= 0 && r.right <= document.documentElement.clientWidth && r.height > 0;
         })"""), width
+        assert first.evaluate('a => a.offsetHeight >= 42 && a.offsetWidth >= a.parentElement.clientWidth - 24'), width
         search.fill('XMU-NO-MATCH-3a07')
         assert not page.locator('[data-xmu-prob-row]:visible').count(), width
         assert page.locator('.xmu-problemset-page table').is_hidden()
@@ -433,6 +434,21 @@ def check(page, root):
     filters.get_by_role('link', name='重置').click()
     page.wait_for_url(root + '/submissions')
     assert not any(control.input_value() for control in [status, language, problem])
+    records = page.locator('.xmu-submission-records tbody tr')
+    if records.count():
+        for width in [320, 390, 767, 768, 1280]:
+            page.set_viewport_size({'width': width, 'height': 844})
+            assert records.first.evaluate('''row => {
+                const cells = Array.from(row.cells);
+                const boxes = cells.map(td => td.getBoundingClientRect());
+                const id = cells[0].querySelector('a');
+                const result = cells[2].querySelector('a');
+                const paired = [[0, 2], [1, 3], [4, 5]].every(([a, b]) =>
+                    boxes[a].right <= boxes[b].left + 1 && boxes[a].top < boxes[b].bottom && boxes[b].top < boxes[a].bottom);
+                return document.documentElement.scrollWidth <= innerWidth
+                    && (innerWidth >= 768 || paired)
+                    && (id ? result?.href === id.href && result.tabIndex < 0 : !result);
+            }'''), width
 
 
 if __name__ == '__main__':

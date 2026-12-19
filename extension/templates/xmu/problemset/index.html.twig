@@ -58,9 +58,9 @@
             {% endif %}
             <td><b>{{ p.probid }}</b></td>
             <td class="left aligned">
-              <a style="vertical-align: middle;" href="{{ path('xmu_problemset_show', {pid:p.probid}) }}">{{ p.name }}
+              <a class="xmu-problem-link" href="{{ path('xmu_problemset_show', {pid:p.probid}) }}">{{ p.name }}
                 {% if not p.public %}
-                  <span class="ui header"><span class="ui tiny label">私有</span></span>
+                  <span class="ui tiny label">私有</span>
                 {% endif %}
               </a>
             </td>

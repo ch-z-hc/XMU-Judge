@@ -950,6 +950,15 @@ def check(page, root, username, password):
     assert page.locator('#problem_timelimit').get_attribute('inputmode') == 'decimal'
     page.set_viewport_size({'width': 320, 'height': 568})
     languages = page.locator('#problem_languages')
+    for width in [1280, 320, 768, 390, 320]:
+        page.set_viewport_size({'width': width, 'height': 568})
+        assert languages.evaluate('''el => {
+            const picker = el.nextElementSibling;
+            const search = picker.querySelector('.select2-search__field');
+            const box = picker.getBoundingClientRect();
+            const rect = search.getBoundingClientRect();
+            return rect.width > 0 && rect.left >= box.left && rect.right <= box.right;
+        }'''), width
     assert languages.evaluate('''el => {
         el.add(new Option('长语言名称'.repeat(12), 'preview', true, true));
         $(el).trigger('change');
