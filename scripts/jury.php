@@ -264,7 +264,8 @@ TWIG,
     'jury/submission' => [
         "                Submission s{{ submission.submitid }}" => "                提交记录 s{{ submission.submitid }}",
         '<h2>Judgings</h2>' => '<h2>评测详情</h2>',
-        'View {{ submission.files | printFiles }}' => '查看源码 {{ submission.files | printFiles }}',
+        'View {{ submission.files | printFiles }}' =>
+            '{{ submission.files is empty ? "查看源码" : submission.files|printFiles }}',
         '{{ action | upper }} this submission' => '{{ submission.valid ? "忽略本次提交" : "恢复本次提交" }}',
         'Really {{ action }} submission s{{ submission.submitid }}?' => '确认{{ submission.valid ? "忽略" : "恢复" }}提交 s{{ submission.submitid }}？',
         "The problem's testcases have changed since this judging has been performed. We recommend rejudging the whole problem." =>
@@ -280,8 +281,9 @@ TWIG,
         '</tbody>' . "\n        </table>" => '</tbody></table></div>',
     ],
     'jury/partials/verify_form' => [
+        '<form action="{{ form_action }}"' => '<form class="xjury-verify" action="{{ form_action }}"',
         'value="{% if judging.verified %}un{% endif %}mark verified"' => 'value="{{ judging.verified ? "撤销核验" : "标记已核验" }}"',
-        "                with comment\n" => "                核验备注\n",
+        "                with comment\n" => '                <label for="comment">核验备注</label>' . "\n",
         'Judging verified' => '已核验',
     ],
     'jury/submission_source' => [
@@ -1156,5 +1158,22 @@ foreach ($tabTitles as $view => $caption) {
 foreach (require __DIR__ . '/jury_views.php' as $view => $updates) {
     $key = "jury/$view";
     $pages[$key] = ($pages[$key] ?? []) + $updates;
+}
+
+// 调试包和测试点的下载链接只保留一个键盘焦点。
+foreach ([
+    '                    {% if selectedJudging.debugPackages | length > 0 %}',
+    "                            <a href=\"{{ path('jury_problem_testcase_fetch'",
+] as $first) {
+    $block = $section('submission', "<div style=\"float: right;\">\n" . $first, '</div>');
+    $actions = strtr($block, $pages['jury/submission'] + [
+        '<div style="float: right;">' => '<div class="xjury-submission-actions">',
+        '&nbsp;' => '',
+    ]);
+    $pages['jury/submission'][$block] = preg_replace(
+        '~<a (href="[^"]+")>\s*<button class="btn btn-sm btn-outline-secondary" >(.+?)</button>\s*</a>~s',
+        '<a $1 class="btn btn-sm btn-outline-secondary">$2</a>',
+        $actions
+    );
 }
 return $pages;

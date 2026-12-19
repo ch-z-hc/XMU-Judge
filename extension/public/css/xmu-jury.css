@@ -1722,3 +1722,66 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
     .xjury-host-edit td:first-child { grid-column: span 2; }
     .xjury-host-edit td::before { display: block; content: attr(data-label); margin-bottom: .35rem; color: var(--jury-text); }
 }
+
+.xjury-submission-head, .xjury-judging-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem 1rem;
+    margin-bottom: 1.15rem;
+}
+.xjury-content :is(.xjury-submission-head, .xjury-judging-head) > :is(h1,h3):not(.ui) {
+    margin: 0 auto 0 0;
+    min-width: 0;
+    line-height: 1.6;
+}
+.xjury-submission-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    min-width: 0;
+}
+.xjury-submission-actions:empty { display: none; }
+.xjury-submission-actions .btn { white-space: normal; overflow-wrap: anywhere; }
+.xjury-submission-meta {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: .75rem 1.5rem;
+    flex: 0 0 100%;
+    min-width: 0;
+    padding-block: 1rem;
+    border-block: var(--jury-rule);
+    overflow-wrap: anywhere;
+}
+.xjury-submission-meta > span {
+    display: grid;
+    grid-template-columns: 4.4rem minmax(0,1fr);
+    align-items: baseline;
+    gap: .5rem;
+}
+.xjury-submission-meta .xjury-field-label { color: var(--jury-muted); }
+.xjury-submission-meta .id-badge {
+    color: var(--jury-muted) !important;
+    background: var(--jury-head-bg) !important;
+    font-weight: 500;
+    font-size: .85rem;
+    max-width: 100%;
+    white-space: normal;
+}
+.xjury-submission-meta :is(.hostname, .filename) { white-space: normal; }
+.xjury-judging-head { margin-top: 1.5rem; margin-bottom: .65rem; }
+.xjury-judging-result { font-weight: 400; margin-inline-start: .6rem; font-size: 1rem; }
+.xjury-judging-result > span { font-variant: normal; }
+@media (max-width: 991.98px) {
+    .xjury-submission-meta { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 575.98px) {
+    .xjury-submission-meta { grid-template-columns: minmax(0,1fr); gap: .5rem; padding-block: .8rem; }
+}
+
+.xjury-run-results { margin: .6rem 0; }
+.xjury-verify p { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
+.xjury-verify #comment { flex: 1 1 12rem; min-width: 0; max-width: 30rem; }
+.xjury-content:has(.xjury-submission-head) .output_text { max-width: 100%; overflow-x: auto; }
+.xjury-content:has(.xjury-submission-head) .card-header .xjury-submission-actions { margin-top: .6rem; }

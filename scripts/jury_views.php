@@ -275,17 +275,53 @@ $views['base'] = [
 ];
 
 $views['submission'] = [
+    '{{- selectedJudging.result | printValidJuryResult -}}' => <<<'TWIG'
+{% if xmu_verdicts[selectedJudging.result] is defined %}
+                                    {% include 'xmu/partials/verdict.html.twig' with {verdict:xmu_verdicts[selectedJudging.result]} only %}
+                                {% else %}
+                                    {{ selectedJudging.result | printValidJuryResult }}
+                                {% endif %}
+TWIG,
+    'Judging is not ready yet!' => '评测尚未完成。',
+    'Note that this is a multi-pass problem, and only data of the failing pass is presented.' =>
+        '本题采用多轮评测，仅显示未通过的那一轮数据。',
+    ' (with 1 line of output)' => '（1 行输出）',
+    " (with ' ~ outputLines ~ ' lines of output)" => "（' ~ outputLines ~ ' 行输出）",
+    '<div class="mb-2">' . "\n            {# Display testcase results #}" =>
+        '<div class="xjury-run-results table-responsive">',
+    '{{ runsOutput[runIdx].metadata | printMetadata }}' =>
+        '{% if runsOutput[runIdx].metadata is not null %}{{ runsOutput[runIdx].metadata | printMetadata }}',
+    '{% if runsOutput[runIdx].metadata is not null %}' => '',
+    '<button type="button" class="btn btn-link" onclick="navigator.clipboard.writeText(' =>
+        '<button type="button" class="btn btn-link" aria-label="复制测试点目录" onclick="navigator.clipboard.writeText(',
+    "<div class=\"card\">\n        <div class=\"card-header\">\n            <h1 style=\"display: inline;\">" =>
+        "<div>\n        <div class=\"xjury-submission-head\">\n            <h1>",
+    '<div class="submission-summary mb-2">' => '<div class="xjury-submission-meta">',
+    "{% if not submission.importError %}\n                <div style=\"float: right;\">" =>
+        "{% if not submission.importError %}\n                <div class=\"xjury-submission-actions\">",
+    '<div class="mb-2">' . "\n                " . '<h3 style="display: inline;">' =>
+        '<div class="xjury-judging-head"><h3>',
+    '<span style="font-size: 70%; font-weight: normal;">' => '<span class="xjury-judging-result">',
+    '{{ submission.problem.timelimit * submission.language.timeFactor }}s' =>
+        '<span>{{ submission.problem.timelimit * submission.language.timeFactor }} s</span>',
+    "{{ submission.user | entityIdBadge('u') }}" =>
+        "{% if submission.user.externalid != submission.user.username %}{{ submission.user | entityIdBadge('u') }}{% endif %}",
+    '(ignored)' => '（已忽略）',
+    'This submission is not used during scoreboard calculations.' => '本次提交不计入榜单。',
+    '(external: {{ externalJudgement.result | printValidJuryResult }})' => '（外部结果 {{ externalJudgement.result | printValidJuryResult }}）',
+    ', on {{ judgehosts | printHosts }}' => '，评测机 {{ judgehosts | printHosts }}',
+    '&nbsp;[aborted]' => '（已中止）',
     '(resubmit of ' => '(原提交 ',
     '(resubmitted as' => '(重新提交为',
-    'title="Team:"' => 'title="选手或队伍"',
-    'title="User:"' => 'title="账号"',
-    'title="Contest:"' => 'title="比赛"',
-    'title="Problem:"' => 'title="题目"',
-    'title="Language:"' => 'title="语言"',
-    'title="Submittime:"' => 'title="提交时间"',
-    'title="Allowed runtime:"' => 'title="时间限制"',
-    'title="Source code:"' => 'title="源码"',
-    'title="External link:"' => 'title="外部链接"',
+    '<i class="fas fa-users" title="Team:"></i>' => '<span class="xjury-field-label">参赛者</span>',
+    '<i class="fas fa-user" title="User:"></i>' => '<span class="xjury-field-label">账号</span>',
+    '<i class="fas fa-trophy" title="Contest:"></i>' => '<span class="xjury-field-label">比赛</span>',
+    '<i class="fas fa-book-open" title="Problem:"></i>' => '<span class="xjury-field-label">题目</span>',
+    '<i class="fas fa-comments" title="Language:"></i>' => '<span class="xjury-field-label">语言</span>',
+    '<i class="fas fa-clock" title="Submittime:"></i>' => '<span class="xjury-field-label">提交时间</span>',
+    '<i class="fas fa-stopwatch" title="Allowed runtime:"></i>' => '<span class="xjury-field-label">时间限制</span>',
+    '<i class="fas fa-code" title="Source code:"></i>' => '<span class="xjury-field-label">源码</span>',
+    '<i class="fas fa-link" title="External link:"></i>' => '<span class="xjury-field-label">外部链接</span>',
     '<th scope="col">start</th>' => '<th scope="col">开始时间</th>',
     '<th scope="col">max runtime</th>' => '<th scope="col">最长用时</th>',
     '<th scope="col">judgehost</th>' => '<th scope="col">评测机</th>',

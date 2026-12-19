@@ -86,6 +86,39 @@ def check_problem_editor(page, root):
     assert page.get_by_label('题包（ZIP，最大 8 MB）', exact=True).count() == 1
 
 
+def check_problem_order(page):
+    picker = page.locator('.xmu-problem-picker')
+    if not picker.count():
+        return
+    rows = picker.locator('ol li')
+    search = picker.get_by_role('combobox')
+
+    def values():
+        shown = rows.evaluate_all('rows => rows.map(row => row.dataset.value)')
+        assert shown == page.locator('#search_problems').evaluate(
+            'el => new FormData(el.form).getAll(el.name)')
+        return shown
+
+    original = values()
+    if len(original) < 2:
+        return
+    for width in [320, 768, 1440]:
+        page.set_viewport_size({'width': width, 'height': 820})
+        assert picker.evaluate('el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth')
+        rows.first.locator('[data-dir="1"]').press('Enter')
+        assert values() == [original[1], original[0], *original[2:]]
+        rows.nth(1).locator('[data-dir="-1"]').press('Space')
+        assert values() == original
+    rows.last.locator('[data-dir="0"]').press('Enter')
+    assert values() == original[:-1]
+    search.fill('#' + original[-1] + '.')
+    search.press('ArrowDown')
+    assert search.get_attribute('aria-activedescendant') == 'xmu-pick-' + original[-1]
+    search.press('Enter')
+    assert values() == original
+    assert picker.get_by_role('listbox').is_hidden()
+
+
 def check(page, root, username, password, draft):
     page.set_default_timeout(8000)
     page.goto(root + '/login')
@@ -94,6 +127,7 @@ def check(page, root, username, password, draft):
     page.click('button#login')
     contest = f'{root}/team/manage/contests/{draft}'
     page.goto(contest + '/edit')
+    check_problem_order(page)
     remove = page.get_by_role('button', name='删除草稿')
     assert remove.evaluate('el => el.form.action') == contest + '/delete'
     assert page.locator('#submit_button').evaluate('el => el.form.action') == contest + '/edit'

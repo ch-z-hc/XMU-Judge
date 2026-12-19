@@ -391,8 +391,6 @@
         // 初始化 YbtOJ 原版 Semantic UI 下拉组件（恢复被 Bootstrap 5 在 DOMContentLoaded 覆盖的 $.fn.dropdown）。
         if (window.jQuery && typeof window.__suiDropdown === 'function') {
             window.jQuery.fn.dropdown = window.__suiDropdown;
-            window.jQuery('#search_problems').dropdown({ fullTextSearch: true });
-            if (window.initProblemOrder) document.querySelectorAll('#search_problems').forEach(initProblemOrder);
             window.jQuery('.xjury-shell .ui.dropdown:not(.xmu-action-menu)').dropdown({action: 'hide'});
             window.jQuery('#add_problem_dropdown').dropdown();
         }

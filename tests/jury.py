@@ -287,7 +287,30 @@ def check_views(page, visit):
             languages.select_option(value=original)
         toggle.press('Space')
         page.locator('#filter-card').wait_for(state='hidden')
+        links = page.locator('table.submissions-table tbody a[href^="/jury/submissions/"]')
+        if links.count():
+            href = links.first.get_attribute('href')
+            if href.split('?')[0].split('/')[-1].isdigit():
+                visit(href.removeprefix('/jury'))
+                check_submission_layout(page)
+                page.set_viewport_size({'width': 320, 'height': 568})
     page.set_viewport_size({'width': 1920, 'height': 1080})
+
+
+def check_submission_layout(page):
+    assert page.locator('.xjury-submission-meta').is_visible()
+    assert not page.locator('.xjury-submission-actions a > button').count()
+    for width in [320, 390, 768, 1280]:
+        page.set_viewport_size({'width': width, 'height': 800})
+        assert page.evaluate('''() => {
+            const controls = document.querySelectorAll(
+                '.xjury-submission-head a, .xjury-submission-actions .btn, .xjury-verify input, .xjury-judging-result'
+            )
+            return document.documentElement.scrollWidth <= innerWidth && [...controls].every(el => {
+                const r = el.getBoundingClientRect()
+                return !r.width || (r.left >= 0 && r.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1)
+            })
+        }'''), width
 
 
 def check_testcases(page):

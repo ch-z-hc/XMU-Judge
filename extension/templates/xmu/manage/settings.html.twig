@@ -37,12 +37,32 @@
             <span>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
           </label>
         {% elseif allProblems %}
-          <label for="search_problems">题目列表</label>
-          <select class="ui fluid search dropdown" multiple="" id="search_problems" name="problems[]">
+          <label for="search_problems">题目列表<span class="xmu-picked-count" aria-live="polite"></span></label>
+          <select multiple id="search_problems" name="problems[]">
             {% for item in allProblems %}
               <option value="{{ item.probid }}"{% if item.probid in selectedPids %} selected{% endif %}>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
             {% endfor %}
           </select>
+          <div class="xmu-problem-picker" hidden>
+            <div class="xmu-pick-search">
+              <div class="ui fluid left icon input">
+                <input id="xmu-pick-query" type="text" role="combobox" aria-controls="xmu-pick-results"
+                       aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="搜索题号或题目名称">
+                <i class="search icon" aria-hidden="true"></i>
+              </div>
+              <div id="xmu-pick-results" role="listbox" aria-label="可选题目" hidden></div>
+              <div role="status" hidden>没有匹配的题目</div>
+            </div>
+            <ol aria-label="已选题目"></ol>
+            <template>
+              <li>
+                <span></span>
+                {% for dir, action in {'-1':['上移','angle up'], '1':['下移','angle down'], '0':['移除','times']} %}
+                  <button type="button" data-dir="{{ dir }}" title="{{ action[0] }}"><i class="{{ action[1] }} icon" aria-hidden="true"></i></button>
+                {% endfor %}
+              </li>
+            </template>
+          </div>
         {% else %}
           <span class="xmu-fixed-choice">暂无可选题目</span>
         {% endif %}

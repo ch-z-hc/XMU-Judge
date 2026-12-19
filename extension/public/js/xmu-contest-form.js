@@ -127,6 +127,7 @@ document.addEventListener('show.bs.modal', event => {
 
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.xmu-contest-form-inline').forEach(initContestForm);
+    document.querySelectorAll('#search_problems').forEach(initProblemOrder);
 });
 
 const contestEditor = document.querySelector('.xmu-contest-form.contest-direct');
@@ -137,53 +138,133 @@ if (contestEditor) {
     new bootstrap.Modal(contestEditor).show();
 }
 
-// Semantic UI 按点击顺序显示标签，原生多选框默认按选项顺序提交。
+// 原生多选框按选项的 DOM 顺序提交，调整位置时同步移动选项。
 function initProblemOrder(select) {
-    const dropdown = select.closest('div.ui.dropdown');
-    if (!dropdown) return;
-    const labels = () => Array.from(dropdown.querySelectorAll(':scope > .label[data-value]'));
-    function renumber() {
-        const list = labels();
-        list.forEach((label, index) => {
-            let number = index + 1, prefix = '';
-            while (number) {
-                number--;
-                prefix = String.fromCharCode(65 + number % 26) + prefix;
-                number = Math.floor(number / 26);
-            }
-            label.dataset.letter = prefix;
-            if (!label.querySelector('button')) {
-                for (const direction of [-1, 1]) {
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.dataset.dir = String(direction);
-                    button.textContent = direction < 0 ? '←' : '→';
-                    button.setAttribute('aria-label', (direction < 0 ? '前移' : '后移') + ' #' + label.dataset.value);
-                    button.addEventListener('click', event => {
-                        event.stopPropagation();
-                        const items = labels();
-                        const neighbor = items[items.indexOf(label) + direction];
-                        if (!neighbor) return;
-                        if (direction < 0) neighbor.before(label);
-                        else neighbor.after(label);
-                        button.focus();
-                    });
-                    label.querySelector('.delete').before(button);
-                }
-            }
-            const prevBtn = label.querySelector('button[data-dir="-1"]');
-            const nextBtn = label.querySelector('button[data-dir="1"]');
-            if (prevBtn) prevBtn.disabled = index === 0;
-            if (nextBtn) nextBtn.disabled = index === list.length - 1;
-        });
+    const picker = select.parentNode.querySelector('.xmu-problem-picker');
+    const count = select.parentNode.querySelector('.xmu-picked-count');
+    const field = picker.querySelector('.xmu-pick-search');
+    const search = picker.querySelector('[role=combobox]');
+    const results = picker.querySelector('[role=listbox]');
+    const empty = picker.querySelector('[role=status]');
+    const list = picker.querySelector('ol');
+    const template = picker.querySelector('template');
+    const options = Array.from(select.options);
+    const indexed = new Map(options.map(option => [option.value, option]));
+    let active = -1;
+
+    function close() {
+        results.hidden = empty.hidden = true;
+        search.setAttribute('aria-expanded', 'false');
+        search.removeAttribute('aria-activedescendant');
+        active = -1;
     }
-    new MutationObserver(renumber).observe(dropdown, {childList: true});
-    renumber();
-    select.form.addEventListener('formdata', event => {
-        const selected = new Set(Array.from(select.selectedOptions, option => option.value));
-        const order = labels().map(label => label.dataset.value).filter(id => selected.delete(id));
-        if (selected.size) return;
-        event.formData.delete(select.name);
-        order.forEach(id => event.formData.append(select.name, id));
+
+    function showMatches() {
+        close();
+        const query = search.value.toLowerCase().trim();
+        const matches = options.filter(item => !item.selected && item.text.toLowerCase().includes(query));
+        results.replaceChildren(...matches.map(item => {
+            const row = document.createElement('div');
+            row.id = 'xmu-pick-' + item.value;
+            row.dataset.value = item.value;
+            row.setAttribute('role', 'option');
+            row.textContent = item.text;
+            return row;
+        }));
+        results.scrollTop = 0;
+        results.hidden = !matches.length;
+        empty.hidden = !!matches.length;
+
+        search.setAttribute('aria-expanded', String(!!matches.length));
+    }
+
+    function render() {
+        const selected = Array.from(select.selectedOptions);
+        list.replaceChildren(...selected.map((item, index) => {
+            const row = template.content.firstElementChild.cloneNode(true);
+            row.dataset.value = item.value;
+            row.querySelector('span').textContent = item.text;
+            for (const button of row.querySelectorAll('button')) {
+                button.setAttribute('aria-label', button.title + ' #' + item.value);
+                button.disabled = (button.dataset.dir === '-1' && index === 0) ||
+                    (button.dataset.dir === '1' && index === selected.length - 1);
+            }
+            return row;
+        }));
+        field.hidden = selected.length === options.length;
+        count.textContent = selected.length ? '（' + selected.length + '）' : '';
+    }
+
+    function add(row) {
+        const item = indexed.get(row.dataset.value);
+        if (item.selected) return;
+        item.selected = true;
+        select.append(item);
+        search.value = '';
+        search.focus();
+        close();
+        select.dispatchEvent(new Event('change', {bubbles: true}));
+        list.scrollTop = list.scrollHeight;
+        if (field.hidden) list.lastElementChild.querySelector('button:not(:disabled)').focus();
+    }
+
+    search.addEventListener('input', showMatches);
+    search.addEventListener('focus', showMatches);
+    search.addEventListener('click', showMatches);
+    search.addEventListener('blur', close);
+    results.addEventListener('mousedown', event => event.preventDefault());
+    results.addEventListener('click', event => {
+        const row = event.target.closest('[role=option]');
+        if (row) add(row);
     });
+    search.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape') return close();
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            if (!results.hidden && (active >= 0 || results.childElementCount === 1)) {
+                add(results.children[Math.max(active, 0)]);
+            }
+            return;
+        }
+        if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        if (results.hidden) showMatches();
+        const rows = results.children;
+        if (!rows.length) return;
+        rows[active]?.removeAttribute('aria-selected');
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        active = active < 0 ? (step > 0 ? 0 : rows.length - 1) : (active + step + rows.length) % rows.length;
+        rows[active].setAttribute('aria-selected', 'true');
+        search.setAttribute('aria-activedescendant', rows[active].id);
+        rows[active].scrollIntoView({block: 'nearest'});
+    });
+
+    list.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || button.disabled) return;
+        const row = button.closest('li');
+        const item = indexed.get(row.dataset.value);
+        const index = Array.from(list.children).indexOf(row);
+        const step = Number(button.dataset.dir);
+        if (step) {
+            const neighbor = select.selectedOptions[index + step];
+            if (step < 0) neighbor.before(item);
+            else neighbor.after(item);
+        } else {
+            item.selected = false;
+        }
+        select.dispatchEvent(new Event('change', {bubbles: true}));
+        const target = list.children[index + step] || list.lastElementChild;
+        if (!target) return search.focus();
+        const next = target.querySelector('button[data-dir="' + step + '"]');
+        (next.disabled ? target.querySelector('button:not(:disabled)') : next).focus();
+    });
+
+    select.addEventListener('change', render);
+    window.addEventListener('pageshow', render);
+    select.labels[0].htmlFor = search.id;
+    select.hidden = true;
+    picker.hidden = false;
+    render();
 }

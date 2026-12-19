@@ -9,8 +9,6 @@
 .xmu-contest-settings .xmu-page-actions { margin-top: 1.4rem; }
 .xmu-contest-settings .xmu-page-heading .xmu-page-actions { margin: 0; }
 .xmu-contest-settings .xmu-page-actions [form=remove-draft] { margin-left: auto; }
-.xmu-contest-settings .ui.form .dropdown .label { white-space: normal; overflow-wrap: anywhere; }
-.xmu-contest-settings .ui.form .dropdown .menu .item { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 575.98px) {
     .xmu-contest-settings .ui.form .xmu-schedule-fields { grid-template-columns: minmax(0, 1fr); }
     .xmu-contest-settings .xmu-page-actions .ui.button:not(.labeled) { padding-inline: .85rem; }
@@ -55,25 +53,74 @@
 #contest-calendar button[aria-current="date"]:not([aria-pressed="true"]) { font-weight: 700; color: #1678c2; box-shadow: inset 0 0 0 1px #85b7d9; }
 #contest-calendar button[aria-pressed="true"] { background: #2185d0; color: #fff; font-weight: 600; border-radius: 3px; }
 
-.xmu-contest-form .dropdown .label[data-letter]::before {
-    content: attr(data-letter);
-    margin-inline-end: .6em;
-    font-weight: 700;
-    color: #175a97;
+.xmu-contest-settings .ui.form #search_problems[hidden] { display: none; }
+.xmu-picked-count { color: #60758a; font-weight: 400; }
+.xmu-pick-search { position: relative; }
+.xmu-pick-search :is([role=listbox], [role=status]) {
+    position: absolute;
+    z-index: 20;
+    inset-inline: 0;
+    top: calc(100% + .25rem);
+    max-height: min(17rem, 36vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: white;
+    border: 1px solid #d9e1e8;
+    border-radius: .3rem;
+    box-shadow: 0 3px 10px rgba(34, 36, 38, .12);
 }
-.xmu-contest-form .dropdown .label button {
+.xmu-pick-search :is([role=option], [role=status]) { padding: .7rem 1rem; overflow-wrap: anywhere; }
+.xmu-pick-search [role=status] { color: #637589; }
+.xmu-pick-search [role=option] { cursor: pointer; }
+.xmu-pick-search [role=option]:is(:hover, [aria-selected]) { background: #eef5fb; color: #155e9a; }
+.xmu-problem-picker ol {
+    counter-reset: problem;
+    list-style: none;
+    padding: 0;
+    margin: .4rem 0 0;
+    max-height: min(16.5rem, 42vh);
+    overflow-y: auto;
+    scroll-padding: .25rem;
+}
+.xmu-problem-picker ol:empty { display: none; }
+.xmu-problem-picker li {
+    counter-increment: problem;
+    display: flex;
+    gap: .2rem;
+    align-items: center;
+    padding-block: .15rem;
+    border-bottom: 1px solid #e3e9ef;
+}
+.xmu-problem-picker li:is(:hover, :focus-within) { background: #f7f9fb; }
+.xmu-problem-picker li::before {
+    content: counter(problem, upper-alpha);
+    flex: 0 0 2.5rem;
+    color: #175a97;
+    font-weight: 700;
+    text-align: center;
+}
+.xmu-problem-picker li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.xmu-problem-picker button {
+    display: grid;
+    place-items: center;
+    width: 2.35rem;
+    height: 2.35rem;
+    padding: 0;
     border: 0;
     background: transparent;
-    font-size: 1rem;
-    padding: .17rem .45rem;
-    color: #244c72;
-    border-radius: 2px;
+    border-radius: .25rem;
+    color: #526c83;
     cursor: pointer;
-    transition: background-color .12s ease, opacity .12s ease;
 }
-.xmu-contest-form .dropdown .label button:hover:not(:disabled) { background: #fff; }
-.xmu-contest-form .dropdown .label button:focus-visible { outline: 2px solid #2185d0; outline-offset: 1px; }
-.xmu-contest-form .dropdown .label button:disabled { opacity: .35; cursor: default; pointer-events: none; }
+.xmu-problem-picker button .icon { margin: 0; }
+.xmu-problem-picker button .angle { font-size: 1.25rem; }
+.xmu-problem-picker button:disabled { color: #c7d2dd; cursor: default; }
+.xmu-problem-picker button:enabled:hover { color: #166cae; background: #e9f3fb; }
+.xmu-problem-picker button[data-dir="0"]:hover { color: #b22727; background: #fff0f0; }
+.xmu-problem-picker button:focus-visible { outline: 2px solid #2185d0; outline-offset: -2px; }
+@media (pointer: coarse) {
+    .xmu-problem-picker button { width: 2.8rem; height: 2.8rem; }
+}
 .xmu-check-languages { margin-block: .75rem; overflow-wrap: anywhere; }
 .xmu-check-languages summary { color: #1769aa; cursor: pointer; }
 .xmu-check-languages summary:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
