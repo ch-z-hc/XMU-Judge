@@ -243,7 +243,14 @@ def check_views(page, visit):
             tables.every(table => Array.from(table.rows).slice(1).every(row => {
                 const key = row.cells[table.classList.contains('xjury-attempts') ? 6 : 5];
                 const rect = key.getBoundingClientRect();
-                return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth;
+                const links = [...row.querySelectorAll('a[href]:not(.btn)')];
+                const primary = links.filter(a => a.tabIndex >= 0);
+                const actions = [...row.querySelectorAll('.btn')];
+                return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth
+                    && primary.length === 1 && primary[0].closest('td') === row.cells[0]
+                    && links.every(a => a.href === primary[0].href)
+                    && actions.every(a => a.tabIndex >= 0 && a.offsetWidth >= 48 && a.offsetHeight >= 34
+                        && a.scrollWidth <= a.clientWidth + 1 && a.getAttribute('aria-label')?.includes(a.innerText.trim()));
             }))'''), path
         if path == '/clarifications':
             assert page.locator('.xjury-empty').count() <= 1
@@ -289,6 +296,29 @@ def check_views(page, visit):
         page.locator('#filter-card').wait_for(state='hidden')
         links = page.locator('table.submissions-table tbody a[href^="/jury/submissions/"]')
         if links.count():
+            # 与自动刷新一样替换整段内容。认领按钮变化时，焦点回到原记录。
+            assert page.evaluate('''() => {
+                const box = document.querySelector('[data-ajax-refresh-target]');
+                const link = box.querySelector('a.xjury-record');
+                const row = link.closest('tr');
+                const action = row.querySelector('a.btn');
+                (action || link).focus();
+                (action || link).scrollIntoView({block: 'center', behavior: 'instant'});
+                const top = document.activeElement.getBoundingClientRect().top;
+                window[box.dataset.ajaxRefreshBefore]();
+                const next = row.cloneNode(true);
+                next.querySelector('a.btn')?.setAttribute('href', '?changed');
+                const extra = row.cloneNode(true);
+                extra.querySelector('a.xjury-record').href = '?new';
+                row.replaceWith(extra, next);
+                window[box.dataset.ajaxRefreshAfter]();
+                const restored = document.activeElement === next.querySelector('a.xjury-record')
+                    && document.activeElement.href === link.href
+                    && Math.abs(document.activeElement.getBoundingClientRect().top - top) <= 2;
+                extra.remove();
+                next.replaceWith(row);
+                return restored;
+            }''')
             href = links.first.get_attribute('href')
             if href.split('?')[0].split('/')[-1].isdigit():
                 visit(href.removeprefix('/jury'))

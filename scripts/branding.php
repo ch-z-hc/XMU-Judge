@@ -428,6 +428,7 @@ foreach ($changes as $view => $replacements) {
             ' title="rank"', ' title="{{ score.team.effectiveName }}"' => 2,
             '>rank</th>' => 2,
             '>score</th>' => 3,
+            '<a href="{{ link }}"' => $view === 'jury/partials/submission_list' ? 13 : 12,
             $nameHeading, "path('team_team', {teamId: score.team.teamid})", '{%- if submission.submittime >= submission.contest.endtime %}' => 2,
             '<div class="d-flex flex-row">' => 3,
             ' by the external CCS', '| max:', '| sum:', 'key: "Runtime"' => 2,

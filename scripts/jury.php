@@ -230,6 +230,13 @@ TWIG,
         'value="{{ buttonText }}"' => "value=\"{{ isRestart ? '重新评测' : '确认重判' }}\"",
     ],
     'jury/partials/submission_list' => [
+        // 同一行的各列都可点击。键盘只需停在编号和独立操作上。
+        '<a href="{{ link }}"' => '<a href="{{ link }}" tabindex="-1"',
+        '<a href="{{ link }}">
+                        s{{ submission.submitid }}' => '<a href="{{ link }}" class="xjury-record" aria-label="提交 s{{ submission.submitid }}">
+                        s{{ submission.submitid }}',
+        '{{ verified }}</a>' =>
+            '{% if not submission.valid %}<span class="xjury-ignored">已忽略</span>{% endif %}{{ verified }}</a>',
         '<div class="alert alert-warning">No submissions</div>' => "{% include 'xmu/partials/jury_empty.html.twig' with {message:'暂无提交', icon:'file'} only %}",
         '{{ submissionCounts.total }} submitted' => '提交 {{ submissionCounts.total }}',
         '{{ submissionCounts.correct }} correct' => '通过 {{ submissionCounts.correct }}',
@@ -247,17 +254,27 @@ TWIG,
         '>by</th>' => '>核验人</th>', '>test results</th>' => '>测试点结果</th>',
         "set verified = 'yes'" => "set verified = '已核验'", "set verified = 'no'" => "set verified = '待核验'",
         "set verified = 'claimed'" => "set verified = '已认领'",
+        '{%- for submission in submissions %}' => <<<'TWIG'
+{% set verdicts = xmu_verdicts|merge({
+            queued: {cls:'waiting', label:'Queued', icon:'hourglass half'},
+            judging: {cls:'judging', label:'Judging', icon:'sync'}
+        }) %}
+        {%- for submission in submissions %}
+TWIG,
         // 普通判定沿用前台图标，逾时、重判、外部结果和仍在运行的测试点保留 DOMjudge 的复合提示。
         '{{ submission | printValidJurySubmissionResult }}' => <<<'TWIG'
 {% set result = submission|printValidJurySubmissionResult(false) %}
                         {% if rejudging is not defined and not showExternalResult and not submission.stillBusy
-                            and submission.submittime <= submission.contest.endtime and xmu_verdicts[result] is defined %}
-                            {% include 'xmu/partials/verdict.html.twig' with {verdict:xmu_verdicts[result]} only %}
+                            and submission.submittime <= submission.contest.endtime and verdicts[result] is defined %}
+                            {% include 'xmu/partials/verdict.html.twig' with {verdict:verdicts[result]} only %}
                         {% else %}
                             {{ submission|printValidJurySubmissionResult }}
                         {% endif %}
 TWIG,
-        '>claim</a>' => '>认领</a>', '>unclaim</a>' => '>取消认领</a>',
+        'class="btn btn-outline-secondary btn-sm"' => 'class="btn btn-outline-primary btn-sm showlink"',
+        'class="btn btn-info btn-sm"' => 'class="btn btn-outline-secondary btn-sm showlink"',
+        '>claim</a>' => ' aria-label="认领提交 s{{ submission.submitid }}">认领</a>',
+        '>unclaim</a>' => ' aria-label="取消认领提交 s{{ submission.submitid }}">取消认领</a>',
         '<table class="data-table table table-hover table' => '<div class="table-responsive"><table class="w-100 data-table table table-hover table',
         '</table>' => '</table></div>',
     ],
@@ -296,6 +313,9 @@ TWIG,
         "        source files\n" => '',
     ],
     'jury/partials/clarification_list' => [
+        '<a href="{{ link }}"' => '<a href="{{ link }}" tabindex="-1"',
+        '<a href="{{ link }}">{{ clarification.clarid }}' =>
+            '<a href="{{ link }}" class="xjury-record" aria-label="答疑 #{{ clarification.clarid }}">{{ clarification.clarid }}',
         '>external ID</th>' => '>外部 ID</th>', '>contest</th>' => '>比赛</th>', '>time</th>' => '>时间</th>',
         '{{ direction }}' => "{{ direction == 'from' ? '发件人' : '收件人' }}",
         '>subject</th>' => '>主题</th>', '>text</th>' => '>内容</th>',
@@ -304,8 +324,13 @@ TWIG,
         'problem {{ clarification.contestProblem' => '题目 {{ clarification.contestProblem',
         "categories[clarification.category]|default('general')" => "{'General issue':'一般问题', 'Technical issue':'技术问题'}[categories[clarification.category]|default('')]|default(categories[clarification.category]|default('一般问题'))",
         "\n                        general\n" => "\n                        一般问题\n",
-        'title="is answered"' => 'title="已回复"', 'title="not answered"' => 'title="未回复"',
-        'title="claimed"' => 'title="已认领"', '>Claim</button>' => '>认领</button>', '>Unclaim</button>' => '>取消认领</button>',
+        '<i class="fas fa-check" title="is answered"></i>' => '已回复',
+        '<i class="fas fa-times" title="not answered"></i>' => '未回复',
+        '<i class="fas fa-user-lock" title="claimed"></i>' => '已认领',
+        'class="btn btn-outline-success btn-sm">Claim</button>' =>
+            'class="btn btn-outline-primary btn-sm" aria-label="认领答疑 #{{ clarification.clarid }}">认领</button>',
+        'class="btn btn-outline-success btn-sm">Unclaim</button>' =>
+            'class="btn btn-outline-secondary btn-sm" aria-label="取消认领答疑 #{{ clarification.clarid }}">取消认领</button>',
         '<div class="table-wrapper">' => '<div class="table-wrapper table-responsive d-block">',
         'style="width:auto"' => 'style="width:100%"',
     ],

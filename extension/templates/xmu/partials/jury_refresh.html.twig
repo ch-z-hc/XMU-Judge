@@ -33,4 +33,34 @@ if (target) {
         if (position) board()?.scrollTo(...position);
     };
 }
+{% elseif app.request.attributes.get('_route') == 'jury_submissions' %}
+const target = content.querySelector('[data-ajax-refresh-target]');
+if (target) {
+    target.dataset.ajaxRefreshBefore = 'xmuSaveSubmissionFocus';
+    target.dataset.ajaxRefreshAfter = 'xmuRestoreSubmissionFocus';
+    let focus, left;
+    window.xmuSaveSubmissionFocus = () => {
+        left = target.querySelector('.table-responsive')?.scrollLeft;
+        const active = document.activeElement;
+        const id = active.closest('.submissions-table tr')?.querySelector('a.xjury-record');
+        focus = id && target.contains(id) ? {
+            id: id.href, link: active.href, index: id.closest('tr').sectionRowIndex,
+            top: active.getBoundingClientRect().top
+        } : null;
+    };
+    window.xmuRestoreSubmissionFocus = () => {
+        if (left) target.querySelector('.table-responsive')?.scrollTo(left, 0);
+        if (!focus || document.activeElement !== document.body) return;
+        const ids = Array.from(target.querySelectorAll('a.xjury-record'));
+        const id = ids.find(a => a.href === focus.id);
+        // 认领状态变化后，只能回到编号，不能把焦点交给相反的操作。
+        const action = id && Array.from(id.closest('tr').querySelectorAll('a.btn')).find(a => a.href === focus.link);
+        const next = action || id || ids[Math.min(focus.index, ids.length - 1)] || content.querySelector('#filter-toggle');
+        if (!next) return;
+        next.focus({preventScroll: true});
+        if (focus.top >= 0 && focus.top < innerHeight) {
+            window.scrollBy({top: next.getBoundingClientRect().top - focus.top, behavior: 'instant'});
+        }
+    };
+}
 {% endif %}
