@@ -944,6 +944,21 @@ def check(page, root, username, password):
         visit(path)
         centered(page.locator('.xjury-page form').first)
 
+    visit('/auditlog')
+    log = page.locator('.xjury-log')
+    if log.count():
+        action = log.locator('tbody tr').first.locator('td').last
+        action.evaluate("td => td.append('test'.repeat(50))")
+        for width in [320, 390, 768, 1280]:
+            page.set_viewport_size({'width': width, 'height': 800})
+            assert log.evaluate('el => el.scrollWidth <= el.parentElement.clientWidth + 1'), width
+            assert action.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+            if width < 768:
+                assert action.evaluate('td => td.clientWidth > td.closest("tr").clientWidth * .9')
+        for pager in page.locator('.xjury-pager').all():
+            assert pager.locator('[aria-current=page]').count() == 1
+            assert pager.locator('.xjury-page-number').count() <= 6
+
     visit('/problems/add')
     for field in ['#problem_name', '#problem_timelimit']:
         assert page.locator(field).evaluate('el => !el.value && el.validity.valueMissing')

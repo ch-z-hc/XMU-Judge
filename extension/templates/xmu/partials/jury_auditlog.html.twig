@@ -1,0 +1,51 @@
+{% set pager = {route:'jury_auditlog', label:'操作日志分页', current:thisPage, last:maxPages} %}
+{% if maxPages > 1 %}
+  <div class="xjury-log-toolbar">
+    {% if showAll %}
+      <a class="xjury-page-btn" href="{{ path('jury_auditlog') }}">分页显示</a>
+    {% else %}
+      {% include 'xmu/partials/jury_pager.html.twig' with pager only %}
+      <a class="xjury-page-btn" href="{{ path('jury_auditlog', {showAll:true}) }}">显示全部</a>
+    {% endif %}
+  </div>
+{% endif %}
+{% if auditlog %}
+  <table class="table table-hover xjury-log" aria-label="操作日志">
+    <thead>
+      <tr>
+        <th scope="col">编号</th>
+        <th scope="col">时间</th>
+        <th scope="col">账号</th>
+        <th scope="col">比赛</th>
+        <th scope="col">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in auditlog %}
+        {% set item = entry.data %}
+        <tr>
+          <td>{{ item.id.value }}</td>
+          <td title="{{ item.when.title }}">{{ item.when.sortvalue|printtime('Y-m-d H:i:s') }}</td>
+          <td>{{ item.who.value|default('—') }}</td>
+          <td>
+            {%- if item.where.link is defined -%}
+              <a href="{{ item.where.link }}">{{ item.where.value }}</a>
+            {%- endif -%}
+          </td>
+          <td>
+            {%- if item.what.link is defined -%}
+              <a href="{{ item.what.link }}">{{ item.what.value }}</a>
+            {%- else -%}
+              {{ item.what.value }}
+            {%- endif -%}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if not showAll and maxPages > 1 %}
+    {% include 'xmu/partials/jury_pager.html.twig' with pager only %}
+  {% endif %}
+{% else %}
+  {% include 'xmu/partials/jury_empty.html.twig' with {message:'暂无操作日志', icon:'file'} only %}
+{% endif %}

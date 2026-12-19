@@ -38,33 +38,10 @@
     } only %}
   </div>
 
-  {% if list.pages > 1 %}
-    {% set params = list.division ? {division:list.division} : {} %}
-    {% set cur = list.page %}
-    {% set last = list.pages %}
-    <nav class="xjury-pager" aria-label="比赛分页">
-      {% if cur > 1 %}
-        <a class="xjury-page-btn" href="{{ path('jury_index', cur > 2 ? params|merge({page: cur - 1}) : params) }}" aria-label="上一页">‹</a>
-      {% endif %}
-      {% set prevShown = 0 %}
-      {% for p in 1..last %}
-        {% if p == 1 or p == last or (p >= cur - 2 and p <= cur + 2) %}
-          {% if prevShown and p > prevShown + 1 %}
-            <span class="xjury-page-ellipsis" aria-hidden="true">…</span>
-          {% endif %}
-          {% if p == cur %}
-            <span class="xjury-page-btn is-current" aria-current="page">{{ p }}</span>
-          {% else %}
-            <a class="xjury-page-btn" href="{{ path('jury_index', p > 1 ? params|merge({page: p}) : params) }}">{{ p }}</a>
-          {% endif %}
-          {% set prevShown = p %}
-        {% endif %}
-      {% endfor %}
-      {% if cur < last %}
-        <a class="xjury-page-btn" href="{{ path('jury_index', params|merge({page: cur + 1})) }}" aria-label="下一页">›</a>
-      {% endif %}
-    </nav>
-  {% endif %}
+  {% include 'xmu/partials/jury_pager.html.twig' with {
+    route:'jury_index', label:'比赛分页', current:list.page, last:list.pages,
+    params:list.division ? {division:list.division} : {}
+  } only %}
 {% endif %}
 
 {% include 'xmu/partials/jury_tools.html.twig' with {compact: false} %}

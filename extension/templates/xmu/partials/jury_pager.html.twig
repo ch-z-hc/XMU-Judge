@@ -1,0 +1,23 @@
+{% if last > 1 %}
+  {% set params = params|default({}) %}
+  {% set start = max(1, min(current, last) - 2) %}
+  {% set end = min(last, current + 2) %}
+  <nav class="xjury-pager" aria-label="{{ label }}">
+    {% if current > 1 %}
+      <a class="xjury-page-btn" href="{{ path(route, current > 2 ? params|merge({page: current - 1}) : params) }}" aria-label="上一页" rel="prev">‹</a>
+    {% endif %}
+    {% for page in (start > 1 ? [1] : [])|merge(range(start, end))|merge(end < last ? [last] : []) %}
+      {% if not loop.first and ((page == start and start > 2) or (page == last and end < last - 1)) %}
+        <span class="xjury-page-ellipsis" aria-hidden="true">…</span>
+      {% endif %}
+      {% if page == current %}
+        <span class="xjury-page-btn is-current" aria-current="page">{{ page }}<span class="d-sm-none"> / {{ last }}</span></span>
+      {% else %}
+        <a class="xjury-page-btn xjury-page-number" href="{{ path(route, page > 1 ? params|merge({page: page}) : params) }}">{{ page }}</a>
+      {% endif %}
+    {% endfor %}
+    {% if current < last %}
+      <a class="xjury-page-btn" href="{{ path(route, params|merge({page: current + 1})) }}" aria-label="下一页" rel="next">›</a>
+    {% endif %}
+  </nav>
+{% endif %}

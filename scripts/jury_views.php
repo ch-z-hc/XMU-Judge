@@ -122,7 +122,9 @@ $views['partials/balloon_list'] = [
 ];
 
 $views['auditlog'] = [
-    'show all' => '显示全部',
+    $section('auditlog', '{% block extrahead %}', '{% block content %}') => '',
+    $section('auditlog', '{% if maxPages > 1 %}', '{% endblock %}') =>
+        "{% include 'xmu/partials/jury_auditlog.html.twig' %}\n",
 ];
 
 $views['clarification'] += [
