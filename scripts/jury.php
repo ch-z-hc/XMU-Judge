@@ -1050,18 +1050,9 @@ $pages['jury/analysis/contest_overview'] += [
     'table tr a {' => '.xjury-analysis table tr a {',
 ];
 $pages['jury/analysis/languages'] += [
-    '{{ language.team_count }} team{% if language.team_count != 1 %}s{% endif %}' => '{{ language.team_count }} 支队伍',
-    "</i> Show\n" => "</i> 查看队伍\n", "</i> Hide'" => "</i> 收起队伍'", "</i> Show'" => "</i> 查看队伍'",
-    '<table class="table table-striped table-hover">' => '<div class="table-responsive"><table class="table table-striped table-hover">',
-    '</table>' => '</table></div>',
-    '<td colspan="2">Team</td>' => '<th scope="colgroup" colspan="2">队伍</th>',
-    '<td>Number of solved problems in {{ language.name }}</td>' => '<th scope="col">通过题数</th>',
-    '<td>Total attempts in {{ language.name }}</td>' => '<th scope="col">提交次数</th>',
-    $section('analysis/languages', '{{ language.total }} total submission', '<br/>') =>
-        '提交 {{ language.total }} 次，尝试 {{ language.problems_attempted_count }} 道题',
-    $section('analysis/languages', '{{ language.solved }} submission', '<br/>') =>
-        '通过 {{ language.solved }} 次，解决 {{ language.problems_solved_count }} 道题',
-    $section('analysis/languages', '{{ language.not_solved }} submission', '<br />') => '未通过 {{ language.not_solved }} 次',
+    $section('analysis/languages', '<div class="row">', '{% endblock %}') =>
+        "{% include 'xmu/partials/jury_language_stats.html.twig' %}\n",
+    $section('analysis/languages', '{% block extrafooter %}', '{% endblock %}') . '{% endblock %}' => '',
 ];
 
 $pages['jury/analysis/problem'] += [

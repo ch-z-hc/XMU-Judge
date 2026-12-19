@@ -989,6 +989,27 @@ def check(page, root, username, password):
         for width in [320, 768, 1280]:
             page.set_viewport_size({'width': width, 'height': 844})
             assert page.evaluate('Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) <= innerWidth'), width
+        visit('/analysis/languages')
+        stats = page.locator('.xjury-language-stats')
+        if stats.count():
+            assert not stats.locator('> tbody > tr.text-muted button').count()
+            controls = stats.locator('button[aria-controls]')
+            if controls.count():
+                button = controls.first
+                detail = page.locator('#' + button.get_attribute('aria-controls'))
+                assert detail.is_hidden()
+                button.press('Enter')
+                page.locator('#' + button.get_attribute('aria-controls') + '.show').wait_for()
+                assert detail.locator('dd a').evaluate_all('links => new Set(links.map(a => a.href)).size === links.length')
+                assert detail.locator('table tbody tr').count() == button.evaluate("b => Number(b.closest('tr').cells[1].textContent)")
+                team = detail.locator('th[scope=row] a').first
+                team.evaluate("a => a.append('LongTeamName'.repeat(6))")
+                for width in [320, 390, 768, 1280]:
+                    page.set_viewport_size({'width': width, 'height': 844})
+                    assert stats.evaluate('el => el.parentElement.getBoundingClientRect().right <= innerWidth'), width
+                    assert team.evaluate('a => a.scrollWidth <= a.clientWidth + 1'), width
+                button.press('Space')
+                detail.wait_for(state='hidden')
         page.set_viewport_size({'width': 768, 'height': 1024})
         visit('/scoreboard')
     # 模拟定时刷新替换宽榜单，不能把评委带回左上角。

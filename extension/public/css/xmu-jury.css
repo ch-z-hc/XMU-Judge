@@ -1476,6 +1476,51 @@ html:has(.xjury-config) { scroll-behavior: auto; }
 .xjury-content .xjury-analysis-filter label { margin: 0; }
 .xjury-analysis-filter input:checked + label { background: #1979bd; color: white; }
 .xjury-analysis-filter input:focus-visible + label { outline: 2px solid #1769aa; }
+.xjury-language-stats { margin-top: 1rem; font-variant-numeric: tabular-nums; }
+.xjury-language-stats :is(th, td) { text-align: center; vertical-align: middle; }
+.xjury-language-stats th:first-child { text-align: left; overflow-wrap: anywhere; }
+.xjury-language-stats th[scope=row] { white-space: normal; }
+.xjury-language-stats > tbody > tr > th { width: 26%; min-width: 6rem; }
+.xjury-language-stats .xjury-lang-name { display: block; padding-inline-start: 1.35rem; font-weight: 400; }
+.xjury-language-stats .xjury-lang-active:hover { background: var(--jury-surface); }
+.xjury-language-stats button {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    width: 100%;
+    padding: .7rem 0;
+    color: var(--jury-blue);
+    text-align: left;
+    background: none;
+    border: 0;
+    font: inherit;
+}
+.xjury-language-stats button span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.xjury-language-stats button i { flex: 0 0 .7rem; font-size: .8rem; }
+.xjury-language-stats button[aria-expanded=true] i { transform: rotate(90deg); }
+.xjury-language-stats :is(button, a):focus-visible { outline: 2px solid var(--jury-blue); outline-offset: 1px; }
+.xjury-content .table.xjury-language-stats > tbody > tr.xjury-lang-active > th { padding-block: 0; }
+.xjury-content .table.xjury-language-stats > tbody > tr > td[colspan] { padding: 0; border: 0; text-align: left; }
+.xjury-language-stats dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    align-items: baseline;
+    gap: .4rem 1rem;
+    margin: 0;
+    padding: .8rem .6rem;
+    background: var(--jury-surface);
+}
+.xjury-language-stats dd { display: flex; flex-wrap: wrap; gap: .15rem; margin: 0; }
+.xjury-language-stats dd a { display: inline-flex; align-items: center; padding: .3rem; }
+.xjury-language-stats .table { margin-bottom: 0; }
+.xjury-language-stats .table th[scope=row] { font-weight: 400; }
+.xjury-language-stats .table th[scope=row] a { display: block; padding-block: .3rem; }
+.xjury-language-stats .table th:not(:first-child) { width: 20%; white-space: nowrap; }
+@media (max-width: 575.98px) {
+    .xjury-content .xjury-language-stats.table :is(th, td) { padding-inline: .3rem; font-size: .93rem; }
+    .xjury-language-stats > tbody > tr > th { width: 34%; }
+    .xjury-language-stats > thead th { white-space: nowrap; }
+}
 .xjury-content .xjury-analysis .card-header {
     display: flex;
     flex-wrap: wrap;

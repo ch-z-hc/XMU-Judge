@@ -1,0 +1,91 @@
+{% if languages is empty %}
+  {% include 'xmu/partials/jury_empty.html.twig' with {message:'暂无编程语言', icon:'code'} only %}
+{% else %}
+  <div class="table-responsive">
+    <table class="table xjury-language-stats" aria-label="编程语言统计">
+      <thead>
+        <tr>
+          <th scope="col">语言</th>
+          <th scope="col">队伍<span class="d-none d-sm-inline">数</span></th>
+          <th scope="col">提交<span class="d-none d-sm-inline">次数</span></th>
+          <th scope="col">通过<span class="d-none d-sm-inline">次数</span></th>
+          <th scope="col">未通过<span class="d-none d-sm-inline">次数</span></th>
+          <th scope="col" class="d-none d-sm-table-cell">尝试题数</th>
+          <th scope="col" class="d-none d-sm-table-cell">通过题数</th>
+        </tr>
+      </thead>
+      {% for language in languages %}
+        {% set panel = 'xjury-lang-' ~ loop.index %}
+        <tbody>
+          <tr class="{{ language.total ? 'xjury-lang-active' : 'text-muted' }}">
+            <th scope="row">
+              {% if language.total %}
+                <button type="button" data-bs-toggle="collapse" data-bs-target="#{{ panel }}"
+                        aria-expanded="false" aria-controls="{{ panel }}">
+                  <i class="fas fa-chevron-right" aria-hidden="true"></i>
+                  <span>{{ language.name }}</span><span class="visually-hidden"> 的题目和队伍</span>
+                </button>
+              {% else %}
+                <span class="xjury-lang-name">{{ language.name }}</span>
+              {% endif %}
+            </th>
+            <td>{{ language.team_count }}</td>
+            <td>{{ language.total }}</td>
+            <td>{{ language.solved }}</td>
+            <td>{{ language.not_solved }}</td>
+            <td class="d-none d-sm-table-cell">{{ language.problems_attempted_count }}</td>
+            <td class="d-none d-sm-table-cell">{{ language.problems_solved_count }}</td>
+          </tr>
+          {% if language.total %}
+            <tr>
+              <td colspan="7">
+                <div id="{{ panel }}" class="collapse">
+                  {% set tried = language.problems_attempted %}
+                  {% set passed = language.problems_solved %}
+                  {% set groups = {
+                    '已通过':problems|filter(p => passed[p.probid] is defined),
+                    '尝试未过':problems|filter(p => tried[p.probid] is defined and passed[p.probid] is not defined),
+                    '未尝试':problems|filter(p => tried[p.probid] is not defined)
+                  } %}
+                  <dl>
+                    {% for label, group in groups|filter(g => g is not empty) %}
+                      <dt>{{ label }} {{ group|length }} 题</dt>
+                      <dd>
+                        {% for problem in group %}
+                          <a href="{{ path('jury_problem', {probId:problem.probid}) }}"
+                             title="{{ problem.problem.name }}">{{ problem|problemBadge }}</a>
+                        {% endfor %}
+                      </dd>
+                    {% endfor %}
+                  </dl>
+                  <table class="table table-hover" aria-label="{{ language.name }} 队伍统计">
+                    <thead>
+                      <tr>
+                        <th scope="col">队伍</th>
+                        <th scope="col">通过次数</th>
+                        <th scope="col">提交次数</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for team in language.teams %}
+                        <tr>
+                          <th scope="row">
+                            <a href="{{ path('jury_team', {teamId:team.team.teamid}) }}">
+                              {{ team.team|entityIdBadge('t') }} {{ team.team.effectiveName }}
+                            </a>
+                          </th>
+                          <td>{{ team.solved }}</td>
+                          <td>{{ team.total }}</td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </td>
+            </tr>
+          {% endif %}
+        </tbody>
+      {% endfor %}
+    </table>
+  </div>
+{% endif %}
