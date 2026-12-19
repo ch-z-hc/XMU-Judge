@@ -3,7 +3,7 @@ import argparse
 from datetime import date, timedelta
 from getpass import getpass
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def check_statement(page):
@@ -34,6 +34,19 @@ def check_statement(page):
     split_mode.click()
 
 
+def check_editor_focus(page):
+    for width, height in [(320, 518), (667, 320)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.locator('#submit_button').focus()
+        for key, name in [('Shift+Tab', 'limit_and_hint'), ('Shift+Tab', 'example'), ('Tab', 'limit_and_hint')]:
+            page.keyboard.press(key)
+            row = page.locator(f'.xmu-markdown-field:focus-within:has(> textarea[name="{name}"])')
+            page.evaluate('() => new Promise(requestAnimationFrame)')
+            expect(row).to_be_in_viewport(ratio=0.99)
+            assert row.evaluate("""el => el.getBoundingClientRect().top >=
+                document.querySelector('#menuDefault').getBoundingClientRect().bottom""")
+
+
 def check_problem_editor(page, root):
     page.goto(root + '/p')
     menu = page.locator('.xmu-new-problem')
@@ -41,15 +54,20 @@ def check_problem_editor(page, root):
     menu.locator('summary').press('Enter')
     menu.locator('a[href="/team/p/new"]').press('Enter')
     page.wait_for_url(root + '/team/p/new')
-    page.wait_for_function("document.querySelectorAll('#problem_edit_form .monaco-editor').length === 5")
+    expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(5)
     page.locator('label[for=description-text]').click()
     page.keyboard.insert_text('增强编辑器中的描述')
     assert page.evaluate("monaco.editor.getModels().some(m => m.getValue() === '增强编辑器中的描述')")
+
+    # 保留 Monaco 的缩进快捷键，按 Ctrl+M 切换到键盘导航模式。
+    page.keyboard.press('Control+m')
+    check_editor_focus(page)
 
     # 只在浏览器中模拟预览。验证响应倒序到达时不会显示旧稿，并阻止任何实际保存。
     page.route('**/team/p/new', lambda route: route.continue_() if route.request.method == 'GET' else route.abort())
     page.route('**/vs/loader.js*', lambda route: route.abort())
     page.reload()
+    check_editor_focus(page)
     page.evaluate("""() => {
         window.responses = [];
         window.fetch = () => new Promise(resolve => responses.push((html, status = 200) =>
@@ -65,7 +83,7 @@ def check_problem_editor(page, root):
     text.fill('第二稿')
     preview.click()
     page.evaluate("responses[1]('<p>第二稿</p>')")
-    page.wait_for_function("document.querySelector('[data-preview=description]').textContent === '第二稿'")
+    expect(output).to_have_text('第二稿')
     page.evaluate("responses[0]('<p>第一稿</p>')")
     assert output.inner_text() == '第二稿'
     assert page.locator('#preview section:visible').count() == 1

@@ -29,6 +29,13 @@ body .ui.main [data-xmu-prob-empty][hidden] { display: none !important; }
     color: #1678c2;
     box-shadow: inset 0 -2px 0 #2185d0;
 }
+/* 为键盘焦点留出固定导航的高度，保留各页锚点和局部工具栏的滚动设置。 */
+html:has(body > .xmu-loj-header):has(main :focus-visible) { scroll-behavior: auto; }
+body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
+@media (max-width: 767.98px) {
+    body:has(> .xmu-loj-header:not(.xmu-guest)) { --xmu-focus-offset: 98px; }
+}
+:where(body:has(> .xmu-loj-header) main :focus) { scroll-margin-block: var(--xmu-focus-offset) 6px; }
 #menuDefault.xmu-loj-menu a:focus-visible,
 #menuDefault.xmu-loj-menu .ui.dropdown:focus-visible {
     outline: 2px solid #2185d0;

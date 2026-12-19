@@ -15,6 +15,17 @@
         };
     });
 
+    // 浏览器只滚动到输入光标，切换字段时一并露出字段名和编辑区域。
+    form.addEventListener('keydown', event => {
+        if (event.key !== 'Tab') return;
+        requestAnimationFrame(() => {
+            const field = document.activeElement.closest('.xmu-markdown-field');
+            if (field && form.contains(field) && document.activeElement !== event.target) {
+                field.scrollIntoView({block: 'nearest', behavior: 'instant'});
+            }
+        });
+    }, true);
+
     function initEditors() {
         if (panel.hidden || !window.createMarkdownEditor) return;
         for (const field of fields) {

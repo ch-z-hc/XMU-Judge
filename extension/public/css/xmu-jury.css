@@ -1833,6 +1833,45 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-members-table th:first-child { width: 5.5rem; }
 .xjury-preview-problems :is(th,td) { white-space: nowrap; }
 .xjury-preview-problems td:nth-child(2) { white-space: normal; min-width: 8rem; overflow-wrap: anywhere; }
+/* 保持行高，扩大短名称、文件名和题面链接的点击范围。 */
+.xjury-content .data-table td:is(.xjury-name, .execid) > a:only-child,
+.xjury-cases .xjury-case-file > a,
+.xjury-preview-problems td > a,
+.xjury-contest-problems .xjury-cell-title > a {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    margin-block: -5px;
+    overflow-wrap: anywhere;
+}
+.xjury-preview-problems td > a { display: inline-flex; }
+.xjury-content .data-table td.execid > a { color: #4183c4; white-space: normal; }
+@media (max-width: 767.98px) {
+    .xjury-content .xjury-select { min-width: 28px; min-height: 32px; margin: -3px; }
+    .xjury-preview-problems, .xjury-preview-problems tbody { display: block; }
+    .xjury-preview-problems thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    .xjury-preview-problems tbody tr {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .45rem .8rem;
+        padding: .75rem 0;
+        border-bottom: var(--jury-rule);
+    }
+    .xjury-page .xjury-preview-problems tbody tr > td {
+        min-width: 0;
+        max-width: 100%;
+        padding: 0;
+        border: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .xjury-preview-problems td:nth-child(2) { flex: 1 1 calc(100% - 4rem); }
+    .xjury-preview-problems td:has(.problem-stats) { flex-basis: 100%; order: 1; }
+    .xjury-preview-problems .problem-stats-item { flex-shrink: 1; }
+    .xjury-preview-problems td:last-child { display: flex; gap: .8rem; flex-wrap: wrap; }
+    .xjury-preview-problems td:last-child a { max-width: 100%; }
+}
 .xjury-host-edit :is(th,td):not(:first-child) { width: 10rem; }
 .xjury-host-edit .form-select { min-width: 6rem; }
 @media (max-width: 575.98px) {

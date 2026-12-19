@@ -406,22 +406,27 @@
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'xmu-sample-copy-btn';
+            const label = '复制' + title.textContent;
             btn.textContent = '复制';
+            btn.setAttribute('aria-label', label);
+            btn.setAttribute('aria-live', 'polite');
             btn.addEventListener('click', async () => {
+                let copied = false;
                 try {
                     await navigator.clipboard.writeText(pre.textContent);
-                    btn.classList.add('is-copied');
-                    btn.textContent = '已复制';
+                    copied = true;
                 } catch {
                     window.getSelection().selectAllChildren(pre);
-                    let copied = false;
                     try { copied = document.execCommand('copy'); } catch { /* 保留选区供手动复制。 */ }
                     if (copied) window.getSelection().removeAllRanges();
-                    btn.textContent = copied ? '已复制' : '已选中，请复制';
                 }
+                btn.classList.toggle('is-copied', copied);
+                btn.textContent = copied ? '已复制' : '已选中，请复制';
+                btn.setAttribute('aria-label', title.textContent + '，' + btn.textContent);
                 clearTimeout(btn._copyTimer);
                 btn._copyTimer = window.setTimeout(() => {
                     btn.classList.remove('is-copied');
+                    btn.setAttribute('aria-label', label);
                     btn.textContent = '复制';
                 }, 1600);
             });

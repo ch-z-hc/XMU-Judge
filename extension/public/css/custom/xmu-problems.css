@@ -42,7 +42,10 @@
     appearance: none;
     display: inline-flex;
     align-items: center;
-    font-size: .78rem;
+    justify-content: center;
+    min-width: 4.5rem;
+    min-height: 30px;
+    font-size: .9rem;
     font-weight: 500;
     line-height: 1.35;
     padding: .22rem .65rem;
@@ -52,6 +55,9 @@
     border-radius: .25rem;
     cursor: pointer;
     transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+@media (max-width: 767.98px), (pointer: coarse) {
+    .xmu-sample-copy-btn { min-height: 36px; }
 }
 .xmu-sample-copy-btn:hover {
     color: #1f2328;
@@ -211,11 +217,16 @@
 
 /* 题面编辑器未就绪时，文本框与增强编辑器占用相同的空间。 */
 #problem_edit_form [hidden] { display: none !important; }
-#problem_edit_form :is(#title, .xmu-markdown-field) { scroll-margin-top: 8rem; }
+#problem_edit_form #title { scroll-margin-top: 8rem; }
+#problem_edit_form .xmu-markdown-field { scroll-margin-block: var(--xmu-focus-offset) 6px; }
 .xmu-markdown-field { --edit-height: 200px; margin-top: 1rem; }
 .xmu-markdown-field:has(textarea[rows="12"]) { --edit-height: 300px; }
 .xmu-markdown-field > label { display: block; margin-bottom: .38rem; font-size: .93rem; font-weight: 700; }
-.xmu-markdown-field > :is(.markdown-edit, .editor) { width: 100%; height: var(--edit-height); }
+.xmu-markdown-field > :is(.markdown-edit, .editor) {
+    width: 100%;
+    height: var(--edit-height);
+    height: clamp(8rem, 100dvh - var(--xmu-focus-offset) - 2.5rem, var(--edit-height));
+}
 .xmu-markdown-field > .markdown-edit {
     display: block;
     resize: vertical;

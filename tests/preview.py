@@ -354,6 +354,20 @@ def check(page, root):
         assert first.is_visible(), width
         search.fill('')
 
+    # 在矮屏从题库操作栏返回搜索框，焦点不能落在固定导航下面。
+    for width in [320, 790]:
+        page.set_viewport_size({'width': width, 'height': 400})
+        search.focus()
+        page.keyboard.press('Tab')
+        search.evaluate("el => el.scrollIntoView({block:'start', behavior:'instant'})")
+        page.keyboard.press('Shift+Tab')
+        page.evaluate('() => new Promise(requestAnimationFrame)')
+        assert search.evaluate('''el => {
+            const rect = el.getBoundingClientRect();
+            return document.activeElement === el && rect.bottom <= innerHeight
+                && rect.top >= document.querySelector('#menuDefault').getBoundingClientRect().bottom;
+        }''')
+
     # 浏览器后退会恢复搜索词，但不会触发 input 事件。
     for width, query in [(390, '#' + problem_id), (1440, title)]:
         page.set_viewport_size({'width': width, 'height': 844})

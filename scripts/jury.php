@@ -436,6 +436,7 @@ TWIG,
         jury_team_categories: ['num_teams', 'allow_self_registration'],
         jury_team_affiliations: ['country', 'affiliation_logo'],
         jury_judgehosts: ['load', 'last_judgingid'],
+        jury_executables: ['description'],
         jury_languages: ['entrypoint', 'timefactor', 'extensions']
     }[route]|default([]) %}
     {% set headings = {
