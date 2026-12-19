@@ -1,0 +1,7 @@
+{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
+{{ form_start(form, {attr:{class:'xjury-form'}}) }}
+{{ form_errors(form) }}
+{{ form_row(form.type, {label:'脚本类型'}) }}
+{{ form_row(form.archives, {label:'ZIP 压缩包'}) }}
+{{ form_row(form.upload, {label:'上传脚本'}) }}
+{{ form_end(form) }}

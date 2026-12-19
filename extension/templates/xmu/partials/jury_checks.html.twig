@@ -1,0 +1,76 @@
+{% set groups = {System:'系统', Configuration:'系统设置', Contests:'比赛', 'Problems and languages':'题目与语言', Teams:'选手与队伍', 'External identifiers':'外部编号'} %}
+{% set labels = {
+  php_version:'PHP 版本', php_extensions:'PHP 扩展', php_settings:'PHP 设置', mysql_settings:'MySQL 设置',
+  adminpass:'管理员密码已更改', comparerun:'默认比较与运行脚本', filesizememlimit:'脚本文件大小与内存上限',
+  debugdisabled:'调试模式', tmpdirwritable:'临时目录写入权限', hashtime:'用户密码哈希耗时',
+  publicdirwritable_affiliations:'机构标志目录写入权限', publicdirwritable_banners:'比赛横幅目录写入权限',
+  publicdirwritable_countries:'旗帜目录写入权限', publicdirwritable_teams:'队伍照片目录写入权限',
+  activecontests:'已开放的比赛', validcontests:'比赛配置', banners:'比赛横幅', problems:'题目配置', languages:'编程语言配置',
+  photos:'队伍照片', affiliations:'学校与机构', teamdupenames:'队伍重名检查', selfregistration:'自行注册',
+  Contests:'比赛', Teams:'参赛者', 'Team categories':'参赛分组', 'Team affiliations':'学校与机构', Users:'登录账号',
+  Languages:'编程语言', Problems:'题目', Submissions:'提交', Clarifications:'答疑', Judgings:'评测记录'
+} %}
+<h1 class="visually-hidden">检查配置</h1>
+{% for group, checks in results %}
+  <section class="xjury-checks">
+    <h2>{{ groups[group] ?? group }}</h2>
+    {% for key, item in checks %}
+      <details class="xjury-check"{{ item.result == 'E' ? ' open' }}>
+        <summary>
+          {{ labels[group == 'External identifiers' ? item.caption : key] ?? item.caption }}
+          <span class="xjury-check-result is-{{ item.result }}">{{ {O:'通过', W:'警告', E:'错误'}[item.result] ?? item.result }}</span>
+        </summary>
+        <div>
+          {% set description = item.desc %}
+          {% if item.escape is not defined or item.escape %}{% set description = description|escape %}{% endif %}
+          {{ description|markdown_to_html }}
+        </div>
+      </details>
+    {% endfor %}
+  </section>
+{% endfor %}
+<details class="xjury-more">
+  <summary>系统信息与安装位置</summary>
+  <dl class="xjury-facts">
+    <div><dt>DOMjudge</dt><dd id="dj_version">{{ DOMJUDGE_VERSION }}</dd></div>
+    <div><dt>运行环境</dt><dd>{{ app.environment }}</dd></div>
+    <div><dt>调试模式</dt><dd>{{ app.debug ? '开启' : '关闭' }}</dd></div>
+    <div><dt>PHP</dt><dd>{{ constant('PHP_VERSION') }}</dd></div>
+    <div><dt>Symfony</dt><dd>{{ constant('Symfony\\Component\\HttpKernel\\Kernel::VERSION') }}</dd></div>
+    <div><dt>Twig</dt><dd>{{ constant('Twig\\Environment::VERSION') }}</dd></div>
+    {% for label, value in {'提交客户端地址':url('root'), 'API 地址':url('current_api_root')|trim('/', 'right'), '安装目录':dir.project,
+       '图片':dir.project ~ '/webapp/public/images/', '自定义 CSS':dir.project ~ '/webapp/public/css/custom/',
+       '自定义 JavaScript':dir.project ~ '/webapp/public/js/custom/', '文档':dir.project ~ '/webapp/public/docs/',
+       '控制台':dir.project ~ '/webapp/bin/console', '日志目录':dir.log} %}
+      <div><dt>{{ label }}</dt><dd><code>{{ value }}</code></dd></div>
+    {% endfor %}
+  </dl>
+</details>
+{% if logFilesWithSize %}
+  <details class="xjury-more">
+    <summary>日志文件</summary>
+    <div class="table-responsive">
+      <table class="table text-nowrap">
+        <thead><tr><th>文件</th><th>大小</th><th>操作</th></tr></thead>
+        <tbody>
+          {% for logFile, size in logFilesWithSize %}
+            <tr>
+              <td>{{ logFile }}</td><td>{{ size }}</td>
+              <td><a href="{{ path('jury_tail_log', {logFile:logFile}) }}">最近 200 行</a>
+                <a class="ms-3" href="{{ path('jury_download_log', {logFile:logFile}) }}">下载</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+{% endif %}
+<details class="xjury-more">
+  <summary>检查耗时</summary>
+  {% for section in stopwatch.sections %}
+    {% if section.id %}
+      <h3>{{ groups[section.id] ?? section.id }}</h3>
+      <ul>{% for event in section.events %}{% if event.name != '__section__' %}<li>{{ event }}</li>{% endif %}{% endfor %}</ul>
+    {% endif %}
+  {% endfor %}
+</details>

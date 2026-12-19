@@ -1,0 +1,22 @@
+{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
+{{ form_start(form, {attr:{class:'xjury-form'}}) }}
+{{ form_errors(form) }}
+{% if form.judgehosts|length %}
+  <table class="table xjury-host-edit">
+    <thead><tr><th scope="col">主机名</th><th scope="col">调度</th><th scope="col">可见性</th></tr></thead>
+    <tbody data-collection-holder>
+      {% for host in form.judgehosts %}
+        <tr>
+          <td data-label="主机名">{{ form_widget(host.hostname, {attr:{'aria-label':'主机名'}}) }}{{ form_errors(host.hostname) }}</td>
+          <td data-label="调度">{{ form_widget(host.enabled, {attr:{'aria-label':host.hostname.vars.value ~ ' 调度'}}) }}{{ form_errors(host.enabled) }}</td>
+          <td data-label="可见性">{{ form_widget(host.hidden, {attr:{'aria-label':host.hostname.vars.value ~ ' 可见性'}}) }}{{ form_errors(host.hidden) }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {{ form_row(form.save, {label:'保存更改'}) }}
+{% else %}
+  {% include 'xmu/partials/jury_empty.html.twig' with {icon:'server', message:'暂无可编辑的评测机'} only %}
+  {% do form.judgehosts.setRendered() %}{% do form.save.setRendered() %}
+{% endif %}
+{{ form_end(form) }}

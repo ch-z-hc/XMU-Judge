@@ -22,6 +22,12 @@
     {% else %}
       <span>{{ current_contest.name|xmu_contest_label }}</span>
     {% endif %}
-    {% if current_contest %}{% include 'partials/menu_countdown.html.twig' with {contest: current_contest} %}{% endif %}
+    {% if current_contest %}
+      {% if current_contest.starttimeEnabled and 'now'|date('U') >= current_contest.endtime %}
+        <span class="navbar-text">比赛已结束</span>
+      {% else %}
+        {% include 'partials/menu_countdown.html.twig' with {contest: current_contest} %}
+      {% endif %}
+    {% endif %}
   </div>
 {% endif %}

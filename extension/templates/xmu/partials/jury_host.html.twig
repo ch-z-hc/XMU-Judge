@@ -1,0 +1,32 @@
+{% set params = {judgehostid:judgehost.judgehostid} %}
+<div class="xjury-crumb"><a href="{{ path('jury_judgehosts') }}">← 评测机</a></div>
+<header class="xjury-person-header">
+  <h1><small class="xjury-kind">评测机 #{{ judgehost.judgehostid }}</small> {{ judgehost.hostname|printHost }}</h1>
+  <div class="button-row">
+    {% if is_granted('ROLE_ADMIN') %}
+      {% if judgehost.enabled %}
+        {{ button(path('jury_judgehost_disable', params), '暂停', 'secondary', 'pause') }}
+      {% else %}
+        {{ button(path('jury_judgehost_enable', params), '启用', 'primary', 'play') }}
+      {% endif %}
+    {% endif %}
+    <button type="button" class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#rejudge-modal">重判提交</button>
+    {% if is_granted('ROLE_ADMIN') %}
+      {{ button(path('jury_judgehost_delete', params), '删除', 'outline-danger', 'trash-alt', true) }}
+    {% endif %}
+  </div>
+</header>
+{% include 'jury/partials/rejudge_form.html.twig' with {table:'judgehost', id:judgehost.judgehostid, hideButton:true} %}
+<dl class="xjury-facts xjury-person">
+  <div><dt>连接</dt><dd>
+    {% if judgehost.polltime %}
+      <span class="{{ statusIcon|statusClass }}">{{ statusIcon|statusIcon }}</span>
+      {{ {ok:'在线',warn:'响应延迟',crit:'离线'}[statusIcon] ?? status }}
+    {% else %}尚未连接{% endif %}
+  </dd></div>
+  <div><dt>调度</dt><dd>{{ judgehost.enabled ? '已启用' : '已暂停' }}</dd></div>
+  {% if judgehost.polltime %}<div><dt>最近通信</dt><dd>{{ judgehost.polltime|printtime('Y-m-d H:i:s') }}</dd></div>{% endif %}
+  <div><dt>可见性</dt><dd>{{ judgehost.hidden ? '已隐藏' : '可见' }}</dd></div>
+</dl>
+<h2>最近评测</h2>
+<div data-ajax-refresh-target>{% include 'jury/partials/judgehost_judgings.html.twig' %}</div>

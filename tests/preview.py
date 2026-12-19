@@ -127,11 +127,17 @@ def check(page, root):
     for group, label in [('solo', '个人榜'), ('team', '团队榜')]:
         visit('/rating/' + group)
         assert page.title() == '积分榜'
+        assert not page.locator('#server-time, [data-xmu-clock]').count()
         assert page.locator('.xmu-rating-nav a[aria-current="page"]').inner_text().strip() == label
         picker = page.get_by_role('combobox', name='赛季', exact=True)
-        assert picker.is_visible() and picker.is_enabled()
-        assert picker.locator('option:checked').text_content().strip() == f'{picker.input_value()} 赛季'
-        if picker.locator('option').count() > 1:
+        if page.locator('.xmu-rating-year').count():
+            assert not picker.count()
+            picker = page.locator('.xmu-rating-year')
+            assert picker.inner_text().endswith(' 赛季')
+        else:
+            assert picker.is_visible() and picker.is_enabled()
+            assert picker.locator('option').count() > 1
+            assert picker.locator('option:checked').text_content().strip() == f'{picker.input_value()} 赛季'
             current = picker.input_value()
             other = picker.locator('option:not(:checked)').first.get_attribute('value')
             picker.select_option(other)

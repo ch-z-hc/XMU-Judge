@@ -132,25 +132,6 @@ body:has(> .xmu-loj-header) {
     padding-bottom: 0;
     background: #ffffff;
 }
-body:has(> .xmu-loj-header) > .container-fluid:has(.ui.vertical.footer.segment),
-body:has(> .xmu-loj-header) > .container-fluid:has(.ui.vertical.footer.segment) > .row,
-body:has(> .xmu-loj-header) > .container-fluid:has(.ui.vertical.footer.segment) > .row > .col-12 {
-    flex: 1 0 auto;
-    display: flex;
-    flex-direction: column;
-}
-body:has(> .xmu-loj-header) > .container-fluid:has(.ui.vertical.footer.segment) > .row {
-    flex-wrap: nowrap;
-}
-body:has(> .xmu-loj-header) .ui.vertical.footer.segment {
-    margin-top: auto !important;
-    padding: 1.5rem 0 1.25rem;
-    font-size: .875rem;
-    font-variant-numeric: tabular-nums;
-}
-body:has(> .xmu-loj-header) .ui.vertical.footer.segment #server-time {
-    white-space: nowrap;
-}
 body:has(> .xmu-loj-header) .xmu-loj-menu {
     position: fixed;
     height: 49px;

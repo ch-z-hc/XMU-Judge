@@ -49,7 +49,7 @@ TWIG,
         {% set size = 'narrow' %}
     {% elseif page ends with '_add' or page ends with '_edit' or page in [
         'jury_team', 'jury_user', 'jury_problem', 'jury_team_affiliation', 'jury_team_category', 'jury_language',
-        'jury_judgehost', 'jury_internal_error', 'jury_judging_verifier', 'jury_rejudging', 'jury_config', 'jury_versions'
+        'jury_clarification', 'jury_clarification_new', 'jury_executable', 'jury_judgehost', 'jury_internal_error', 'jury_judging_verifier', 'jury_rejudging', 'jury_config', 'jury_versions'
     ] %}
         {% set size = 'medium' %}
     {% endif %}
@@ -104,7 +104,6 @@ TWIG,
                 {% include 'xmu/partials/jury_footer.html.twig' %}
             </div>
         </main>
-        {% include 'xmu/partials/loj_footer.html.twig' %}
     </div>
 {% endblock %}
 
@@ -308,13 +307,6 @@ TWIG,
         '<div class="table-wrapper">' => '<div class="table-wrapper table-responsive d-block">',
         'style="width:auto"' => 'style="width:100%"',
     ],
-    'jury/config_check' => [
-        '<div class="card w-40 float-end m-5">' => '<h1 class="visually-hidden">检查配置</h1><div class="card float-lg-end ms-lg-4 mb-3">',
-        '<h1>Configuration check</h1>' => '',
-        '<div class="card m-3 bg-light">' => '<div class="card mb-4 bg-light text-break">',
-        '<h3 class="mt-3 ms-3">' => '<h3 class="mt-3">',
-        'accordion w-50 ms-5' => 'accordion',
-    ],
     'jury/problem_edit' => [
         $section('problem_edit', '        <hr>', '    {% endif %}') => <<<'TWIG'
         <details class="xjury-import" {{ uploadForm.vars.submitted ? 'open' }}>
@@ -397,7 +389,7 @@ TWIG,
         '{% macro table(data, fields, options) %}' => <<<'TWIG'
 {% macro table(data, fields, options) %}
     {% set route = app.request.attributes.get('_route') %}
-    {% set primary = {jury_users: 'username', jury_teams: 'effective_name', jury_judgehosts: 'hostname'}[route]|default('name') %}
+    {% set primary = {jury_executables:'execid', jury_users: 'username', jury_teams: 'effective_name', jury_judgehosts: 'hostname'}[route]|default('name') %}
     {% set extra = {
         jury_contests: ['externalid', 'shortname', 'scoreboard_type', 'activatetime', 'process_balloons', 'medals_enabled'],
         jury_problems: ['externalid', 'num_contests', 'outputlimit', 'type'],
@@ -406,6 +398,7 @@ TWIG,
         jury_team_categories: ['categoryid', 'externalid', 'icpcid', 'sortorder'],
         jury_team_affiliations: ['affilid', 'externalid', 'icpcid'],
         jury_judgehosts: ['judgehostid', 'load15m', 'load1h', 'load5h'],
+        jury_executables: ['badges'],
         jury_languages: ['langid', 'externalid', 'executable']
     }[route]|default([]) %}
     {% set wide = {
@@ -439,6 +432,7 @@ TWIG,
 {% if key == 'badges' %}题号
                         {%- elseif extra and key == 'status' and route != 'jury_judgehosts' %}状态
                         {%- elseif route == 'jury_users' and key == 'teamid' %}队伍 ID
+                        {%- elseif route == 'jury_executables' and key == 'execid' %}脚本 ID
                         {%- else %}{{- headings[column.title]|default(column.title)|nl2br -}}{% endif %}
 TWIG,
         // 保留原组名用于搜索和导入核对，自定义组别直接显示原名。
@@ -464,7 +458,12 @@ TWIG,
                                 {%- if item.filterKey is defined and item.filterValue is defined %}
 TWIG,
         '{% elseif key == "status" %}' => <<<'TWIG'
-{% elseif route == 'jury_teams' and key == 'category' %}
+{% elseif route == 'jury_executables' and key == 'description' %}
+                                {% import 'xmu/partials/jury_config_label.html.twig' as text %}
+                                {{- text.choice('default_run', row.data.execid.value, item.value) -}}
+                            {% elseif route == 'jury_internal_errors' and key == 'status' %}
+                                {{- {open:'待处理',ignored:'已忽略',resolved:'已解决'}[item.value] ?? item.value -}}
+                            {% elseif route == 'jury_teams' and key == 'category' %}
                                 <span class="xjury-group" title="{{ item.value }}">{{ groupName }}</span>
                             {% elseif route == 'jury_users' and key == 'user_roles' %}
                                 <span title="{{ item.value }}">{{ roleNames }}</span>
@@ -509,6 +508,7 @@ TWIG,
 {% set actionLabel = {
     'edit this contest':'编辑比赛', 'delete this contest':'删除比赛', 'edit this team':'编辑参赛者',
     'delete this team':'删除参赛者', 'send clarification to this team':'发送消息', 'edit this user':'编辑账号',
+    'edit this executable':'编辑脚本', 'delete this executable':'删除脚本', 'download this executable':'下载脚本',
     'edit this language':'编辑语言', 'delete this language':'删除语言',
     'enable judgehost':'启用评测机', 'disable judgehost':'暂停评测机', 'delete this judgehost':'删除评测机',
     'change priority to low':'设为低优先级', 'change priority to default':'恢复默认优先级',
@@ -859,17 +859,14 @@ foreach ([
     'config' => ['Configuration', '系统设置'],
     'contest_finalize' => ['Finalize contest', '确认比赛成绩'],
     'user_generate_passwords' => ['Generate passwords', '参赛密码'],
-    'team_category' => ['Category {{ teamCategory.name }}', '<small class="xjury-kind">参赛分组</small> {{ teamCategory.name }}'],
     'team_category_add' => ['Add category', '新建参赛分组'],
     'team_category_edit' => ['Edit category {{ teamCategory.categoryid }}', '编辑参赛分组 #{{ teamCategory.categoryid }}'],
-    'team_affiliation' => ['Affiliation {{ teamAffiliation.name }}', '<small class="xjury-kind">学校与机构</small> {{ teamAffiliation.name }}'],
     'team_affiliation_add' => ['Add affiliation', '添加学校或机构'],
     'team_affiliation_edit' => ['Edit affiliation {{ teamAffiliation.affilid }}', '编辑学校或机构 #{{ teamAffiliation.affilid }}'],
     'rejudging_form' => ['Add rejudging', '发起重判'],
     'rejudging_add' => ['Creating rejudging...', '正在创建重判任务…'],
     'analysis/languages' => ['Language stats', '编程语言统计'],
     'analysis/team' => ['Team {{ team.teamid }}: {{ team.effectiveName }}', '<small class="xjury-kind">队伍统计</small> {{ team.effectiveName }}'],
-    'judgehost' => ['Judgehost {{ judgehost.hostname | printHost }}', '<small class="xjury-kind">评测机</small> {{ judgehost.hostname | printHost }}'],
     'judgehosts_edit_multiple' => ['Edit Judgehosts', '批量编辑评测机'],
     'internal_error' => ['Internal error e{{ internalError.errorid }}', '评测错误 #{{ internalError.errorid }}'],
     'internal_error_resolve' => ['Resolving internal error...', '正在处理评测错误…'],
@@ -957,13 +954,6 @@ $pages['jury/refresh_scoreboard'] = [
     '<strong>Warning:</strong> Refresh scoreboard cache' => '<strong>刷新榜单缓存</strong>',
     '{{ message }}' => '{{ message|xmu_jury_notice }}',
     'Recalculate caches now' => '重新计算榜单',
-];
-$pages['jury/config_check'] += [
-    '>System information<' => '>系统信息<', '>Environment:<' => '>运行环境<', '>Debug:<' => '>调试模式<',
-    '>Installation locations<' => '>安装位置<', '>Log files<' => '>日志文件<',
-    '>File<' => '>文件<', '>Size<' => '>大小<', '>Actions<' => '>操作<',
-    'Get last 200 lines' => '最近 200 行', ' Download' => ' 下载', '>Checks<' => '>检查项<',
-    '{{ resultgroup }}' => "{{ {System:'系统', Configuration:'系统设置', Contest:'比赛', Contests:'比赛', Problems:'题目', Teams:'队伍', Users:'账号'}[resultgroup]|default(resultgroup) }}",
 ];
 $pages['jury/user_generate_passwords'] += [
     "Generating a new password for a logged-in user\n    will cause them to be logged out immediately." => '为已登录的用户生成新密码后，该用户会立即退出登录。',
@@ -1157,5 +1147,9 @@ foreach ($tabTitles as $view => $caption) {
         throw new RuntimeException("无法定位评委页面 $view 的标题。");
     }
     $pages["jury/$view"][$block[0]] = '{% block title %}' . $caption . '{% endblock %}';
+}
+foreach (require __DIR__ . '/jury_views.php' as $view => $updates) {
+    $key = "jury/$view";
+    $pages[$key] = ($pages[$key] ?? []) + $updates;
 }
 return $pages;

@@ -1,0 +1,17 @@
+{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
+{{ form_start(form, {attr:{class:'xjury-form'}}) }}
+{{ form_errors(form) }}
+<section class="row row-cols-1 row-cols-md-2">
+  {{ form_row(form.name, {label:'学校或机构名称'}) }}
+  {{ form_row(form.shortname, {label:'简称'}) }}
+  {{ form_row(form.country, {label:'国家或地区', placeholder:'未指定'}) }}
+  <div>
+    {{ form_row(form.logoFile, {label:'机构标志'}) }}
+    {% if form.clearLogo is defined %}{{ form_row(form.clearLogo, {label:'移除当前标志'}) }}{% endif %}
+  </div>
+</section>
+{{ form_row(form.internalcomments, {label:'评委备注', attr:{rows:3}}) }}
+{% include 'xmu/partials/jury_external_ids.html.twig' %}
+{{ form_row(form.save, {label:'保存机构'}) }}
+{{ form_end(form) }}
+{% include 'jury/partials/country_select.html.twig' with {field:'#team_affiliation_country'} %}

@@ -292,8 +292,6 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
 .xmu-error-page .xmu-error-detail { max-width: 48rem; margin-block: 0 1rem; text-align: center; overflow-wrap: anywhere; }
 .xmu-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
 .xmu-error-page .xmu-error-actions .ui.button { margin: 0; }
-.xmu-server-clock { color: #606a72; }
-.xmu-server-clock #server-time { margin-left: .45rem; }
 .xmu-submission-detail .xmu-source .ui.button {
     position: absolute;
     top: 0;
@@ -494,7 +492,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
 }
 .xmu-rating-nav nav { display: flex; gap: 1.6rem; }
 .xmu-rating-nav form { display: flex; flex-wrap: wrap; margin: 0; }
-.xmu-rating-nav :is(a, select, summary) {
+.xmu-rating-nav :is(a, select, summary, .xmu-rating-year) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -504,6 +502,14 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
     font: 500 1rem/1.4 var(--xmu-font);
     white-space: nowrap;
     cursor: pointer;
+}
+.xmu-rating-nav .xmu-rating-year { cursor: auto; color: #586a7e; }
+@media (forced-colors: none) {
+    #xmu-rating-year:is(:open, :focus-visible) {
+        color: #1678c2;
+        outline: none;
+        box-shadow: inset 0 -2px var(--xmu-blue);
+    }
 }
 .xmu-rating-nav nav a {
     min-width: 44px;
@@ -549,7 +555,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
 }
 @media (max-width: 359.98px) {
     .xmu-rating-nav, .xmu-rating-nav nav { column-gap: .5rem; }
-    .xmu-rating-nav :is(a, select, summary) { font-size: .92rem; }
+    .xmu-rating-nav :is(a, select, summary, .xmu-rating-year) { font-size: .92rem; }
 }
 .xmu-rating table { font-variant-numeric: tabular-nums; font-size: .9375rem; --bs-table-border-color: var(--xmu-line); }
 .xmu-ranking { table-layout: fixed; }

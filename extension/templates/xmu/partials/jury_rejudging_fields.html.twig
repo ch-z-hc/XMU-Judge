@@ -1,0 +1,25 @@
+{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
+{{ form_start(form, {attr:{class:'xjury-form'}}) }}
+{{ form_errors(form) }}
+{{ form_row(form.reason, {label:'重判原因'}) }}
+<section class="row row-cols-1 row-cols-md-2">
+  {{ form_row(form.priority, {label:'优先级'}) }}
+  {{ form_row(form.repeat, {label:'重判次数'}) }}
+  {{ form_row(form.contests, {label:'比赛'}) }}
+  {{ form_row(form.problems, {label:'题目'}) }}
+  {{ form_row(form.teams, {label:'选手或队伍'}) }}
+  {{ form_row(form.users, {label:'登录账号'}) }}
+  {{ form_row(form.languages, {label:'编程语言'}) }}
+  {{ form_row(form.verdicts, {label:'评测结果'}) }}
+</section>
+<details class="mb-3" {{ not form.vars.valid ? 'open' }}>
+  <summary class="mb-2">提交时段与评测机</summary>
+  <div class="row row-cols-1 row-cols-md-2">
+    {{ form_row(form.after, {label:'起始时间', help:'相对开赛时间，格式为 ±H:MM[:SS]。'}) }}
+    {{ form_row(form.before, {label:'结束时间', help:'相对开赛时间，格式为 ±H:MM[:SS]。'}) }}
+    {{ form_row(form.judgehosts, {label:'评测机'}) }}
+    {{ form_row(form.overshoot, {label:'额外宽限时间（秒）', help:''}) }}
+  </div>
+</details>
+{{ form_row(form.save, {label:'发起重判'}) }}
+{{ form_end(form) }}

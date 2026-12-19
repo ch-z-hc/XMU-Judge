@@ -625,6 +625,7 @@ def check(page, root, username, password):
         response = page.goto(root + '/jury' + path)
         assert response.ok, (path, response.status)
         assert page.evaluate('window.juryUnstyled') == [], path
+        assert not page.locator('.xmu-server-clock, #server-time').count(), path
         assert page.title() and not page.title().endswith((' · 评委后台', ' · XMU Judge')), path
         page.locator('nav.xjury-bar').wait_for()
         if path in ['/teams', '/users', '/problems', '/contests', '/categories', '/affiliations', '/languages',
@@ -985,6 +986,12 @@ def check(page, root, username, password):
             page.set_viewport_size({'width': 390, 'height': 844})
         if path == '/config':
             check_config(page)
+        if path == '/config/check':
+            check = page.locator('.xjury-check').first
+            assert check.locator('summary .xjury-check-result').is_visible()
+            opened = check.evaluate('el => el.open')
+            check.locator('summary').press('Enter')
+            assert check.evaluate('el => el.open') != opened
         if path == '/xmu-members':
             check_members(page, root)
         if path == '/xmu-members' and page.locator('.xjury-people-menu a[href$="/awards"]').count():
@@ -1017,6 +1024,25 @@ def check(page, root, username, password):
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             row.locator('[data-delete]').click()
             assert not row.count()
+    visit('/executables')
+    check_overview_title(page)
+    assert page.locator('#xjury-search').is_visible()
+    assert page.locator('.xjury-content h2').all_inner_texts() == ['使用中', '未使用']
+    visit('/languages/add')
+    add = page.get_by_role('button', name='添加扩展名')
+    add.press('Enter')
+    assert page.locator('#language_extensions input').last.evaluate('el => el === document.activeElement')
+    page.get_by_role('button', name='移除扩展名').last.press('Enter')
+    assert add.evaluate('el => el === document.activeElement')
+    for path, action in [('/categories/add', '保存分组'), ('/affiliations/add', '保存机构'),
+                         ('/languages/add', '保存语言'), ('/rejudgings/add', '发起重判'), ('/executables/add', '上传脚本')]:
+        visit(path)
+        form = page.locator('form.xjury-form')
+        assert form.get_by_role('button', name=action, exact=True).is_visible(), path
+        form.locator('details').evaluate_all('items => items.forEach(el => el.open = true)')
+        for width in [320, 768]:
+            page.set_viewport_size({'width': width, 'height': 820})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (path, width)
     assert not errors, errors
 
 

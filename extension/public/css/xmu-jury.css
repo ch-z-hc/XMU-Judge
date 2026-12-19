@@ -1649,3 +1649,76 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-form .table input:not([type=checkbox]) { min-width: 4rem; }
 .xjury-form .table:has([data-collection-holder]):not(:has(tbody tr)) { display: none; }
 .xjury-form #user_user_roles .form-check { min-width: 12rem; }
+
+.xjury-content .alert-info { color: var(--jury-blue-ink); background: #f2f8fd; border-color: #d9e9f7; }
+.xjury-content .btn-warning {
+    --bs-btn-color: #874f0b; --bs-btn-bg: #fffbeb; --bs-btn-border-color: #ecd29b;
+    --bs-btn-hover-color: #743e06; --bs-btn-hover-bg: #fff2ca; --bs-btn-hover-border-color: #dbbd85;
+}
+.xjury-message { padding: 1rem 0; border-bottom: var(--jury-rule); overflow-wrap: anywhere; }
+.xjury-message > header, .xjury-message-options, .xjury-answer-actions, .xjury-result-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+}
+.xjury-message > header, .xjury-message-options { font-size: .9rem; color: var(--jury-muted); }
+.xjury-message > header strong { color: var(--jury-ink); }
+.xjury-message-body { margin-block: .75rem; color: var(--jury-ink); }
+.xjury-message-body > :last-child { margin-bottom: 0; }
+.xjury-message-body pre { overflow-x: auto; }
+.xjury-message-options > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: .6rem;
+    max-width: 100%;
+    color: var(--jury-text);
+}
+.xjury-content .xjury-message-options label { margin: 0; font-weight: 400; color: var(--jury-muted); }
+.xjury-message-options .btn-link { min-width: 2rem; padding: .3rem; color: var(--jury-muted); }
+.xjury-message-options .btn-link:hover { color: var(--jury-blue); }
+.xjury-message-options select { min-width: 0; max-width: 20rem; }
+.xjury-answer-actions { margin-top: 1rem; gap: .5rem; }
+.xjury-answer-actions form { margin: 0; }
+.xjury-result-filters { margin-block: 1.25rem .8rem; }
+.xjury-result-filters .xmu-segmented { max-width: 100%; flex-wrap: wrap; }
+.xjury-result-filters .xmu-segmented label { flex: auto; margin: 0; position: relative; }
+.xjury-compare {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,14rem)) auto auto;
+    align-items: end;
+    justify-content: start;
+    gap: .6rem;
+    margin-bottom: 1.25rem;
+}
+.xjury-compare .btn { min-height: 38px; }
+.xjury-checks { margin-bottom: 1.5rem; }
+.xjury-content .xjury-checks h2 { margin-bottom: .4rem; }
+.xjury-check { border-bottom: var(--jury-rule); overflow-wrap: anywhere; }
+.xjury-check > summary { padding: .7rem 0; color: var(--jury-text); }
+.xjury-check > summary::marker { color: var(--jury-subtle); }
+.xjury-check > summary:hover { color: var(--jury-blue); }
+.xjury-check-result { float: right; }
+.xjury-check-result.is-O { color: #16803c; }
+.xjury-check-result.is-E { color: #bf2525; }
+.xjury-check-result.is-W { color: #975408; }
+.xjury-check > div { padding-inline: 1.15rem; font-size: .9rem; color: var(--jury-text); }
+.xjury-check pre { overflow: auto; }
+.xjury-attributes th { width: 30%; }
+.xjury-attributes :is(th,td), .xjury-members-table td { overflow-wrap: anywhere; }
+.xjury-members-table th:first-child { width: 5.5rem; }
+.xjury-preview-problems :is(th,td) { white-space: nowrap; }
+.xjury-preview-problems td:nth-child(2) { white-space: normal; min-width: 8rem; overflow-wrap: anywhere; }
+.xjury-host-edit :is(th,td):not(:first-child) { width: 10rem; }
+.xjury-host-edit .form-select { min-width: 6rem; }
+@media (max-width: 575.98px) {
+    .xjury-content .xjury-answer-actions .btn { padding-inline: .65rem; }
+    .xjury-result-filters .xmu-segmented label { padding-inline: .5rem; }
+    .xjury-compare { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .xjury-host-edit thead { display: none; }
+    .xjury-host-edit tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; padding-block: .75rem; border-bottom: var(--jury-rule); }
+    .xjury-content .table.xjury-host-edit td { width: auto; padding: 0; border: 0; }
+    .xjury-host-edit td:first-child { grid-column: span 2; }
+    .xjury-host-edit td::before { display: block; content: attr(data-label); margin-bottom: .35rem; color: var(--jury-text); }
+}

@@ -77,7 +77,6 @@ TWIG,
         </div>
       </div>
     </main>
-    {% include 'xmu/partials/loj_footer.html.twig' %}
 TWIG,
 ];
 // 站内资源与上游版本号独立，扩展更新后旧标签页也会请求新文件。
@@ -300,7 +299,7 @@ TWIG,
         '{% set problems = scoreboard.problems %}' => <<<'TWIG'
 {% set problems = scoreboard.problems %}
 {% set xmuBoard = not jury and not scoringScoreboard %}
-{% set juryBoard = app.request and app.request.attributes.get('_route') in ['jury_scoreboard', 'jury_team'] %}
+{% set juryBoard = app.request and app.request.attributes.get('_route') in ['jury_scoreboard', 'jury_team', 'jury_team_affiliation'] %}
 {% set xmuHome = xmuBoard and not public and limitToTeams is not null and submissions is defined %}
 {% set xmuUpsolves = xmuBoard and showTeamSubmissions ? xmu_upsolves(contest) : {} %}
 {% set xmuSolo = xmuBoard and (contest.teamCategories|first).externalid|default('') == 'xmu-solo' %}
@@ -431,6 +430,9 @@ foreach ($changes as $view => $replacements) {
             '>score</th>' => 3,
             $nameHeading, "path('team_team', {teamId: score.team.teamid})", '{%- if submission.submittime >= submission.contest.endtime %}' => 2,
             '<div class="d-flex flex-row">' => 3,
+            ' by the external CCS', '| max:', '| sum:', 'key: "Runtime"' => 2,
+            '                            Local', '                            External' => 2,
+            '</i> Download', '</i> Edit' => 3,
             default => 1,
         };
         if ($source === false || substr_count($source, $from) !== $expected) {

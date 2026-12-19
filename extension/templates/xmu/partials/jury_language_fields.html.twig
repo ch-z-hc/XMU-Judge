@@ -1,0 +1,27 @@
+{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
+{{ form_start(form, {attr:{class:'xjury-form'}}) }}
+{{ form_errors(form) }}
+<section class="row row-cols-1 row-cols-md-2">
+  {{ form_row(form.name, {label:'语言名称'}) }}
+  {% if form.langid is defined %}{{ form_row(form.langid, {label:'语言 ID'}) }}{% endif %}
+  {{ form_row(form.compileExecutable, {label:'编译脚本', placeholder:'未指定'}) }}
+  {{ form_row(form.timeFactor, {label:'时间倍率'}) }}
+  {{ form_row(form.allowSubmit, {label:'允许提交'}) }}
+  {{ form_row(form.allowJudge, {label:'启用评测'}) }}
+  {{ form_row(form.requireEntryPoint, {label:'需要指定程序入口'}) }}
+  {{ form_row(form.entryPointDescription, {label:'程序入口说明'}) }}
+  {{ form_row(form.extensions, {label:'文件扩展名'}) }}
+  {{ form_row(form.filterCompilerFiles, {label:'按扩展名筛选编译文件'}) }}
+</section>
+<details class="mb-3" {{ not form.vars.valid ? 'open' }}>
+  <summary class="mb-2">适用范围与版本命令</summary>
+  <div class="row row-cols-1 row-cols-md-2">
+    {{ form_row(form.contests, {label:'比赛'}) }}
+    {{ form_row(form.problems, {label:'题目'}) }}
+    {{ form_row(form.compilerVersionCommand, {label:'编译器版本命令'}) }}
+    {{ form_row(form.runnerVersionCommand, {label:'运行环境版本命令'}) }}
+    {{ form_row(form.externalid, {label:'外部 ID', help:'留空自动生成。'}) }}
+  </div>
+</details>
+{{ form_row(form.save, {label:'保存语言'}) }}
+{{ form_end(form) }}

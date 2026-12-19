@@ -40,6 +40,7 @@ while read -r digest legacy; do
         unlink "$legacy"
     fi
 done <<'LEGACY'
+77e4b0e49586d4521bd6f3a2f2b5b775bb4deba95bde35d5f05581436d286e57 templates/xmu/partials/loj_footer.html.twig
 92b33cc34245fda746cdb52171289158e41ef82605bf3cfadaa3292aa6c152c0 public/images/xmu-x.svg
 2fc29b303c93131da5b515dfba4871a6e9e7f627fce5303d0fb0883dae5a918b public/images/xmu-mark.svg
 41bae043bc07528fd94ebd3822c63adaf1b098b60b75bfdb9789d5dcbb865276 src/Service/XmuCounterexample.php

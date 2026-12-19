@@ -150,7 +150,6 @@
     </div>
   </div>
 </main>
-{% include 'xmu/partials/loj_footer.html.twig' %}
 {% if canSubmit and languages is not empty %}
 <script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=6" defer></script>
 {% endif %}

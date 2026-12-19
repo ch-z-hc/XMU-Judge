@@ -1,0 +1,20 @@
+{% if not judgings %}
+  {% include 'xmu/partials/jury_empty.html.twig' with {message:'暂无评测记录', icon:'tasks'} only %}
+{% else %}
+  <div class="table-responsive">
+    <table class="table text-nowrap">
+      <thead><tr><th>评测编号</th><th>开始时间</th><th>用时</th><th>结果</th><th>有效</th><th>核验</th></tr></thead>
+      <tbody>
+        {% for judging in judgings %}
+          <tr{% if not judging.valid %} class="disabled"{% endif %}>
+            <td><a href="{{ path('jury_submission_by_judging',{jid:judging.judgingid}) }}">{{ judging.judgingid }}</a></td>
+            <td>{{ judging.starttime|printtime }}</td>
+            <td>{{ judging.aborted ? '已中止' : judging.starttime|printtimediff(judging.endtime) }}</td>
+            <td>{{ judging.result|printResult(judging.valid) }}{% if judging.stillBusy %} 评测中{% endif %}</td>
+            <td>{{ judging.valid ? '是' : '否' }}</td><td>{{ judging.verified ? '已核验' : '待核验' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}

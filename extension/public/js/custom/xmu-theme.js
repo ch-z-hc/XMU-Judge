@@ -396,46 +396,6 @@
             window.jQuery('.xjury-shell .ui.dropdown:not(.xmu-action-menu)').dropdown({action: 'hide'});
             window.jQuery('#add_problem_dropdown').dropdown();
         }
-
-        // UTC+8 实时时钟。
-        const clockEl = document.querySelector('[data-xmu-clock]');
-        if (clockEl) {
-            let serverTime = Number(clockEl.dataset.xmuClock) * 1000;
-            let origin = performance.getEntriesByType('navigation')[0]?.responseStart || performance.now();
-            const fmtDate = new Intl.DateTimeFormat('zh-CN', {
-                timeZone: 'Asia/Shanghai',
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-            });
-            const fmtTime = new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Asia/Shanghai',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: false,
-            });
-            const tick = () => {
-                const now = new Date(serverTime + performance.now() - origin);
-                clockEl.textContent = `${fmtDate.format(now)} ${fmtTime.format(now)}`;
-            };
-            tick();
-            window.setInterval(tick, 1000);
-            async function refreshClock() {
-                if (document.hidden || !navigator.onLine) return;
-                try {
-                    const response = await fetch(clockEl.dataset.timeUrl, {method: 'HEAD', cache: 'no-store'});
-                    const date = Date.parse(response.headers.get('Date'));
-                    if (response.ok && Number.isFinite(date)) {
-                        serverTime = date;
-                        origin = performance.now();
-                        tick();
-                    }
-                } catch { /* 断网时沿用上次同步的时间。 */ }
-            }
-            document.addEventListener('visibilitychange', refreshClock);
-            window.addEventListener('online', refreshClock);
-        }
     });
 
     // 题面解析完成就排版，避免先绘制未拆分的样例表格和公式。

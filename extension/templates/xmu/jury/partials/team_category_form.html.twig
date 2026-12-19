@@ -1,0 +1,13 @@
+{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
+{{ form_start(form, {attr:{class:'xjury-form'}}) }}
+{{ form_errors(form) }}
+<section class="row row-cols-1 row-cols-md-2">
+  {{ form_row(form.name, {label:'组别名称'}) }}
+  {{ form_row(form.sortorder, {label:'排列顺序'}) }}
+  {{ form_row(form.color, {label:'组别颜色', help:''}) }}
+  {{ form_row(form.visible, {label:'在榜单上显示'}) }}
+  {{ form_row(form.allow_self_registration, {label:'允许自行注册'}) }}
+</section>
+{% include 'xmu/partials/jury_external_ids.html.twig' %}
+{{ form_row(form.save, {label:'保存分组'}) }}
+{{ form_end(form) }}

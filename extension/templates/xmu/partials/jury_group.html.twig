@@ -1,0 +1,54 @@
+{% set category = teamCategory is defined %}
+{% set group = category ? teamCategory : teamAffiliation %}
+{% set kind = category ? '参赛分组' : '学校与机构' %}
+{% set route = category ? 'jury_team_category' : 'jury_team_affiliation' %}
+{% set params = category ? {categoryId:group.categoryid} : {affilId:group.affilid} %}
+<div class="xjury-crumb"><a href="{{ path(category ? 'jury_team_categories' : 'jury_team_affiliations') }}">← {{ kind }}</a></div>
+<header class="xjury-person-header">
+  <h1><small class="xjury-kind">{{ kind }} #{{ category ? group.categoryid : group.affilid }}</small> {{ category ? group|xmu_category_label : group.name }}</h1>
+  {% if is_granted('ROLE_ADMIN') %}
+    <div class="button-row">
+      {{ button(path(route ~ '_edit', params), '编辑', 'primary', 'edit') }}
+      {% if category %}
+        {{ button(path('jury_team_category_request_remaining', params), '评测剩余测试点', 'secondary', 'gavel') }}
+      {% endif %}
+      {{ button(path(route ~ '_delete', params), '删除', 'outline-danger', 'trash-alt', true) }}
+    </div>
+  {% endif %}
+</header>
+<dl class="xjury-facts xjury-person">
+  {% if category %}
+    <div><dt>榜单显示</dt><dd>{{ group.visible ? '显示' : '隐藏' }}</dd></div>
+    <div><dt>自行注册</dt><dd>{{ group.allowSelfRegistration ? '允许' : '禁止' }}</dd></div>
+    <div><dt>排列顺序</dt><dd>{{ group.sortorder }}</dd></div>
+    {% if group.color %}<div><dt>组别颜色</dt><dd><span class="xjury-color" style="background-color: {{ group.color }}"></span>{{ group.color }}</dd></div>{% endif %}
+  {% else %}
+    <div><dt>简称</dt><dd>{{ group.shortname }}</dd></div>
+    {% if showFlags and group.country %}<div><dt>国家或地区</dt><dd>{{ group.country|countryFlag(true) }}</dd></div>{% endif %}
+    {% set logo = group.externalid|assetPath('affiliation') %}
+    {% if logo %}<div><dt>机构标志</dt><dd><img src="{{ asset(logo) }}" class="affiliation-logo" alt="{{ group.shortname }}"></dd></div>{% endif %}
+    {% if group.internalcomments %}<div><dt>评委备注</dt><dd>{{ group.internalcomments }}</dd></div>{% endif %}
+  {% endif %}
+  {% if group.externalid is not empty %}<div><dt>外部 ID</dt><dd>{{ group.externalid }}</dd></div>{% endif %}
+  {% if group.icpcid is not empty %}<div><dt>ICPC ID</dt><dd>{{ group.icpcid }}</dd></div>{% endif %}
+</dl>
+<h2>选手与队伍</h2>
+{% if group.teams is empty %}
+  {% include 'xmu/partials/jury_empty.html.twig' with {icon:'users', message:'暂无选手或队伍'} only %}
+{% else %}
+  <table class="table xjury-members-table">
+    <thead><tr><th scope="col">编号</th><th scope="col">名称</th></tr></thead>
+    <tbody>
+      {% for team in group.teams %}
+        <tr><td>{{ team.teamid }}</td><td><a href="{{ path('jury_team',{teamId:team.teamid}) }}">{{ team.effectiveName }}</a></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if category %}
+    <h2>提交记录</h2>
+    <div data-ajax-refresh-target>{% include 'jury/partials/submission_list.html.twig' with {showTestcases:false} %}</div>
+  {% elseif scoreboard is defined %}
+    <h2>本场成绩</h2>
+    <div data-ajax-refresh-target>{% include 'partials/scoreboard_table.html.twig' with {displayRank:true, jury:true} %}</div>
+  {% endif %}
+{% endif %}

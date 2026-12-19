@@ -1,0 +1,39 @@
+{% import 'xmu/partials/jury_config_label.html.twig' as text %}
+{% set types = {unverified:'待核验', verified:'已核验', unjudged:'待评测', diff:'结果不同', all:'全部',
+  'unjudged local':'本地待评测', 'unjudged external':'外部待评测'} %}
+{% set route = shadow ? 'jury_shadow_differences' : 'jury_rejudging' %}
+{% set params = shadow ? {} : {rejudgingId:rejudging.rejudgingid} %}
+{% set filters = {view:viewTypes[view]} %}
+{% if shadow %}{% set filters = filters|merge({verificationview:verificationViewTypes[verificationView]}) %}{% endif %}
+<div class="xjury-result-filters">
+  <div class="xmu-segmented" role="group" aria-label="提交状态">
+    {% for id, type in viewTypes %}
+      <label><input type="radio" name="viewtype" class="visually-hidden" value="{{ type }}" autocomplete="off"{{ id == view ? ' checked' }}>{{ types[type] ?? type }}</label>
+    {% endfor %}
+  </div>
+  {% if shadow %}
+    <div class="xmu-segmented" role="group" aria-label="核验状态">
+      {% for id, type in verificationViewTypes %}
+        <label><input type="radio" name="verificationviewtype" class="visually-hidden" value="{{ type }}" autocomplete="off"{{ id == verificationView ? ' checked' }}>{{ types[type] ?? type }}</label>
+      {% endfor %}
+    </div>
+  {% elseif rejudging.repeat %}
+    <label class="form-switch xjury-switch"><input type="checkbox" class="form-check-input" id="statistics-toggle" autocomplete="off"{{ showStatistics ? ' checked' }}>显示统计</label>
+  {% endif %}
+</div>
+<form action="{{ path(route,params) }}" method="get" class="xjury-compare">
+  {% for field,value in filters %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endfor %}
+  {% for key,filter in (shadow ? {external:['外部结果',external],local:['本地结果',local]} : {oldverdict:['原结果',oldverdict], newverdict:['新结果',newverdict]}) %}
+    <div>
+      <label for="{{ key }}">{{ filter[0] }}</label>
+      <select class="form-select" id="{{ key }}" name="{{ key }}">
+        <option value="all">全部</option>
+        {% for verdict,code in verdicts %}
+          <option value="{{ verdict }}"{{ filter[1] == verdict ? ' selected' }}>{{ text.choice('results_remap',verdict,verdict) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  {% endfor %}
+  <button type="submit" class="btn btn-primary">筛选</button>
+  <a class="btn btn-secondary" href="{{ path(route,params|merge(filters)) }}">清空</a>
+</form>

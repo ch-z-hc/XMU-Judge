@@ -1,0 +1,66 @@
+{% set contest = current_contest %}
+{% set types = {'pass-fail':'通过或未通过', interactive:'交互', multipass:'多轮评测', scoring:'计分', 'submit-answer':'提交答案'} %}
+{% if contest %}
+  <header class="xjury-person-header">
+    <h1><small class="xjury-kind">预览题面</small> {{ contest.name|xmu_contest_label }}</h1>
+    {% if contest.contestProblemsetType %}
+      <a class="ui small button" href="{{ path('jury_contest_problemset', {cid:contest.cid}) }}">整场题面</a>
+    {% endif %}
+  </header>
+{% endif %}
+{% if not problems %}
+  {% include 'xmu/partials/jury_empty.html.twig' with {message:contest ? '暂无可预览的题目' : '暂无已开放的比赛',icon:'file alternate outline'} only %}
+{% else %}
+  {% if not contest.state.started|default(false) %}<p class="form-text">比赛开始后选手可查看这些题目。</p>{% endif %}
+  <div class="table-responsive">
+    <table class="table xjury-preview-problems">
+      <thead><tr>
+        <th>题号</th><th>题目名称</th><th>类型</th>{% if showLimits %}<th>时限</th><th>内存</th>{% endif %}
+        {% if stats is defined %}<th>提交分布</th>{% endif %}<th>资料</th>
+      </tr></thead>
+      <tbody>
+        {% for problem in problems %}
+          {% set id = problem.probid %}
+          {% set data = problem.problem %}
+          <tr>
+            <td>{{ problem|problemBadge }}</td>
+            <td>
+              {% if data.problemstatementType %}<a href="{{ path('jury_problem_statement', {probId:id}) }}">{{ data.name }}</a>{% else %}{{ data.name }}{% endif %}
+              {% if clarifications[id]|default([]) %}
+                <a class="ms-2" href="{{ path('team_clarification_by_prob',{probId:id}) }}" data-ajax-modal>答疑（{{ clarifications[id]|length }}）</a>
+              {% endif %}
+            </td>
+            <td>{{ types[data.typesAsString] ?? data.typesAsString }}</td>
+            {% if showLimits %}
+              <td>{{ data.timelimit }} 秒{{ timeFactorDiffers ? '*' }}</td>
+              <td>{{ ((data.memlimit|default(defaultMemoryLimit)) * 1024)|printSize }}</td>
+            {% endif %}
+            {% if stats is defined %}
+              <td>
+                {% for kind, maxCount in {correct:stats.maxBucketSizeCorrect, incorrect:stats.maxBucketSizeIncorrect} %}
+                  <div class="problem-stats d-flex">
+                    {% for stat in stats.problems[id][kind] %}
+                      {% set frozen = not contest.freezeData.showFinal and contest.freezetime and stat.end.timestamp >= contest.freezetime %}
+                      {% set limit = frozen ? max(stats.maxBucketSizeCorrect,stats.maxBucketSizeIncorrect) : maxCount %}
+                      {% set level = (stat.count / max(1,limit) * 9)|round(0,'ceil') %}
+                      <div class="problem-stats-item {{ frozen ? 'frozen' : kind }}-{{ level }}" data-bs-toggle="tooltip"
+                           title="{{ stat.start.timestamp|printtime(null,contest) }} 至 {{ stat.end.timestamp|printtime(null,contest) }}，{{ frozen ? '封榜提交' : (kind == 'correct' ? '通过' : '未通过') }} {{ stat.count }} 次"></div>
+                    {% endfor %}
+                  </div>
+                {% endfor %}
+              </td>
+            {% endif %}
+            <td>
+              {% if data.problemstatementType %}<a href="{{ path('jury_problem_statement',{probId:id}) }}">题面</a>{% endif %}
+              {% if samples[id] > 0 and not data.interactiveProblem %}<a href="{{ path('jury_problem_sample_zip',{probId:id}) }}">样例</a>{% endif %}
+              {% for file in data.attachments %}
+                <a href="{{ path('jury_attachment_fetch',{probId:id,attachmentId:file.attachmentid}) }}">{{ file.name }}</a>
+              {% endfor %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if showLimits and timeFactorDiffers %}<p class="form-text">* 实际时限按语言倍率计算。</p>{% endif %}
+{% endif %}
