@@ -112,6 +112,45 @@ class Tests(unittest.TestCase):
             with self.assertRaises(generator.Hold):
                 sources.load('problem/3', None, None, lambda *_: None, '<title>Login</title>')
 
+    def test_browser_payload(self):
+        head = '<div>#3. 示例\nTime Limit: 1 s\nMemory Limit: 256 MB</div>'
+        body = '<div id="tab-statement"><p>输入两个整数，输出这两个整数的和。</p><pre>2 3</pre><pre>5</pre></div>'
+        frame = '<iframe id="statements-pdf" src="/download.php?type=statement&id=3"></iframe>'
+
+        def read(html, pdf=''):
+            payload = json.dumps(dict(format='browser-v1', html=html, pdf=pdf))
+            return sources.load('problem/3', payload, None, lambda *_: None)
+
+        with patch.object(sources, 'fetch', side_effect=AssertionError), \
+                patch.object(sources, 'indexed_problem', side_effect=AssertionError), \
+                patch.object(qoj_document, 'download', side_effect=AssertionError):
+            html, origin = read(head + body)
+            self.assertEqual(html['samples'], EXAMPLE['samples'])
+            self.assertEqual(origin, '浏览器补充题面')
+            for bad in ['', head.replace('#3.', '#4.') + body, head + frame, head + frame.replace('id=3', 'id=4')]:
+                with self.subTest(bad=bad), self.assertRaises(generator.Hold):
+                    read(bad)
+            with patch.object(qoj_document, 'render', return_value=([b'page'], [], [])) as render_pdf, \
+                    patch.object(sources, 'transcribe', return_value=(html['statement'], html['samples'])):
+                parsed, origin = read(head + frame, base64.b64encode(b'%PDF-example').decode())
+                render_pdf.assert_called_once_with(b'%PDF-example')
+                self.assertTrue(origin.startswith('浏览器补充题面'))
+                self.assertEqual(parsed, html)
+
+    def test_browser_permissions(self):
+        path = ROOT / 'connector'
+        manifest = json.loads((path / 'manifest.json').read_text())
+        self.assertEqual(manifest['permissions'], ['storage'])
+        self.assertNotIn('host_permissions', manifest)
+        self.assertNotIn('externally_connectable', manifest)
+        readers = [script for script in manifest['content_scripts'] if 'reader.js' in script['js']]
+        self.assertEqual(len(readers), 1)
+        self.assertEqual(readers[0]['matches'], ['https://qoj.ac/', 'https://qoj.ac/?*'])
+        for file in ['reader.js', 'router.js', 'import.js']:
+            data = (path / file).read_text()
+            self.assertNotIn('document.cookie', data)
+            self.assertNotIn('chrome.cookies', data)
+
     def test_pdf(self):
         path = '/download.php?type=statement&id=3'
         frame = '<iframe id="statements-pdf" src="' + path + '"></iframe>'

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "XMU Judge 题面导入",
+  "version": "1.0.0",
+  "description": "从已登录的 QOJ 首页读取你指定的题面，在 XMU Judge 导入。",
+  "permissions": ["storage"],
+  "background": {"service_worker": "router.js"},
+  "content_scripts": [
+    {"matches": ["https://qoj.ac/", "https://qoj.ac/?*"], "js": ["reader.js"]},
+    {"matches": ["https://xmuxcpc.cn/p/qoj*", "http://127.0.0.1/p/qoj*", "http://localhost/p/qoj*"], "js": ["import.js"]}
+  ]
+}

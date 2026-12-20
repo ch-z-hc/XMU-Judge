@@ -2,12 +2,12 @@
 {% set ready = account and account.state == 'ready' %}
 {% set locked = pending or (account and account.retry_at) %}
 <div id="qoj-account" data-state="{{ account.state|default('none') }}" data-version="{{ account.version|default('') }}"
-     data-retry="{{ account.retry_at|default('') }}">
-  <details{% if openAccount or pending or (account and not ready) %} open{% endif %}>
+     data-retry="{{ account.retry_at|default('') }}" data-checked="{{ account.checked_at|default('') }}">
+  <details{% if openAccount or pending or (account and not ready and account.state not in ['unsupported','challenge']) %} open{% endif %}>
     <summary>
       <strong>QOJ 账号</strong>
       {% if account %}<span>{{ account.hint }}</span>{% endif %}
-      <span class="qoj-account-state" role="status">{{ account ? (pending or ready ? account.message : '需处理') : '未绑定' }}</span>
+      <span class="qoj-account-state" role="status">{{ account ? (pending or ready ? account.message : (account.state in ['unsupported','challenge'] ? '服务器登录未完成' : '需处理')) : '未绑定' }}</span>
     </summary>
     {% if account %}
       {% if not pending and not ready %}
@@ -49,6 +49,6 @@
   {% if ready %}
     <label class="qoj-use"><input type="checkbox" checked name="account_version" value="{{ account.version }}" form="qoj-add"> 使用此账号拉取题面</label>
   {% elseif account %}
-    <p class="xmu-author-hint">账号尚未验证通过，新提交的链接将匿名读取。</p>
+    <p class="xmu-author-hint" data-anonymous>{% if account.state in ['unsupported','challenge'] %}如遇网站验证，请使用浏览器登录。{% endif %}公开题可直接匿名导入。</p>
   {% endif %}
 </div>

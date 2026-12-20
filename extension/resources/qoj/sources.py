@@ -201,33 +201,37 @@ def load(source, payload, cache, report, account_page=None, account_pdf=None):
         if payload:
             payload = payload.lstrip('\ufeff \t\r\n')
             data = Page(payload).problem(pid) if payload.startswith('<') else json.loads(payload)
-            origin = '补充题面'
-        else:
-            page = Page(account_page) if account_page is not None else fetch(source, cache)
-            if source.startswith('contest'):
-                if page is None:
-                    raise Hold('暂时无法读取比赛页，请分批填写已公开题号。')
-                return page.contest(pid), '比赛'
+            if not isinstance(data, dict) or data.get('format') != 'browser-v1':
+                return validate(data, pid), '补充题面'
+            account_page, account_pdf = data.get('html'), data.get('pdf')
+            if not source.startswith('problem/') or not isinstance(account_page, str) or not account_page:
+                raise Hold('浏览器未传回对应题号的题面。')
+            report('核对浏览器题面', 6, '核对题号、时空限制与题面格式')
+        page = Page(account_page) if account_page is not None else fetch(source, cache)
+        if source.startswith('contest'):
             if page is None:
-                report('核对公开索引', 9, '直连暂不可用，Codex 正在核对公开题页、限制和样例')
-                data = indexed_problem(pid)
-                origin = 'Codex 根据 QOJ 公开索引整理'
+                raise Hold('暂时无法读取比赛页，请分批填写已公开题号。')
+            return page.contest(pid), '比赛'
+        if page is None:
+            report('核对公开索引', 9, '直连暂不可用，Codex 正在核对公开题页、限制和样例')
+            data = indexed_problem(pid)
+            origin = 'Codex 根据 QOJ 公开索引整理'
+        else:
+            origin = '浏览器补充题面' if payload else ('QOJ 登录后读取' if account_page is not None else 'QOJ 公开题页')
+            path = qoj_document.Frame(page.markup, pid).path
+            if path:
+                data = page.metadata(pid)
+                report('读取 PDF 题面', 9, '核对题号，在隔离环境中渲染原页并提取文字位置')
+                try:
+                    raw = (base64.b64decode(account_pdf or '', validate=True) if account_page is not None
+                           else qoj_document.download(path, lambda link: document(link, cache)))
+                    pages, scripts, samples = qoj_document.render(raw)
+                except (ValueError, OSError):
+                    raise Hold('无法完整渲染 PDF 题面，请检查文件大小、页数和渲染服务。')
+                data['statement'], data['samples'] = transcribe(data, pages, scripts, samples, report)
+                origin += '（PDF 原页识别与复核）'
             else:
-                origin = 'QOJ 登录后读取' if account_page is not None else 'QOJ 公开题页'
-                path = qoj_document.Frame(page.markup, pid).path
-                if path:
-                    data = page.metadata(pid)
-                    report('读取 PDF 题面', 9, '核对题号，在隔离环境中渲染原页并提取文字位置')
-                    try:
-                        raw = (base64.b64decode(account_pdf or '', validate=True) if account_page is not None
-                               else qoj_document.download(path, lambda link: document(link, cache)))
-                        pages, scripts, samples = qoj_document.render(raw)
-                    except (ValueError, OSError):
-                        raise Hold('无法完整渲染 PDF 题面，请检查文件大小、页数和渲染服务。')
-                    data['statement'], data['samples'] = transcribe(data, pages, scripts, samples, report)
-                    origin += '（PDF 原页识别与复核）'
-                else:
-                    data = page.problem(pid)
+                data = page.problem(pid)
         return validate(data, pid), origin
     except (ValueError, TypeError, RecursionError):
         raise Hold('题面解析失败，请核对 UTF-8 文件内容和字段格式。')

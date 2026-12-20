@@ -39,10 +39,83 @@ final class XmuQojController extends AbstractController
         return $this->redirectToRoute('xmu_problemset_qoj', ['account' => 1], 303);
     }
 
+    private function connector(): Response
+    {
+        $path = tempnam(sys_get_temp_dir(), 'xmu-qoj-extension-');
+        if (!$path) {
+            throw new \RuntimeException('无法创建浏览器扩展。');
+        }
+        try {
+            $zip = new \ZipArchive();
+            if ($zip->open($path, \ZipArchive::OVERWRITE) !== true) {
+                throw new \RuntimeException('无法打包浏览器扩展。');
+            }
+            foreach (['manifest.json', 'router.js', 'reader.js', 'import.js'] as $file) {
+                $zip->addFile(dirname(__DIR__, 2) . '/resources/qoj/connector/' . $file, $file);
+            }
+            if (!$zip->close()) {
+                throw new \RuntimeException('无法写入浏览器扩展。');
+            }
+            clearstatcache(true, $path);
+            return $this->file($path, 'xmu-qoj.zip')->deleteFileAfterSend();
+        } catch (\Throwable $e) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+            throw $e;
+        }
+    }
+
+    // 浏览器提供的题面始终作为用户补充文件校验，不能改变服务器上的账号认证状态。
+    private function browser(Request $request, XmuQojJobs $jobs, int $uid, string $action): Response
+    {
+        $form = $request->request;
+        try {
+            if (!$jobs->authorized($uid)) {
+                throw $this->createAccessDeniedException();
+            }
+            $sources = XmuQojJobs::sources((string)$form->get('sources'));
+            if ($action === 'browser-sources') {
+                return $this->json(['sources' => $sources]);
+            }
+            if (count($sources) !== 1 || !str_starts_with($sources[0], 'problem/')) {
+                throw new DomainException('浏览器每次只能传回一道题面。');
+            }
+            $id = substr($sources[0], 8);
+            $html = (string)$form->get('html');
+            $pdf = (string)$form->get('pdf');
+            if (strlen($html) > 1048576 || !mb_check_encoding($html, 'UTF-8') || str_contains($html, "\0")
+                || !preg_match('~\A<div>#\s*' . $id . '\s*[.．]~u', $html)) {
+                throw new DomainException('浏览器题面与题号不一致或文字超过 1 MiB。');
+            }
+            $frame = '<iframe id="statements-pdf" src="/download.php?type=statement&id=' . $id . '"></iframe>';
+            if ($pdf !== '') {
+                $bytes = strlen($pdf) <= 11184812 ? base64_decode($pdf, true) : false;
+                if (!str_ends_with($html, $frame) || !$bytes || !str_starts_with($bytes, '%PDF-') || strlen($bytes) > 8388608) {
+                    throw new DomainException('题面 PDF 缺失、编号不符或超过 8 MiB。');
+                }
+            } elseif (!str_contains($html, '<div id="tab-statement">') || str_contains($html, '<iframe')) {
+                throw new DomainException('缺少完整的题面内容。');
+            }
+            $safe = str_replace([$frame, '<div id="tab-statement">'], '', $html);
+            if (str_contains(preg_replace('~</?(?:div|br|p|li|pre|h[1-5])>~', '', $safe), '<')) {
+                throw new DomainException('只能传回题面文字与公开样例。');
+            }
+            $payload = json_encode(['format' => 'browser-v1', 'html' => $html, 'pdf' => $pdf],
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            return $this->json(['added' => $jobs->enqueue($uid, $sources, $payload)]);
+        } catch (DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], 422);
+        }
+    }
+
     #[Route('/public/p/qoj', name: 'xmu_problemset_qoj', methods: ['GET', 'POST'])]
     public function index(Request $request, XmuQojJobs $jobs): Response
     {
         $uid = $this->getUser()->getUserid();
+        if ($request->isMethod('GET') && $request->query->getBoolean('connector')) {
+            return $this->connector();
+        }
         if ($request->isMethod('GET') && $request->query->getBoolean('example')) {
             return $this->file(dirname(__DIR__, 2) . '/resources/qoj/example.json', 'qoj-example.json');
         }
@@ -53,6 +126,12 @@ final class XmuQojController extends AbstractController
             }
             try {
                 $action = $request->request->get('action', 'add');
+                if (in_array($action, ['browser-sources', 'browser-import'], true)) {
+                    return $this->browser($request, $jobs, $uid, $action);
+                }
+                if ($request->request->has('browser_mode')) {
+                    throw new DomainException('浏览器连接已断开，请重新连接后再提交。');
+                }
                 $version = $request->request->get('account_version');
                 if (in_array($action, ['cancel', 'retry'], true)) {
                     $jobs->change($uid, $request->request->getInt('id'), $action === 'cancel', $version);

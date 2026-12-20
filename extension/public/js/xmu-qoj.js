@@ -5,8 +5,8 @@
     const live = document.getElementById('qoj-live');
     let timer, loading = false, failures = 0;
     function useFile() {
-        const box = document.querySelector('.qoj-use input');
-        if (box) box.disabled = document.getElementById('qoj-file').files.length > 0;
+        const box = document.querySelector('#qoj-account .qoj-use input');
+        if (box) box.disabled = document.getElementById('qoj-file').files.length > 0 || document.getElementById('qoj-local')?.checked;
     }
     document.getElementById('qoj-file').addEventListener('change', useFile);
     document.addEventListener('submit', event => {
@@ -24,7 +24,8 @@
             notice.textContent = 'QOJ 账号绑定已变化，请刷新页面。';
             return false;
         }
-        if (current.dataset.state !== next.dataset.state || current.dataset.retry !== next.dataset.retry) {
+        if (current.dataset.state !== next.dataset.state || current.dataset.retry !== next.dataset.retry ||
+            current.dataset.checked !== next.dataset.checked) {
             next.querySelector('details').open = current.querySelector('details').open;
             const focused = current.contains(document.activeElement);
             current.replaceWith(next);
@@ -108,6 +109,7 @@
         document.getElementById('qoj-offline').open = true;
         document.getElementById('qoj-file').focus();
     });
+    document.addEventListener('xmu-qoj-queued', () => schedule(0));
     document.addEventListener('visibilitychange', () => schedule(0));
     window.addEventListener('pageshow', event => { if (event.persisted) schedule(0); });
     useFile();
