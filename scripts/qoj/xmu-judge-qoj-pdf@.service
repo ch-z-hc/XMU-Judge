@@ -1,0 +1,38 @@
+[Unit]
+Description=XMU Judge 离线提取题面文字
+CollectMode=inactive-or-failed
+
+[Service]
+DynamicUser=yes
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+ExecStart=/usr/local/lib/xmu-judge-qoj-pdf/usr/bin/pdftotext -f 1 -l 32 -layout -enc UTF-8 - -
+Environment=LD_LIBRARY_PATH=/usr/local/lib/xmu-judge-qoj-pdf/usr/lib/x86_64-linux-gnu
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+InaccessiblePaths=/var/lib /var/log /var/cache /var/backups /opt /srv /mnt /media /etc/xmu-judge -/etc/ssh
+TemporaryFileSystem=/run:ro /tmp:rw,size=24M,mode=1777,nosuid,nodev
+UMask=0077
+LimitCORE=0
+MemoryMax=384M
+MemorySwapMax=0
+TasksMax=4
+CPUQuota=80%
+Nice=10
+RuntimeMaxSec=15

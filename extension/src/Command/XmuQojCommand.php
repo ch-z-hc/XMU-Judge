@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuProblemArchive, XmuQojJobs};
+use App\Service\{XmuProblemArchive, XmuQojAccount, XmuQojJobs};
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -23,6 +23,7 @@ final class XmuQojCommand extends Command
         private readonly EntityManagerInterface $em,
         private readonly XmuProblemArchive $archive,
         private readonly XmuQojJobs $jobs,
+        private readonly XmuQojAccount $accounts,
     ) {
         parent::__construct();
     }
@@ -44,6 +45,7 @@ final class XmuQojCommand extends Command
             return Command::FAILURE;
         }
         try {
+            $this->accounts->initialize();
             $this->db->executeStatement("UPDATE xmu_qoj_job SET state='queued',stage='等待恢复',detail='',percent=0
                 WHERE state='running'");
             $nextBeat = 0;
@@ -53,6 +55,9 @@ final class XmuQojCommand extends Command
                 if (time() >= $nextBeat) {
                     $this->heartbeat($busy ? '比赛期间暂停领取新任务' : '造题服务在线');
                     $nextBeat = time() + 9;
+                }
+                if ($this->accounts->verifyNext($this->jobs)) {
+                    continue;
                 }
                 $job = $busy ? false : $this->db->fetchAssociative("SELECT * FROM xmu_qoj_job WHERE state='queued' ORDER BY id LIMIT 1");
                 if ($job && $this->db->executeStatement("UPDATE xmu_qoj_job SET state='running', stage='正在启动',
@@ -100,6 +105,20 @@ final class XmuQojCommand extends Command
             $this->finish($job, 'blocked', '无导入权限', '请联系管理员。');
             return;
         }
+        $input = array_intersect_key($job, array_flip(['userid', 'source', 'payload']));
+        if ($job['account_version'] !== null && $job['payload'] === null) {
+            $this->db->executeStatement("UPDATE xmu_qoj_job SET stage='登录后拉取题面',percent=3,updated_at=NOW()
+                WHERE id=? AND state='running'", [$job['id']]);
+            try {
+                $input += $this->accounts->page($uid, $job['account_version'], $job['source']);
+            } catch (DomainException $e) {
+                $this->finish($job, 'blocked', '待处理', $e->getMessage());
+                return;
+            }
+            if (!$this->db->fetchOne("SELECT 1 FROM xmu_qoj_job WHERE id=? AND state='running'", [$job['id']])) {
+                return;
+            }
+        }
         $path = tempnam(sys_get_temp_dir(), 'xmu-qoj-');
         if (!$path) {
             throw new RuntimeException();
@@ -117,7 +136,7 @@ final class XmuQojCommand extends Command
             if (!is_resource($process)) {
                 throw new RuntimeException();
             }
-            $data = json_encode(array_intersect_key($job, array_flip(['userid', 'source', 'payload'])), JSON_THROW_ON_ERROR);
+            $data = json_encode($input, JSON_THROW_ON_ERROR);
             if (fwrite($pipes[0], $data) !== strlen($data)) {
                 throw new RuntimeException();
             }
@@ -177,7 +196,7 @@ final class XmuQojCommand extends Command
                     $this->finish($job, 'failed', '处理失败', $result['failed']);
                 } elseif (isset($result['contest'])) {
                     $keys = array_map(static fn(int $id) => "problem/$id", $result['contest']);
-                    $n = $this->jobs->enqueue($uid, $keys, null, (int)$job['id']);
+                    $n = $this->jobs->enqueue($uid, $keys, null, (int)$job['id'], $job['account_version']);
                     $this->finish($job, 'done', '比赛已展开', sprintf('共 %d 题，新增 %d 项任务。', count($keys), $n));
                 } else {
                     $this->import($job, $path, $result['result']);

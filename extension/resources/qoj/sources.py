@@ -1,4 +1,5 @@
 """读取公开题面。网页、文件及公开索引都必须通过相同的结构检查。"""
+import base64
 import json
 import math
 from html.parser import HTMLParser
@@ -8,6 +9,7 @@ import urllib.error
 import urllib.request
 
 from generator import Hold, indexed_problem
+import qoj_document
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -18,6 +20,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class Page(HTMLParser):
     def __init__(self, markup):
         super().__init__()
+        self.markup = markup
         self.lines, self.body, self.pre, self.links = [], [], [], []
         self.ignore = self.depth = 0
         self.in_pre = self.media = False
@@ -72,20 +75,26 @@ class Page(HTMLParser):
                 else:
                     self.body.append(data)
 
-    def problem(self, pid):
+    def metadata(self, pid):
         text = ''.join(self.lines)
         title = re.search(rf'#\s*{pid}\s*[.．]\s*([^\r\n]+)', text)
         limit = re.search(r'(?:time limit|时间限制)\s*[:：]?\s*([\d.]+)\s*(ms|s|秒)', text, re.I)
         memory = re.search(r'(?:memory limit|空间限制|内存限制)\s*[:：]?\s*(\d+)\s*(?:MB|MiB)', text, re.I)
-        if self.media or not (title and limit and memory and self.body and self.pre and len(self.pre) % 2 == 0):
+        if not (title and limit and memory):
+            raise Hold('无法核对 QOJ 题号或时空限制，请补充 JSON 题面。')
+        return {'id': pid, 'title': title.group(1).strip(),
+                'time': float(limit.group(1)) / (1000 if limit.group(2).lower() == 'ms' else 1),
+                'memory': int(memory.group(1))}
+
+    def problem(self, pid):
+        metadata = self.metadata(pid)
+        if self.media or not (self.body and self.pre and len(self.pre) % 2 == 0):
             raise Hold('无法完整解析页面的题号、题面、限制或样例，请补充 JSON 题面。')
         blocks = [''.join(data).strip('\n') for data in self.pre]
         heading = re.compile(r'## (?:样例(?: *[0-9]+)?(?:输入|输出)?|samples?|examples?|sample (?:input|output)|(?:input|output) [0-9]+)(?: *[0-9]+)?', re.I)
         body = '\n'.join(line for line in ''.join(self.body).splitlines() if not heading.fullmatch(line.strip()))
         body = re.sub(r'\n[ \t\n]+', '\n\n', body).strip()
-        return {'id': pid, 'title': title.group(1).strip(),
-                'time': float(limit.group(1)) / (1000 if limit.group(2).lower() == 'ms' else 1),
-                'memory': int(memory.group(1)), 'statement': body,
+        return {**metadata, 'statement': body,
                 'samples': [{'input': a, 'output': b} for a, b in zip(blocks[::2], blocks[1::2])]}
 
     def contest(self, cid):
@@ -102,15 +111,37 @@ class Page(HTMLParser):
         return list(keys)
 
 
-def fetch(source, cache):
+def throttle(cache):
     # 验证页和限流响应按来源退避，避免整批反复请求。
     timer = cache / 'next-request'
     wait = float(timer.read_text()) - time.time() if timer.exists() else 0
     if wait > 3:
-        return None
+        return False
     if wait > 0:
         time.sleep(wait)
     timer.write_text(str(time.time() + 2))
+    return True
+
+
+def document(path, cache):
+    if not throttle(cache):
+        raise Hold('QOJ 暂时限制访问，稍后再试。')
+    client = urllib.request.build_opener(NoRedirect())
+    req = urllib.request.Request('https://qoj.ac' + path, headers={'User-Agent': 'XMU-Judge/1.0'})
+    try:
+        with client.open(req, timeout=15) as r:
+            return r.status, r.headers, r.read(qoj_document.MAX_BYTES + 1)
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429, 503):
+            (cache / 'next-request').write_text(str(time.time() + 900))
+            raise Hold('QOJ 未允许读取题面 PDF，请稍后重试或使用已验证的账号。')
+        return e.code, e.headers, b''
+
+
+def fetch(source, cache):
+    if not throttle(cache):
+        return None
+    timer = cache / 'next-request'
     url = 'https://qoj.ac/' + source
     client = urllib.request.build_opener(NoRedirect())
     try:
@@ -160,19 +191,19 @@ def validate(data, pid):
     return dict(id=pid, title=name.strip(), statement=text.strip(), samples=samples, time=float(secs), memory=mem)
 
 
-def load(source, payload, cache, report):
+def load(source, payload, cache, report, account_page=None, account_pdf=None):
     if not re.fullmatch(r'(?:contest|problem)/[1-9]\d{0,7}', source):
         raise Hold('来源格式不正确。')
     pid = int(source.split('/')[1])
     report('读取题面' if source.startswith('problem') else '核对比赛', 4,
-           '正在读取补充文件' if payload else '检查 QOJ 公开页面')
+           '正在读取补充文件' if payload else ('核对登录后读取的页面' if account_page is not None else '检查 QOJ 公开页面'))
     try:
         if payload:
             payload = payload.lstrip('\ufeff \t\r\n')
             data = Page(payload).problem(pid) if payload.startswith('<') else json.loads(payload)
             origin = '补充题面'
         else:
-            page = fetch(source, cache)
+            page = Page(account_page) if account_page is not None else fetch(source, cache)
             if source.startswith('contest'):
                 if page is None:
                     raise Hold('暂时无法读取比赛页，请分批填写已公开题号。')
@@ -182,8 +213,20 @@ def load(source, payload, cache, report):
                 data = indexed_problem(pid)
                 origin = 'Codex 根据 QOJ 公开索引整理'
             else:
-                data = page.problem(pid)
-                origin = 'QOJ 公开题页'
+                origin = 'QOJ 登录后读取' if account_page is not None else 'QOJ 公开题页'
+                path = qoj_document.Frame(page.markup, pid).path
+                if path:
+                    data = page.metadata(pid)
+                    report('读取 PDF 题面', 9, '核对题号并提取文字和样例')
+                    try:
+                        raw = (base64.b64decode(account_pdf or '', validate=True) if account_page is not None
+                               else qoj_document.download(path, lambda link: document(link, cache)))
+                        data['statement'], data['samples'] = qoj_document.extract(raw)
+                    except (ValueError, OSError):
+                        raise Hold('无法完整提取 PDF 题面与样例，请补充 JSON 题面。')
+                    origin += '（PDF 文字提取）'
+                else:
+                    data = page.problem(pid)
         return validate(data, pid), origin
     except (ValueError, TypeError, RecursionError):
         raise Hold('题面解析失败，请核对 UTF-8 文件内容和字段格式。')

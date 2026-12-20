@@ -19,19 +19,20 @@
         <div class="ui {{ label == 'success' ? 'positive' : 'error' }} message" role="status">{{ msg }}</div>
       {% endfor %}
     {% endfor %}
-    <form class="ui form" method="post" enctype="multipart/form-data" action="{{ path('xmu_problemset_qoj') }}">
+    {% include 'xmu/problemset/_qoj_account.html.twig' %}
+    <form class="ui form" id="qoj-add" method="post" enctype="multipart/form-data" action="{{ path('xmu_problemset_qoj') }}">
       <input type="hidden" name="_token" value="{{ csrf_token('qoj') }}">
       <div class="field">
         <label for="qoj-sources">题号、题目链接或已结束的比赛链接</label>
         <textarea id="qoj-sources" name="sources" rows="2" maxlength="4096" spellcheck="false" required
                   placeholder="3748&#10;https://qoj.ac/problem/1517" aria-describedby="qoj-note">{{ sources }}</textarea>
-        <p class="xmu-author-hint" id="qoj-note">每行一项，最多 30 项。只导入获准使用的公开题面，Codex 将根据公开题面和样例造题。直连失败时会核对公开索引。</p>
+        <p class="xmu-author-hint" id="qoj-note">每行一项，最多 30 项。仅导入获准交给 Codex 处理的公开题面和样例。</p>
       </div>
       <details class="field" id="qoj-offline">
         <summary>补充题面</summary>
         <label for="qoj-file">单题 HTML 或 JSON 文件（最大 1 MB）</label>
         <input type="file" name="statement" id="qoj-file" accept=".json,.html,.htm">
-        <p class="xmu-author-hint">无法直接读取时，上传保存的 QOJ 题目页或<a href="{{ path('xmu_problemset_qoj', {example: 1}) }}" download>下载 JSON 示例</a>。文件只用于上方填写的一道题。</p>
+        <p class="xmu-author-hint">上传不含登录信息的静态题面或<a href="{{ path('xmu_problemset_qoj', {example: 1}) }}" download>下载 JSON 示例</a>。文件仅用于一道题，优先于在线拉取。</p>
       </details>
       <div class="xmu-page-actions">
         <button class="ui small primary labeled icon button" type="submit"><i class="play icon" aria-hidden="true"></i>开始造题</button>

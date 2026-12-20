@@ -41,12 +41,13 @@ def build(job, dest):
     if not re.fullmatch(r'(?:contest|problem)/[1-9]\d{0,7}', source):
         raise Hold('无效的 QOJ 来源。')
     cached = private / ('index-' + source.split('/')[-1] + '.json')
-    indexed = not payload and source.startswith('problem/') and cached.is_file()
+    account_page = job.get('account_page')
+    indexed = account_page is None and not payload and source.startswith('problem/') and cached.is_file()
     if indexed and time.time() - cached.stat().st_mtime < 86400:
         report('读取题面', 6, '复用 24 小时内核实的公开索引')
         problem, origin = json.loads(cached.read_text())
     else:
-        problem, origin = load(source, payload, store, report)
+        problem, origin = load(source, payload, store, report, account_page, job.get('account_pdf'))
         if origin.startswith('Codex'):
             save(cached, [problem, origin])
     if isinstance(problem, list):

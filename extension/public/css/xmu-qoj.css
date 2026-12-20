@@ -1,4 +1,16 @@
 .xmu-qoj > .padding { max-width: 68rem; margin-inline: auto; }
+.xmu-qoj #qoj-account { margin-bottom: 1.2rem; }
+.xmu-qoj #qoj-account summary { cursor: pointer; }
+.xmu-qoj #qoj-account summary span { margin-left: .55em; color: #596674; }
+.xmu-qoj #qoj-account[data-state=ready] .qoj-account-state { color: #168547; }
+.xmu-qoj .qoj-account-tools, .xmu-qoj .qoj-use { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin: .8rem 0; }
+.xmu-qoj .qoj-account-tools { color: #596674; font-size: .92rem; }
+.xmu-qoj .qoj-use { cursor: pointer; width: fit-content; }
+.xmu-qoj .qoj-use input { accent-color: #2185d0; }
+.xmu-qoj .qoj-replace { margin: .9em 0; }
+.xmu-qoj .qoj-credentials { display: grid; grid-template-columns: 1fr 1fr auto; gap: 1em; align-items: end; margin: 1em 0 .4em; }
+.xmu-qoj .qoj-credentials .field, .xmu-qoj .qoj-credentials .button { margin: 0; min-width: 0; }
+.xmu-qoj #qoj-bind .qoj-credentials input { width: 100%; min-width: 0; box-sizing: border-box; }
 .xmu-qoj .ui.form textarea { min-height: 5em; resize: vertical; }
 .xmu-qoj details.field > label { margin: .65em 0 .4em; }
 .xmu-qoj .xmu-page-actions .xmu-author-hint { margin: 0; }
@@ -23,6 +35,8 @@
 .xmu-qoj .qoj-options .ui.button { margin: 0; }
 .xmu-qoj [hidden] { display: none !important; }
 @media (max-width: 767.98px) {
+    .xmu-qoj .qoj-credentials { grid-template-columns: 1fr; }
+    .xmu-qoj .qoj-credentials .button { justify-self: start; }
     .xmu-qoj .ui.table, .xmu-qoj .ui.table tbody { display: block; }
     .xmu-qoj .ui.table thead { display: none; }
     .xmu-qoj .ui.table tr { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .7em; padding: 1em 0; }

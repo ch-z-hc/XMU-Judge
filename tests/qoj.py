@@ -5,13 +5,16 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1] / 'extension/resources/qoj'
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT.parents[2] / 'scripts/qoj'))
 
+import browser
 import generator
+import qoj_document
 import sources
 import verify
 import worker
@@ -43,6 +46,70 @@ class Arithmetic:
 
 
 class Tests(unittest.TestCase):
+    def test_account_statuses(self):
+        for code, html, expected in [(403, '<title>Just a moment...</title>', 'challenge'),
+                                     (429, '', 'limited'), (403, '', 'denied'), (502, '', 'unavailable')]:
+            with self.assertRaises(browser.Stop) as problem:
+                browser.check(code, html, {})
+            self.assertEqual(problem.exception.result['status'], expected)
+        page = '<a href="/logout?test"></a><a href="/user/profile/example"></a>'
+        self.assertTrue(browser.Navigation(page, 'example').signed)
+        self.assertFalse(browser.Navigation(page, 'other').signed)
+        self.assertFalse(browser.Navigation(page + '<input type="password">', 'example').signed)
+
+    def test_account_transport(self):
+        for url in ['https://qoj.ac.invalid/login', 'http://qoj.ac/login', 'https://qoj.ac/submit']:
+            route = Mock()
+            route.request.url, route.request.method = url, 'POST'
+            browser.allow(route)
+            route.abort.assert_called_once()
+            route.fetch.assert_not_called()
+        route = Mock()
+        route.request.url, route.request.method, route.request.redirected_from = browser.LOGIN, 'POST', None
+        route.fetch.return_value.status = 307
+        browser.allow(route)
+        route.fetch.assert_called_once_with(max_redirects=0, timeout=10000)
+        route.abort.assert_called_once()
+
+    def test_session_reuse_and_expiry(self):
+        client = Mock()
+        client.cookies.return_value = [{'domain':'qoj.ac'}, {'domain':'other.invalid'}]
+        data = dict(name='example', cookies=[{}], source='problem/3')
+        with patch.object(browser, 'read', return_value='ok'), patch.object(browser, 'login') as login:
+            self.assertEqual(browser.run(client, data)['cookies'], [{'domain':'qoj.ac'}])
+            login.assert_not_called()
+        with patch.object(browser, 'read', return_value=None), patch.object(browser, 'login') as login:
+            with self.assertRaises(browser.Stop) as problem:
+                browser.run(client, data)
+            login.assert_called_once()
+            self.assertEqual(problem.exception.result['status'], 'expired')
+        with patch.object(sources, 'fetch', side_effect=AssertionError), \
+                patch.object(sources, 'indexed_problem', side_effect=AssertionError):
+            with self.assertRaises(generator.Hold):
+                sources.load('problem/3', None, None, lambda *_: None, '<title>Login</title>')
+
+    def test_pdf(self):
+        path = '/download.php?type=statement&id=3'
+        frame = '<iframe id="statements-pdf" src="' + path + '"></iframe>'
+        self.assertEqual(qoj_document.Frame(frame, 3).path, path)
+        self.assertIsNone(qoj_document.Frame(frame, 4).path)
+        self.assertIsNone(qoj_document.Frame(frame.replace('/download', 'https://other.invalid/download'), 3).path)
+        target = '/'+ 'a'*16 + '/' + 'b'*64 + '/' + 'c'*64
+        get = Mock(side_effect=[(302, {'location':target}, b''), (200, {}, b'%PDF-test')])
+        self.assertEqual(qoj_document.download(path, get), b'%PDF-test')
+        for dest in ['https://other.invalid' + target, '/login', '/download.php?type=data&id=3']:
+            get = Mock(return_value=(302, {'location':dest}, b''))
+            with self.assertRaises(ValueError):
+                qoj_document.download(path, get)
+            get.assert_called_once_with(path)
+        text, rows = qoj_document.parts('描述\n【样例输入】\n  1 2\n【样例输出】\n  3\n【数据范围】\n范围\n')
+        self.assertEqual(rows, [{'input':'1 2','output':'3'}])
+        self.assertIn('数据范围', text)
+        self.assertNotIn('1 2', text)
+        for bad in ['无样例', '【样例输入】\n1', '见下图\nSample Input\n1\nSample Output\n2']:
+            with self.assertRaises(ValueError):
+                qoj_document.parts(bad)
+
     def test_page(self):
         page = sources.Page('<title>QOJ</title>Time Limit: 1000 ms Memory Limit: 256 MB<h2>#12345. 加法</h2>'
                             '<div class="uoj-content"><div id="tab-statement"><p>测试两个整数的加法，输出一个整数。</p>'

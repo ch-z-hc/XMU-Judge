@@ -7,7 +7,7 @@ use DomainException;
 
 final class XmuQojJobs
 {
-    public function __construct(private readonly Connection $db) {}
+    public function __construct(private readonly Connection $db, private readonly XmuQojAccount $accounts) {}
 
     /** @return list<string> */
     public static function sources(string $text): array
@@ -40,13 +40,17 @@ final class XmuQojJobs
             JOIN role r USING(roleid) WHERE u.userid = ? AND u.enabled = 1 AND r.role IN ('admin','jury')", [$uid]);
     }
 
-    public function enqueue(int $uid, array $sources, ?string $payload = null, ?int $parent = null): int
+    public function enqueue(int $uid, array $sources, ?string $payload = null, ?int $parent = null, ?string $version = null): int
     {
         if ($payload !== null && (count($sources) !== 1 || !str_starts_with($sources[0], 'problem/'))) {
             throw new DomainException('补充题面时请只填写一个题号。');
         }
-        return $this->db->transactional(function () use ($uid, $sources, $payload, $parent) {
+        $version = $payload === null ? $version : null;
+        return $this->db->transactional(function () use ($uid, $sources, $payload, $parent, $version) {
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
+            if ($version !== null) {
+                $this->accounts->requireReady($uid, $version);
+            }
             $active = $this->db->fetchFirstColumn("SELECT source FROM xmu_qoj_job WHERE userid = ? AND state IN ('queued','running')", [$uid]);
             $new = array_diff($sources, $active);
             if (count($new) + count($active) > 60) {
@@ -55,29 +59,34 @@ final class XmuQojJobs
             foreach ($new as $source) {
                 $this->db->insert('xmu_qoj_job', [
                     'userid' => $uid, 'source' => $source, 'payload' => $payload, 'parentid' => $parent,
+                    'account_version' => $version,
                 ]);
             }
             return count($new);
         });
     }
 
-    public function change(int $uid, int $id, bool $cancel): void
+    public function change(int $uid, int $id, bool $cancel, ?string $version = null): void
     {
         if ($cancel) {
             $this->db->executeStatement("UPDATE xmu_qoj_job SET state='cancelled', stage='已取消', detail='', updated_at=NOW()
                 WHERE userid=? AND id=? AND state IN ('queued','running')", [$uid, $id]);
             return;
         }
-        $this->db->transactional(function () use ($uid, $id) {
+        $this->db->transactional(function () use ($uid, $id, $version) {
             $this->db->fetchOne('SELECT userid FROM user WHERE userid=? FOR UPDATE', [$uid]);
-            $key = $this->db->fetchOne("SELECT source FROM xmu_qoj_job WHERE userid=? AND id=?
+            $job = $this->db->fetchAssociative("SELECT source,account_version,payload IS NOT NULL AS uploaded FROM xmu_qoj_job WHERE userid=? AND id=?
                 AND state IN ('failed','blocked','cancelled') FOR UPDATE", [$uid, $id]);
-            if (!$key || $this->db->fetchOne("SELECT COUNT(*)>=60 OR COALESCE(SUM(source=?),0)>0 FROM xmu_qoj_job
-                    WHERE userid=? AND state IN ('queued','running')", [$key, $uid])) {
+            if (!$job || $this->db->fetchOne("SELECT COUNT(*)>=60 OR COALESCE(SUM(source=?),0)>0 FROM xmu_qoj_job
+                    WHERE userid=? AND state IN ('queued','running')", [$job['source'], $uid])) {
                 throw new DomainException('该任务已在处理中或当前队列已满。');
             }
+            $version = $job['uploaded'] ? null : ($version ?? $job['account_version']);
+            if ($version !== null) {
+                $this->accounts->requireReady($uid, $version);
+            }
             $this->db->executeStatement("UPDATE xmu_qoj_job SET state='queued', stage='排队中', percent=0,
-                detail='', history=NULL, updated_at=NOW() WHERE id=?", [$id]);
+                detail='', history=NULL, account_version=?, updated_at=NOW() WHERE id=?", [$version, $id]);
         });
     }
 
@@ -87,6 +96,7 @@ final class XmuQojJobs
             FROM xmu_qoj_worker WHERE id=1');
         $active = (int)$this->db->fetchOne("SELECT COUNT(*) FROM xmu_qoj_job WHERE userid=? AND state IN ('queued','running')", [$uid]);
         $rows = $this->db->fetchAllAssociative('SELECT id,source,parentid,title,state,stage,percent,detail,history,
+            account_version, payload IS NOT NULL AS uploaded,
             probid,updated_at,TIMESTAMPDIFF(SECOND,started_at,NOW()) AS elapsed FROM xmu_qoj_job WHERE userid=?
             ORDER BY (state IN (\'running\',\'queued\')) DESC, (state=\'running\') DESC,
                 CASE WHEN state=\'queued\' THEN id END, id DESC LIMIT 21 OFFSET ' . (($page - 1) * 20), [$uid]);
@@ -95,6 +105,7 @@ final class XmuQojJobs
         foreach ($jobs as &$row) {
             $row['history'] = json_decode($row['history'] ?? '[]', true);
         }
-        return compact('jobs', 'active', 'worker', 'page', 'more');
+        $account = $this->accounts->view($uid);
+        return compact('jobs', 'active', 'worker', 'page', 'more', 'account');
     }
 }

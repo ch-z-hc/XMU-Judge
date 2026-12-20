@@ -1,0 +1,10 @@
+[Unit]
+Description=XMU Judge 的 QOJ 题面文档入口
+
+[Socket]
+ListenStream=/run/xmu-judge-qoj-pdf.sock
+SocketUser=xmu
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes

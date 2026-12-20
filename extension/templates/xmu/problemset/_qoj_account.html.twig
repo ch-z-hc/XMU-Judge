@@ -1,0 +1,54 @@
+{% set pending = account and account.state in ['queued', 'checking'] %}
+{% set ready = account and account.state == 'ready' %}
+{% set locked = pending or (account and account.retry_at) %}
+<div id="qoj-account" data-state="{{ account.state|default('none') }}" data-version="{{ account.version|default('') }}"
+     data-retry="{{ account.retry_at|default('') }}">
+  <details{% if openAccount or pending or (account and not ready) %} open{% endif %}>
+    <summary>
+      <strong>QOJ 账号</strong>
+      {% if account %}<span>{{ account.hint }}</span>{% endif %}
+      <span class="qoj-account-state" role="status">{{ account ? (pending or ready ? account.message : '需处理') : '未绑定' }}</span>
+    </summary>
+    {% if account %}
+      {% if not pending and not ready %}
+        <div class="ui warning message" role="status">
+          {{ account.message }}{% if account.retry_at %} {{ account.retry_at }} 后可重试。{% endif %}
+        </div>
+      {% endif %}
+      <form class="qoj-account-tools" method="post" action="{{ path('xmu_qoj_account') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('qoj-account') }}">
+        {% if account.checked_at %}<span>上次验证 {{ account.checked_at }}</span>{% endif %}
+        {% if not locked and account.state != 'key' %}
+          <button type="submit" class="ui mini button" name="action" value="check">重新验证</button>
+        {% endif %}
+        <button type="submit" class="ui mini red basic button" name="action" value="unlink" data-unlink>解除绑定</button>
+      </form>
+    {% endif %}
+    {% if not locked %}
+      {% if account %}<details class="qoj-replace"><summary>更换账号或密码</summary>{% endif %}
+      <form class="ui form" id="qoj-bind" method="post" autocomplete="off" action="{{ path('xmu_qoj_account') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('qoj-account') }}">
+        <input type="hidden" name="action" value="bind">
+        <div class="qoj-credentials">
+          <div class="field">
+            <label for="qoj-username">QOJ 用户名</label>
+            <input type="text" id="qoj-username" name="qoj_username" required maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="qoj-password">QOJ 密码</label>
+            <input id="qoj-password" type="password" name="qoj_password" required maxlength="512" autocomplete="new-password">
+          </div>
+          <button class="ui small blue button" type="submit">保存并验证</button>
+        </div>
+        <p class="xmu-author-hint">凭据加密保存，仅供你的任务登录 QOJ 读取题面。密码和登录会话不会发送给 Codex。</p>
+      </form>
+      {% if account %}</details>{% endif %}
+    {% endif %}
+    {% if account %}<p class="xmu-author-hint">换绑或解绑会取消使用该账号的未完成任务。</p>{% endif %}
+  </details>
+  {% if ready %}
+    <label class="qoj-use"><input type="checkbox" checked name="account_version" value="{{ account.version }}" form="qoj-add"> 使用此账号拉取题面</label>
+  {% elseif account %}
+    <p class="xmu-author-hint">账号尚未验证通过，新提交的链接将匿名读取。</p>
+  {% endif %}
+</div>

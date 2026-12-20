@@ -29,3 +29,20 @@ CREATE TABLE IF NOT EXISTS xmu_qoj_worker (
     heartbeat DATETIME NOT NULL,
     status VARCHAR(120) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 老任务仍按匿名模式运行。账号换绑后不能用新身份继续旧任务。
+ALTER TABLE xmu_qoj_job ADD COLUMN IF NOT EXISTS account_version CHAR(32) NULL;
+ALTER TABLE xmu_qoj_worker ADD COLUMN IF NOT EXISTS public_key BINARY(32) NULL;
+
+CREATE TABLE IF NOT EXISTS xmu_qoj_account (
+    userid INT UNSIGNED NOT NULL PRIMARY KEY,
+    version CHAR(32) NOT NULL,
+    sealed BLOB NOT NULL,
+    hint VARCHAR(12) NOT NULL,
+    state VARCHAR(20) NOT NULL,
+    requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    checked_at DATETIME NULL,
+    retry_at DATETIME NULL,
+    INDEX pending(state, requested_at),
+    CONSTRAINT xmu_qoj_account_owner FOREIGN KEY (userid) REFERENCES `user`(userid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
