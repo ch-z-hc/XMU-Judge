@@ -64,4 +64,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (BrokenPipeError, ConnectionResetError):
+        # 任务取消时对端会直接关闭套接字。退出时不要再次刷新已断开的输出流。
+        os._exit(0)
