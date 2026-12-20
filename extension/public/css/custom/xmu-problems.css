@@ -6,6 +6,11 @@
 @media (max-width: 767.98px) {
     .xmu-problem-tools:not(:has(.xmu-segmented)) .ui.search.xmu-list-search { flex: 1 1 10rem; }
 }
+@media (max-width: 379.98px) {
+    .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button { padding-inline: .8rem !important; }
+    .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button > i.icon { display: none; }
+    .xmu-problem-tools .xmu-segmented button { padding-inline: .45rem; }
+}
 .xmu-statement-body :not(.katex-mathml) > math {
     font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', math, serif;
     font-size: 1.05em;
@@ -38,6 +43,8 @@
 .xmu-statement-body th { background: #f8f9fa; }
 .xmu-statement-body pre { margin: 0; white-space: pre; overflow-x: auto; line-height: 1.5; }
 .xmu-sample-th-inner { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.xmu-problem-page .xmu-sample-th-inner > span { overflow-wrap: anywhere; }
+.xmu-problem-page .xmu-sample-copy-btn { flex: none; }
 .xmu-sample-copy-btn {
     appearance: none;
     display: inline-flex;
@@ -76,11 +83,28 @@
 .xmu-problemset-page [data-xmu-prob-row] td.left,
 .xmu-problem-page .xmu-statement-body { overflow-wrap: anywhere; }
 .xmu-problem-page .ui.grid > .row > .column { min-width: 0; }
+.xmu-problem-page .ui.grid > .row { padding-block: .65rem; }
+.xmu-problem-page .ui.grid > .row > .column > .ui.attached {
+    border-color: #dbe3eb;
+    box-shadow: none;
+}
+.xmu-problem-page .ui.grid .ui.attached.block.header {
+    color: #243d55;
+    background: #f4f7fa;
+    overflow-wrap: anywhere;
+}
+.xmu-problem-page .xmu-statement-body .table-responsive {
+    margin: .75rem 0 1rem;
+    &:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
+    & table.ui.table { table-layout: auto; margin: 0; }
+    & :is(th, td) { overflow-wrap: normal; }
+}
 .xmu-problem-page .xmu-statement-body .katex-display { max-width: 100%; overflow-x: auto; }
 .xmu-problem-heading { text-align: center; overflow-wrap: anywhere; }
 .xmu-testdata-page .xmu-data-info { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem .8rem; }
 .xmu-testdata-page .xmu-data-info h2.ui.header { margin: 0; }
 .xmu-data-info > span, .xmu-current-format { color: #526477; font-size: .93rem; font-weight: 400; }
+.xmu-current-format { display: inline-block; }
 .xmu-data-settings { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 2rem; }
 .xmu-data-settings > section { min-width: 0; }
 .xmu-data-upload summary { cursor: pointer; font-weight: 600; color: #1769aa; }
@@ -108,6 +132,14 @@
     .xmu-testcases td i.icon { display: none; }
     .xmu-testcases td .ui.label { margin: .15rem 0; }
     .xmu-testdata-page .ui.table.xmu-testcases :is(td, th) { padding-inline: .25rem; font-size: .93rem; }
+}
+@media (max-width: 420px) {
+    .xmu-testdata-page .xmu-page-actions:has([download]) { width: 100%; }
+    .xmu-testdata-page .xmu-page-actions .ui.labeled.icon.button {
+        flex: 1 0 auto;
+        padding-inline: .65rem !important;
+    }
+    .xmu-testdata-page .xmu-page-actions .ui.labeled.icon.button > i.icon { display: none; }
 }
 .xmu-problem-heading h1.ui.header { font-size: 1.55rem; line-height: 1.4; margin-bottom: .55rem; }
 .xmu-problem-meta, .xmu-problem-meta > div {
@@ -213,6 +245,9 @@
     .xmu-problem-actions > div { flex-basis: 100%; }
     .xmu-problem-actions > div > * { flex: 1 0 auto; }
     .xmu-problem-actions form button { width: 100%; }
+}
+@media (max-width: 359.98px) {
+    .xmu-problem-actions .ui.button { padding-inline: .45em; }
 }
 
 /* 题面编辑器未就绪时，文本框与增强编辑器占用相同的空间。 */

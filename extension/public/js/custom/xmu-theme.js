@@ -465,7 +465,12 @@
                         });
                         table.replaceWith(frag);
                     } else {
-                        table.classList.add('ui', 'structured', 'celled', 'table');
+                        // 窄屏也保留表格的行列对应关系，只有宽表自身可以横向滚动。
+                        table.classList.add('ui', 'structured', 'celled', 'unstackable', 'table');
+                        const scroll = document.createElement('div');
+                        scroll.className = 'table-responsive';
+                        table.replaceWith(scroll);
+                        scroll.append(table);
                     }
                 });
                 // 其余独立 <pre> 也按 ybtoj utility.js 套上 ui existing segment

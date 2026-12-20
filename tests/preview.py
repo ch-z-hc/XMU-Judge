@@ -342,10 +342,23 @@ def check(page, root):
             return r.left >= 0 && r.right <= document.documentElement.clientWidth && r.height > 0;
         })"""), width
         assert first.evaluate('a => a.offsetHeight >= 42 && a.offsetWidth >= a.parentElement.clientWidth - 24'), width
+        assert page.locator('.xmu-problem-tools').evaluate("""bar => {
+            const controls = [...bar.querySelectorAll('input, summary, .xmu-segmented')];
+            return bar.scrollWidth <= bar.clientWidth + 1 && controls.every(el =>
+                Math.abs(el.offsetHeight - controls[0].offsetHeight) <= 1);
+        }"""), width
+        assert rows.first.evaluate("""row => !row.nextElementSibling ||
+            parseFloat(getComputedStyle(row.cells[0]).borderBottomWidth) +
+            parseFloat(getComputedStyle(row.nextElementSibling.cells[0]).borderTopWidth) === 1"""), width
         search.fill('XMU-NO-MATCH-3a07')
         assert not page.locator('[data-xmu-prob-row]:visible').count(), width
         assert page.locator('.xmu-problemset-page table').is_hidden()
-        page.locator('[data-xmu-clear-problems]').press('Enter')
+        clear = page.locator('[data-xmu-clear-problems]')
+        assert clear.evaluate("""el => {
+            const panel = el.parentElement.getBoundingClientRect(), button = el.getBoundingClientRect();
+            return Math.abs((panel.left + panel.right - button.left - button.right) / 2) < 2;
+        }"""), width
+        clear.press('Enter')
         assert not search.input_value() and search.evaluate('e => e === document.activeElement')
         assert first.is_visible(), width
         search.fill('#' + problem_id)
@@ -397,6 +410,26 @@ def check(page, root):
     data_link = page.get_by_role('link', name='测试数据', exact=True)
     assert data_link.get_attribute('href') == data_path
     assert page.evaluate('document.body.scrollWidth <= innerWidth')
+    # 在题库页按实际题面处理流程插入普通宽表，保留各列并限制横向滚动范围。
+    page.locator('.xmu-problem-page > .padding').evaluate("""body => {
+        const grid = document.createElement('div');
+        grid.className = 'ui grid';
+        grid.innerHTML = '<div class="row" data-xmu-ybtoj-section-host><div class="column">' +
+            '<div class="xmu-statement-body" data-xmu-ybtoj-split><table id="wide-table"><thead><tr>' +
+            '<th>ExampleColumnName</th>'.repeat(12) + '</tr></thead><tbody><tr>' +
+            '<td>1</td>'.repeat(12) + '</tr></tbody></table></div></div></div>';
+        body.append(grid);
+        window.xmuPrepareStatement(grid);
+    }""")
+    for width in [320, 768, 1440]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert page.locator('#wide-table').evaluate("""table => {
+            const box = table.parentElement;
+            box.scrollLeft = 50;
+            return box.scrollLeft > 0 && document.documentElement.scrollWidth <= innerWidth &&
+                [...table.rows[0].cells].every(th => th.scrollWidth <= th.clientWidth + 1);
+        }"""), width
+    page.set_viewport_size({'width': 320, 'height': 844})
     visit(data_path)
     assert page.title() == f'测试数据 #{problem_id}'
     assert not page.locator('#form_upload').count()
@@ -463,6 +496,17 @@ def check(page, root):
                     && (innerWidth >= 768 || paired)
                     && (id ? result?.href === id.href && result.tabIndex < 0 : !result);
             }'''), width
+        detail = records.locator('td:first-child a').first
+        if detail.count():
+            detail.press('Enter')
+            page.locator('.xmu-submission-detail').wait_for()
+            assert page.locator('#menuDefault a[aria-current="page"]').get_attribute('href') == '/submissions'
+            for width in [320, 768, 1280]:
+                page.set_viewport_size({'width': width, 'height': 844})
+                assert page.locator('td[data-label="编号"] b').evaluate("""id => {
+                    id.textContent = '#12345678';
+                    return id.getClientRects().length === 1 && document.documentElement.scrollWidth <= innerWidth;
+                }"""), width
 
 
 if __name__ == '__main__':

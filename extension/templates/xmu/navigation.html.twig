@@ -8,6 +8,8 @@
 {% set managing = route starts with 'xmu_manage_' %}
 {% set managingContest = managing and contest is defined and contest and contest.cid %}
 {% set inProblemset = route starts with 'xmu_problemset' %}
+{% set submissionTab = route in ['xmu_submissions', 'xmu_problemset_submission'] %}
+{% set problemTab = inProblemset and not submissionTab %}
 {% set inContest = activeContest and not managing and not inProblemset and route not in ['xmu_contests','xmu_rating','xmu_seasons','xmu_profile','xmu_submissions','public_team','team_team'] %}
 {% set started = inContest and activeContest.freezeData.started %}
 {% set finished = inContest and activeContest.freezeData.stopped %}
@@ -183,10 +185,10 @@
         <a class="item{{ managing or route == 'xmu_contests' ? ' active' }}" href="{{ path('xmu_contests') }}"{% if managing or route == 'xmu_contests' %} aria-current="page"{% endif %}>
             <i class="calendar icon" aria-hidden="true"></i> 比赛
         </a>
-        <a class="item{{ inProblemset ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if inProblemset %} aria-current="page"{% endif %}>
+        <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>
             <i class="list icon" aria-hidden="true"></i> 题库
         </a>
-        <a class="item{{ route == 'xmu_submissions' ? ' active' }}" href="{{ path('xmu_submissions') }}"{% if route == 'xmu_submissions' %} aria-current="page"{% endif %}>
+        <a class="item{{ submissionTab ? ' active' }}" href="{{ path('xmu_submissions') }}"{% if submissionTab %} aria-current="page"{% endif %}>
             <i class="tasks icon" aria-hidden="true"></i> 评测
         </a>
         <a class="item{{ route == 'xmu_rating' ? ' active' }}" href="{{ path('xmu_rating') }}"{% if route == 'xmu_rating' %} aria-current="page"{% endif %}>

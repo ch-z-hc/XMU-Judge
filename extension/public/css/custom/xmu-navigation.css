@@ -103,6 +103,54 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 @media (max-width: 767.98px) {
     .xmu-account .xmu-action-menu > summary { padding-inline: 12px; }
 }
+
+/* 赛外工具栏与列表。评委后台保留单独的布局。 */
+:where(body:has(> .xmu-loj-header)) .ui.main:not(.xjury-shell) {
+    --xmu-control-height: 38px;
+    @media (pointer: coarse) { --xmu-control-height: 44px; }
+
+    & :is(.ui.input, .ui.form) input::placeholder { color: #637488; }
+    & .ui.button:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
+    & :is(.xmu-contest-toolbar, .xmu-problem-tools, .xmu-submission-actions, .xmu-page-actions,
+          .team-toolbar, .xmu-problem-actions, .xmu-detail-links, .xmu-author-actions,
+          .xmu-submit-actions, .xmu-data-settings, .xmu-data-upload) .ui.button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: var(--xmu-control-height);
+        font-size: .93rem;
+    }
+    & .xmu-problem-tools .ui.button, & .xmu-submission-actions .ui.button { margin: 0; white-space: nowrap; }
+    & .ui.placeholder.segment .ui.button { min-height: var(--xmu-control-height); }
+
+    /* Bootstrap 的下边线与 Semantic UI 的上边线会叠成两条，统一为赛季成绩表的单线。 */
+    & .ui.very.basic.table {
+        --bs-table-color: #243d55;
+        --bs-table-bg: transparent;
+        font-variant-numeric: tabular-nums;
+        & thead th {
+            padding-block: .7rem;
+            color: #475a6d;
+            background: #f4f7fa;
+            font-weight: 600;
+            border-bottom: 1px solid #dde5ec;
+        }
+        & tbody td { border-top: 0; border-bottom-color: #dde5ec; }
+        & tbody tr:is(:hover, :focus-within) { background: #f7f9fb; }
+        & tbody a:not(.button) { color: #1769aa; }
+        & tbody a:not(.button):hover { text-decoration: underline; }
+        @media (min-width: 768px) {
+            & :is(th, td):first-child { padding-left: .7rem; }
+            & :is(th, td):last-child { padding-right: .7rem; }
+        }
+    }
+}
+:is(.xmu-contests, .xmu-problemset-page, .xmu-testdata-page, .xmu-submission-list) .ui.table tbody td { vertical-align: middle; }
+.xmu-problem-tools .ui.search .prompt {
+    min-height: var(--xmu-control-height);
+    border-radius: .28571429rem;
+}
+.xmu-problem-tools .xmu-segmented { min-height: var(--xmu-control-height); }
 .xmu-contest-toolbar {
     display: flex;
     align-items: center;
@@ -112,6 +160,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     white-space: nowrap;
 }
 .xmu-contest-toolbar > details { margin-right: auto; }
+.xmu-contests .xmu-contest-toolbar { margin-bottom: 1rem; }
 .xmu-contest-toolbar .ui.button { margin: 0; }
 .xmu-contest-toolbar .ui.button:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
 @media (max-width: 359.98px) {
@@ -121,18 +170,9 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 @media (min-width: 768px) {
     .xmu-contests .ui.table { table-layout: fixed; }
     .xmu-contests .ui.table th:nth-child(n+3) { width: 24%; }
-    .xmu-contests .ui.table td { vertical-align: middle; }
 }
 .xmu-contests .ui.table tr[data-xmu-contest-row] td:nth-child(2) { overflow-wrap: anywhere; }
-.xmu-contests .ui.table,
-.xmu-problemset-page .ui.table,
-.xmu-submission-list .ui.table,
-.xmu-testdata-page .ui.table { font-variant-numeric: tabular-nums; }
-.xjury-content :is(.table:not(.scoreboard), .xjury-clean-table) > thead > tr > th,
-.xmu-contests .ui.table thead th,
-.xmu-problemset-page .ui.table thead th,
-.xmu-submission-list .ui.table thead th,
-.xmu-testdata-page .ui.very.basic.table thead th { color: #495461; font-weight: 600; }
+.xjury-content :is(.table:not(.scoreboard), .xjury-clean-table) > thead > tr > th { color: #495461; font-weight: 600; }
 /* Bootstrap 的 .placeholder 用于加载占位，这里的 Semantic UI 空状态已加载完成。 */
 .ui.main.container .ui.placeholder.segment {
     min-height: 13rem;
@@ -157,13 +197,6 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     outline: 2px solid #2185d0;
     outline-offset: 2px;
 }
-.xmu-contests .ui.table tbody tr:hover,
-.xmu-problemset-page .ui.table tbody tr:hover,
-.xmu-submission-list .ui.table tbody tr:hover,
-.xmu-testdata-page .ui.very.basic.table tbody tr:hover { background: #f7f9fb; }
-.xmu-contests .ui.table tbody a:hover,
-.xmu-problemset-page .ui.table tbody a:hover,
-.xmu-submission-list .ui.table tbody a:hover { text-decoration: underline; }
 .xmu-contests .ui.table a:focus-visible,
 .xmu-problemset-page .ui.table a:focus-visible,
 .xmu-submission-list .ui.table a:focus-visible,
@@ -173,10 +206,17 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     border-radius: 2px;
 }
 .xmu-contests td a .ui.label {
-    display: inline-block;
-    margin-left: .45rem;
-    vertical-align: 1px;
+    flex: none;
+    margin: 0;
     text-decoration: none;
+}
+.xmu-contests [data-xmu-contest-row] a {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .35rem .6rem;
+    max-width: 100%;
 }
 .xmu-profile > .padding { max-width: 46rem; margin-inline: auto; }
 .xmu-profile .table th { width: 8rem; }
@@ -226,12 +266,12 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
 .xmu-problem-link .ui.label { margin-inline-start: .5em; }
 .xmu-problemset-page .ui.table .xmu-problem-link:focus-visible { outline-offset: -2px; }
 .xmu-submission-records a { scroll-margin-block-start: 7rem; }
-.xmu-submission-list .ui.table.xmu-submission-records td:first-child { white-space: nowrap; }
+.xmu-submission-list .ui.table td:first-child { white-space: nowrap; }
 .xmu-submission-filters.ui.form {
     display: flex;
     align-items: end;
     gap: .8rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: 1rem;
     flex-wrap: wrap;
 }
 .xmu-submission-filters label { display: grid; gap: .35rem; min-width: 0; color: #394858; }
@@ -240,7 +280,7 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
 .xmu-submission-filters label:has([name=language]) { width: 10rem; }
 .xmu-submission-filters label:has([name=status]) { width: 15.5rem; }
 .xmu-submission-actions { display: flex; align-items: center; flex-wrap: wrap; gap: inherit; }
-.xmu-submission-filters.ui.form :is(input, select) { height: 2.65rem; min-width: 0; transition: border-color .15s ease, box-shadow .15s ease; }
+.xmu-submission-filters.ui.form :is(input, select) { height: var(--xmu-control-height); min-width: 0; transition: border-color .15s ease, box-shadow .15s ease; }
 .xmu-submission-filters.ui.form :is(input, select):focus-visible {
     outline: none;
     border-color: #85b7d9;
@@ -253,11 +293,10 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     color: #9f3a38;
 }
 .xmu-submission-filters.ui.form select { width: 100%; }
-.xmu-submission-filters.ui.form .ui.button { margin: 0; height: 2.65rem; white-space: nowrap; }
 .xmu-submission-actions a:not(.button) {
     display: inline-flex;
     align-items: center;
-    height: 2.65rem;
+    min-height: var(--xmu-control-height);
     padding-inline: .35rem;
 }
 .xmu-submission-actions a:not(.button):hover { text-decoration: underline; }
@@ -271,9 +310,12 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     line-height: 1.5;
 }
 @media (min-width: 768px) and (max-width: 991.98px) {
-    .xmu-submission-list .ui.table.xmu-submission-records :is(th,td) { font-size: 13px; padding-inline: .4rem; }
+    .xmu-submission-list .ui.table.very.basic :is(th,td) { font-size: 13px; padding-inline: .3rem; }
+    .xmu-submission-list .ui.table td:nth-last-child(2) { min-width: 5rem; }
+    .xmu-submission-list .ui.table td:nth-child(2) { min-width: 6rem; }
     .xmu-submission-records td:nth-child(3) { min-width: 10rem; }
-    .xmu-submission-records td:last-child { min-width: 7.8rem; }
+    .xmu-submission-records td:nth-child(4) { min-width: 5.5rem; }
+    .xmu-submission-list .ui.table td:last-child { width: 7.8rem; }
     .xmu-submission-filters.ui.form { gap: .4rem; }
     .xmu-submission-filters label:has([name=problem_id]) { width: 5rem; }
     .xmu-submission-filters label:has([name=submitter]) { width: 7rem; }
@@ -284,11 +326,13 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     .xmu-submission-filters.ui.form .ui.button { padding-inline: .65rem; }
     .xmu-submission-actions a:not(.button) { padding-inline: .2rem; }
 }
-@media (pointer: coarse) {
-    .xmu-submission-filters.ui.form :is(input, select, button, a) { min-height: 44px; }
-    .xmu-submission-filters.ui.form .ui.button { display: inline-flex; align-items: center; justify-content: center; }
-}
-.xmu-submission-list td { overflow-wrap: anywhere; }
+.xmu-submission-list td:is(:nth-child(2), :nth-last-child(2)) { overflow-wrap: anywhere; }
+.xmu-submission-list .status { display: inline-flex; align-items: center; gap: .45em; text-align: left; }
+.xmu-submission-list .status > i.icon, .xmu-problemset-page .status > i.icon { margin: 0; flex: none; }
+:is(.xmu-problemset-page, .xmu-submission-list) .status.accepted { color: #167449; }
+:is(.xmu-problemset-page, .xmu-submission-list) .status.wrong_answer { color: #bf2836; }
+:is(.xmu-problemset-page, .xmu-submission-list) .status:is(.waiting, .skipped) { color: #586a7e; }
+.xmu-submission-list .status:is(.time_limit_exceeded, .output_limit_exceeded) { color: #96520d; }
 .xmu-submission-list pre { overflow: auto; }
 .xmu-submission-list .xmu-detail-links { display: flex; flex-wrap: wrap; gap: .45rem; }
 .xmu-submission-list .xmu-pagination {
@@ -442,7 +486,7 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     .xmu-rules .katex-display { overflow: auto hidden; padding-block: .65em; margin-block: -.65em; }
     .xmu-problem-page .xmu-statement-body { overflow-wrap: anywhere; }
     .xmu-problem-tools .xmu-segmented button { padding-inline: .6rem; }
-    .xmu-problemset-page .ui.table.unstackable { font-size: 13px; table-layout: auto; margin-top: 5px; }
+    .xmu-problemset-page .ui.table.unstackable { font-size: 13px; table-layout: auto; }
     .xmu-problemset-page .ui.table.unstackable :is(td, th) {
         padding: 8px 4px !important;
         line-height: 1.4;
@@ -451,8 +495,16 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     }
     .xmu-problemset-page .ui.table.unstackable :is(td, th):first-child { padding-right: 10px !important; }
     .xmu-problemset-page .ui.table.unstackable :is(td, th).left { width: 100%; white-space: normal; overflow-wrap: anywhere; }
-    .xmu-problemset-page .ui.table.unstackable th { color: #4e5b6d; font-weight: 500; }
     .xmu-contests .ui.table thead, .xmu-submission-list .ui.table thead { display: none !important; }
+    :is(.xmu-contests, .xmu-submission-list) .ui.very.basic.table tbody tr {
+        border-bottom: 1px solid #dde5ec;
+        box-shadow: none !important;
+    }
+    :is(.xmu-contests, .xmu-submission-list) .ui.very.basic.table tbody tr td {
+        padding: 0 !important;
+        border: 0 !important;
+    }
+    .xmu-contests [data-xmu-contest-row] a { justify-content: flex-start; }
     .xmu-contests .ui.table tr[data-xmu-contest-row]:not([hidden]) {
         display: grid !important;
         grid-template-columns: minmax(0, 1fr) auto;
@@ -490,7 +542,7 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     .xmu-submission-actions { grid-column: 1 / -1; }
     .xmu-submission-filters.ui.form .ui.button { flex: 1; padding-inline: .7rem; }
     .xmu-submission-list .ui.table tbody tr { padding: .65rem 0 !important; }
-    .xmu-submission-detail .ui.table tbody td[data-label] {
+    .xmu-submission-detail .ui.very.basic.table tbody tr td[data-label] {
         display: grid !important;
         grid-template-columns: 5rem minmax(0, 1fr);
         text-align: left !important;
@@ -513,7 +565,6 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
         padding: .6rem 0 !important;
     }
     .xmu-submission-list .ui.table.xmu-submission-records td {
-        padding: 0 !important;
         min-width: 0;
         text-align: left !important;
     }
@@ -524,7 +575,7 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     .xmu-submission-records td:nth-child(5) { grid-column: 1 / 3; }
     .xmu-submission-records td:last-child { grid-column: 3 / -1; }
     .xmu-submission-records td:nth-child(n+4) { color: #536073; font-size: 13px; }
-    .xmu-submission-list .ui.table.xmu-submission-records td:is(:nth-child(3),:nth-child(4),:last-child) {
+    .xmu-submission-list .ui.very.basic.table.xmu-submission-records td:is(:nth-child(3),:nth-child(4),:last-child) {
         text-align: right !important;
         padding-inline-start: .6rem !important;
     }
@@ -539,8 +590,8 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     --xmu-link: #1769aa;
     --xmu-blue: #2185d0;
     --xmu-muted: #56616b;
-    --xmu-head: #fff;
-    --xmu-line: #dedfe1;
+    --xmu-head: #f4f7fa;
+    --xmu-line: #dde5ec;
     --xmu-hover: #f7f9fb;
 }
 body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
