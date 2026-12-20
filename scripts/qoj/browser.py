@@ -52,13 +52,14 @@ class Navigation(HTMLParser):
 
 
 def check(status, markup, headers):
-    if status in (429, 503):
-        delay = headers.get('retry-after', '')
-        raise Stop('limited', int(delay) if re.fullmatch('[0-9]{1,7}', delay) else 900)
+    delay = headers.get('retry-after', '')
+    retry = int(delay) if re.fullmatch('[0-9]{1,7}', delay) else 900
     if (headers.get('cf-mitigated') == 'challenge'
             or re.search(r'<title>\s*(Just a moment|Attention Required|请稍候)', markup, re.I)
             or status == 403 and '/cdn-cgi/challenge-platform/' in markup):
-        raise Stop('challenge')
+        raise Stop('challenge', retry)
+    if status in (429, 503):
+        raise Stop('limited', retry)
     if status in (403, 404):
         raise Stop('denied')
     if status != 200:
@@ -77,6 +78,10 @@ def allow(route):
         return route.abort()
     # 禁止浏览器自动跟随 307 / 308 转发登录请求体。成功跳转后另行检查首页身份。
     response = route.fetch(max_redirects=0, timeout=10000)
+    if response.headers.get('cf-mitigated') == 'challenge':
+        # 验证页脚本可能在读取登录表单前改写地址。只保留状态与退避时间，不执行脚本。
+        headers = {k: v for k, v in response.headers.items() if k in ('cf-mitigated', 'retry-after')}
+        return route.fulfill(status=response.status, headers=headers, content_type='text/html', body='')
     if response.status in (301, 302, 303, 307, 308):
         if request.method == 'POST' and response.status in (302, 303):
             return route.fulfill(status=200, body='')
@@ -112,14 +117,13 @@ def read(context, path, name):
         response.dispose()
 
 
-def login(context, data):
-    from playwright.sync_api import TimeoutError as BrowserTimeout
-    page = context.new_page()
-    page.set_default_timeout(8000)
+def login_form(page):
     response = page.goto(LOGIN, wait_until='domcontentloaded', timeout=12000)
-    if not response or page.url != LOGIN:
+    if not response:
         raise Stop('unsupported')
-    check(response.status, page.content(), response.headers)
+    check(response.status, response.text(), response.headers)
+    if page.url != LOGIN:
+        raise Stop('unsupported')
     if page.locator('input[name*="captcha"], .g-recaptcha, .cf-turnstile, iframe[src*="challenges.cloudflare.com"]').count():
         raise Stop('challenge')
     password = page.locator('form input[type="password"]:visible')
@@ -130,6 +134,14 @@ def login(context, data):
     button = form.locator('button[type="submit"], input[type="submit"], button:not([type])')
     if username.count() != 1 or button.count() != 1 or page.url != LOGIN:
         raise Stop('unsupported')
+    return username, password, button
+
+
+def login(context, data):
+    from playwright.sync_api import TimeoutError as BrowserTimeout
+    page = context.new_page()
+    page.set_default_timeout(8000)
+    username, password, button = login_form(page)
     # 保留 QOJ 自己的表单逻辑、令牌和密码处理方式。
     username.fill(data['name'])
     password.fill(data['password'])
@@ -137,7 +149,7 @@ def login(context, data):
         with page.expect_response(lambda r: r.request.method == 'POST' and r.url.rstrip('/') == LOGIN) as submitted:
             button.click()
         result = submitted.value
-        if result.status in (403, 429, 503):
+        if result.status in (403, 429, 503) or result.headers.get('cf-mitigated') == 'challenge':
             check(result.status, result.text(), result.headers)
         if result.status in (400, 401, 422):
             raise Stop('invalid')

@@ -1,5 +1,7 @@
 """只接受题面页中与当前编号一致的 QOJ 文档。下载地址不能由表单指定。"""
+import base64
 from html.parser import HTMLParser
+import json
 import os
 import re
 import socket
@@ -42,19 +44,55 @@ def download(path, get):
     return raw
 
 
-def extract(raw):
+def render(raw):
     if not raw.startswith(b'%PDF-') or len(raw) > MAX_BYTES:
         raise ValueError()
     with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(18)
+        sock.settimeout(44)
         sock.connect(os.getenv('XMU_QOJ_PDF_SOCKET', '/run/xmu-judge-qoj-pdf.sock'))
         sock.sendall(raw)
         sock.shutdown(socket.SHUT_WR)
         with sock.makefile('rb') as stream:
-            text = stream.read(150001).decode()
-    if not text.strip() or len(text) > 35000 or '\ufffd' in text or text.count('\f') >= 32 or not text.endswith('\f'):
+            blob = stream.read(24 * 1024 * 1024 + 1)
+    if not blob or len(blob) > 24 * 1024 * 1024:
         raise ValueError()
-    return parts(text)
+    doc = json.loads(blob)
+    if not isinstance(doc, dict) or not isinstance(doc.get('pages'), list) or not 1 <= len(doc['pages']) <= 31:
+        raise ValueError()
+    pages = [base64.b64decode(image, validate=True) for image in doc['pages']]
+    for image in pages:
+        if (not image.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')
+                or not all(0 < int.from_bytes(image[i:i+4], 'big') <= 2000 for i in (16, 20))):
+            raise ValueError()
+    try:
+        _, samples = parts(doc['text'])
+    except ValueError:
+        # 扫描件和并排样例没有可靠的逐行文本，交给两次独立读图核对。
+        samples = []
+    return pages, doc['scripts'], samples
+
+
+def consistent(candidate, scripts, samples):
+    # 多位上标必须整体加花括号，拒绝将指数 12 误排为上标 1 后接普通数字 2。
+    statement = candidate['statement']
+    spans = re.findall(r'\$\$([^$]+)\$\$|\$([^$\n]+)\$', statement)
+    if statement.count('$') != sum(4 if a else 2 for a, b in spans):
+        return False
+    math = ' '.join(re.sub(r'\s+', '', a or b) for a, b in spans)
+    for anchor in scripts:
+        base, index = anchor[:-1].split('{')
+        prefix = r'(?<!\d)' if base[0].isdigit() else ''
+        suffix = r'(?:\{' + index + r'\}|' + index + ')' if len(index) == 1 else r'\{' + index + r'\}'
+        if not re.search(prefix + re.escape(base) + suffix, math):
+            return False
+    if not candidate['samples']:
+        return False
+
+    def rows(cases):
+        return [[line.split() for line in case[key].strip().splitlines()]
+                for case in cases for key in ('input', 'output')]
+
+    return not samples or rows(samples) == rows(candidate['samples'])
 
 
 def parts(text):

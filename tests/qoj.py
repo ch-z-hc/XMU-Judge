@@ -1,4 +1,5 @@
 """离线检查来源解析、测试点筛选、打包和拒绝路径。无需登录或连接数据库。"""
+import base64
 import io
 import json
 from pathlib import Path
@@ -15,6 +16,7 @@ sys.path.insert(0, str(ROOT.parents[2] / 'scripts/qoj'))
 import browser
 import generator
 import qoj_document
+import render
 import sources
 import verify
 import worker
@@ -71,6 +73,28 @@ class Tests(unittest.TestCase):
         route.fetch.assert_called_once_with(max_redirects=0, timeout=10000)
         route.abort.assert_called_once()
 
+    def test_login_challenge_before_address_and_form(self):
+        route, page = Mock(), Mock()
+        route.request.url, route.request.method, route.request.redirected_from = browser.LOGIN, 'GET', None
+        response = route.fetch.return_value
+        response.status = 403
+        response.headers = {'cf-mitigated': 'challenge', 'retry-after': '1800', 'set-cookie': 'unused'}
+        browser.allow(route)
+        route.fulfill.assert_called_once_with(status=403, content_type='text/html', body='',
+                                             headers={'cf-mitigated': 'challenge', 'retry-after': '1800'})
+        page.url = browser.LOGIN + '?verification'
+        page.goto.return_value = response
+        response.text.return_value = ''
+        with self.assertRaises(browser.Stop) as error:
+            browser.login_form(page)
+        self.assertEqual(error.exception.result, {'status': 'challenge', 'retry': 1800})
+        page.locator.assert_not_called()
+        response.status, response.headers = 200, {}
+        with self.assertRaises(browser.Stop) as error:
+            browser.login_form(page)
+        self.assertEqual(error.exception.result['status'], 'unsupported')
+        page.locator.assert_not_called()
+
     def test_session_reuse_and_expiry(self):
         client = Mock()
         client.cookies.return_value = [{'domain':'qoj.ac'}, {'domain':'other.invalid'}]
@@ -109,6 +133,78 @@ class Tests(unittest.TestCase):
         for bad in ['无样例', '【样例输入】\n1', '见下图\nSample Input\n1\nSample Output\n2']:
             with self.assertRaises(ValueError):
                 qoj_document.parts(bad)
+
+    def test_formula_coordinates(self):
+        runs = [(20, 10, 10, 24, ' y'), (16, 15, 10, 17, 'p'),
+                (20, 38, 10, 24, '3'), (17, 48, 20, 17, '12'),
+                (20, 90, 12, 24, 'b'), (31, 102, 10, 17, 'i'),
+                (20, 130, 10, 24, '5'), (20, 140, 10, 24, '6'),
+                (16, 200, 10, 17, '7')]
+        xml = ''.join(f'<text top="{y}" left="{x}" width="{w}" height="{h}">{s}</text>'
+                      for y, x, w, h, s in runs)
+        anchors = render.scripts('<pdf2xml><page>' + xml + '</page></pdf2xml>')
+        self.assertEqual(anchors, ['3^{12}', 'b_{i}', 'y^{p}'])
+        candidate = dict(statement=r'$y^p + b_i < 3^{12}$', samples=EXAMPLE['samples'])
+        self.assertTrue(qoj_document.consistent(candidate, anchors, candidate['samples']))
+        for wrong in [r'$y p+b_i < 312$', r'$y^p+b_i < 3^12$', r'$y^p+b_i < 3^{123}$',
+                      r'$y^p+b_i < 3^{12}', r'y^p+b_i < 3^{12}']:
+            with self.subTest(wrong=wrong):
+                self.assertFalse(qoj_document.consistent(candidate | dict(statement=wrong), anchors, []))
+        self.assertFalse(qoj_document.consistent(candidate, anchors, [{'input':'1','output':'3'}]))
+
+    def test_pdf_transport_rejects_missing_or_invalid_pages(self):
+        with patch.object(qoj_document.socket, 'socket') as factory:
+            stream = factory.return_value.__enter__.return_value.makefile.return_value.__enter__.return_value
+            for pages in ([], ['not-base64'], ['eA=='], ['eA=='] * 32):
+                with self.subTest(pages=len(pages)), self.assertRaises(ValueError):
+                    stream.read.return_value = json.dumps(dict(text='text', scripts=[], pages=pages)).encode()
+                    qoj_document.render(b'%PDF-test')
+        with self.assertRaises(ValueError):
+            render.render(b'not a document')
+        with patch.object(render.subprocess, 'run') as run, self.assertRaises(ValueError):
+            run.return_value.stdout = b'Pages: 32\n'
+            render.render(b'%PDF-test')
+        run.assert_called_once()
+
+    def test_pdf_repair_and_review(self):
+        frame = ('Time Limit: 1 s Memory Limit: 256 MB<h2>#3. 示例</h2>'
+                 '<iframe id="statements-pdf" src="/download.php?type=statement&id=3"></iframe>')
+        good = dict(complete=True, statement='求 $y^{p}$ 的精确值，结果小于 $3^{12}$。', samples=EXAMPLE['samples'])
+        bad = good | dict(statement='求 y p 的精确值，结果小于 312。')
+        pages = [b'first', b'second']
+        response = dict(accurate=False, corrected=good)
+        events = []
+        with patch.object(qoj_document, 'render', return_value=(pages, ['y^{p}', '3^{12}'], good['samples'])), \
+                patch.object(generator, 'ask', side_effect=[(bad, {}), (response, {}),
+                            (response | dict(accurate=True), {})]) as ask:
+            problem, origin = sources.load('problem/3', None, None, lambda *args: events.append(args),
+                                           frame, base64.b64encode(b'%PDF-test'))
+            self.assertIn('PDF', origin)
+            self.assertEqual(problem['statement'], good['statement'])
+            self.assertEqual([e[1] for e in events], [4, 9, 10, 12, 13])
+            self.assertEqual([call.kwargs['images'] for call in ask.call_args_list], [pages]*3)
+        # 即使模型误判为正确，位置冲突、样例不符或复核未通过时也不能采用。
+        for candidate, accurate in [(bad, True), (good | dict(samples=[]), True), (good, False)]:
+            audit = dict(accurate=accurate, corrected=candidate)
+            with patch.object(generator, 'ask', side_effect=[(candidate, {}), (audit, {}), (audit, {})]), \
+                    self.assertRaises(generator.Hold):
+                generator.transcribe({}, pages, ['y^{p}'], good['samples'], lambda *_: None)
+
+    def test_exact_decimal_recheck(self):
+        failed = dict(reason='validation', supported=False)
+        ok = dict(reason='ok', supported=True)
+        main = ok | dict(oversized=False, solution='private', generator='gen', wrong='wrong')
+        check = ok | dict(reference='ref', brute='brute', validator='val')
+        problem = EXAMPLE | dict(statement='输出精确的有限小数，末尾无多余的 0。')
+        with patch.object(generator, 'ask', side_effect=[(main, {}), (failed, {}), (check, {})]) as ask:
+            bundle = generator.programs(problem, lambda *_: None)
+            self.assertEqual(set(bundle), set(verify.ROLES))
+            self.assertNotIn('private', ask.call_args_list[-1].args[0])
+            self.assertTrue(ask.call_args_list[-1].kwargs['thorough'])
+        with patch.object(generator, 'ask', return_value=(dict(reason='judge', supported=False), {})) as ask, \
+                self.assertRaises(generator.Hold):
+            generator.programs(problem, lambda *_: None)
+        ask.assert_called_once()
 
     def test_page(self):
         page = sources.Page('<title>QOJ</title>Time Limit: 1000 ms Memory Limit: 256 MB<h2>#12345. 加法</h2>'
@@ -168,7 +264,8 @@ class Tests(unittest.TestCase):
             dest = Path(d) / 'package.zip'
             events = []
             result = verify.verify(EXAMPLE, '示例', CODES, lambda *args: events.append(args), dest)
-            self.assertGreater(result['count'], 5)
+            self.assertEqual(result['count'], 20)
+            self.assertIn('random 5', result['seeds'])
             self.assertEqual(result['digest'], verify.verify(EXAMPLE, '示例', CODES, lambda *_: None, dest)['digest'])
             self.assertEqual(events[-1][0], '隔离试判')
             self.assertIn('小规模对拍', [e[0] for e in events])

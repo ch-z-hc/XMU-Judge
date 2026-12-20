@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
-from generator import Hold, indexed_problem
+from generator import Hold, indexed_problem, transcribe
 import qoj_document
 
 
@@ -217,14 +217,15 @@ def load(source, payload, cache, report, account_page=None, account_pdf=None):
                 path = qoj_document.Frame(page.markup, pid).path
                 if path:
                     data = page.metadata(pid)
-                    report('读取 PDF 题面', 9, '核对题号并提取文字和样例')
+                    report('读取 PDF 题面', 9, '核对题号，在隔离环境中渲染原页并提取文字位置')
                     try:
                         raw = (base64.b64decode(account_pdf or '', validate=True) if account_page is not None
                                else qoj_document.download(path, lambda link: document(link, cache)))
-                        data['statement'], data['samples'] = qoj_document.extract(raw)
+                        pages, scripts, samples = qoj_document.render(raw)
                     except (ValueError, OSError):
-                        raise Hold('无法完整提取 PDF 题面与样例，请补充 JSON 题面。')
-                    origin += '（PDF 文字提取）'
+                        raise Hold('无法完整渲染 PDF 题面，请检查文件大小、页数和渲染服务。')
+                    data['statement'], data['samples'] = transcribe(data, pages, scripts, samples, report)
+                    origin += '（PDF 原页识别与复核）'
                 else:
                     data = page.problem(pid)
         return validate(data, pid), origin

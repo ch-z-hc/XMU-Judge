@@ -138,13 +138,14 @@ def verify(problem, origin, sources, report, dest):
         cases, counts = [], {}
         strong = small = 0
         plans = [('small', 32, '小规模对拍'), ('edge', 6, '边界数据'), ('attack', 4, '错解反例'),
-                 ('random', 3, '随机数据'), ('max', 1, '极限数据')]
+                 ('random', 5, '随机数据'), ('max', 1, '极限数据')]
+        planned = sum(total for _, total, _ in plans)
         done = 0
         for mode, total, stage in plans:
             for seed in range(1, total + 1):
                 hint = f'{mode} {seed}'
                 if seed == 1 or seed % 4 == 0 or seed == total:
-                    report(stage, 53 + done * 29 // 46, f'正在验证第 {seed} / {total} 组，已选 {len(cases)} 个正式测试点')
+                    report(stage, 53 + done * 29 // planned, f'正在验证第 {seed} / {total} 组，已选 {len(cases)} 个正式测试点')
                 try:
                     text = gen(hint + '\n')
                     if normalized(validator(text)) != 'OK':
@@ -170,9 +171,12 @@ def verify(problem, origin, sources, report, dest):
                     # 只保存失败种子，绝不把输入、模型输出或编译日志写入任务详情。
                     raise Reject(f'{hint}，{exc}')
                 counts[mode] = counts.get(mode, 0) + 1
-                if mode != 'small' or counts[mode] <= 4 or (hit and not strong):
+                if mode != 'small' or counts[mode] <= 4:
                     cases.append(dict(input=text, output=answer, seed=hint, hit=hit))
                     strong += int(hit)
+                elif hit and not strong:
+                    cases[-1] = dict(input=text, output=answer, seed=hint, hit=True)
+                    strong += 1
         if not strong:
             raise Reject('样例可通过的错解仍通过全部正式数据，需要补充针对性反例')
         if not counts.get('max') or len(cases) < 3 or counts.get('small', 0) < 2:

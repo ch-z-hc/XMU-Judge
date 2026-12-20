@@ -14,7 +14,7 @@ FILES = (
     'scripts/qoj/browser.py', 'scripts/qoj/xmu-judge-qoj-browser.socket',
     'scripts/qoj/xmu-judge-qoj-browser@.service', 'scripts/qoj/install-browser.py',
     'extension/resources/qoj/qoj_document.py', 'scripts/qoj/xmu-judge-qoj-pdf.socket',
-    'scripts/qoj/xmu-judge-qoj-pdf@.service',
+    'scripts/qoj/xmu-judge-qoj-pdf@.service', 'scripts/qoj/render.py',
     'scripts/extension.sh', 'scripts/branding.php', 'scripts/jury.php', 'scripts/jury_views.php', 'scripts/render-rating.cjs',
     'scripts/judgehost-9.0.2.patch', 'scripts/judge-languages.php',
     'scripts/email.sql', 'scripts/configure-mail.py', 'tests/email_accounts.py',
