@@ -5302,6 +5302,69 @@
           "award": "银牌"
         }
       ]
+    },
+    {
+      "key": "icpc2026nanchang",
+      "standingsUrl": "https://xcpcio.com/zh/board/icpc/51st/nanchang?group=official",
+      "site": "南昌",
+      "date": "2026-12-20",
+      "host": "江西师范大学",
+      "schoolRank": 22,
+      "lines": [
+        40,
+        120,
+        240
+      ],
+      "teams": [
+        {
+          "name": "鸭鸭我鼠",
+          "alias": "Duck with Mouse Head",
+          "members": [
+            "戴思杰",
+            "谢舜天",
+            "甘君阳"
+          ],
+          "coaches": [
+            "戴平阳"
+          ],
+          "solved": 5,
+          "penalty": 589,
+          "rank": 31,
+          "award": "金牌"
+        },
+        {
+          "name": "厦大银魔王",
+          "alias": "Amoy’s Argent King",
+          "members": [
+            "季裕杰",
+            "陈浩泽",
+            "杨晟明"
+          ],
+          "coaches": [
+            "林文水"
+          ],
+          "solved": 4,
+          "penalty": 412,
+          "rank": 74,
+          "award": "银牌"
+        },
+        {
+          "name": "无敌旮旯给木原神明日方舟鸣潮大",
+          "alias": "ilovegalgame",
+          "members": [
+            "甘新正",
+            "郑榜韬",
+            "陈宣羽"
+          ],
+          "coaches": [
+            "高岩"
+          ],
+          "solved": 4,
+          "penalty": 498,
+          "rank": 84,
+          "award": "银牌"
+        }
+      ]
     }
   ]
 }
