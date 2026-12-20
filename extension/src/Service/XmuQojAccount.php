@@ -13,16 +13,26 @@ final class XmuQojAccount
         'checking' => '正在登录 QOJ',
         'ready' => '已验证',
         'invalid' => '登录未通过，请核对 QOJ 用户名和密码。',
-        'challenge' => 'QOJ 要求网站验证，请使用下方的浏览器登录。',
+        'challenge' => 'QOJ 要求网站验证，请使用网页验证。',
         'limited' => 'QOJ 暂时限制访问，请稍后再验证。',
         'expired' => '登录已失效，请重新验证。',
         'denied' => '当前 QOJ 账号无权读取此页面，请确认题目已公开且账号有权访问。',
         'unavailable' => '暂时无法连接 QOJ 登录服务，请稍后重新验证。',
-        'unsupported' => '上次服务器登录未完成。可通过下方的浏览器登录，也可重新验证服务器绑定。',
+        'unsupported' => '上次服务器登录未完成。可使用网页验证。',
         'key' => '账号密钥已变化，请重新绑定。',
     ];
 
-    public function __construct(private readonly Connection $db) {}
+    public function __construct(private readonly Connection $db, private readonly XmuQojDesktop $desktop) {}
+
+    public function selected(int $uid, ?array $password): ?array
+    {
+        $web = $this->desktop->view($uid);
+        if (!$web) {
+            return $password;
+        }
+        return $web + ['state' => $web['live'] ? 'ready' : 'expired', 'retry_at' => null,
+            'message' => $web['live'] ? '网页已验证' : '网页会话已结束，请重新验证。'];
+    }
 
     public function view(int $uid): ?array
     {
@@ -55,7 +65,7 @@ final class XmuQojAccount
             }
             if ($old) {
                 $this->db->executeStatement("UPDATE xmu_qoj_job SET state='cancelled', stage='账号已解绑',
-                    detail='',updated_at=NOW() WHERE userid=? AND account_version IS NOT NULL AND state IN ('queued','running')", [$uid]);
+                    detail='',updated_at=NOW() WHERE userid=? AND account_version=? AND state IN ('queued','running','waiting')", [$uid, $old['version']]);
                 $this->db->delete('xmu_qoj_account', ['userid' => $uid]);
             }
             if ($action === 'unlink') {
@@ -81,6 +91,13 @@ final class XmuQojAccount
 
     public function requireReady(int $uid, string $version): void
     {
+        if (str_starts_with($version, 'w')) {
+            $web = $this->desktop->view($uid);
+            if (!$web || !$web['live'] || $web['version'] !== $version) {
+                throw new DomainException('网页验证已失效，请用原账号重新验证。');
+            }
+            return;
+        }
         if (!$this->db->fetchOne("SELECT 1 FROM xmu_qoj_account WHERE userid=? AND version=? AND state='ready'", [$uid, $version])) {
             throw new DomainException('绑定已变化或未验证，请检查 QOJ 账号后重新提交。');
         }
@@ -142,6 +159,9 @@ final class XmuQojAccount
         $this->requireReady($uid, $version);
         if (!preg_match('~\A(?:contest|problem)/[1-9][0-9]{0,7}\z~', $source)) {
             throw new DomainException('无效的 QOJ 来源。');
+        }
+        if (str_starts_with($version, 'w')) {
+            return $this->desktop->page($uid, $version, $source);
         }
         return $this->access($uid, $version, $source);
     }

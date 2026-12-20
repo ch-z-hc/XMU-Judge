@@ -12,6 +12,17 @@ from generator import Hold, indexed_problem, transcribe
 import qoj_document
 
 
+class LoginRequired(Hold):
+    pass
+
+
+def check_login(error):
+    redirect = error.code in (301, 302, 303, 307, 308) and re.fullmatch(
+        r'(?:https://qoj\.ac)?/login/?(?:\?.*)?', error.headers.get('Location', ''))
+    if error.code == 401 or redirect:
+        raise LoginRequired('QOJ 要求登录，请完成网页验证。')
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
@@ -126,12 +137,13 @@ def throttle(cache):
 def document(path, cache):
     if not throttle(cache):
         raise Hold('QOJ 暂时限制访问，稍后再试。')
-    client = urllib.request.build_opener(NoRedirect())
+    client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     req = urllib.request.Request('https://qoj.ac' + path, headers={'User-Agent': 'XMU-Judge/1.0'})
     try:
         with client.open(req, timeout=15) as r:
             return r.status, r.headers, r.read(qoj_document.MAX_BYTES + 1)
     except urllib.error.HTTPError as e:
+        check_login(e)
         if e.code in (403, 429, 503):
             (cache / 'next-request').write_text(str(time.time() + 900))
             raise Hold('QOJ 未允许读取题面 PDF，请稍后重试或使用已验证的账号。')
@@ -143,18 +155,21 @@ def fetch(source, cache):
         return None
     timer = cache / 'next-request'
     url = 'https://qoj.ac/' + source
-    client = urllib.request.build_opener(NoRedirect())
+    client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
         with client.open(urllib.request.Request(url, headers={'User-Agent': 'XMU-Judge/1.0'}), timeout=15) as r:
             raw = r.read(2_000_001)
             if len(raw) > 2_000_000 or r.headers.get_content_type() != 'text/html':
                 raise Hold('在线题面过大或格式不支持，请补充文件。')
             markup = raw.decode()
-            if re.search(r'<title>\s*(?:Just a moment|Login|登录)', markup, re.I):
+            if re.search(r'<title>\s*(?:Login|Sign in|登录)', markup, re.I):
+                raise LoginRequired('QOJ 要求登录，请完成网页验证。')
+            if re.search(r'<title>\s*Just a moment', markup, re.I):
                 timer.write_text(str(time.time() + 900))
                 return None
             return Page(markup)
     except urllib.error.HTTPError as e:
+        check_login(e)
         if e.code in (403, 429, 503):
             retry = e.headers.get('Retry-After', '')
             timer.write_text(str(time.time() + max(900, int(retry) if re.fullmatch(r'\d{1,7}', retry) else 0)))

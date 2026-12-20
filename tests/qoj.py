@@ -6,7 +6,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from contextlib import ExitStack
+from unittest.mock import AsyncMock, Mock, patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1] / 'extension/resources/qoj'
@@ -45,6 +46,71 @@ class Arithmetic:
         if x == 3 and y == 0:
             return ''
         return str(x+y+int(self.role == 'wrong' and y == 4))
+
+
+class DesktopTests(unittest.IsolatedAsyncioTestCase):
+    """以套接字对模拟隔离桌面，不访问站点或系统服务。"""
+
+    async def asyncSetUp(self):
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        self.stack.enter_context(patch.dict(sys.modules, {'websockets': Mock()}))
+        import desktop
+        self.d = desktop
+        self.stack.enter_context(patch.dict(desktop.sessions, {}, clear=True))
+        self.stack.enter_context(patch.object(desktop.socket.socket, 'connect'))
+        self.owner = 'a' * 64
+        self.base = {'uid': 1, 'owner': self.owner, 'version': 'w' + 'b' * 31}
+        self.ticket = (await self.call('start'))['ticket']
+        self.session = desktop.sessions[1]
+        self.addCleanup(self.session.close)
+        # 未连接的模拟套接字不交给事件循环处理。
+        self.session.loop.remove_reader(self.session.link)
+
+    async def call(self, op, **args):
+        return await self.d.control({**self.base, 'op': op, **args})
+
+    async def test_window(self):
+        for params in [{'owner': 'c' * 64}, {'uid': 2}, {'version': 'w' + 'c' * 31}]:
+            for op in ('ping', 'finish', 'cancel'):
+                self.assertEqual((await self.call(op, **params))['status'], 'expired')
+        self.assertEqual((await self.call('ping'))['status'], 'open')
+        self.assertEqual((await self.call('start'))['status'], 'busy')
+        self.session.issued -= 30
+        self.assertEqual((await self.call('ping'))['status'], 'expired')
+
+    async def test_viewer(self):
+        ws = Mock(subprotocol='binary', close=AsyncMock())
+        headers = {'Sec-WebSocket-Protocol': ['binary, ' + self.ticket], 'X-Xmu-Window': ['f' * 64]}
+        ws.request_headers.get_all.side_effect = headers.get
+        self.session.desktop = AsyncMock()
+        await self.d.view(ws)
+        self.session.desktop.assert_not_awaited()
+        headers['X-Xmu-Window'] = [self.session.proof]
+        await self.d.view(ws)
+        await self.d.view(ws)
+        self.session.desktop.assert_awaited_once()
+        self.assertEqual(ws.close.await_count, 2)
+
+    async def test_verified(self):
+        self.session.viewer = Mock()
+        self.session.tag = 'a' * 64
+        self.session.request = AsyncMock(return_value={
+            'status': 'ready', 'page': '0' * 36, 'tag': 'c' * 64, 'hint': 'a***'})
+        self.assertEqual((await self.call('finish'))['status'], 'different')
+        self.assertIsNone(self.session.page)
+        self.session.request.return_value['tag'] = self.session.tag
+        self.assertEqual((await self.call('finish'))['status'], 'ready')
+        self.session.viewer.cancel.assert_called_once()
+        self.session.request.reset_mock()
+        for source in ['login', 'problem/01', 'https://qoj.ac/problem/1', 'problem/1?x=2']:
+            self.assertEqual((await self.call('read', source=source))['status'], 'expired')
+        self.session.request.assert_not_awaited()
+        self.session.request.return_value = {'status': 'ok', 'html': 'text', 'private': 'secret'}
+        self.assertEqual(await self.call('read', source='problem/1'), {'status': 'ok', 'html': 'text', 'pdf': ''})
+        self.session.request.return_value = {'status': 'changed'}
+        self.assertEqual((await self.call('read', source='problem/1'))['status'], 'expired')
+        self.assertNotIn(1, self.d.sessions)
 
 
 class Tests(unittest.TestCase):
@@ -137,16 +203,31 @@ class Tests(unittest.TestCase):
                 self.assertTrue(origin.startswith('浏览器补充题面'))
                 self.assertEqual(parsed, html)
 
+    def test_login_required(self):
+        for status, location in [(401, ''), (302, '/login'), (303, 'https://qoj.ac/login?back=x')]:
+            with self.subTest(status=status), self.assertRaises(sources.LoginRequired):
+                sources.check_login(Mock(code=status, headers={'Location': location}))
+        for code, dest in [(403, ''), (429, ''), (302, 'https://else.invalid/login')]:
+            sources.check_login(Mock(code=code, headers={'Location': dest}))
+
+    def test_public_direct(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(sources.urllib.request, 'build_opener') as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.headers.get_content_type.return_value = 'text/html'
+            response.read.return_value = b'<title>Login - QOJ</title>'
+            with self.assertRaises(sources.LoginRequired):
+                sources.fetch('problem/1', Path(d))
+            self.assertEqual(opener.call_args.args[0].proxies, {})
+
     def test_browser_permissions(self):
         path = ROOT / 'connector'
         manifest = json.loads((path / 'manifest.json').read_text())
-        self.assertEqual(manifest['permissions'], ['storage'])
-        self.assertNotIn('host_permissions', manifest)
+        self.assertNotIn('permissions', manifest)
+        self.assertEqual(manifest['host_permissions'], ['http://127.0.0.1/*'])
         self.assertNotIn('externally_connectable', manifest)
-        readers = [script for script in manifest['content_scripts'] if 'reader.js' in script['js']]
-        self.assertEqual(len(readers), 1)
-        self.assertEqual(readers[0]['matches'], ['https://qoj.ac/', 'https://qoj.ac/?*'])
-        for file in ['reader.js', 'router.js', 'import.js']:
+        self.assertEqual(manifest['content_scripts'], [{
+            'matches': ['https://qoj.ac/', 'https://qoj.ac/?*'], 'js': ['reader.js']}])
+        for file in ['reader.js', 'bridge.js']:
             data = (path / file).read_text()
             self.assertNotIn('document.cookie', data)
             self.assertNotIn('chrome.cookies', data)

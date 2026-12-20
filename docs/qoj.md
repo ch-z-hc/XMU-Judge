@@ -4,21 +4,20 @@
 
 有任务时页面约每 1.2 秒更新一次。进度按步骤及当前测试点计算，计时从本次领取任务起算。展开「查看过程」可以看阶段结果。关闭网页不影响任务，重新打开可继续查看。可取消排队中或执行中的任务。失败后可以重试或补充题面并新建任务。重试会重新执行检查。
 
-## 在本机浏览器登录 QOJ
+## 在网页上验证 QOJ
 
-如果 QOJ 要求网站验证，可使用本机浏览器读取有权导入的公开题面。这种方式独立于服务器的账号绑定，不需要重新填写密码或传递 Cookie。
+公开题可以直接填写题号。需要登录时，在「从 QOJ 导入」页点击「在网页上验证」，无需在自己的设备上安装扩展。
 
-1. 在「从 QOJ 导入」页展开「安装浏览器扩展」，下载并解压。按 [Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked) 或 [Edge](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/getting-started/extension-sideloading) 的说明在扩展管理页加载该目录。升级时重新下载、加载并刷新两个标签页。
-2. 刷新导入页，在同一浏览器打开 [QOJ 首页](https://qoj.ac/)，正常登录并完成官网要求的验证。回到 QOJ 首页，保留该标签页。
-3. 返回导入页，点击「检查连接」。确认浏览器已连接后，勾选「使用浏览器拉取题面」，填写题号或已结束的比赛链接，点击「开始造题」。拉取期间保留两个标签页。任务进入队列后，可关闭页面。
+1. 请确认隔离窗口地址栏为 `qoj.ac`。在官网亲自登录，完成网站要求的验证，回到 QOJ 首页。窗口限时 5 分钟，取消或断开后会销毁未完成的窗口。
+2. 点击「完成验证」。核对首页的登录身份后关闭交互入口。「使用网页会话拉取题面」默认勾选。填写题号并提交后可以关闭本页，服务器会在同一浏览器中按需读取题面。
+3. 会话最多保留 8 小时。网站要求重新登录、浏览器退出或服务重启时，使用该会话的任务会等待验证。用原账号重新验证后自动继续。匿名请求明确要求登录时，也会等到完成网页验证后再拉取。未获得访问权限或网站限流时请检查提示，稍后再试。
+4. 点击「解除网页绑定」可立即关闭服务器浏览器并取消关联的未完成任务。更换账号前请先解绑。网页绑定和原来的密码绑定独立，已有网页绑定时优先使用网页方式。
 
-扩展使用最近打开的 QOJ 首页，逐题核对登录身份。退出登录、切换账号、页面关闭或网站限制访问时会停止读取，已入队的任务继续运行。浏览器登录状态不会赋予 XMU Judge 权限，也不会将服务器绑定改成已验证。浏览器传回的题面只按补充文件处理，重试使用已传回的内容。已选补充文件时优先读取文件。
-
-扩展只在 QOJ 首页、本站 HTTPS 导入页和本机 3188 端口的导入页运行。浏览器会话存储只记录首页所在的标签页编号。向 XMU Judge 发送的内容限定为题号、标题、时空限制、题面与样例，PDF 沿用隔离渲染和独立复核。请勿上传受限资料。扩展目录位于 `extension/resources/qoj/connector/`，下载包按需从这四个文件生成。
+只有发起验证的评委能操作自己的窗口。连接使用短期单次票据和同一浏览器中的 HttpOnly 校验值，评委权限、XMU 登录会话、CSRF 和窗口编号均由服务端检查。请勿分享窗口。浏览器只在服务器上的独立实例中运行，剪贴板关闭。服务器负责转发远程桌面和加密的网站连接，未设置输入、画面或网页内容日志。此方式不把 QOJ 密码和 Cookie 导出到 XMU 数据库或 Codex。请只导入有权交给 Codex 处理的公开题面与样例。
 
 ## 在服务器绑定自己的 QOJ 账号
 
-默认匿名读取。在「从 QOJ 导入」上方展开「QOJ 账号」，通过本站 HTTPS 或本机 SSH 隧道填写自己的 QOJ 用户名和密码，点击「保存并验证」。只有评委和管理员能使用此功能。每个人独立绑定一个账号，页面仅显示掩码和验证状态。后台处理完当前任务后验证，页面自动更新。
+默认匿名读取。在「从 QOJ 导入」上方展开「账号密码绑定」，通过本站 HTTPS 或本机 SSH 隧道填写自己的 QOJ 用户名和密码，点击「保存并验证」。只有评委和管理员能使用此功能。每个人独立绑定一个账号，页面仅显示掩码和验证状态。后台处理完当前任务后验证，页面自动更新。
 
 验证成功后，「使用此账号拉取题面」默认勾选。取消勾选即可匿名读取。已失败的匿名任务可点「用账号重试」。选择文件时优先使用文件。登录任务只走 QOJ，不查公共搜索缓存。账号状态异常时暂停相关任务，不切换身份。更换绑定或解除绑定会取消该账号的未完成任务，清除本地保存的账号和会话，保留已入库的题目。
 
@@ -54,7 +53,7 @@ sudo install -m 0644 scripts/qoj/render.py /usr/local/lib/xmu-judge-qoj-pdf/
 sudo chmod -R a+rX /usr/local/lib/xmu-judge-qoj-{browser,pdf}
 rm -r -- "$stage"
 sudo install -D -m 0644 scripts/qoj/sandbox.py /usr/local/libexec/xmu-judge-qoj-run.py
-sudo install -m 0644 scripts/qoj/xmu-judge-qoj* /etc/systemd/system/
+sudo install -m 0644 scripts/qoj/xmu-judge-qoj*.{service,socket} /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable xmu-judge-qoj.service
 sudo systemctl restart xmu-judge-qoj.service
@@ -66,6 +65,22 @@ systemctl is-active xmu-judge-qoj.service xmu-judge-qoj-{run,browser,pdf}.socket
 任务和进度分别由 `xmu_qoj_job` 与 `xmu_qoj_worker` 保存。导入成功后清除任务中的补充文件，其他状态保留以供重试。经验证的题面、程序、种子和报告按用户保存在 `/var/lib/xmu-judge/qoj` 下，用户再次造题时清理其超过 30 天的记录。请按私有题库标准保护数据库、目录和备份，避免将其放入迁移包或网页目录。
 
 账号和 Cookie 加密保存在 `xmu_qoj_account`，密文与发起人、绑定版本一起校验。公钥随服务心跳发布。后台首次启动会生成 `/var/lib/xmu-judge/qoj/.account-key`，权限为 0600。请分开保管数据库和密钥备份。密钥丢失需重新绑定。浏览器和 PDF 提取器通过本机套接字按需启动，使用不同的临时用户，不读取数据库或密钥。更新 `scripts/qoj/browser.py` 或 `qoj_document.py` 时需同步部署到独立浏览器目录。升级旧版 PDF 提取器时，需同时部署 `scripts/qoj/render.py`、对应的 `xmu-judge-qoj-pdf@.service` 和扩展，执行 `sudo systemctl daemon-reload`。PDF 识别需要支持图片输入的 Codex 模型。
+
+## 安装和维护隔离验证服务
+
+完成上述依赖和数据库迁移后，以普通部署用户在仓库运行 `bash scripts/qoj/install-desktop.sh`。脚本为首次安装准备服务目录，从现有 Playwright 发行包下载配套的图形版 Chromium，只用它提供浏览器二进制。登录由评委本人在原站操作。脚本按 Ubuntu 软件源的包索引安装独立的 TigerVNC、noVNC、WebSocket 和字体等运行文件。仅给专用浏览器路径授予使用用户命名空间的权限，保留浏览器自身沙箱。更新 Chromium 和依赖时，在停止会话服务且确认旧会话已结束后备份并移走原运行目录，再执行安装。
+
+在承载 `xmuxcpc.cn` 和回环管理入口的 Nginx 同一 server 块中引入 `include /etc/xmu-judge/qoj-desktop.conf;`，校内环境将其单独一行放在已备份的 `/etc/xmu-judge/tls.conf` 末尾。重新部署 TLS 配置时保留这行。校验后重载。
+
+```bash
+sudo /var/lib/xmu-judge/lan/dist/usr/sbin/nginx -p /var/lib/xmu-judge/lan/ -c /var/lib/xmu-judge/lan/nginx.conf -t -e stderr
+sudo systemctl reload xmu-judge-nginx
+systemctl is-active xmu-judge-qoj-desktop.service xmu-judge-qoj-seat.socket
+```
+
+会话服务只监听本机 Unix 套接字，最多同时保留 3 个实例。每个实例有独立的动态用户、网络、桌面和临时目录。连接仅转发给 `qoj.ac` 和 `challenges.cloudflare.com` 的 HTTPS 端口。服务器中的读取组件只在 QOJ 首页运行，不读取登录表单。它核对身份，只接受题号或已结束的比赛编号。网页绑定表 `xmu_qoj_web` 保存版本、按版本计算的身份摘要、掩码和有效时间。会话文件随实例结束销毁。服务升级时同步安装 `scripts/qoj/{desktop.py,seat.py,fonts.conf}` 和 `extension/resources/qoj/connector/` 到 `/usr/local/lib/xmu-judge-qoj-desktop/` 的对应位置。按需更新 systemd 单元和 Nginx 片段。重启会话服务会结束所有网页会话。
+
+回退前停止新验证和造题，核对使用网页会话的未完成任务。旧版本不能处理以 `w` 开头的绑定版本或 `waiting` 任务。保留新表和任务记录。恢复备份的应用和 Nginx 配置并重载 PHP 和 Nginx，再停用 `xmu-judge-qoj-desktop.service` 与 `xmu-judge-qoj-seat.socket`。确认原有任务可正常处理后恢复造题。
 
 ## 验证与回退
 

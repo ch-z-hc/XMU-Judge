@@ -10,7 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generator import Hold, programs
-from sources import load
+from sources import LoginRequired, load
 from verify import Reject, verify
 
 
@@ -85,6 +85,8 @@ if __name__ == '__main__':
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         build(json.load(sys.stdin), Path(sys.argv[1]))
+    except LoginRequired:
+        emit(login=True)
     except Hold as err:
         emit(blocked=str(err))
     except (OSError, TimeoutError):

@@ -64,12 +64,13 @@
         if (Date.now() < next) await new Promise(done => setTimeout(done, next - Date.now()));
         next = Date.now() + 2000;
         const r = await fetch(path, {mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
-            redirect: pdf ? 'follow' : 'error', signal: AbortSignal.timeout(20000)});
-        if ([403, 429, 503].includes(r.status) || r.headers.get('cf-mitigated') === 'challenge') {
+            redirect: pdf ? 'follow' : 'manual', signal: AbortSignal.timeout(20000)});
+        if (r.headers.get('cf-mitigated') === 'challenge') fail('login');
+        if ([429, 503].includes(r.status)) {
             next = Date.now() + 900000;
             fail('limited');
         }
-        if (r.status === 401) fail('login');
+        if (r.status === 401 || r.type === 'opaqueredirect' || new URL(r.url).pathname === '/login') fail('login');
         if (r.status !== 200 || new URL(r.url).origin !== root) fail('denied');
         const limit = pdf ? 8388608 : 2000000;
         if (Number(r.headers.get('content-length')) > limit) fail('size');
@@ -82,6 +83,7 @@
             fragment.innerHTML = await data.text();
             return fragment.content;
         }
+        if (data.type.startsWith('text/html')) fail('unknown');
         if (await data.slice(0, 5).text() !== '%PDF-') fail('format');
         const reader = new FileReader();
         return new Promise((resolve, reject) => {
@@ -101,14 +103,16 @@
         if (match[1] === 'contest') {
             const text = Array.from(doc.querySelectorAll('.badge, .label, .alert, .card-header, .panel-heading, h1, h2, h3'),
                 el => el.textContent.trim()).join(' ');
-            if (!/(?:contest (?:has )?(?:ended|is over)|status\s*[:：]?\s*(?:ended|finished)|比赛已结束)/i.test(text)) fail('contest');
+            const ended = text.match(/(?:contest (?:has )?(?:ended|is over)|status\s*[:：]?\s*(?:ended|finished)|比赛已结束)/i);
+            if (!ended) fail('contest');
             const ids = new Set();
             for (const a of doc.querySelectorAll('a[href]')) {
                 const m = /^\/contest\/(\d+)\/problem\/([1-9]\d{0,7})$/.exec(link(a));
                 if (m && m[1] === id) ids.add('problem/' + m[2]);
             }
             if (!ids.size || ids.size > 30) fail('contest');
-            return {status: 'ok', problems: [...ids]};
+            const links = [...ids].map(item => '<a href="/contest/' + id + '/' + item + '"></a>');
+            return {status: 'ok', html: '<div>' + ended[0] + '</div>' + links.join('')};
         }
         const prefix = metadata(doc, id);
         const body = doc.querySelector('#tab-statement');
@@ -122,32 +126,37 @@
         const pdf = await get(path, true);
         return {status: 'ok', html: prefix + '<iframe id="statements-pdf" src="' + path + '"></iframe>', pdf};
     }
-    let busy = false;
-    let lastFailure = null;
-    chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-        if (sender.id !== chrome.runtime.id || sender.tab || location.pathname !== '/') return;
-        if (msg.type === 'status') {
-            if (lastFailure) { reply({status: lastFailure}); return; }
-            try { identity(document); reply({status: 'connected', page}); }
-            catch (e) { reply({status: e.message}); }
-            return;
-        }
-        if (busy) { reply({status: 'busy'}); return; }
-        busy = true;
-        async function verify() {
-            const user = identity(document);
+    async function run(request) {
+        const user = identity(document);
+        if (request.op === 'verify') {
             if (identity(await get('/')) !== user) fail('changed');
-            return {status: 'connected', page};
+            const name = decodeURIComponent(user.split('/').pop());
+            if (!/^[\w.-]{1,64}$/.test(name)) fail('unknown');
+            const bytes = new TextEncoder().encode(request.version + ':' + name);
+            const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+            const tag = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+            return {status: 'ready', page, tag, hint: name[0] + '***' + (name.length > 3 ? name.at(-1) : '')};
         }
-        const request = msg.type === 'verify' ? verify() : read(msg.source, msg.page);
-        request.then(result => {
-            lastFailure = null;
-            reply(result);
-        }, e => {
-            if (['login', 'changed', 'limited', 'unknown'].includes(e.message)) lastFailure = e.message;
-            reply({status: e.message});
-        }).finally(() => { busy = false; });
-        return true;
-    });
-    chrome.runtime.sendMessage({type: 'home'}).catch(() => {});
+        if (request.op !== 'read') fail('format');
+        return read(request.source, request.page);
+    }
+    async function serve() {
+        while (location.pathname === '/') {
+            const request = await chrome.runtime.sendMessage({});
+            if (!request) {
+                await new Promise(done => setTimeout(done, 2000));
+                continue;
+            }
+            if (!request.id) continue;
+            let result;
+            try {
+                result = await run(request);
+            } catch (e) {
+                const known = ['unknown', 'changed', 'login', 'limited', 'format', 'size', 'contest', 'denied'];
+                result = {status: known.includes(e.message) ? e.message : 'unavailable'};
+            }
+            await chrome.runtime.sendMessage({id: request.id, result});
+        }
+    }
+    serve().catch(() => {});
 })();

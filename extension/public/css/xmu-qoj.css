@@ -1,15 +1,15 @@
 .xmu-qoj > .padding { max-width: 68rem; margin-inline: auto; }
 .xmu-qoj #qoj-account { margin-bottom: .65rem; }
-.xmu-qoj .qoj-browser { margin-bottom: 1.25rem; }
 .xmu-qoj .qoj-browser-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .45em .9em; }
-.xmu-qoj .qoj-browser-tools i.icon { margin: 0; }
-.xmu-qoj .qoj-browser details { margin-top: .5em; }
-.xmu-qoj .qoj-browser summary { width: fit-content; cursor: pointer; color: #1678bb; }
-.xmu-qoj .qoj-browser ol { padding-left: 1.4em; }
-.xmu-qoj .qoj-browser li + li { margin-top: .35em; }
-.xmu-qoj #qoj-browser-status { color: #875208; font-size: .92rem; overflow-wrap: anywhere; }
-.xmu-qoj .qoj-browser[data-connected=true] #qoj-browser-status { color: #168547; }
-.xmu-qoj:has(#qoj-local:checked) [data-anonymous] { display: none; }
+.xmu-qoj .qoj-browser-tools .ui.button, .xmu-qoj .qoj-browser-tools .ui.header { margin: 0; }
+.xmu-qoj .qoj-password-option { margin: .65em 0 1.35em; color: #596674; font-size: .93rem; }
+.xmu-qoj .qoj-password-option > summary { width: fit-content; }
+.xmu-qoj #qoj-window { width: min(1120px, 97vw); max-width: 97vw; max-height: 96dvh; border: 0; border-radius: .4em; box-sizing: border-box; padding: 1em; color: inherit; }
+.xmu-qoj #qoj-window::backdrop { background: rgba(16, 30, 45, .46); }
+.xmu-qoj #qoj-window p { margin: .65em 0; font-size: .92em; color: #465566; }
+.xmu-qoj #qoj-window-text { flex: 1 1 12em; color: #875208; overflow-wrap: anywhere; }
+.xmu-qoj #qoj-desktop { width: 100%; aspect-ratio: 1080 / 760; max-height: calc(96dvh - 10rem); min-height: 10em; background: #eef2f6; }
+.xmu-qoj [data-state=waiting] strong { color: #995b00; }
 .xmu-qoj #qoj-account summary { cursor: pointer; }
 .xmu-qoj #qoj-account summary span { margin-left: .55em; color: #596674; }
 .xmu-qoj #qoj-account[data-state=ready] .qoj-account-state { color: #168547; }

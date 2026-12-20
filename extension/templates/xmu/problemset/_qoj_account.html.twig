@@ -1,14 +1,36 @@
-{% set pending = account and account.state in ['queued', 'checking'] %}
+{% set web = account and account.expires_at is defined %}
 {% set ready = account and account.state == 'ready' %}
-{% set locked = pending or (account and account.retry_at) %}
 <div id="qoj-account" data-state="{{ account.state|default('none') }}" data-version="{{ account.version|default('') }}"
-     data-retry="{{ account.retry_at|default('') }}" data-checked="{{ account.checked_at|default('') }}">
-  <details{% if openAccount or pending or (account and not ready and account.state not in ['unsupported','challenge']) %} open{% endif %}>
-    <summary>
-      <strong>QOJ 账号</strong>
-      {% if account %}<span>{{ account.hint }}</span>{% endif %}
-      <span class="qoj-account-state" role="status">{{ account ? (pending or ready ? account.message : (account.state in ['unsupported','challenge'] ? '服务器登录未完成' : '需处理')) : '未绑定' }}</span>
-    </summary>
+     data-retry="{{ passwordAccount.retry_at|default('') }}" data-checked="{{ account.checked_at|default('') }}"
+     data-password="{{ passwordAccount.state|default('') }}">
+  <div class="qoj-browser-tools">
+    <strong>QOJ 网页验证</strong>
+    {% if web %}
+      <span>{{ account.hint }}</span>
+      <span class="qoj-account-state" role="status">{{ ready ? '已验证' : '会话已结束' }}</span>
+    {% endif %}
+    {% if not web or not ready %}
+      <button class="ui small blue button" type="button" data-window-start>{{ web ? '重新验证' : '在网页上验证' }}</button>
+    {% endif %}
+    {% if web %}
+      <button class="ui mini red basic button" type="button" data-window-unlink>解除网页绑定</button>
+    {% endif %}
+  </div>
+  {% if web %}
+    <p class="xmu-author-hint">{{ ready ? '服务器可自动拉题，最晚至 ' ~ account.expires_at ~ '。' : '使用原 QOJ 账号验证后，等待中的任务将自动继续。' }}</p>
+  {% else %}
+    <p class="xmu-author-hint">公开题可直接导入。验证后服务器可自动拉题，关闭本页也能继续。</p>
+  {% endif %}
+  {% if ready %}
+    <label class="qoj-use"><input type="checkbox" checked name="account_version" value="{{ account.version }}" form="qoj-add"> 使用{{ web ? '网页会话' : '已绑定账号' }}拉取题面</label>
+  {% endif %}
+  {% set account = passwordAccount %}
+  {% set pending = account and account.state in ['queued', 'checking'] %}
+  {% set ready = account and account.state == 'ready' %}
+  {% set locked = pending or (account and account.retry_at) %}
+  <details class="qoj-password-option"{% if openAccount or pending %} open{% endif %}>
+    <summary>账号密码绑定{% if account %}<span>{{ account.hint }}</span><span>{{ pending or ready ? account.message : '未验证' }}</span>{% endif %}</summary>
+    {% if web %}<p class="xmu-author-hint">已优先使用网页绑定。解除网页绑定后可使用密码登录。</p>{% endif %}
     {% if account %}
       {% if not pending and not ready %}
         <div class="ui warning message" role="status">
@@ -44,11 +66,6 @@
       </form>
       {% if account %}</details>{% endif %}
     {% endif %}
-    {% if account %}<p class="xmu-author-hint">换绑或解绑会取消使用该账号的未完成任务。</p>{% endif %}
+    {% if account %}<p class="xmu-author-hint">更换或解除密码绑定会取消使用该密码绑定的未完成任务。</p>{% endif %}
   </details>
-  {% if ready %}
-    <label class="qoj-use"><input type="checkbox" checked name="account_version" value="{{ account.version }}" form="qoj-add"> 使用此账号拉取题面</label>
-  {% elseif account %}
-    <p class="xmu-author-hint" data-anonymous>{% if account.state in ['unsupported','challenge'] %}如遇网站验证，请使用浏览器登录。{% endif %}公开题可直接匿名导入。</p>
-  {% endif %}
 </div>

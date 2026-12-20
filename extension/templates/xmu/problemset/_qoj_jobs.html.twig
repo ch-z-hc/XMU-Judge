@@ -1,7 +1,7 @@
 {% if partial %}
   <template id="qoj-account-update">{% include 'xmu/problemset/_qoj_account.html.twig' %}</template>
 {% endif %}
-<div class="xmu-page-heading" data-active="{{ active }}" data-checking="{{ account and account.state in ['queued','checking'] ? '1' : '0' }}">
+<div class="xmu-page-heading" data-active="{{ active }}" data-checking="{{ passwordAccount and passwordAccount.state in ['queued','checking'] ? '1' : '0' }}">
   <h2 class="ui small header">造题进度{% if active %}（{{ active }} 项待完成）{% endif %}</h2>
   <span class="qoj-worker">
     {% if not worker or not worker.online %}<i class="warning sign orange icon" aria-hidden="true"></i>造题服务未连接
@@ -15,7 +15,7 @@
   {% for job in jobs %}
     {% set isProblem = job.source starts with 'problem/' %}
     {% set number = job.source|split('/')|last %}
-    {% set busy = job.state in ['queued', 'running'] %}
+    {% set busy = job.state in ['queued', 'running', 'waiting'] %}
     <tr id="job-{{ job.id }}" data-revision="{{ job.updated_at }}-{{ job.percent }}-{{ job.state }}-{{ worker and worker.online ? 1 : 0 }}-{{ account.state|default('') }}-{{ account.version|default('') }}" data-state="{{ job.state }}">
       <td class="qoj-source">
         <a href="https://qoj.ac/{{ job.source }}" target="_blank" rel="noopener noreferrer">{{ isProblem ? 'QOJ' : '比赛' }} {{ number }} <i class="external alternate small icon" aria-hidden="true"></i></a>
@@ -28,7 +28,7 @@
             <small data-elapsed="{{ job.elapsed }}">已用 {{ job.elapsed }} 秒</small>{% endif %}</div>
           {% if busy or job.state == 'done' %}<span>{{ job.percent }}%</span>{% endif %}
         </div>
-        {% if busy %}<progress max="100" value="{{ job.percent }}" aria-label="{{ job.source }} {{ job.stage }}"></progress>{% endif %}
+        {% if busy and job.state != 'waiting' %}<progress max="100" value="{{ job.percent }}" aria-label="{{ job.source }} {{ job.stage }}"></progress>{% endif %}
         {% if job.detail %}<div class="qoj-detail">{{ job.detail }}</div>{% endif %}
         {% if job.history %}
           <details id="history-{{ job.id }}">
@@ -53,6 +53,9 @@
             {% endif %}
             {% if busy or not job.account_version or (account and account.version == job.account_version and account.state == 'ready') %}
               <button type="submit" value="{{ busy ? 'cancel' : 'retry' }}" class="ui mini button">{{ busy ? '取消' : '重试' }}</button>
+            {% endif %}
+            {% if job.state == 'waiting' %}
+              <button type="button" class="ui mini blue button" data-window-start>网页验证</button>
             {% endif %}
             {% if isProblem and job.state == 'blocked' %}
               <button type="button" class="ui mini button" data-supply="{{ number }}">补充题面</button>

@@ -1,0 +1,11 @@
+[Unit]
+Description=XMU Judge 的隔离 QOJ 浏览器入口
+PartOf=xmu-judge.target
+
+[Socket]
+ListenStream=/run/xmu-judge-qoj-seat.sock
+SocketGroup=xmujudge
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes

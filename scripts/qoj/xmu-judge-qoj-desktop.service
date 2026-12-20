@@ -1,0 +1,40 @@
+[Unit]
+Description=XMU Judge 的 QOJ 会话管理
+After=xmu-judge-qoj-seat.socket network-online.target
+Requires=xmu-judge-qoj-seat.socket
+PartOf=xmu-judge.target
+
+[Service]
+DynamicUser=yes
+Group=xmujudge
+RuntimeDirectory=xmu-judge-qoj-desktop
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/xmu-judge-qoj-desktop/desktop.py
+Restart=on-failure
+RestartSec=5s
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateIPC=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+InaccessiblePaths=/var/lib /var/log /var/cache /etc/xmu-judge -/etc/ssh -/run/xmu-judge-db -/run/xmu-judge-php
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+UMask=0007
+LimitCORE=0
+MemoryMax=384M
+MemorySwapMax=0
+TasksMax=32
+CPUQuota=100%
+
+[Install]
+WantedBy=xmu-judge.target

@@ -51,7 +51,7 @@ final class XmuQojJobs
             if ($version !== null) {
                 $this->accounts->requireReady($uid, $version);
             }
-            $active = $this->db->fetchFirstColumn("SELECT source FROM xmu_qoj_job WHERE userid = ? AND state IN ('queued','running')", [$uid]);
+            $active = $this->db->fetchFirstColumn("SELECT source FROM xmu_qoj_job WHERE userid = ? AND state IN ('queued','running','waiting')", [$uid]);
             $new = array_diff($sources, $active);
             if (count($new) + count($active) > 60) {
                 throw new DomainException('当前任务较多，请等一部分完成后再添加。');
@@ -70,7 +70,7 @@ final class XmuQojJobs
     {
         if ($cancel) {
             $this->db->executeStatement("UPDATE xmu_qoj_job SET state='cancelled', stage='已取消', detail='', updated_at=NOW()
-                WHERE userid=? AND id=? AND state IN ('queued','running')", [$uid, $id]);
+                WHERE userid=? AND id=? AND state IN ('queued','running','waiting')", [$uid, $id]);
             return;
         }
         $this->db->transactional(function () use ($uid, $id, $version) {
@@ -78,7 +78,7 @@ final class XmuQojJobs
             $job = $this->db->fetchAssociative("SELECT source,account_version,payload IS NOT NULL AS uploaded FROM xmu_qoj_job WHERE userid=? AND id=?
                 AND state IN ('failed','blocked','cancelled') FOR UPDATE", [$uid, $id]);
             if (!$job || $this->db->fetchOne("SELECT COUNT(*)>=60 OR COALESCE(SUM(source=?),0)>0 FROM xmu_qoj_job
-                    WHERE userid=? AND state IN ('queued','running')", [$job['source'], $uid])) {
+                    WHERE userid=? AND state IN ('queued','running','waiting')", [$job['source'], $uid])) {
                 throw new DomainException('该任务已在处理中或当前队列已满。');
             }
             $version = $job['uploaded'] ? null : ($version ?? $job['account_version']);
@@ -98,14 +98,15 @@ final class XmuQojJobs
         $rows = $this->db->fetchAllAssociative('SELECT id,source,parentid,title,state,stage,percent,detail,history,
             account_version, payload IS NOT NULL AS uploaded,
             probid,updated_at,TIMESTAMPDIFF(SECOND,started_at,NOW()) AS elapsed FROM xmu_qoj_job WHERE userid=?
-            ORDER BY (state IN (\'running\',\'queued\')) DESC, (state=\'running\') DESC,
+            ORDER BY (state IN (\'running\',\'queued\',\'waiting\')) DESC, (state=\'running\') DESC,
                 CASE WHEN state=\'queued\' THEN id END, id DESC LIMIT 21 OFFSET ' . (($page - 1) * 20), [$uid]);
         $more = count($rows) > 20;
         $jobs = array_slice($rows, 0, 20);
         foreach ($jobs as &$row) {
             $row['history'] = json_decode($row['history'] ?? '[]', true);
         }
-        $account = $this->accounts->view($uid);
-        return compact('jobs', 'active', 'worker', 'page', 'more', 'account');
+        $passwordAccount = $this->accounts->view($uid);
+        $account = $this->accounts->selected($uid, $passwordAccount);
+        return compact('jobs', 'active', 'worker', 'page', 'more', 'account', 'passwordAccount');
     }
 }

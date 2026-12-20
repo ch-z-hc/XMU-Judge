@@ -46,3 +46,14 @@ CREATE TABLE IF NOT EXISTS xmu_qoj_account (
     INDEX pending(state, requested_at),
     CONSTRAINT xmu_qoj_account_owner FOREIGN KEY (userid) REFERENCES `user`(userid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 网页会话只保留随机版本和该版本下的身份摘要。浏览器资料位于实例私有的临时文件系统。
+CREATE TABLE IF NOT EXISTS xmu_qoj_web (
+    userid INT UNSIGNED NOT NULL PRIMARY KEY,
+    version CHAR(32) NOT NULL,
+    tag CHAR(64) NOT NULL,
+    hint VARCHAR(12) NOT NULL,
+    checked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NOT NULL,
+    CONSTRAINT xmu_qoj_web_owner FOREIGN KEY (userid) REFERENCES `user`(userid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -112,7 +112,17 @@ final class XmuQojCommand extends Command
             try {
                 $input += $this->accounts->page($uid, $job['account_version'], $job['source']);
             } catch (DomainException $e) {
-                $this->finish($job, 'blocked', '待处理', $e->getMessage());
+                $this->db->transactional(function () use ($uid, $job, $e) {
+                    $this->db->fetchOne('SELECT userid FROM user WHERE userid=? FOR UPDATE', [$uid]);
+                    if (str_starts_with($job['account_version'], 'w')) {
+                        $account = $this->accounts->selected($uid, null);
+                        if ($account && $account['version'] === $job['account_version'] && !$account['live']) {
+                            $this->finish($job, 'waiting', '等待网页验证', '用原 QOJ 账号验证后，任务将自动继续。');
+                            return;
+                        }
+                    }
+                    $this->finish($job, 'blocked', '待处理', $e->getMessage());
+                });
                 return;
             }
             if (!$this->db->fetchOne("SELECT 1 FROM xmu_qoj_job WHERE id=? AND state='running'", [$job['id']])) {
@@ -190,6 +200,14 @@ final class XmuQojCommand extends Command
                 }
                 if (!$this->jobs->authorized($uid)) {
                     $this->finish($job, 'blocked', '无导入权限', '已停止入库。');
+                } elseif (isset($result['login']) && !$job['account_version'] && !$job['payload']) {
+                    $account = $this->accounts->selected($uid, null);
+                    if ($account && $account['live']) {
+                        $this->finish($job, 'blocked', '需要登录', 'QOJ 要求登录，请用账号重试。');
+                    } else {
+                        $this->db->update('xmu_qoj_job', ['account_version' => $account['version'] ?? null], ['id' => $job['id']]);
+                        $this->finish($job, 'waiting', '等待网页验证', 'QOJ 要求登录，完成网页验证后将自动继续。');
+                    }
                 } elseif (isset($result['blocked'])) {
                     $this->finish($job, 'blocked', '待处理', $result['blocked']);
                 } elseif (isset($result['failed'])) {
