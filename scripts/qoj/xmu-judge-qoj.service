@@ -1,0 +1,28 @@
+[Unit]
+Description=XMU Judge 自动造题
+After=xmu-judge-db.service xmu-judge-qoj-run.socket network-online.target
+Requires=xmu-judge-db.service xmu-judge-qoj-run.socket
+PartOf=xmu-judge.target
+
+[Service]
+User=xmu
+Group=xmujudge
+WorkingDirectory=/var/lib/xmu-judge/domserver/webapp
+Environment=XMU_QOJ_STORE=/var/lib/xmu-judge/qoj
+ExecStart=/etc/xmu-judge/cli php bin/console xmu:qoj:work
+Restart=always
+RestartSec=10s
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0007
+Nice=15
+MemoryMax=2G
+CPUQuota=125%
+TasksMax=128
+
+[Install]
+WantedBy=xmu-judge.target

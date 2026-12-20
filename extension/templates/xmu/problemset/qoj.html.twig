@@ -1,0 +1,48 @@
+{% extends is_granted('ROLE_TEAM') and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
+{% block title %}从 QOJ 导入{% endblock %}
+{% block extrahead %}
+  {{ parent() }}
+  {% include 'xmu/partials/loj_head.html.twig' %}
+  <link rel="stylesheet" href="{{ asset('css/xmu-qoj.css') }}">
+  <script defer src="{{ asset('js/xmu-qoj.js') }}"></script>
+{% endblock %}
+{% block messages %}{% endblock %}
+{% block content %}
+<main class="ui main container xmu-qoj">
+  <div class="padding">
+    <header class="xmu-page-heading">
+      <h1 class="ui small header">从 QOJ 导入</h1>
+      <a href="{{ path('xmu_problemset') }}">返回题库</a>
+    </header>
+    {% for label, messages in app.flashes %}
+      {% for msg in messages %}
+        <div class="ui {{ label == 'success' ? 'positive' : 'error' }} message" role="status">{{ msg }}</div>
+      {% endfor %}
+    {% endfor %}
+    <form class="ui form" method="post" enctype="multipart/form-data" action="{{ path('xmu_problemset_qoj') }}">
+      <input type="hidden" name="_token" value="{{ csrf_token('qoj') }}">
+      <div class="field">
+        <label for="qoj-sources">题号、题目链接或已结束的比赛链接</label>
+        <textarea id="qoj-sources" name="sources" rows="2" maxlength="4096" spellcheck="false" required
+                  placeholder="3748&#10;https://qoj.ac/problem/1517" aria-describedby="qoj-note">{{ sources }}</textarea>
+        <p class="xmu-author-hint" id="qoj-note">每行一项，最多 30 项。只导入获准使用的公开题面，Codex 将根据公开题面和样例造题。直连失败时会核对公开索引。</p>
+      </div>
+      <details class="field" id="qoj-offline">
+        <summary>补充题面</summary>
+        <label for="qoj-file">单题 HTML 或 JSON 文件（最大 1 MB）</label>
+        <input type="file" name="statement" id="qoj-file" accept=".json,.html,.htm">
+        <p class="xmu-author-hint">无法直接读取时，上传保存的 QOJ 题目页或<a href="{{ path('xmu_problemset_qoj', {example: 1}) }}" download>下载 JSON 示例</a>。文件只用于上方填写的一道题。</p>
+      </details>
+      <div class="xmu-page-actions">
+        <button class="ui small primary labeled icon button" type="submit"><i class="play icon" aria-hidden="true"></i>开始造题</button>
+        <span class="xmu-author-hint">通过验证后导入我的私有题库</span>
+      </div>
+    </form>
+    <div id="qoj-notice" class="ui warning message" role="status" hidden></div>
+    <div id="qoj-live" role="status" class="visually-hidden"></div>
+    <section id="qoj-progress" aria-label="造题进度" data-url="{{ path('xmu_problemset_qoj',{page:page,progress:1}) }}">
+      {% include 'xmu/problemset/_qoj_jobs.html.twig' %}
+    </section>
+  </div>
+</main>
+{% endblock %}

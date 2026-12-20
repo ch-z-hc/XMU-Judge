@@ -1,0 +1,13 @@
+[Unit]
+Description=XMU Judge 造题沙箱入口
+
+[Socket]
+ListenStream=/run/xmu-judge-qoj-run.sock
+SocketUser=xmu
+SocketMode=0600
+Accept=yes
+MaxConnections=12
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

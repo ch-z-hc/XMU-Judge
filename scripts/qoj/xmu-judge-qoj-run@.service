@@ -1,0 +1,44 @@
+[Unit]
+Description=XMU Judge 单程序编译与试判
+
+[Service]
+DynamicUser=yes
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+ExecStart=/usr/bin/python3 -IB /usr/local/libexec/xmu-judge-qoj-run.py
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @mount @debug @reboot @raw-io @module
+SystemCallErrorNumber=EPERM
+InaccessiblePaths=/var/lib /var/log /var/cache /var/backups /opt /srv /mnt /media /etc/xmu-judge -/etc/ssh
+TemporaryFileSystem=/run:ro /tmp:rw,size=128M,mode=1777,exec,nosuid,nodev
+UMask=0077
+LimitCORE=0
+LimitNOFILE=64
+MemoryMax=2304M
+MemorySwapMax=0
+TasksMax=16
+CPUQuota=100%
+Nice=15
+RuntimeMaxSec=900
+TimeoutStopSec=2

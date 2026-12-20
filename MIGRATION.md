@@ -21,6 +21,7 @@ mariadb -u xmu_admin -p domjudge < scripts/members.sql
 mariadb -u xmu_admin -p domjudge < scripts/email.sql
 mariadb -u xmu_admin -p domjudge < scripts/practice.sql
 mariadb -u xmu_admin -p domjudge < scripts/authors.sql
+mariadb -u xmu_admin -p domjudge < scripts/qoj.sql
 mariadb -u xmu_admin -p domjudge < scripts/divisions.sql
 mariadb -u xmu_admin -p domjudge < scripts/display.sql
 ```
@@ -34,6 +35,8 @@ mariadb -u xmu_admin -p domjudge < scripts/display.sql
 `members.sql` 创建两张表。`xmu_person` 按登录账号保存学号、学院、姓名和性别，学号唯一并保留前导零。`xmu_roster` 将个人账号绑定到参赛队伍，席位 1 是队长，席位 2 和 3 是队员。旧版升级时也要执行该脚本，数据库账号需要 ALTER 权限。脚本把登录账号的唯一索引改为账号与队伍的联合唯一索引，保留原有名单。删除登录账号会同时移除其资料与所有队伍绑定。请限制数据库及备份的访问权限。
 
 `authors.sql` 建立 `xmu_contest_author` 和 `xmu_problem_author`，记录个人账号创建的比赛、首次发布时间和私有题归属。个人账号在「题库 → 添加题目」中导入题目，在「比赛 → 添加比赛」选题。上传限制为 8 MB。反向代理和 PHP 的请求体限制应为 multipart 表单预留空间。
+
+`qoj.sql` 建立自动造题队列和服务心跳表。部署扩展后，按 [QOJ 自动造题](docs/qoj.md) 安装本机沙箱和后台服务，核对 Codex 登录状态。未启动后台服务时，排队任务保留在数据库中。
 
 题库中的公开题在所有关联的启用比赛结束并解冻后，访客可下载全部测试输入和答案，包括非样例数据。题库提交详情按原有账号权限显示源码、运行结果和逐点预览。正式比赛请使用独立的未公开数据。
 

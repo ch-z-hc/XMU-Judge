@@ -43,7 +43,13 @@ final class XmuProblemArchive
         return 'P' . (count($used) + 1);
     }
 
-    public function import(UploadedFile $upload, ?Contest $contest = null, ?string $labelOverride = null, ?int $authorUid = null): Problem
+    public function import(
+        UploadedFile $upload,
+        ?Contest $contest = null,
+        ?string $labelOverride = null,
+        ?int $authorUid = null,
+        bool $renderText = false,
+    ): Problem
     {
         $zip = new ZipArchive();
         if ($upload->getSize() > 8 * 1024 * 1024 || $zip->open($upload->getPathname(), ZipArchive::RDONLY) !== true) {
@@ -57,7 +63,22 @@ final class XmuProblemArchive
             }
             $files = $this->read($zip);
             $this->metadata($files, $contest, $clean, $labelOverride);
-            $this->statement($files, $clean);
+            if ($renderText) {
+                // 仅内部生成的 UTF-8 纯文本走在线建题渲染器，网页和上传的 HTML 仍按原流程隔离。
+                $source = $files['problem_statement/problem.txt'] ?? '';
+                if (trim($source) === '' || !mb_check_encoding($source, 'UTF-8')) {
+                    throw new DomainException('缺少有效的自动生成题面。');
+                }
+                $samples = [];
+                foreach ($files as $name => $content) {
+                    if (str_starts_with($name, 'data/sample/') && str_ends_with($name, '.in')) {
+                        $samples[] = [$content, $files[substr($name, 0, -3) . '.ans'] ?? ''];
+                    }
+                }
+                $clean->addFromString('problem_statement/problem.html', self::renderMarkdownHtml($source, $samples));
+            } else {
+                $this->statement($files, $clean);
+            }
             $this->cases($files, $clean);
             if (!$clean->close() || $clean->open($path, ZipArchive::RDONLY) !== true) {
                 throw new DomainException('无法读取整理后的题包。');

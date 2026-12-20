@@ -1,0 +1,100 @@
+<?php declare(strict_types=1);
+
+namespace App\Service;
+
+use Doctrine\DBAL\Connection;
+use DomainException;
+
+final class XmuQojJobs
+{
+    public function __construct(private readonly Connection $db) {}
+
+    /** @return list<string> */
+    public static function sources(string $text): array
+    {
+        if (strlen($text) > 8192) {
+            throw new DomainException('题号清单过长，请分批提交。');
+        }
+        $items = preg_split('/[\s,，、]+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY);
+        $keys = [];
+        foreach ($items ?: [] as $item) {
+            if (preg_match('~\A#?([1-9]\d{0,7})\z~', $item, $m)) {
+                $keys['problem/' . $m[1]] = true;
+            } elseif (preg_match('~\Ahttps://qoj\.ac/(?:contest/[1-9]\d{0,7}/)?problem/([1-9]\d{0,7})(?:/statement/[a-zA-Z_]+)?/?\z~', $item, $m)) {
+                $keys['problem/' . $m[1]] = true;
+            } elseif (preg_match('~\Ahttps://qoj\.ac/contest/([1-9]\d{0,7})/?\z~', $item, $m)) {
+                $keys['contest/' . $m[1]] = true;
+            } else {
+                throw new DomainException('请填写 QOJ 题号、题目链接或已结束的比赛链接。');
+            }
+        }
+        if (!$keys || count($keys) > 30) {
+            throw new DomainException('每次请提交 1 至 30 项。');
+        }
+        return array_keys($keys);
+    }
+
+    public function authorized(int $uid): bool
+    {
+        return (bool)$this->db->fetchOne("SELECT 1 FROM user u JOIN userrole ur USING(userid)
+            JOIN role r USING(roleid) WHERE u.userid = ? AND u.enabled = 1 AND r.role IN ('admin','jury')", [$uid]);
+    }
+
+    public function enqueue(int $uid, array $sources, ?string $payload = null, ?int $parent = null): int
+    {
+        if ($payload !== null && (count($sources) !== 1 || !str_starts_with($sources[0], 'problem/'))) {
+            throw new DomainException('补充题面时请只填写一个题号。');
+        }
+        return $this->db->transactional(function () use ($uid, $sources, $payload, $parent) {
+            $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
+            $active = $this->db->fetchFirstColumn("SELECT source FROM xmu_qoj_job WHERE userid = ? AND state IN ('queued','running')", [$uid]);
+            $new = array_diff($sources, $active);
+            if (count($new) + count($active) > 60) {
+                throw new DomainException('当前任务较多，请等一部分完成后再添加。');
+            }
+            foreach ($new as $source) {
+                $this->db->insert('xmu_qoj_job', [
+                    'userid' => $uid, 'source' => $source, 'payload' => $payload, 'parentid' => $parent,
+                ]);
+            }
+            return count($new);
+        });
+    }
+
+    public function change(int $uid, int $id, bool $cancel): void
+    {
+        if ($cancel) {
+            $this->db->executeStatement("UPDATE xmu_qoj_job SET state='cancelled', stage='已取消', detail='', updated_at=NOW()
+                WHERE userid=? AND id=? AND state IN ('queued','running')", [$uid, $id]);
+            return;
+        }
+        $this->db->transactional(function () use ($uid, $id) {
+            $this->db->fetchOne('SELECT userid FROM user WHERE userid=? FOR UPDATE', [$uid]);
+            $key = $this->db->fetchOne("SELECT source FROM xmu_qoj_job WHERE userid=? AND id=?
+                AND state IN ('failed','blocked','cancelled') FOR UPDATE", [$uid, $id]);
+            if (!$key || $this->db->fetchOne("SELECT COUNT(*)>=60 OR COALESCE(SUM(source=?),0)>0 FROM xmu_qoj_job
+                    WHERE userid=? AND state IN ('queued','running')", [$key, $uid])) {
+                throw new DomainException('该任务已在处理中或当前队列已满。');
+            }
+            $this->db->executeStatement("UPDATE xmu_qoj_job SET state='queued', stage='排队中', percent=0,
+                detail='', history=NULL, updated_at=NOW() WHERE id=?", [$id]);
+        });
+    }
+
+    public function listing(int $uid, int $page): array
+    {
+        $worker = $this->db->fetchAssociative('SELECT status, heartbeat>=NOW()-INTERVAL 30 SECOND AS online
+            FROM xmu_qoj_worker WHERE id=1');
+        $active = (int)$this->db->fetchOne("SELECT COUNT(*) FROM xmu_qoj_job WHERE userid=? AND state IN ('queued','running')", [$uid]);
+        $rows = $this->db->fetchAllAssociative('SELECT id,source,parentid,title,state,stage,percent,detail,history,
+            probid,updated_at,TIMESTAMPDIFF(SECOND,started_at,NOW()) AS elapsed FROM xmu_qoj_job WHERE userid=?
+            ORDER BY (state IN (\'running\',\'queued\')) DESC, (state=\'running\') DESC,
+                CASE WHEN state=\'queued\' THEN id END, id DESC LIMIT 21 OFFSET ' . (($page - 1) * 20), [$uid]);
+        $more = count($rows) > 20;
+        $jobs = array_slice($rows, 0, 20);
+        foreach ($jobs as &$row) {
+            $row['history'] = json_decode($row['history'] ?? '[]', true);
+        }
+        return compact('jobs', 'active', 'worker', 'page', 'more');
+    }
+}

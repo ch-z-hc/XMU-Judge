@@ -6,6 +6,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     'MIGRATION.md', 'fixtures/seed.php', 'fixtures/problems.json',
+    'docs/qoj.md', 'scripts/qoj.sql', 'tests/qoj.py', 'scripts/qoj/sandbox.py',
+    'scripts/qoj/xmu-judge-qoj.service', 'scripts/qoj/xmu-judge-qoj-run.socket',
+    'scripts/qoj/xmu-judge-qoj-run@.service', 'extension/resources/qoj/example.json',
+    'extension/resources/qoj/worker.py', 'extension/resources/qoj/sources.py',
+    'extension/resources/qoj/generator.py', 'extension/resources/qoj/verify.py',
     'scripts/extension.sh', 'scripts/branding.php', 'scripts/jury.php', 'scripts/jury_views.php', 'scripts/render-rating.cjs',
     'scripts/judgehost-9.0.2.patch', 'scripts/judge-languages.php',
     'scripts/email.sql', 'scripts/configure-mail.py', 'tests/email_accounts.py',
