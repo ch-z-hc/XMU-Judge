@@ -18,9 +18,8 @@
     {% set busy = job.state in ['queued', 'running', 'waiting'] %}
     <tr id="job-{{ job.id }}" data-revision="{{ job.updated_at }}-{{ job.percent }}-{{ job.state }}-{{ worker and worker.online ? 1 : 0 }}-{{ account.state|default('') }}-{{ account.version|default('') }}" data-state="{{ job.state }}">
       <td class="qoj-source">
-        <a href="https://qoj.ac/{{ job.source }}" target="_blank" rel="noopener noreferrer">{{ isProblem ? 'QOJ' : '比赛' }} {{ number }} <i class="external alternate small icon" aria-hidden="true"></i></a>
+        <a href="https://qoj.ac/{{ job.source }}" title="任务 #{{ job.id }}" target="_blank" rel="noopener noreferrer">{{ isProblem ? 'QOJ' : '比赛' }} {{ number }} <i class="external alternate small icon" aria-hidden="true"></i></a>
         {% if job.title %}<span>{{ job.title }}</span>{% endif %}
-        <small>任务 #{{ job.id }}{% if job.parentid %}，来自任务 #{{ job.parentid }}{% endif %}{% if job.account_version %}，使用账号{% endif %}</small>
       </td>
       <td class="qoj-stage">
         <div class="qoj-label">
@@ -33,6 +32,7 @@
         {% if job.history or (job.state == 'done' and job.detail) %}
           <details id="history-{{ job.id }}">
             <summary>查看过程</summary>
+            <div class="qoj-detail">任务 #{{ job.id }}{% if job.parentid %}，来自任务 #{{ job.parentid }}{% endif %}{% if job.account_version %}，使用已验证账号{% endif %}</div>
             {% if job.state == 'done' and job.detail %}<div class="qoj-detail">{{ job.detail }}</div>{% endif %}
             {% if job.history %}
               <ol>{% for entry in job.history %}<li><time>{{ entry.time }}</time> {{ entry.stage }}{% if entry.detail %}，{{ entry.detail }}{% endif %}</li>{% endfor %}</ol>

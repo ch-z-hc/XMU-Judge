@@ -22,7 +22,7 @@
           {{ form_start(contest_import_form) }}
             {{ form_errors(contest_import_form) }}
             {{ form_row(contest_import_form.file, {label:'比赛配置文件', help:''}) }}
-            <p class="form-text text-danger">导入可能覆盖罚时、答疑分类和预设回复等设置，此操作无法撤销。</p>
+            <p class="form-text text-danger">可能覆盖罚时、答疑分类和预设回复，无法撤销。</p>
             {{ form_row(contest_import_form.import, {label:'导入比赛'}) }}
           {{ form_end(contest_import_form) }}
         </div>
@@ -68,7 +68,7 @@
         <div id="import-{{ key }}">
           {{ form_start(upload) }}
             {{ form_errors(upload) }}
-            {{ form_row(upload.type, {label:'导入内容', help: key == 'json' ? '导入队伍时，group_ids 只填 xmu-solo 或 xmu-team 其中一项。' : ''}) }}
+            {{ form_row(upload.type, {label:'导入内容', help: key == 'json' ? '队伍的 group_ids 只填 xmu-solo 或 xmu-team 之一。' : ''}) }}
             {{ form_row(upload.file, {label:format ~ ' 文件'}) }}
             {{ form_row(upload.import, {label:'导入 ' ~ format}) }}
           {{ form_end(upload) }}

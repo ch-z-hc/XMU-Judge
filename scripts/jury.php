@@ -684,7 +684,7 @@ TWIG,
         After this compare the maximum runtime for <code>Accepted</code>
         solutions and tune those against expected <code>Time Limit Exceeded</code> solutions.<br>
 TWIG => <<<'TWIG'
-        <p>点击题号，比较标程和预期超时程序的运行时间。数据不全时，可在<a href="{{ path('jury_contest', {contestId: contestId}) }}">比赛详情</a>中调整额外时限后重判，
+        <p>数据不全时，可在<a href="{{ path('jury_contest', {contestId: contestId}) }}">比赛详情</a>中调整额外时限后重判，
         {%- if is_granted('ROLE_ADMIN') %}再<a href="{{ path('jury_contest_request_remaining', {contestId: contestId}) }}">评测剩余测试点</a>{% else %}并请管理员评测剩余测试点{% endif %}。</p>
 TWIG,
     ],
@@ -751,7 +751,7 @@ TWIG,
         '{{ form_row(form.recipient) }}' => "{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}{{ form_row(form.recipient, {label:'收件人'}) }}",
         '{{ form_row(form.subject) }}' => "{{ form_row(form.subject, {label:'主题'}) }}",
         '{{ form_row(form.message) }}' => "{{ form_row(form.message, {label:'内容'}) }}",
-        'rendered preview' => '预览', 'Start typing to see a preview of your message' => '输入消息后可预览内容。',
+        'rendered preview' => '预览', 'Start typing to see a preview of your message' => '',
         '</i> Send</button>' => '</i> 发送</button>', 'Add canned answer...' => '选择常用回复',
     ],
     'jury/problem' => [

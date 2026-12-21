@@ -1239,6 +1239,7 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
 .xjury-statusbar { justify-content: space-between; margin-bottom: 1.15rem; }
 .xjury-views a { flex: auto; text-decoration: none; }
 .xjury-statusbar #filter-toggle { min-height: 36px; }
+.xjury-content .mb-3:has(#messagepreview:empty) { display: none; }
 .xjury-statusbar :is(.xjury-views a, #filter-toggle):focus-visible {
     outline: 2px solid var(--jury-blue);
     outline-offset: 2px;

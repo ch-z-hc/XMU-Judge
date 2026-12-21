@@ -12,7 +12,7 @@
         {{ form_start(form, {attr:{class:'ui form'}}) }}
         {{ form_errors(form) }}
         <div class="field">
-          <label>选择 DOMjudge .zip 题包（≤ 8 MB）</label>
+          <label for="{{ form.archive.vars.id }}">DOMjudge 9.0 通过制题包（ZIP，最大 8 MB）</label>
           {{ form_widget(form.archive, {attr:{accept:'.zip,application/zip'}}) }}
           {{ form_errors(form.archive) }}
         </div>
@@ -21,21 +21,19 @@
             <i class="upload icon"></i> 导入题目
           </button>
           {% do form.upload.setRendered() %}
-          <a href="{{ path('xmu_manage_show', {id:contest.cid}) }}" class="ui button">返回</a>
         </div>
         {{ form_end(form) }}
       </div>
       <div class="six wide column">
-        <div class="ui segment font-content">
-          <h4 class="ui header">题包要求</h4>
+        <details class="ui segment font-content">
+          <summary>题包要求</summary>
           <ul class="ui list">
-            <li>格式：DOMjudge 9.0 普通 pass-fail 题包。</li>
-            <li>体积：ZIP ≤ 8 MB，解压后合计 ≤ 32 MB。</li>
-            <li>题面：支持 PDF、UTF-8 纯文本或静态 HTML。</li>
-            <li>数据：<code>data/sample</code> 与 <code>data/secret</code> 中的 <code>.in</code> / <code>.ans</code> 须成对。</li>
+            <li>解压后不超过 32 MB。</li>
+            <li>题面支持 PDF、UTF-8 纯文本或静态 HTML。</li>
+            <li><code>data/sample</code> 与 <code>data/secret</code> 中的 <code>.in</code> / <code>.ans</code> 须成对。</li>
           </ul>
-          <a href="{{ path('xmu_manage_example') }}">下载 Example ZIP</a>
-        </div>
+        </details>
+        <a href="{{ path('xmu_manage_example') }}">下载示例题包</a>
       </div>
     </div>
   </div>

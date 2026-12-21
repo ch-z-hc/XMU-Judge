@@ -11,7 +11,6 @@
 {% if not problems %}
   {% include 'xmu/partials/jury_empty.html.twig' with {message:contest ? '暂无可预览的题目' : '暂无已开放的比赛',icon:'file alternate outline'} only %}
 {% else %}
-  {% if not contest.state.started|default(false) %}<p class="form-text">比赛开始后选手可查看这些题目。</p>{% endif %}
   <div class="table-responsive">
     <table class="table xjury-preview-problems">
       <thead><tr>

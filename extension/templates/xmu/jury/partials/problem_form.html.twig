@@ -39,7 +39,7 @@
     {{ form_row(form.runExecutable, {label:'运行脚本', placeholder:'默认运行脚本'}) }}
     {{ form_row(form.compareExecutable, {label:'答案比较器', placeholder:'默认比较器'}) }}
     {{ form_row(form.specialCompareArgs, {label:'比较器参数'}) }}
-    {{ form_row(form.externalid, {label:'外部 ID', help:'留空自动生成。'}) }}
+    {{ form_row(form.externalid, {label:'外部 ID', help:'', attr:{placeholder:'自动生成'}}) }}
   </div>
 </details>
 {{ form_row(form.save, {label:'保存题目'}) }}

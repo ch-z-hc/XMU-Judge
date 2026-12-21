@@ -22,7 +22,7 @@
 <details class="mb-3" {{ not form.vars.valid or form.ipAddress.vars.data ? 'open' }}>
   <summary class="mb-2">外部 ID 与自动登录</summary>
   <div class="row row-cols-1 row-cols-md-2">
-    {{ form_row(form.externalid, {label:'外部 ID', help:'留空自动生成。'}) }}
+    {{ form_row(form.externalid, {label:'外部 ID', help:'', attr:{placeholder:'自动生成'}}) }}
     {{ form_row(form.ipAddress, {label:'自动登录 IP 地址'}) }}
   </div>
 </details>

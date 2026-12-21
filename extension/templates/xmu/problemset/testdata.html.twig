@@ -19,7 +19,7 @@
     {% set missing = not (tcRows|filter(tc => not tc.sample)) %}
     {% if canEdit %}
       {% if missing and tcRows %}
-        <div class="ui warning message">尚无正式测试数据。发布比赛前，请上传至少一组非样例输入和答案。</div>
+        <div class="ui warning message">发布前至少需一组非样例输入和答案。</div>
       {% endif %}
       <details class="ui segment xmu-data-upload"{% if missing %} open{% endif %}>
         <summary>上传测试数据</summary>
@@ -28,7 +28,7 @@
           <div class="field">
             <label for="upload_file">测试数据包（ZIP，最大 8 MB）</label>
             <input type="file" name="testdata_zip" accept=".zip,application/zip" id="upload_file" required aria-describedby="data-format">
-            <p id="data-format" class="xmu-author-hint">同名 .in 与 .ans 或 .out 配对，样例放入 sample 目录，正式数据放入 secret 目录。</p>
+            <p id="data-format" class="xmu-author-hint">同名 .in 与 .ans 或 .out 配对。样例放入 sample，正式数据放入 secret。</p>
           </div>
           <button type="submit" class="ui small primary button">上传并替换</button>
         </form>

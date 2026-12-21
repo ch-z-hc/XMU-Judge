@@ -6,7 +6,7 @@
       <span data-authenticated><i class="check icon" aria-hidden="true"></i>QOJ {{ account.hint }} 已验证</span>
       <span data-anonymous hidden>匿名拉取</span>
     {% elseif account %}
-      <span>网页验证已过期</span>
+      <span>验证已过期</span>
     {% else %}
       <span>匿名拉取</span>
     {% endif %}
@@ -33,7 +33,7 @@
           使用网页会话拉取题面
         </label>
       {% else %}
-        <p>使用原账号重新验证后，等待中的任务会自动继续。</p>
+        <p>用原账号验证后，任务将自动继续。</p>
         <button type="button" class="ui small basic blue button" data-window-start>重新验证</button>
       {% endif %}
     </dialog>

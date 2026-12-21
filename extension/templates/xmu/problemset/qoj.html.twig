@@ -26,24 +26,18 @@
         <button type="button" class="ui small button" data-window-cancel>取消</button>
         <button type="button" class="ui small primary button" data-window-finish disabled>完成验证</button>
       </div>
-      <p>请确认地址栏为 qoj.ac，登录后回到 QOJ 首页，再点「完成验证」。窗口限时 5 分钟，会话在服务器最多保留 8 小时。</p>
+      <p>确认地址为 qoj.ac，登录后返回首页完成验证。窗口限时 5 分钟，服务器最多保留会话 8 小时。</p>
       <div id="qoj-desktop" aria-label="QOJ 官网登录窗口"></div>
     </dialog>
     <form class="ui form" id="qoj-add" method="post" enctype="multipart/form-data" action="{{ path('xmu_problemset_qoj') }}">
       <input type="hidden" name="_token" value="{{ csrf_token('qoj') }}">
       <div class="field">
         <div class="qoj-form-line">
-          <label for="qoj-sources">题号或链接<span class="visually-hidden">，支持题目和已结束的比赛</span></label>
+          <label for="qoj-sources">题号或链接<span class="visually-hidden">，支持公开题目和已结束的比赛</span></label>
           <span id="qoj-limit">每行一项，最多 30 项</span>
         </div>
         <textarea id="qoj-sources" name="sources" rows="3" maxlength="4096" spellcheck="false" required
-                  placeholder="3748&#10;https://qoj.ac/problem/1517&#10;也可以粘贴已结束的比赛链接" aria-describedby="qoj-limit qoj-note">{{ sources }}</textarea>
-        <div class="qoj-form-line">
-          <span id="qoj-note">仅导入获准交给 Codex 处理的公开题面和样例。</span>
-          <button type="button" class="qoj-link" aria-controls="qoj-offline" aria-expanded="false" data-file-toggle>
-            <i class="paperclip icon" aria-hidden="true"></i><span>补充题面</span>
-          </button>
-        </div>
+                  placeholder="公开题目或已结束的比赛" aria-describedby="qoj-limit">{{ sources }}</textarea>
       </div>
       <div class="field" id="qoj-offline" hidden>
         <label for="qoj-file">单题 HTML 或 JSON 文件（最大 1 MB）</label>
@@ -53,8 +47,10 @@
     </form>
     <div class="qoj-submit">
       <div class="xmu-page-actions">
-        <button class="ui small primary labeled icon button" type="submit" form="qoj-add"><i class="play icon" aria-hidden="true"></i>开始造题</button>
-        <span>测试通过后存入私有题库</span>
+        <button class="ui small primary labeled icon button" type="submit" form="qoj-add" title="仅限获准交给 Codex 处理的公开题面和样例"><i class="play icon" aria-hidden="true"></i>开始造题</button>
+        <button type="button" class="qoj-link" aria-controls="qoj-offline" aria-expanded="false" data-file-toggle>
+          <i class="paperclip icon" aria-hidden="true"></i><span>补充题面</span>
+        </button>
       </div>
       {% include 'xmu/problemset/_qoj_account.html.twig' %}
     </div>

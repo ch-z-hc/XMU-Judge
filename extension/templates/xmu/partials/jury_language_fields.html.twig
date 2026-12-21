@@ -20,7 +20,7 @@
     {{ form_row(form.problems, {label:'题目'}) }}
     {{ form_row(form.compilerVersionCommand, {label:'编译器版本命令'}) }}
     {{ form_row(form.runnerVersionCommand, {label:'运行环境版本命令'}) }}
-    {{ form_row(form.externalid, {label:'外部 ID', help:'留空自动生成。'}) }}
+    {{ form_row(form.externalid, {label:'外部 ID', help:'', attr:{placeholder:'自动生成'}}) }}
   </div>
 </details>
 {{ form_row(form.save, {label:'保存语言'}) }}

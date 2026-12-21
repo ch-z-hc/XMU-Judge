@@ -629,6 +629,32 @@ def check_schedule_layout(page):
         assert trigger.evaluate('el => el === document.activeElement && !el.parentElement.open')
 
 
+def check_qoj_import(page, root):
+    assert page.goto(root + '/p/qoj').ok
+    size = page.viewport_size
+    sources = page.locator('#qoj-sources')
+    toggle = page.locator('[data-file-toggle]')
+    upload = page.locator('#qoj-file')
+    assert sources.evaluate(r"""el => el.labels.length && el.required &&
+        el.getAttribute('aria-describedby').split(/\s+/).every(id => document.getElementById(id))""")
+    assert '30' in page.locator('#qoj-limit').inner_text()
+    assert page.locator('button[type=submit][form=qoj-add]').is_visible()
+    for width in [1440, 768, 320]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+        assert toggle.is_visible() and upload.is_hidden()
+        toggle.press('Enter')
+        assert toggle.get_attribute('aria-expanded') == 'true'
+        assert upload.evaluate('el => el === document.activeElement && el.form.id === "qoj-add"')
+        upload.set_input_files({'name': 'example.json', 'mimeType': 'application/json', 'buffer': b'{}'})
+        assert page.locator('.qoj-current').is_hidden()
+        toggle.press('Space')
+        assert toggle.get_attribute('aria-expanded') == 'false'
+        assert upload.is_hidden() and not upload.input_value()
+        assert page.locator('.qoj-current').is_visible()
+    page.set_viewport_size(size)
+
+
 def check_config(page):
     assert not page.locator('#configtab [role=switch][name^="config_show_affiliation"]').count()
     tabs = page.locator('#configtablist [role=tab]')
@@ -699,6 +725,8 @@ def check(page, root, username, password):
 
     for path in ['/jury/affiliations', '/jury/affiliations/add']:
         assert page.request.get(root + path).status == 404, path
+
+    check_qoj_import(page, root)
 
     # 未匹配的地址和已匹配但资源不存在的页面都应保留登录菜单。
     for url in [missing, root + '/seasons?year=1900']:

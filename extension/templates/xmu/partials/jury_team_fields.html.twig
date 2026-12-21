@@ -26,9 +26,9 @@
 <details class="mb-3" {{ not form.vars.valid ? 'open' }}>
   <summary class="mb-2">参赛名单、展示资料与座位</summary>
   <div class="row row-cols-1 row-cols-md-2">
-    {{ form_row(form.externalid, {label:'外部 ID', help:'留空自动生成。'}) }}
+    {{ form_row(form.externalid, {label:'外部 ID', help:'', attr:{placeholder:'自动生成'}}) }}
     {{ form_row(form.icpcid, {label:'ICPC ID', help:''}) }}
-    {{ form_row(form.displayName, {label:'榜单显示名', help:'留空使用姓名或队名。'}) }}
+    {{ form_row(form.displayName, {label:'榜单显示名', help:'', attr:{placeholder:'默认使用姓名或队名'}}) }}
     {{ form_row(form.label, {label:'编号', help:''}) }}
     {{ form_row(form.contests, {label:'指定比赛'}) }}
     {{ form_row(form.location, {label:'座位位置'}) }}

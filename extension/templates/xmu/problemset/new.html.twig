@@ -23,10 +23,9 @@
       {{ form_errors(importForm) }}
       <input type="hidden" name="create_mode" value="zip">
       <div class="field">
-        <label for="{{ importForm.archive.vars.id }}">题包（ZIP，最大 8 MB）</label>
+        <label for="{{ importForm.archive.vars.id }}">DOMjudge 通过制题包（ZIP，最大 8 MB）</label>
         {{ form_widget(importForm.archive, {attr:{accept:'.zip,application/zip'}}) }}
         {{ form_errors(importForm.archive) }}
-        <p class="xmu-author-hint">仅支持 DOMjudge 通过制题包。</p>
       </div>
       <div class="xmu-page-actions">
         <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary labeled icon button">
