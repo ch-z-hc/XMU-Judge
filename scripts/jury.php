@@ -416,6 +416,9 @@ TWIG,
         '{% macro table(data, fields, options) %}' => <<<'TWIG'
 {% macro table(data, fields, options) %}
     {% set route = app.request.attributes.get('_route') %}
+    {% if route == 'jury_teams' %}
+        {% set fields = fields|filter((column, key) => key != 'affiliation') %}
+    {% endif %}
     {% set primary = {jury_executables:'execid', jury_users: 'username', jury_teams: 'effective_name', jury_judgehosts: 'hostname'}[route]|default('name') %}
     {% set extra = {
         jury_contests: ['externalid', 'shortname', 'scoreboard_type', 'activatetime', 'process_balloons', 'medals_enabled'],
@@ -624,9 +627,10 @@ TWIG,
             <div class="card-body">
                 {% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
                 {{ form_start(form, {attr: {class: 'row row-cols-2 row-cols-lg-3 gx-2 gx-md-3'}}) }}
+                {% do form.affiliation_id.setRendered() %}
                 {% for key, label in {
                     problem_id:'题目', language_id:'编程语言', category_id:'参赛分组',
-                    affiliation_id:'学校与机构', team_id:'选手或队伍', result:'评测结果'
+                    team_id:'选手或队伍', result:'评测结果'
                 } %}
                     {{ form_row(form[key], {
                         label: label, label_attr: {id: form[key].vars.id ~ '_label'}, row_attr: {class: 'mb-2'},
@@ -1012,14 +1016,17 @@ $pages['jury/balloons'] += [
     '<p class="nodata">No active contest</p>' => "{% include 'xmu/partials/jury_empty.html.twig' with {message:'当前没有开放的比赛', icon:'calendar'} only %}",
     'is now frozen.' => '已封榜。', 'Scoreboard of c' => '比赛 c',
     '</i> Filter' => '</i> 筛选',
-    'Filter on affiliation(s)' => '学校与机构', 'Filter on locations(s)' => '座位', 'Filter on category(s)' => '参赛分组',
+    $section('balloons', '<label for="affiliation-filter">', '<label for="location-filter">') => '',
+    'Filter on locations(s)' => '座位', 'Filter on category(s)' => '参赛分组',
     "Reset all\n                    filters" => '清空筛选',
 ];
 $pages['jury/partials/balloon_list'] = [
     '<div class="alert alert-warning">No balloons</div>' => "{% include 'xmu/partials/jury_empty.html.twig' with {message:'暂无待发放的气球', icon:'gift'} only %}",
     'style="width:auto"' => 'style="width:100%"',
     '>time</th>' => '>时间</th>', '>solved</th>' => '>通过题目</th>', '>team</th>' => '>选手或队伍</th>',
-    '>affiliation</th>' => '>学校与机构</th>', '>location</th>' => '>座位</th>', '>category</th>' => '>参赛分组</th>', '>total</th>' => '>合计</th>',
+    '<th scope="col">affiliation</th>' => '', 'data-affiliation-id="{{ balloon.data.affiliationid }}"' => '',
+    '<td>{{ balloon.data.affiliation }}</td>' => '',
+    '>location</th>' => '>座位</th>', '>category</th>' => '>参赛分组</th>', '>total</th>' => '>合计</th>',
 ];
 $pages['jury/partials/analysis_filter'] = [
     '<div class="btn-group btn-group-sm mb-3" role="group">' => '<div class="xmu-segmented xjury-analysis-filter" role="group" aria-label="统计范围">',
@@ -1039,7 +1046,9 @@ $pages['jury/analysis/contest_overview'] += [
     'style="max-width: 200px">name</th>' => 'style="max-width: 200px">名称</th>',
     '>time<br>limit</th>' => '>时限</th>', '>memory<br>limit</th>' => '>内存限制</th>',
     '>test<br>cases</th>' => '>测试点</th>', '># <br>attempts/solutions</th>' => '>提交 / 通过</th>',
-    '># teams<br>attempted/solved</th>' => '>尝试 / 通过队伍</th>', '>affiliation</th>' => '>学校</th>',
+    '># teams<br>attempted/solved</th>' => '>尝试 / 通过队伍</th>',
+    '<th scope="col">affiliation</th>' => '',
+    '<td><a href="{{ link }}">{% if t.affiliation %}{{ t.affiliation.name }}{% else %}-{% endif %}</a></td>' => '',
     '>#<br>submitted/correct</th>' => '>提交 / 通过</th>', '># problems<br>attempted/solved</th>' => '>尝试 / 通过题目</th>',
     '>Misery<br>Index</th>' => '>受挫指数</th>',
     '>submit ID</th>' => '>提交编号</th>', '>judging ID</th>' => '>评测编号</th>',

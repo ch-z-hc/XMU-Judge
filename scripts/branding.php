@@ -299,7 +299,11 @@ TWIG,
         '{% set problems = scoreboard.problems %}' => <<<'TWIG'
 {% set problems = scoreboard.problems %}
 {% set xmuBoard = not jury and not scoringScoreboard %}
-{% set juryBoard = app.request and app.request.attributes.get('_route') in ['jury_scoreboard', 'jury_team', 'jury_team_affiliation'] %}
+{% set juryBoard = app.request and app.request.attributes.get('_route') in ['jury_scoreboard', 'jury_team'] %}
+{% if jury %}
+    {% set showAffiliations = false %}
+    {% set showAffiliationLogos = false %}
+{% endif %}
 {% set xmuHome = xmuBoard and not public and limitToTeams is not null and submissions is defined %}
 {% set xmuUpsolves = xmuBoard and showTeamSubmissions ? xmu_upsolves(contest) : {} %}
 {% set xmuSolo = xmuBoard and (contest.teamCategories|first).externalid|default('') == 'xmu-solo' %}

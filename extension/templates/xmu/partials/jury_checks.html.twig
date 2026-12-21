@@ -3,18 +3,20 @@
   php_version:'PHP 版本', php_extensions:'PHP 扩展', php_settings:'PHP 设置', mysql_settings:'MySQL 设置',
   adminpass:'管理员密码已更改', comparerun:'默认比较与运行脚本', filesizememlimit:'脚本文件大小与内存上限',
   debugdisabled:'调试模式', tmpdirwritable:'临时目录写入权限', hashtime:'用户密码哈希耗时',
-  publicdirwritable_affiliations:'机构标志目录写入权限', publicdirwritable_banners:'比赛横幅目录写入权限',
+  publicdirwritable_affiliations:'校徽目录写入权限', publicdirwritable_banners:'比赛横幅目录写入权限',
   publicdirwritable_countries:'旗帜目录写入权限', publicdirwritable_teams:'队伍照片目录写入权限',
   activecontests:'已开放的比赛', validcontests:'比赛配置', banners:'比赛横幅', problems:'题目配置', languages:'编程语言配置',
-  photos:'队伍照片', affiliations:'学校与机构', teamdupenames:'队伍重名检查', selfregistration:'自行注册',
-  Contests:'比赛', Teams:'参赛者', 'Team categories':'参赛分组', 'Team affiliations':'学校与机构', Users:'登录账号',
+  photos:'队伍照片', affiliations:'校徽文件', teamdupenames:'队伍重名检查', selfregistration:'自行注册',
+  Contests:'比赛', Teams:'参赛者', 'Team categories':'参赛分组', 'Team affiliations':'校方标识符', Users:'登录账号',
   Languages:'编程语言', Problems:'题目', Submissions:'提交', Clarifications:'答疑', Judgings:'评测记录'
 } %}
 <h1 class="visually-hidden">检查配置</h1>
 {% for group, checks in results %}
   <section class="xjury-checks">
     <h2>{{ groups[group] ?? group }}</h2>
-    {% for key, item in checks %}
+    {# 单校部署只在机构检查出现警告或错误时显示。 #}
+    {% for key, item in checks|filter((item, key) => item.result != 'O' or
+      (key not in ['affiliations', 'publicdirwritable_affiliations'] and item.caption != 'Team affiliations')) %}
       <details class="xjury-check"{{ item.result == 'E' ? ' open' }}>
         <summary>
           {{ labels[group == 'External identifiers' ? item.caption : key] ?? item.caption }}

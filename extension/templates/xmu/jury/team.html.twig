@@ -39,16 +39,6 @@
     {% if team.displayName and team.name != team.displayName %}
       <div><dt>原名称</dt><dd>{{ team.name }}</dd></div>
     {% endif %}
-    {% if showAffiliations and team.affiliation %}
-      <div>
-        <dt>学校或机构</dt>
-        <dd>
-          {% set logo = team.affiliation.externalid|assetPath('affilation') %}
-          {% if logo %}<img src="{{ asset(logo) }}" alt="{{ team.affiliation.shortname }}" class="affiliation-logo">{% endif %}
-          <a href="{{ path('jury_team_affiliation', {affilId:team.affiliation.affilid}) }}">{{ team.affiliation.name }}</a>
-        </dd>
-      </div>
-    {% endif %}
     {% if team.label|length %}<div><dt>编号</dt><dd>{{ team.label }}</dd></div>{% endif %}
     {% if team.location %}<div><dt>座位</dt><dd>{{ team.location }}</dd></div>{% endif %}
     {% if team.penalty %}<div><dt>额外罚时</dt><dd>{{ team.penalty }}</dd></div>{% endif %}

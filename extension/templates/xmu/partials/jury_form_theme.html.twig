@@ -41,13 +41,16 @@
 {% endblock %}
 
 {% block choice_widget_options %}
+  {% if id == 'json_import_type' %}
+    {% set options = options|filter(choice => choice.value != 'organizations') %}
+  {% endif %}
   {% set labels = {
     enabled: {yes:'启用', no:'暂停'}, hidden: {yes:'隐藏', no:'显示'},
     priority: {low:'低', default:'默认', high:'高'},
     langid: {'plain text':'纯文本'},
     recipient: {'(select...)':'请选择收件人', ALL:'所有人'},
     subject: {'General issue':'一般问题', 'Technical issue':'技术问题'},
-    type: {compare:'答案比较', compile:'编译', run:'运行', 'CCS API (URL)':'CCS 接口', 'Contest package (directory)':'比赛包目录', groups:'参赛分组', organizations:'学校与机构', teams:'选手与队伍', accounts:'登录账号'},
+    type: {compare:'答案比较', compile:'编译', run:'运行', 'CCS API (URL)':'CCS 接口', 'Contest package (directory)':'比赛包目录', groups:'参赛分组', teams:'选手与队伍', accounts:'登录账号'},
     format: {'HTML (display inline)':'在浏览器中查看 HTML', 'HTML (download)':'下载 HTML', TSV:'下载 TSV'},
     individually_ranked: {Yes:'是', No:'否'},
     honors: {Yes:'是', No:'否'},

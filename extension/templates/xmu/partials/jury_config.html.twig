@@ -1,5 +1,6 @@
 {% import 'xmu/partials/jury_config_label.html.twig' as text %}
 {% set categories = {Scoring:'计分', Judging:'评测', Clarifications:'答疑', Display:'显示', Authentication:'身份验证', 'External systems':'外部系统'} %}
+{% set hiddenOptions = ['show_affiliations', 'show_affiliation_logos'] %}
 {% set units = {
   penalty_time:'分钟', process_limit:'个', sourcefiles_limit:'个', memory_limit:'kB', output_limit:'kB', sourcesize_limit:'kB', script_timelimit:'秒',
   script_memory_limit:'kB', script_filesize_limit:'kB', output_storage_limit:'字节', judgehost_warning:'秒',
@@ -58,7 +59,7 @@
 {% if diffs is not null and not errors %}
   {% set changes = {} %}
   {% for category in options %}
-    {% for option in category.data %}
+    {% for option in category.data|filter(o => o.name not in hiddenOptions) %}
       {% set change = diffs[option.name] ?? null %}
       {% if change and (option.type != 'bool' or (change.before ? 1 : 0) != (change.after ? 1 : 0)) %}
         {% if not changes %}{% set activeCategory = category.name %}{% endif %}
@@ -99,7 +100,11 @@
     {% for category in options %}
       {% set id = category.name|replace({' ':''}) %}
       <section class="tab-pane{{ category.name == activeCategory ? ' show active' }}" id="{{ id }}" role="tabpanel" aria-labelledby="{{ id }}-tab">
-        {% for option in category.data %}
+        {# 维持原有开关值，避免保存其他设置时重置。 #}
+        {% for option in category.data|filter(o => o.name in hiddenOptions and o.value) %}
+          <input type="hidden" name="config_{{ option.name }}" value="on">
+        {% endfor %}
+        {% for option in category.data|filter(o => o.name not in hiddenOptions) %}
           {% set key = option.name %}
           {% set field = 'config_' ~ key %}
           {% set caption = text.caption(key) %}

@@ -135,6 +135,8 @@ def check_list(page, path):
     assert search.is_visible() and not page.locator('.table-wrapper .dt-search').count(), path
     assert page.locator('.xmu-list-search #xjury-search').count() == 1, path
     assert not search.get_attribute('placeholder').endswith(('…', '...')), path
+    if path == '/teams':
+        assert not tables.locator('thead th', has_text='学校').count()
     if path == '/categories':
         assert not tables.locator('tbody tr[style*="background-color"]').count()
     assert tables.locator('tbody input[name="ids[]"]').evaluate_all("""boxes => boxes.every(box =>
@@ -262,7 +264,7 @@ def check_views(page, visit):
             toggle.press('Space')
         panel = page.locator('#filter-card.show')
         panel.wait_for()
-        assert panel.locator('label[for]').all_inner_texts() == ['题目', '编程语言', '参赛分组', '学校与机构', '选手或队伍', '评测结果']
+        assert panel.locator('label[for]').all_inner_texts() == ['题目', '编程语言', '参赛分组', '选手或队伍', '评测结果']
         assert panel.locator('button').all_inner_texts() == ['应用筛选', '清空筛选']
         assert panel.locator('label[for]').evaluate_all("""labels =>
             new Set(labels.map(label => label.getBoundingClientRect().top)).size === 3""")
@@ -464,6 +466,8 @@ def check_import_export(page):
         if name == 'teams':
             radio = panel.locator('input[name=roster]:checked')
             radio.focus()
+            assert panel.locator('#json_import_type option').evaluate_all(
+                'items => items.map(item => item.value)') == ['groups', 'teams', 'accounts']
             for form in ['tsv_import', 'json_import', 'icpc_cms']:
                 assert panel.locator('form:visible').get_attribute('name') == form
                 radio.press('ArrowRight')
@@ -626,6 +630,7 @@ def check_schedule_layout(page):
 
 
 def check_config(page):
+    assert not page.locator('#configtab [role=switch][name^="config_show_affiliation"]').count()
     tabs = page.locator('#configtablist [role=tab]')
     assert tabs.all_inner_texts() == ['计分', '评测', '答疑', '显示', '身份验证', '外部系统']
     assert not page.locator('#configtab .toggle, #configtab [data-toggle=toggle]').count()
@@ -692,6 +697,9 @@ def check(page, root, username, password):
     page.fill('#inputPassword', password)
     page.click('button#login')
 
+    for path in ['/jury/affiliations', '/jury/affiliations/add']:
+        assert page.request.get(root + path).status == 404, path
+
     # 未匹配的地址和已匹配但资源不存在的页面都应保留登录菜单。
     for url in [missing, root + '/seasons?year=1900']:
         response = page.goto(url)
@@ -714,10 +722,11 @@ def check(page, root, username, password):
         response = page.goto(root + '/jury' + path)
         assert response.ok, (path, response.status)
         assert page.evaluate('window.juryUnstyled') == [], path
+        assert not page.locator('a[href^="/jury/affiliations"], #affiliation-filter, #submissions_filter_affiliation_id').count(), path
         assert not page.locator('.xmu-server-clock, #server-time').count(), path
         assert page.title() and not page.title().endswith((' · 评委后台', ' · XMU Judge')), path
         page.locator('nav.xjury-bar').wait_for()
-        if path in ['/teams', '/users', '/problems', '/contests', '/categories', '/affiliations', '/languages',
+        if path in ['/teams', '/users', '/problems', '/contests', '/categories', '/languages',
                     '/xmu-members', '/tools', '/import-export', '/config', '/config/check', '/versions',
                     '/queuetasks', '/auditlog', '/rejudgings', '/internal-errors']:
             check_overview_title(page)
@@ -801,7 +810,7 @@ def check(page, root, username, password):
     nav.locator('.xjury-people-menu summary').click()
     assert nav.get_by_role('link', name='登录账号').is_visible()
 
-    for path in ['/users', '/teams', '/problems', '/contests', '/categories', '/affiliations']:
+    for path in ['/users', '/teams', '/problems', '/contests', '/categories']:
         visit(path)
         table = page.locator('.table-wrapper .data-table').first
         if not table.count():
@@ -942,7 +951,7 @@ def check(page, root, username, password):
     page.select_option('#team_addUserForTeam', 'create-new-user')
     assert page.locator('#team_newUsername').is_visible()
 
-    for path in ['/users/add', '/problems/add', '/categories/add', '/affiliations/add', '/languages/add']:
+    for path in ['/users/add', '/problems/add', '/categories/add', '/languages/add']:
         visit(path)
         centered(page.locator('.xjury-page form').first)
 
@@ -1112,7 +1121,7 @@ def check(page, root, username, password):
         page.locator('#xjury-columns').uncheck()
     page.set_viewport_size({'width': 390, 'height': 844})
     for path in ['/contests', '/problems', '/teams', '/users', '/contests/add', '/teams/add', '/users/add', '/problems/add',
-                 '/submissions', '/clarifications', '/xmu-members', '/config', '/config/check', '/affiliations/add',
+                 '/submissions', '/clarifications', '/xmu-members', '/config', '/config/check',
                  '/languages', '/import-export', '/versions', '/queuetasks', '/auditlog', '/rejudgings', '/internal-errors', '/scoreboard']:
         visit(path)
         if path in ['/contests/add', '/teams/add', '/users/add', '/problems/add']:
@@ -1173,7 +1182,7 @@ def check(page, root, username, password):
     assert page.locator('#language_extensions input').last.evaluate('el => el === document.activeElement')
     page.get_by_role('button', name='移除扩展名').last.press('Enter')
     assert add.evaluate('el => el === document.activeElement')
-    for path, action in [('/categories/add', '保存分组'), ('/affiliations/add', '保存机构'),
+    for path, action in [('/categories/add', '保存分组'),
                          ('/languages/add', '保存语言'), ('/rejudgings/add', '发起重判'), ('/executables/add', '上传脚本')]:
         visit(path)
         form = page.locator('form.xjury-form')
