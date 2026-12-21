@@ -63,7 +63,7 @@ def key(text):
     return hashlib.sha256(normalized(text).encode()).digest()
 
 
-def build(problem, origin, cases):
+def build(problem, cases):
     stream = io.BytesIO()
     used = 0
     with zipfile.ZipFile(stream, 'w') as z:
@@ -78,9 +78,7 @@ def build(problem, origin, cases):
         put('domjudge-problem.ini', f"short-name = Q{problem['id']}\ntimelimit = {problem['time']}\n")
         put('problem.yaml', 'name: ' + json.dumps(problem['title'], ensure_ascii=False)
             + f"\nlimits:\n  memory: {problem['memory']}\n  output: 8\n")
-        text = problem['statement']
-        put('problem_statement/problem.txt',
-            f"{text}\n\n## 来源\n\nhttps://qoj.ac/problem/{problem['id']}\n{origin}。测试数据由 XMU 重新生成。\n")
+        put('problem_statement/problem.txt', problem['statement'].rstrip() + '\n')
         for group, rows in [('sample', problem['samples']), ('secret', cases)]:
             for i, row in enumerate(rows, 1):
                 put(f'data/{group}/{i:04d}.in', row['input'])
@@ -90,9 +88,9 @@ def build(problem, origin, cases):
     return stream.getvalue()
 
 
-def fit(problem, origin, cases):
+def fit(problem, cases):
     try:
-        return build(problem, origin, cases)
+        return build(problem, cases)
     except Hold:
         # 仅压缩冗余覆盖。保留各类代表点、极限规模和至少一个确能卡掉错解的反例。
         keep = {next(i for i, row in enumerate(cases) if row['hit'])}
@@ -105,7 +103,7 @@ def fit(problem, origin, cases):
             removed.add(i)
             reduced = [r for j, r in enumerate(cases) if j not in removed]
             try:
-                blob = build(problem, origin, reduced)
+                blob = build(problem, reduced)
             except Hold:
                 continue
             cases[:] = reduced
@@ -113,7 +111,7 @@ def fit(problem, origin, cases):
         raise
 
 
-def verify(problem, origin, sources, report, dest):
+def verify(problem, sources, report, dest):
     if len({normalized(sources[role]) for role in ROLES}) != len(ROLES):
         raise Reject('部分程序重复，不能独立复核')
     with contextlib.ExitStack() as stack:
@@ -181,7 +179,7 @@ def verify(problem, origin, sources, report, dest):
             raise Reject('样例可通过的错解仍通过全部正式数据，需要补充针对性反例')
         if not counts.get('max') or len(cases) < 3 or counts.get('small', 0) < 2:
             raise Reject('极限数据重复或有效输入的多样性不足')
-        blob = fit(problem, origin, cases)
+        blob = fit(problem, cases)
         strong = sum(row['hit'] for row in cases)
         report('打包', 83, f'{small} 组对拍通过，{len(cases)} 个正式测试点，{strong} 个可识别错解')
         with zipfile.ZipFile(io.BytesIO(blob)) as z:

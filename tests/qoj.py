@@ -298,18 +298,82 @@ class Tests(unittest.TestCase):
             with self.subTest(media=media), self.assertRaises(generator.Hold):
                 sources.Page(html.format(media)).problem(2)
 
+    def test_icpc_keeps_all_guarantees(self):
+        full = (r'对于 $100\%$ 的数据，$1 \le n \le 10^{5}$，$\sum n \le 10^{6}$，'
+                r'答案严格小于 $2^{60}$。')
+        prefix = EXAMPLE['statement'] + '\n\n'
+        grading = '## 数据规模与约定\n\n对于 30% 的数据，$n < 10$。\n' + full + r'$k=1,2$ 各自占用 $50\%$ 的数据。'
+        final = '## 数据范围\n\n' + full.split('，', 1)[1]
+        bad = dict(complete=True, edits=[dict(before=grading, after='## 数据范围\n\n$n < 10$。')])
+        good = dict(complete=True, edits=[dict(before=grading, after=final)])
+        repaired = dict(accurate=False, corrected=good)
+        with patch.object(generator, 'ask', side_effect=[(bad, {}), (repaired, {}), (dict(accurate=True), {})]) as ask:
+            text = generator.icpc_statement(prefix + grading, lambda *_: None)
+            self.assertEqual(text, prefix + final)
+            self.assertEqual(ask.call_count, 3)
+        ordinary = r'以 $20\%$ 的概率抽中红球，输出 $n \bmod 7$。'
+        with patch.object(generator, 'ask', side_effect=AssertionError):
+            self.assertEqual(generator.icpc_statement(ordinary, lambda *_: None), ordinary)
+
+    def test_icpc_fails_closed(self):
+        source = EXAMPLE['statement'] + '\n## Scoring\nSubtask 1: 20 points.'
+        bad = dict(complete=True, edits=[dict(before='does not exist', after='')])
+        for answer in [dict(complete=False), bad, dict(complete=True, edits=[]),
+                       dict(complete=True, edits=[dict(before='Subtask 1', after=''), dict(before='Subtask', after='')])]:
+            with self.subTest(answer=answer), patch.object(generator, 'ask', side_effect=[
+                    (answer, {}), (dict(accurate=True, corrected=dict(complete=False)), {})]), \
+                    self.assertRaises(generator.Hold):
+                generator.icpc_statement(source, lambda *_: None)
+        with patch.object(generator, 'ask', return_value=(dict(complete=False), {})), self.assertRaises(generator.Hold):
+            generator.icpc_statement('按路径长度分档计分，允许任意可行答案。', lambda *_: None)
+
+    def test_grading_table(self):
+        page = ('Time Limit: 1 s Memory Limit: 256 MB<h2>#2. 加法</h2>'
+                '<div id="tab-statement"><p>给出两个整数，求它们的和。</p>'
+                '<table><tr><th>子任务</th><th>分值</th><th>限制</th></tr>'
+                '<tr><td>1</td><td>30</td><td>n ≤ 10<sup>2</sup></td></tr></table>'
+                '<pre>2 3</pre><pre>5</pre></div>')
+        problem, _ = sources.load('problem/2', None, None, lambda *_: None, page)
+        self.assertIn('1 | 30 | n ≤ 10^{2}', problem['statement'])
+        self.assertEqual(problem['samples'], EXAMPLE['samples'])
+        for bad in [page.replace('<td>', '<td colspan="2">'), page.replace('</table>', ''),
+                    page.replace('子任务', '颜色').replace('分值', '数量')]:
+            with self.subTest(bad=bad), self.assertRaises(generator.Hold):
+                sources.Page(bad).problem(2)
+
+    @patch.object(verify, 'Program', Arithmetic)
+    def test_icpc_cached_or_uploaded(self):
+        part = '\n\n## Subtasks\n1. 30 points: small inputs.\n2. 70 points: no additional constraints.'
+        problem = EXAMPLE | dict(statement=EXAMPLE['statement'] + part)
+        draft = dict(complete=True, edits=[dict(before=part, after='')])
+        for cached in (True, False):
+            with self.subTest(cached=cached), tempfile.TemporaryDirectory() as d, \
+                    patch.dict(worker.os.environ, {'XMU_QOJ_STORE': d}), patch.object(worker, 'emit'), \
+                    patch.object(generator, 'ask', side_effect=[(draft, {}), (dict(accurate=True), {})]), \
+                    patch.object(worker, 'programs', return_value=CODES) as make:
+                if cached:
+                    (Path(d)/'1').mkdir()
+                    worker.save(Path(d)/'1/index-12345.json', [problem, 'Codex 根据 QOJ 公开索引整理'])
+                dest = Path(d)/'out.zip'
+                worker.build(dict(userid=1, source='problem/12345', payload=None if cached else json.dumps(problem)), dest)
+                self.assertEqual(make.call_args.args[0]['statement'], EXAMPLE['statement'])
+                with ZipFile(dest) as z:
+                    self.assertEqual(z.read('problem_statement/problem.txt').decode(), EXAMPLE['statement'] + '\n')
+                    self.assertEqual(z.read('data/sample/0001.in'), b'2 3\n')
+                    self.assertFalse(any('subtask' in name for name in z.namelist()))
+
     def test_fit_preserves_maximum_and_counterexample(self):
         cases = [dict(input=str(i), output='0', seed=seed, hit=(i == 2))
                  for i, seed in enumerate(['small 1', 'small 2', 'small 3', 'max 1'])]
-        def limited(problem, origin, rows):
+        def limited(problem, rows):
             if len(rows) > 3:
                 raise generator.Hold('超出限制')
             return b'zip'
         with patch.object(verify, 'build', limited):
-            self.assertEqual(verify.fit(EXAMPLE, '示例', cases), b'zip')
+            self.assertEqual(verify.fit(EXAMPLE, cases), b'zip')
         self.assertEqual([r['seed'] for r in cases], ['small 1', 'small 3', 'max 1'])
         with patch.object(verify, 'build', side_effect=generator.Hold), self.assertRaises(generator.Hold):
-            verify.fit(EXAMPLE, '示例', cases)
+            verify.fit(EXAMPLE, cases)
 
     def test_source_checks(self):
         for bad in [{'id': 22}, {'time': 1000}, {'memory': 0}, {'samples': []},
@@ -330,14 +394,15 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dest = Path(d) / 'package.zip'
             events = []
-            result = verify.verify(EXAMPLE, '示例', CODES, lambda *args: events.append(args), dest)
+            result = verify.verify(EXAMPLE, CODES, lambda *args: events.append(args), dest)
             self.assertEqual(result['count'], 20)
             self.assertIn('random 5', result['seeds'])
-            self.assertEqual(result['digest'], verify.verify(EXAMPLE, '示例', CODES, lambda *_: None, dest)['digest'])
+            self.assertEqual(result['digest'], verify.verify(EXAMPLE, CODES, lambda *_: None, dest)['digest'])
             self.assertEqual(events[-1][0], '隔离试判')
             self.assertIn('小规模对拍', [e[0] for e in events])
             with ZipFile(io.BytesIO(dest.read_bytes())) as z:
                 self.assertIsNone(z.testzip())
+                self.assertEqual(z.read('problem_statement/problem.txt').decode(), EXAMPLE['statement'] + '\n')
                 self.assertEqual(len(z.namelist()), 3 + (1+result['count'])*2)
                 for name in z.namelist():
                     if name.endswith('.in'):
@@ -357,7 +422,7 @@ class Tests(unittest.TestCase):
             with self.subTest(role=role), tempfile.TemporaryDirectory() as d, patch.object(verify, 'Program', Broken):
                 dest = Path(d) / 'package.zip'
                 with self.assertRaises(verify.Reject):
-                    verify.verify(EXAMPLE, '示例', CODES, lambda *_: None, dest)
+                    verify.verify(EXAMPLE, CODES, lambda *_: None, dest)
                 self.assertFalse(dest.exists())
 
     def test_retry_limit(self):

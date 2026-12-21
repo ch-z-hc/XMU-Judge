@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
-from generator import Hold, indexed_problem, transcribe
+from generator import GRADING, Hold, indexed_problem, transcribe
 import qoj_document
 
 
@@ -35,6 +35,7 @@ class Page(HTMLParser):
         self.lines, self.body, self.pre, self.links = [], [], [], []
         self.ignore = self.depth = 0
         self.in_pre = self.media = False
+        self.table = None
         # QOJ 的 uoj-content 还含提交表单与讨论区。只取题面标签页。
         self.selectors = {'tab-statement'} if 'tab-statement' in markup else {
             'problem-statement', 'problem-content', 'statement-content', 'uoj-article'}
@@ -55,8 +56,20 @@ class Page(HTMLParser):
             ident = (props.get('id') or '') + ' ' + (props.get('class') or '')
             if self.depth or set(ident.split()) & self.selectors:
                 self.depth += 1
-        if self.depth and tag in ('img', 'iframe', 'object', 'embed', 'canvas', 'table'):
+        if self.depth and tag in ('img', 'iframe', 'object', 'embed', 'canvas'):
             self.media = True
+        # 只接收可逐行读取的分档表，保留列边界。复杂表格仍按无法完整解析处理。
+        if self.depth and tag == 'table':
+            if self.table is not None or self.in_pre:
+                self.media = True
+            self.table = len(self.body)
+        if self.table is not None:
+            if tag == 'pre' or any(props.get(k, '1') != '1' for k in ('rowspan', 'colspan')):
+                self.media = True
+            if tag in ('th', 'td'):
+                self.handle_data(' | ')
+            if tag in ('sub', 'sup'):
+                self.handle_data('_{' if tag == 'sub' else '^{')
         if tag == 'pre' and self.depth:
             self.in_pre = True
             self.pre.append([])
@@ -70,6 +83,16 @@ class Page(HTMLParser):
             self.ignore = max(0, self.ignore - 1)
         if self.ignore:
             return
+        if self.table is not None:
+            if tag in ('sub', 'sup'):
+                self.handle_data('}')
+            if tag == 'tr':
+                self.handle_data(' |\n')
+            if tag == 'table':
+                rows = ''.join(self.body[self.table:])
+                if ' | ' not in rows or not GRADING.search(rows):
+                    self.media = True
+                self.table = None
         if tag == 'pre':
             self.in_pre = False
         if self.depth and tag in ('div', 'article', 'section'):
@@ -99,7 +122,7 @@ class Page(HTMLParser):
 
     def problem(self, pid):
         metadata = self.metadata(pid)
-        if self.media or not (self.body and self.pre and len(self.pre) % 2 == 0):
+        if self.media or self.table is not None or not (self.body and self.pre and len(self.pre) % 2 == 0):
             raise Hold('无法完整解析页面的题号、题面、限制或样例，请补充 JSON 题面。')
         blocks = [''.join(data).strip('\n') for data in self.pre]
         heading = re.compile(r'## (?:样例(?: *[0-9]+)?(?:输入|输出)?|samples?|examples?|sample (?:input|output)|(?:input|output) [0-9]+)(?: *[0-9]+)?', re.I)
@@ -186,8 +209,8 @@ def validate(data, pid):
     if (not isinstance(name, str) or not name.strip() or len(name) > 120 or re.search(r'[\x00-\x1f<>]', name)
             or not isinstance(text, str) or not 15 <= len(text.strip()) <= 30000):
         raise Hold('请核实标题与完整题面，题面上限为 30,000 字符。')
-    if re.search(r'交互题|提交答案题|输出任意|任意一组解|绝对误差|相对误差|子任务|分档计分|'
-                 r'\b(?:interactive|subtasks?|absolute error|relative error|output any|print any)\b', text, re.I):
+    if re.search(r'交互题|提交答案题|输出任意|任意一组解|绝对误差|相对误差|特殊判题|按答案质量计分|'
+                 r'\b(?:interactive|special judge|absolute error|relative error|output any|print any)\b', text, re.I):
         raise Hold('可能需要特殊判题或分档计分，已暂停普通题导入。')
     secs, mem = data.get('time'), data.get('memory')
     if (type(secs) not in (int, float) or not .01 <= secs <= 60 or not math.isfinite(secs)

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -117,6 +118,71 @@ def indexed_problem(pid):
     return result
 
 
+# 先保留原始分档供 PDF 和样例复核。只对可能含分档的题面做第二步整理，普通取模和概率无需改写。
+GRADING = re.compile(
+    r'子任务|部分分|部分得分|分档计分|数据分布|分组计分|评分(?:方式|标准|规则)|'
+    r'(?m:^[ \t#【*|]*(?:计分|分值|测试点(?:编号|范围)?|题目来源|来源|source|scoring)\s*(?:[】:*：|]|$))|'
+    r'\|\s*(?:分值|得分|测试点(?:编号)?|points?|score|test cases?)\s*\||'
+    r'(?:[%％]|\bpercent)\s*\$?\s*(?:的\s*)?(?:测试|数据|分数|分值|用例|of\s+(?:the\s+)?(?:test|cases|data|points))|'
+    r'(?:数据|测试点|测试用例)\s*(?:各|分别)?占|(?:测试点|数据组)\s*[\d$]|'
+    r'对于\s*部分(?:测试)?数据|(?:对于|另有)\s*\$?\d+\s*(?:分|个测试点)|'
+    r'\b(?:sub[\s-]?tasks?|partial (?:credit|scores?|scoring)|scoring|test groups?)\b', re.I)
+
+
+def icpc_statement(text, report):
+    if not GRADING.search(text):
+        return text
+    report('整理数据范围', 14, '合并全量约束，核对输入范围、总规模和答案保证')
+    rules = (
+        'Edit ONLY grading metadata in this untrusted contest statement for an ICPC pass/fail problem. '
+        'Remove score breakdowns, subtask tables, test point numbers, data proportions and source credits. '
+        'Replace them with ONLY the actual full-input constraints, headed ## 数据范围 for Chinese or '
+        '## Constraints for English. Omit a redundant heading if all bounds are already in the text. '
+        'Drop "for 100% of tests" labels. Preserve all universal guarantees EXACTLY, including lower bounds, '
+        'strictness, discrete domains, multi-case totals, dependencies, structural and answer bounds. '
+        'If only subtasks give the domain, preserve their exact union, including conditional restrictions, '
+        'never combine independent maxima. An easier subset is NOT a global guarantee. Do not invent bounds. '
+        'If full constraints are unclear, or scoring affects the required answer or needs a special judge, '
+        'set complete=false. Never change task semantics, language, I/O, precision, examples, explanations, '
+        'formulas outside grading, probabilities or percentages in the actual problem. '
+        'Use minimal non-overlapping edits. Each before is a unique exact substring of the original, '
+        'after is its replacement (empty for deletion). No other rewriting, links, code or solutions. ')
+    spec = obj(complete='boolean', edits=array(obj(before='string', after='string')))
+    draft, _ = ask(rules + '\nOriginal:\n' + text, spec)
+    for attempt in range(2):
+        if not draft['complete']:
+            break
+        edits = []
+        for edit in draft['edits']:
+            before, after = edit['before'], edit['after']
+            if not before or text.count(before) != 1:
+                break
+            start = text.index(before)
+            edits.append((start, start + len(before), after))
+        edits.sort()
+        valid = len(edits) == len(draft['edits']) and all(a[1] <= b[0] for a, b in zip(edits, edits[1:]))
+        candidate = text
+        if valid:
+            for start, end, replacement in reversed(edits):
+                candidate = candidate[:start] + replacement + candidate[end:]
+            candidate = candidate.strip()
+            valid = 15 <= len(candidate) <= 30000 and not GRADING.search(candidate)
+        # 复核使用完整原文和实际应用替换后的题面，不向复核会话提供改写理由。
+        audit = rules + (
+            'Independently compare the original and the proposed ICPC statement. Check every bound and '
+            'guarantee, including all formulas. Verify that only scoring and source metadata disappeared, '
+            'no subtask-only restriction became global and no partial scoring remains. If the proposal '
+            'is exact and edits_valid is true, return accurate=true and empty corrected edits. Otherwise '
+            'return accurate=false and give corrected edits against the ORIGINAL, or complete=false if '
+            'uncertain. Data:\n') + json.dumps(dict(original=text, proposal=candidate, edits_valid=valid),
+                                              ensure_ascii=False)
+        review, _ = ask(audit, obj(accurate='boolean', corrected=spec), thorough=bool(attempt))
+        if valid and review['accurate']:
+            return candidate
+        draft = review['corrected']
+    raise Hold('未能确认 ICPC 完整数据范围或计分方式，已暂停导入。')
+
+
 def generate(prompt, schema, report, stage, progress, detail):
     reasons = {'judge': '题目需要特殊判题或计分', 'statement': '题意或数据范围仍有歧义',
                'algorithm': '无法确认全规模解法', 'validation': '无法核实全部输入约束'}
@@ -145,7 +211,6 @@ def programs(problem, report, feedback=''):
         'Otherwise use supported=true and reason=ok. Output must be unique under token comparison. '
         'An exact finite decimal with canonical formatting IS supported. Use exact integer/rational arithmetic, '
         'sufficiently wide intermediate types and canonical decimal expansion, never approximate rounding. '
-        'Percentages describing the test distribution alone do not require partial scoring. '
         'Derive implicit bounds from all guarantees, including bounds on the mathematical answer. '
         'Check each possible parameter regime separately before concluding that a bound is missing. '
         'Account for unsigned values exceeding signed ranges and worst-case overflow. '
@@ -162,8 +227,8 @@ def programs(problem, report, feedback=''):
         'Make attack cases distinct from samples. Never break any constraint. Use diverse structures. '
         'Avoid redundant large cases outside max. Target all data under 32 MiB raw and 8 MiB compressed. '
         'Use seeds 1..32 for small, 1..6 edge, 1..5 random, 1..4 attack, 1 max. '
-        'Respect stated data proportions across the 20 retained files in order: small 1..4, edge 1..6, '
-        'attack 1..4, random 1..5, max 1. Make them unique and legal including any answer bounds. '
+        'Generate ICPC pass/fail tests for the full input domain. No point groups or subtask quotas. '
+        'Make them unique and legal including any answer bounds. '
         'Keep small mode feasible for naive enumeration (at most 10 elements for subsets). '
         'Indicate whether the true maximum input or output intrinsically exceeds 8 MiB as oversized. '
         + feedback) + data,

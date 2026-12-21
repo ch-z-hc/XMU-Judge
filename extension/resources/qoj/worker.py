@@ -9,7 +9,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generator import Hold, programs
+from generator import Hold, icpc_statement, programs
 from sources import LoginRequired, load
 from verify import Reject, verify
 
@@ -53,6 +53,8 @@ def build(job, dest):
     if isinstance(problem, list):
         emit(contest=problem)
         return
+    # 网页、PDF、补充文件和旧索引缓存共用同一份全量约束来造数、复核和打包。
+    problem = problem | {'statement': icpc_statement(problem['statement'], report)}
     report('题面已核对', 15, f"{origin}，{len(problem['samples'])} 组样例", title=problem['title'])
     version = hashlib.sha256(json.dumps([problem, origin], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     # 复用同一作者相同题面版本的程序，仍重新编译、对拍并试判。
@@ -65,7 +67,7 @@ def build(job, dest):
         else:
             bundle = programs(problem, report, feedback)
         try:
-            result = verify(problem, origin, bundle, report, dest)
+            result = verify(problem, bundle, report, dest)
         except Reject as e:
             if attempt == 2:
                 raise Hold(f'两轮修复后仍未通过，{e}。')

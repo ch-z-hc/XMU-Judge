@@ -43,12 +43,13 @@
             if (node.nodeType !== Node.ELEMENT_NODE || node.hidden || node.getAttribute('aria-hidden') === 'true') return;
             const tag = node.localName;
             if (['form','input','button','textarea','select','style','script','template','noscript'].includes(tag)) return;
-            if (['svg','iframe','object','embed','img','table','canvas','math'].includes(tag)) fail('format');
+            if (['svg','iframe','object','embed','img','canvas','math'].includes(tag)) fail('format');
+            if (['th','td'].includes(tag) && (node.rowSpan !== 1 || node.colSpan !== 1)) fail('format');
             if (['sub','sup'].includes(tag)) {
                 parent.append((tag === 'sub' ? '_{' : '^{') + node.textContent + '}');
                 return;
             }
-            if (['div','p','br','li','pre','h1','h2','h3','h4','h5'].includes(tag)) {
+            if (['div','p','br','li','pre','h1','h2','h3','h4','h5','table','tr','th','td'].includes(tag)) {
                 const child = document.createElement(tag);
                 parent.append(child);
                 parent = child;
