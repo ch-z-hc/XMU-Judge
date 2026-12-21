@@ -335,6 +335,18 @@ def check(page, root):
     title = first.inner_text().strip()
     search = page.locator('[data-xmu-prob-search]')
     assert search.get_attribute('placeholder') == '题号或题目名称'
+    my_rows = page.locator('[data-xmu-prob-row][data-xmu-mine="1"]')
+    if 0 < my_rows.count() < rows.count():
+        all_filter = page.locator('[data-xmu-prob-filter=all]')
+        mine_filter = page.locator('[data-xmu-prob-filter=mine]')
+        assert all_filter.locator('span').inner_text() == str(rows.count())
+        assert mine_filter.locator('span').inner_text() == str(my_rows.count())
+        mine_filter.press('Space')
+        assert mine_filter.get_attribute('aria-pressed') == 'true'
+        assert page.locator('[data-xmu-prob-row]:visible').count() == my_rows.count()
+        all_filter.press('Enter')
+        assert all_filter.get_attribute('aria-pressed') == 'true'
+        assert page.locator('[data-xmu-prob-row]:visible').count() == rows.count()
     for width in [320, 360, 390, 430, 767, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate("""() => [...document.querySelectorAll('#menuDefault a')].every(a => {
@@ -343,7 +355,7 @@ def check(page, root):
         })"""), width
         assert first.evaluate('a => a.offsetHeight >= 42 && a.offsetWidth >= a.parentElement.clientWidth - 24'), width
         assert page.locator('.xmu-problem-tools').evaluate("""bar => {
-            const controls = [...bar.querySelectorAll('input, summary, .xmu-segmented')];
+            const controls = [...bar.querySelectorAll('input, summary, [data-xmu-prob-filter]')];
             return bar.scrollWidth <= bar.clientWidth + 1 && controls.every(el =>
                 Math.abs(el.offsetHeight - controls[0].offsetHeight) <= 1);
         }"""), width

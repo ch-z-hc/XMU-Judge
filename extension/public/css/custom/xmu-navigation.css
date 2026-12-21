@@ -150,7 +150,6 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     min-height: var(--xmu-control-height);
     border-radius: .28571429rem;
 }
-.xmu-problem-tools .xmu-segmented { min-height: var(--xmu-control-height); }
 .xmu-contest-toolbar {
     display: flex;
     align-items: center;
@@ -485,7 +484,6 @@ body:has(> .xmu-loj-header) #xmu-profile-dialog .btn-secondary:hover { backgroun
     .ui.search.xmu-list-search { width: 100%; }
     .xmu-rules .katex-display { overflow: auto hidden; padding-block: .65em; margin-block: -.65em; }
     .xmu-problem-page .xmu-statement-body { overflow-wrap: anywhere; }
-    .xmu-problem-tools .xmu-segmented button { padding-inline: .6rem; }
     .xmu-problemset-page .ui.table.unstackable { font-size: 13px; table-layout: auto; }
     .xmu-problemset-page .ui.table.unstackable :is(td, th) {
         padding: 8px 4px !important;
