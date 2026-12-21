@@ -12,7 +12,6 @@
       {% endfor %}
     {% endif %}
     {{ form_row(form.category, {label:'参赛组别', value:category}) }}
-    {{ form_row(form.affiliation, {label:'学校或机构', placeholder:'未指定'}) }}
     {{ form_row(form.enabled, {label:'启用参赛者'}) }}
   </div>
   {% if form.addUserForTeam is defined %}

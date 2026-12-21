@@ -5,11 +5,13 @@ namespace App\Form\Extension;
 use App\Entity\Contest;
 use App\Entity\ScoreboardType;
 use App\Entity\Team;
+use App\Entity\TeamAffiliation;
 use App\Entity\TeamCategory;
 use App\Entity\User;
 use App\Form\Type\ContestType;
 use App\Form\Type\TeamType;
 use App\Form\Type\UserType;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractTypeExtension;
@@ -23,6 +25,8 @@ use Symfony\Component\Validator\Constraints\NotNull;
 final class XmuParticipationExtension extends AbstractTypeExtension
 {
     private const CATEGORIES = ['xmu-solo', 'xmu-team'];
+
+    public function __construct(private readonly EntityManagerInterface $em) {}
 
     public static function categoryLabel(?TeamCategory $category): string
     {
@@ -78,6 +82,7 @@ final class XmuParticipationExtension extends AbstractTypeExtension
         ];
 
         if ($options['data_class'] === Team::class) {
+            $builder->remove('affiliation');
             $builder->addEventListener(FormEvents::PRE_SET_DATA, static function (FormEvent $event) use ($category) {
                 $team = $event->getData();
                 // Keep the native jury/system team form. New teams have no category yet.
@@ -91,10 +96,13 @@ final class XmuParticipationExtension extends AbstractTypeExtension
                     'help' => $locked ? '已有提交记录，不能更改参赛组别。' : null,
                 ]);
             });
-            $builder->addEventListener(FormEvents::POST_SUBMIT, static function (FormEvent $event) {
+            $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) {
                 $team = $event->getForm()->getData();
                 if (!$team?->getCategory() || $team->getHidden()) {
                     return;
+                }
+                if ($team->getAffiliation() === null) {
+                    $team->setAffiliation($this->em->getRepository(TeamAffiliation::class)->findOneBy(['externalid' => 'xmu']));
                 }
                 foreach ($team->getContests() as $contest) {
                     if ($contest->isOpenToAllTeams() || self::contestCategory($contest) !== $team->getCategory()) {

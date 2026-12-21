@@ -935,6 +935,8 @@ def check(page, root, username, password):
     visit('/teams/add')
     centered(page.locator('form.xjury-form'))
     assert page.locator('#team_category option').all_inner_texts() == ['请选择组别', '个人组', '团队组']
+    assert not page.locator('form.xjury-form [name="team[affiliation]"]').count()
+    assert '学校或机构' not in page.locator('form.xjury-form').inner_text()
     page.select_option('#team_addUserForTeam', 'dont-add-user')
     assert not page.locator('#team_newUsername').is_visible()
     page.select_option('#team_addUserForTeam', 'create-new-user')
