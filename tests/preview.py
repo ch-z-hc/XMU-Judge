@@ -204,8 +204,18 @@ def check(page, root):
             assert page.get_by_text('本赛季还没有符合计分条件的').is_visible()
             assert page.locator('.xmu-rating .placeholder').evaluate("e => getComputedStyle(e).opacity === '1'")
 
+    brand_link = page.locator('#menuDefault a.header')
+    brand_left = brand_link.bounding_box()['x']
     page.locator('#menuDefault a[href="/seasons"]').click()
     page.wait_for_url(root + '/seasons')
+    assert abs(brand_link.bounding_box()['x'] - brand_left) < 1
+    if page.evaluate("CSS.supports('view-transition-name: xmu-menu')"):
+        menu = page.locator('#menuDefault')
+        page.emulate_media(reduced_motion='reduce')
+        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') == 'none'
+        page.emulate_media(reduced_motion='no-preference')
+        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') != 'none'
+        page.emulate_media(reduced_motion='null')
     assert page.title() == '赛季成绩'
     assert page.locator('#menuDefault a[aria-current="page"]').inner_text().strip() == '赛季成绩'
     assert page.locator('#season-title').evaluate("h => h.offsetWidth <= 1 && getComputedStyle(h).position === 'absolute'")

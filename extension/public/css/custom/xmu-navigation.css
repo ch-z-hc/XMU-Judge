@@ -21,13 +21,36 @@ body .ui.table tr[data-xmu-prob-row][hidden],
 body .ui.table tr[data-xmu-contest-row][hidden],
 body .ui.main [data-xmu-empty][hidden],
 body .ui.main [data-xmu-prob-empty][hidden] { display: none !important; }
+html:has(body > .xmu-loj-header) { scrollbar-gutter: stable; }
 #menuDefault.xmu-loj-menu a.item:not(.header) {
     transition: color .15s ease, background-color .15s ease;
 }
-#menuDefault.xmu-loj-menu > .ui.container > a.item.active:not(.header),
 #menuDefault.xmu-loj-menu .xmu-account > .item.active {
     color: #1678c2;
     box-shadow: inset 0 -2px 0 #2185d0;
+}
+#menuDefault.xmu-loj-menu > .ui.container > a.item.active:not(.header) {
+    color: #1678c2;
+    &::after {
+        content: "";
+        position: absolute;
+        inset: auto 0 0;
+        border-bottom: 2px solid #2185d0;
+        pointer-events: none;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #menuDefault.xmu-loj-menu { view-transition-name: xmu-menu; }
+    #menuDefault.xmu-loj-menu > .ui.container > a.item.active:not(.header)::after {
+        view-transition-name: xmu-indicator;
+    }
+    ::view-transition-group(root) { animation-duration: .15s; }
+    ::view-transition-group(xmu-menu) { animation-duration: .12s; }
+    ::view-transition-group(xmu-indicator) {
+        animation-duration: .17s;
+        animation-timing-function: cubic-bezier(.2, .65, .32, 1);
+    }
 }
 /* 为键盘焦点留出固定导航的高度，保留各页锚点和局部工具栏的滚动设置。 */
 html:has(body > .xmu-loj-header):has(main :focus-visible) { scroll-behavior: auto; }

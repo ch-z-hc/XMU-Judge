@@ -4,6 +4,12 @@
 {% if app.request.attributes.get('_route') in ['login', 'register', 'xmu_register', 'xmu_register_team', 'xmu_password_reset'] %}
 <link rel="stylesheet" href="{{ asset('css/xmu-auth.css') }}">
 <script defer src="{{ asset('js/xmu-auth.js') }}"></script>
+{% else %}
+{# 题目页解析较慢时，等固定导航就位后再显示首帧。 #}
+<link rel="expect" blocking="render" href="#menuDefault" media="(prefers-reduced-motion: no-preference)">
+<style media="(prefers-reduced-motion: no-preference)">
+  @view-transition { navigation: auto; }
+</style>
 {% endif %}
 <link rel="stylesheet" href="{{ asset('css/loj/google-fonts/fira-mono.css') }}">
 <link rel="stylesheet" href="{{ asset('css/loj/google-fonts/lato.css') }}">
