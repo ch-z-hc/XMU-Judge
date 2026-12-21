@@ -91,6 +91,12 @@ php fixtures/seed.php --webapp "$WEBAPP" --type=team --start='2027-03-01 13:00:0
 3. 从校外客户端分别运行 `curl -4fsSI https://xmuxcpc.cn/` 和 `curl -6fsSI https://xmuxcpc.cn/`，检查证书及响应。若失败，在服务器上运行 `tailscale ip -4`，将结果代入客户端的 `curl --resolve 'xmuxcpc.cn:443:<Tailscale IPv4>' -fsSI https://xmuxcpc.cn/`，直接检查站点。
 4. 校园网地址变更时同步更新域名解析和主机路由，重新审批。回退时将 `--advertise-routes` 恢复为原值，原值为空时执行 `sudo tailscale set --advertise-routes=''`。
 
+## 保持登录
+
+选手勾选「保持登录」并通过网页表单登录后，浏览器 Cookie 和数据库会话随网页访问续期 90 天。沿用原有 `sessions` 表，已有会话到下次登录才应用新选项。访客、取消勾选的选手和有其他角色的账号沿用原有时限。退出、改密、停用账号或参赛身份、改绑参赛身份和变更角色后，旧的长期登录失效。
+
+在独立预览实例上运行 `python3 tests/login_session.py --isolated-url http://127.0.0.1:54982 --username xmu-solo`，按实际端口和测试账号替换参数。脚本用临时浏览器配置检查关闭重开、续期、退出和取消勾选。
+
 ## 邮箱验证和密码找回
 
 先备份数据库和 DOMserver，再运行 `scripts/email.sql`。脚本只新增 `xmu_email_code` 和 `xmu_email_limit`，可重复执行。无需修改已有用户或预先标记邮箱。升级时确认 Web 进程可读 DOMserver 的 `etc` 目录，PHP 的 cURL 支持 SMTP、SMTPS 和系统 CA。Nginx 按 `scripts/lan-nginx.conf` 对 `/forgot-password` 和登录页限速。
