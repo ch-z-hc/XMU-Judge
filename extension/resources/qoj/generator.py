@@ -71,7 +71,8 @@ def transcribe(metadata, pages, scripts, samples, report):
         'Faithfully transcribe the complete problem in its original language as plain Markdown with ## headings. '
         'Use inline $...$ KaTeX with explicit braces for all exponents and subscripts, nested indices, '
         'fractions and inequalities. Preserve ALL formulas, definitions, constraints, data proportions, '
-        'output precision and explanations. Replace legacy file I/O wording with standard input/output. '
+        'output precision and explanations. Assume standard I/O. Omit legacy I/O filenames and boilerplate about '
+        'reading from standard input or writing to standard output. Preserve every actual format requirement. '
         'Put every sample pair only in samples, with original line breaks and no titles. '
         'Omit running headers, page numbers and repeated problem title. No HTML, links, solutions or added assumptions. '
         'If the images are missing, unclear, lack required information, contain different problems or depend '
@@ -109,6 +110,7 @@ def indexed_problem(pid):
         'time limit in seconds, memory in MB, all rules, complete constraints and public samples. '
         'Provide a self-contained original Chinese mathematical restatement including the input and '
         'output formats, scoring/subtasks and ALL guarantees. No solution. Retain EXACT original title. '
+        'Assume standard I/O without stating it. Preserve all concrete input and output requirements. '
         'Transcribe each public sample pair in samples with original line breaks. '
         'For an active contest, access restrictions, missing text, essential pictures, incomplete samples '
         f'or uncertainty, set id=0 and empty fields. Source must be {url}.', spec, search=True)
@@ -129,7 +131,35 @@ GRADING = re.compile(
     r'\b(?:sub[\s-]?tasks?|partial (?:credit|scores?|scoring)|scoring|test groups?)\b', re.I)
 
 
+# 只匹配整行的默认说明，保留行数、变量、精度等格式要求和代码块中的原文。
+DEFAULT_IO = re.compile(
+    r'(?:从标准输入中?(?:读入|读取)(?:数据)?|输入来自标准输入|'
+    r'(?:将(?:结果|答案|数据))?输出(?:到|至)标准输出中?|'
+    r'read (?:the input )?from standard input|write (?:the output )?to standard output)'
+    r'[。.]?', re.I)
+
+
+def omit_default_io(text):
+    lines = []
+    fence = None
+    skip_blank = False
+    for line in text.splitlines(keepends=True):
+        value = line.strip()
+        if value.startswith('```') or value == '$$':
+            marker = value[:3]
+            if not fence or fence == marker:
+                fence = None if fence else marker
+        elif not fence and DEFAULT_IO.fullmatch(value.removesuffix('\\').rstrip()):
+            skip_blank = not lines or not lines[-1].strip()
+            continue
+        if not skip_blank or value:
+            lines.append(line)
+        skip_blank = False
+    return ''.join(lines).strip()
+
+
 def icpc_statement(text, report):
+    text = omit_default_io(text)
     if not GRADING.search(text):
         return text
     report('整理数据范围', 14, '合并全量约束，核对输入范围、总规模和答案保证')

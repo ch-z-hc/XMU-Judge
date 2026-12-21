@@ -32,7 +32,6 @@
           <span title="内存限制"><i class="microchip icon" aria-hidden="true"></i><span class="visually-hidden">内存限制 </span>{{ memMb }} MiB</span>
         </div>
         <div>
-          <span>标准输入输出</span>
           <span>{{ problem.isInteractiveProblem ? '交互题' : '传统题' }}</span>
           {% if meta.testCount <= meta.sampleCount %}
             <span class="xmu-missing-data">缺少正式数据</span>

@@ -298,6 +298,17 @@ class Tests(unittest.TestCase):
             with self.subTest(media=media), self.assertRaises(generator.Hold):
                 sources.Page(html.format(media)).problem(2)
 
+    def test_default_io_notices(self):
+        text = ('## 输入格式\n\n从标准输入中读入数据。\n\n第一行包含整数 $n$。\n\n'
+                '## 输出格式\n\n输出到标准输出中。\\\n\n请输出 $n$ 行，保留 3 位小数。')
+        expected = '## 输入格式\n\n第一行包含整数 $n$。\n\n## 输出格式\n\n请输出 $n$ 行，保留 3 位小数。'
+        with patch.object(generator, 'ask', side_effect=AssertionError):
+            self.assertEqual(generator.icpc_statement(text, lambda *_: None), expected)
+        self.assertEqual(generator.omit_default_io('Read from standard input.\n1 integer\nWrite to standard output.'), '1 integer')
+        keep = ('从标准输入中读入数据，直到文件结束。\n从标准输入中读入一个整数 $n$。\n'
+                '将结果输出到标准输出中，每行一个。\n```\n从标准输入中读入数据。\n\n输出到标准输出中。\n```')
+        self.assertEqual(generator.omit_default_io(keep), keep)
+
     def test_icpc_keeps_all_guarantees(self):
         full = (r'对于 $100\%$ 的数据，$1 \le n \le 10^{5}$，$\sum n \le 10^{6}$，'
                 r'答案严格小于 $2^{60}$。')
@@ -344,7 +355,7 @@ class Tests(unittest.TestCase):
     @patch.object(verify, 'Program', Arithmetic)
     def test_icpc_cached_or_uploaded(self):
         part = '\n\n## Subtasks\n1. 30 points: small inputs.\n2. 70 points: no additional constraints.'
-        problem = EXAMPLE | dict(statement=EXAMPLE['statement'] + part)
+        problem = EXAMPLE | dict(statement='从标准输入中读入数据。\n\n' + EXAMPLE['statement'] + '\n输出到标准输出中。' + part)
         draft = dict(complete=True, edits=[dict(before=part, after='')])
         for cached in (True, False):
             with self.subTest(cached=cached), tempfile.TemporaryDirectory() as d, \
