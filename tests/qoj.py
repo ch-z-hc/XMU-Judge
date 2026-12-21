@@ -250,6 +250,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(problem['statement'], good['statement'])
             self.assertEqual([e[1] for e in events], [4, 9, 10, 12, 13])
             self.assertEqual([call.kwargs['images'] for call in ask.call_args_list], [pages]*3)
+            self.assertTrue(all(call.args[0].startswith(generator.statement_rules()) for call in ask.call_args_list))
         # 即使模型误判为正确，位置冲突、样例不符或复核未通过时也不能采用。
         for candidate, accurate in [(bad, True), (good | dict(samples=[]), True), (good, False)]:
             audit = dict(accurate=accurate, corrected=candidate)
@@ -309,6 +310,41 @@ class Tests(unittest.TestCase):
                 '将结果输出到标准输出中，每行一个。\n```\n从标准输入中读入数据。\n\n输出到标准输出中。\n```')
         self.assertEqual(generator.omit_default_io(keep), keep)
 
+    def test_exact_large_bounds(self):
+        examples = [
+            (r'$1 \leq n \leq 100000$，$a_i \geq 0$。最终答案小于 $2^{63}$。',
+             r'$1 \leq n \leq 10^{5}$，$a_i \geq 0$。最终答案小于 $2^{63}$。'),
+            (r'$-200000 \le a_i < 1250000$', r'$-2 \times 10^{5} \le a_i < 1.25 \times 10^{6}$'),
+            ('$$\n0 ≤ n ≤ 1000000000000\n$$', '$$\n0 ≤ n ≤ 10^{12}\n$$'),
+            (r'\(n\leqslant100000\)，\[m \le 150000\]', r'\(n\leqslant10^{5}\)，\[m \le 1.5 \times 10^{5}\]'),
+            ('总和不超过100000个单位，n ≤ 200000。', r'总和不超过 $10^{5}$ 个单位，n ≤ $2 \times 10^{5}$。'),
+            ('-100000 ≤ n ≤ 100000', '$-10^{5}$ ≤ n ≤ $10^{5}$'),
+            ('The total is at most 100000.', 'The total is at most $10^{5}$.'),
+            (r'$a \in [−100000, 100000]$', r'$a \in [-10^{5}, 10^{5}]$'),
+        ]
+        with patch.object(generator, 'ask', side_effect=AssertionError):
+            for source, expected in examples:
+                with self.subTest(source=source):
+                    self.assertEqual(generator.icpc_statement(source, None), expected)
+                    self.assertEqual(generator.icpc_statement(expected, None), expected)
+
+    def test_bounds_leave_literals_and_expressions_alone(self):
+        keep = (r'$n \leq 10000$，$a < 1234000$，$p = 998244353$，$m = 1000000007$。'
+                r'$0.100000$，$n < 100000.5$，$10^{100000}$，$x/200000$，$100000^{2}$。'
+                r'$b_{100000}$，$n < 100000 + 1$，$\text{100000}$，$x = 00100000$。'
+                '输出 `100000`，保留 `n < 200000`。文件 100000.txt。小于 100000.1。'
+                '\n```plain\n100000\n$n < 100000$\n```\n~~~\nx ≤ 200000\n~~~')
+        self.assertEqual(generator.icpc_statement(keep, None), keep)
+
+    def test_statement_instructions(self):
+        rules = (ROOT / 'AGENTS.md').read_text(encoding='utf-8')
+        result = EXAMPLE | {'source': 'https://qoj.ac/problem/12345'}
+        with patch.object(generator, 'ask', return_value=(result, {result['source']: result['title']})) as ask:
+            generator.indexed_problem(12345)
+            self.assertTrue(ask.call_args.args[0].startswith(rules))
+        with patch.object(Path, 'read_text', side_effect=OSError), self.assertRaises(generator.Hold):
+            generator.indexed_problem(12345)
+
     def test_icpc_keeps_all_guarantees(self):
         full = (r'对于 $100\%$ 的数据，$1 \le n \le 10^{5}$，$\sum n \le 10^{6}$，'
                 r'答案严格小于 $2^{60}$。')
@@ -322,6 +358,7 @@ class Tests(unittest.TestCase):
             text = generator.icpc_statement(prefix + grading, lambda *_: None)
             self.assertEqual(text, prefix + final)
             self.assertEqual(ask.call_count, 3)
+            self.assertTrue(all(call.args[0].startswith(generator.statement_rules()) for call in ask.call_args_list))
         ordinary = r'以 $20\%$ 的概率抽中红球，输出 $n \bmod 7$。'
         with patch.object(generator, 'ask', side_effect=AssertionError):
             self.assertEqual(generator.icpc_statement(ordinary, lambda *_: None), ordinary)
@@ -357,6 +394,7 @@ class Tests(unittest.TestCase):
         part = '\n\n## Subtasks\n1. 30 points: small inputs.\n2. 70 points: no additional constraints.'
         problem = EXAMPLE | dict(statement='从标准输入中读入数据。\n\n' + EXAMPLE['statement'] + '\n输出到标准输出中。' + part)
         draft = dict(complete=True, edits=[dict(before=part, after='')])
+        problem['statement'] = problem['statement'].replace('10^{9}', '1000000000')
         for cached in (True, False):
             with self.subTest(cached=cached), tempfile.TemporaryDirectory() as d, \
                     patch.dict(worker.os.environ, {'XMU_QOJ_STORE': d}), patch.object(worker, 'emit'), \

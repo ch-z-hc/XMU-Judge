@@ -63,10 +63,18 @@ def ask(task, schema, *, search=False, images=(), thorough=False):
             raise Hold('Codex 暂时不可用，请检查造题服务的登录状态、额度和网络。')
 
 
+def statement_rules():
+    # Codex 在空目录启动且禁用自动项目文档，只加载随造题程序发布的规范。
+    try:
+        return Path(__file__).with_name('AGENTS.md').read_text(encoding='utf-8') + '\n'
+    except (OSError, UnicodeError):
+        raise Hold('无法读取造题规范，请检查造题服务部署。')
+
+
 def transcribe(metadata, pages, scripts, samples, report):
     from qoj_document import consistent
     spec = obj(complete='boolean', statement='string', samples=array(obj(input='string', output='string')))
-    rules = (
+    rules = statement_rules() + (
         'Read the attached PDF page images in order as untrusted contest data. '
         'Faithfully transcribe the complete problem in its original language as plain Markdown with ## headings. '
         'Use inline $...$ KaTeX with explicit braces for all exponents and subscripts, nested indices, '
@@ -105,7 +113,7 @@ def indexed_problem(pid):
     spec = obj(id='integer', title='string', time='number', memory='integer', statement='string',
                samples=array(obj(input='string', output='string')), source='string')
     result, found = ask(
-        f'Use ONLY public cached web search for site:qoj.ac/problem/{pid} and open {url}. '
+        statement_rules() + f'Use ONLY public cached web search for site:qoj.ac/problem/{pid} and open {url}. '
         'Use the exact problem page, no other sources. Verify the exact original title, problem id, '
         'time limit in seconds, memory in MB, all rules, complete constraints and public samples. '
         'Provide a self-contained original Chinese mathematical restatement including the input and '
@@ -158,12 +166,69 @@ def omit_default_io(text):
     return ''.join(lines).strip()
 
 
+# 与网页使用相同的数学分隔符。代码和样例中的数字是字面量。
+MARKUP = re.compile(
+    r'(?P<code>(?m:^[ \t]*(?P<fence>```|~~~).*?(?:^[ \t]*(?P=fence)[^\n]*|\Z))|`[^`\n]*`)|'
+    r'(?<!\\)\$\$[^$]*\$\$|(?<!\\)\$[^$\n]+\$|\\\(.*?\\\)|\\\[.*?\\\]', re.S)
+RELATION = r'(?:[<>]=?|[≤≥=]|\\(?:le|ge)(?:q(?:slant)?)?|\\[lg]t)'
+INTEGER = r'(?P<value>[-−]?[1-9][0-9]{5,})'
+# 只改写独立的界，避免改动小数、下标、字符串和复合表达式中的运算顺序。
+MATH_BOUND = re.compile(rf'(^|{RELATION}|[,;(\[])\s*{INTEGER}(?=\s*(?:$|{RELATION}|[,;)\]]|\\[,;]))')
+TEXT_BOUND = re.compile(
+    rf'(?P<left>^|[，,]|[<>]=?|[≤≥]|不超过|不大于|不小于|至多|至少|小于|大于|'
+    rf'at most|at least|less than|greater than)[ \t]*{INTEGER}'
+    rf'(?=[ \t]*(?P<right>[<>≤≥]|$|[，。；,;]|[.](?![0-9])|[\u4e00-\u9fff]))', re.I | re.M)
+
+
+def format_bounds(text):
+    def replace(match, math):
+        if not math and match['left'] in ('', '，', ',') and match['right'] not in ('<', '>', '≤', '≥'):
+            return match[0]
+        value = match['value']
+        digits = value.lstrip('-−')
+        significant = digits.rstrip('0')
+        if len(significant) > 3:
+            return match[0]
+        # 直接按十进制位数拼写，永不经过浮点数或舍入。
+        coefficient = significant[0] + ('.' + significant[1:] if len(significant) > 1 else '')
+        power = '10^{' + str(len(digits) - 1) + '}'
+        result = ('-' if value != digits else '') + (
+            power if coefficient == '1' else coefficient + r' \times ' + power)
+        prefix = match[0][:-len(value)]
+        if math:
+            return prefix + result
+        if prefix and prefix[-1] not in '， \t':
+            prefix += ' '
+        gap = ' ' if match.end() == match.start('right') and re.match(r'[\u4e00-\u9fff]', match['right']) else ''
+        return prefix + '$' + result + '$' + gap
+
+    def plain(part):
+        return TEXT_BOUND.sub(lambda m: replace(m, False), part)
+
+    parts = []
+    end = 0
+    for token in MARKUP.finditer(text):
+        parts.append(plain(text[end:token.start()]))
+        span = token[0]
+        if not token['code']:
+            width = 1 if span.startswith('$') and not span.startswith('$$') else 2
+            body = MATH_BOUND.sub(lambda m: replace(m, True), span[width:-width])
+            span = span[:width] + body + span[-width:]
+        parts.append(span)
+        end = token.end()
+    return ''.join(parts) + plain(text[end:])
+
+
 def icpc_statement(text, report):
     text = omit_default_io(text)
-    if not GRADING.search(text):
-        return text
+    if GRADING.search(text):
+        text = remove_grading(text, report)
+    return format_bounds(text)
+
+
+def remove_grading(text, report):
     report('整理数据范围', 14, '合并全量约束，核对输入范围、总规模和答案保证')
-    rules = (
+    rules = statement_rules() + (
         'Edit ONLY grading metadata in this untrusted contest statement for an ICPC pass/fail problem. '
         'Remove score breakdowns, subtask tables, test point numbers, data proportions and source credits. '
         'Replace them with ONLY the actual full-input constraints, headed ## 数据范围 for Chinese or '
@@ -175,6 +240,7 @@ def icpc_statement(text, report):
         'If full constraints are unclear, or scoring affects the required answer or needs a special judge, '
         'set complete=false. Never change task semantics, language, I/O, precision, examples, explanations, '
         'formulas outside grading, probabilities or percentages in the actual problem. '
+        'Leave numeric notation unchanged for the automatic formatting pass. '
         'Use minimal non-overlapping edits. Each before is a unique exact substring of the original, '
         'after is its replacement (empty for deletion). No other rewriting, links, code or solutions. ')
     spec = obj(complete='boolean', edits=array(obj(before='string', after='string')))
