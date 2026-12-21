@@ -4,16 +4,46 @@
     const notice = document.getElementById('qoj-notice');
     const live = document.getElementById('qoj-live');
     let timer, loading = false, failures = 0;
-    function useFile() {
-        const box = document.querySelector('#qoj-account .qoj-use input');
-        if (box) box.disabled = document.getElementById('qoj-file').files.length > 0;
+    const file = document.getElementById('qoj-file');
+    const offline = document.getElementById('qoj-offline');
+    const fileToggle = document.querySelector('[data-file-toggle]');
+    const settings = () => document.getElementById('qoj-settings');
+    function updateMode() {
+        const account = document.getElementById('qoj-account');
+        const use = account.querySelector('.qoj-use input');
+        const supplied = file.files.length > 0;
+        fileToggle.querySelector('span').textContent = supplied ? '移除文件' : offline.hidden ? '补充题面' : '收起';
+        account.querySelector('.qoj-current').hidden = supplied;
+        const verify = account.querySelector(':scope > [data-window-start]');
+        if (verify) verify.hidden = supplied;
+        if (use) {
+            use.disabled = supplied;
+            account.querySelector('[data-authenticated]').hidden = !use.checked;
+            account.querySelector('[data-anonymous]').hidden = use.checked;
+        }
     }
-    document.getElementById('qoj-file').addEventListener('change', useFile);
+    function toggleFile(open) {
+        offline.hidden = !open;
+        fileToggle.setAttribute('aria-expanded', String(open));
+        if (!open) file.value = '';
+        updateMode();
+        if (open) file.focus();
+    }
+    fileToggle.addEventListener('click', () => toggleFile(offline.hidden));
+    file.addEventListener('change', updateMode);
+    document.addEventListener('change', event => {
+        if (event.target.matches('#qoj-account .qoj-use input')) updateMode();
+    });
     document.addEventListener('submit', event => {
         if ((event.submitter?.hasAttribute('data-unlink') ||
-            (event.target.id === 'qoj-bind' && document.getElementById('qoj-account').dataset.version)) &&
-            !confirm('将清除原绑定并取消使用该账号的未完成任务，确定继续吗？')) event.preventDefault();
+            (event.target.id === 'qoj-bind' && document.getElementById('qoj-account').dataset.password)) &&
+            !confirm('将清除原密码绑定，并取消使用该密码绑定的未完成任务，确定继续吗？')) event.preventDefault();
     });
+    document.addEventListener('close', event => {
+        if (event.target.id !== 'qoj-settings') return;
+        event.target.querySelector('#qoj-bind')?.reset();
+        if (event.target.querySelector('[data-window-unlink]')) event.target.querySelector('.qoj-password-option').open = false;
+    }, true);
     window.addEventListener('pagehide', () => document.getElementById('qoj-bind')?.reset());
     function updateAccount(fragment, force) {
         const current = document.getElementById('qoj-account');
@@ -27,11 +57,19 @@
         if (force || current.dataset.password !== next.dataset.password ||
             current.dataset.state !== next.dataset.state || current.dataset.retry !== next.dataset.retry ||
             current.dataset.checked !== next.dataset.checked) {
-            next.querySelector('details').open = current.querySelector('details').open;
+            const wasOpen = settings().open;
             const focused = current.contains(document.activeElement);
+            const oldChoice = current.querySelector('.qoj-use input');
+            const newChoice = next.querySelector('.qoj-use input');
+            if (oldChoice && newChoice && oldChoice.value === newChoice.value) newChoice.checked = oldChoice.checked;
+            if (!force) {
+                next.querySelector('.qoj-password-option').open = current.querySelector('.qoj-password-option').open;
+            }
+            if (wasOpen) settings().close();
             current.replaceWith(next);
-            useFile();
-            if (focused) next.querySelector('summary').focus({preventScroll:true});
+            updateMode();
+            if (focused) next.querySelector('[data-settings]').focus({preventScroll: true});
+            if (wasOpen && !force) settings().showModal();
         }
         return true;
     }
@@ -107,8 +145,7 @@
         if (!supply) return;
         const sources = document.getElementById('qoj-sources');
         sources.value = supply.dataset.supply;
-        document.getElementById('qoj-offline').open = true;
-        document.getElementById('qoj-file').focus();
+        toggleFile(true);
     });
     const dialog = document.getElementById('qoj-window');
     const output = document.getElementById('qoj-window-text');
@@ -212,9 +249,15 @@
         await refresh(true);
     }
     document.addEventListener('click', async event => {
-        if (event.target.closest('[data-window-start]')) await openWindow();
+        if (event.target.closest('[data-settings]')) settings().showModal();
+        if (event.target.closest('[data-settings-close]')) settings().close();
+        if (event.target.closest('[data-window-start]')) {
+            settings().close();
+            await openWindow();
+        }
         if (event.target.closest('[data-window-unlink]') &&
             confirm('将关闭服务器上的浏览器并取消使用该网页会话的未完成任务，确定解除吗？')) {
+            settings().close();
             try {
                 await action('unlink', document.getElementById('qoj-account').dataset.version);
                 await refreshAccount();
@@ -231,7 +274,8 @@
     });
     document.addEventListener('visibilitychange', () => schedule(0));
     window.addEventListener('pageshow', event => { if (event.persisted) schedule(0); });
-    useFile();
+    updateMode();
+    if (settings().hasAttribute('data-open')) settings().showModal();
     const {active, checking} = box.querySelector('[data-active]').dataset;
     schedule(Number(active) || Number(checking) ? 900 : 20000);
 })();

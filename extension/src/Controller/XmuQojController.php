@@ -29,7 +29,7 @@ final class XmuQojController extends AbstractController
             $action = (string)$form->get('action');
             $accounts->change($this->getUser()->getUserid(), $action, (string)$form->get('qoj_username'), $password);
             if ($action === 'unlink') {
-                $this->addFlash('success', '已清除本地绑定和登录会话。');
+                $this->addFlash('success', '已解除密码绑定。');
             }
         } catch (DomainException $e) {
             $this->addFlash('danger', $e->getMessage());

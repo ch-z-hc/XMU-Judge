@@ -19,25 +19,28 @@
     <tr id="job-{{ job.id }}" data-revision="{{ job.updated_at }}-{{ job.percent }}-{{ job.state }}-{{ worker and worker.online ? 1 : 0 }}-{{ account.state|default('') }}-{{ account.version|default('') }}" data-state="{{ job.state }}">
       <td class="qoj-source">
         <a href="https://qoj.ac/{{ job.source }}" target="_blank" rel="noopener noreferrer">{{ isProblem ? 'QOJ' : '比赛' }} {{ number }} <i class="external alternate small icon" aria-hidden="true"></i></a>
-        {% if job.title %}<div>{{ job.title }}</div>{% endif %}
+        {% if job.title %}<span>{{ job.title }}</span>{% endif %}
         <small>任务 #{{ job.id }}{% if job.parentid %}，来自任务 #{{ job.parentid }}{% endif %}{% if job.account_version %}，使用账号{% endif %}</small>
       </td>
       <td class="qoj-stage">
         <div class="qoj-label">
           <div><strong>{{ job.stage }}</strong>{% if job.state == 'running' and worker and worker.online %}
             <small data-elapsed="{{ job.elapsed }}">已用 {{ job.elapsed }} 秒</small>{% endif %}</div>
-          {% if busy or job.state == 'done' %}<span>{{ job.percent }}%</span>{% endif %}
+          {% if job.state in ['running', 'queued'] %}<span>{{ job.percent }}%</span>{% endif %}
         </div>
         {% if busy and job.state != 'waiting' %}<progress max="100" value="{{ job.percent }}" aria-label="{{ job.source }} {{ job.stage }}"></progress>{% endif %}
-        {% if job.detail %}<div class="qoj-detail">{{ job.detail }}</div>{% endif %}
-        {% if job.history %}
+        {% if job.detail and job.state != 'done' %}<div class="qoj-detail">{{ job.detail }}</div>{% endif %}
+        {% if job.history or (job.state == 'done' and job.detail) %}
           <details id="history-{{ job.id }}">
             <summary>查看过程</summary>
-            <ol>{% for entry in job.history %}<li><time>{{ entry.time }}</time> {{ entry.stage }}{% if entry.detail %}，{{ entry.detail }}{% endif %}</li>{% endfor %}</ol>
+            {% if job.state == 'done' and job.detail %}<div class="qoj-detail">{{ job.detail }}</div>{% endif %}
+            {% if job.history %}
+              <ol>{% for entry in job.history %}<li><time>{{ entry.time }}</time> {{ entry.stage }}{% if entry.detail %}，{{ entry.detail }}{% endif %}</li>{% endfor %}</ol>
+            {% endif %}
           </details>
         {% endif %}
       </td>
-      <td class="qoj-time"><time datetime="{{ job.updated_at|replace({' ':'T'}) }}">{{ job.updated_at|slice(5) }}</time></td>
+      <td class="qoj-time"><time datetime="{{ job.updated_at|replace({' ':'T'}) }}" title="{{ job.updated_at }}">{{ job.updated_at|slice(5,11) }}</time></td>
       <td class="qoj-options right aligned">
         {% if job.probid %}
           <a href="{{ path('xmu_problemset_show', {pid:job.probid}) }}">查看 #{{ job.probid }}</a>
