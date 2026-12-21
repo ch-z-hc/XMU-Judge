@@ -30,22 +30,8 @@ CREATE TABLE IF NOT EXISTS xmu_qoj_worker (
     status VARCHAR(120) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 老任务仍按匿名模式运行。账号换绑后不能用新身份继续旧任务。
+-- 旧任务保持原身份，网页解绑后不得自动使用其他账号。
 ALTER TABLE xmu_qoj_job ADD COLUMN IF NOT EXISTS account_version CHAR(32) NULL;
-ALTER TABLE xmu_qoj_worker ADD COLUMN IF NOT EXISTS public_key BINARY(32) NULL;
-
-CREATE TABLE IF NOT EXISTS xmu_qoj_account (
-    userid INT UNSIGNED NOT NULL PRIMARY KEY,
-    version CHAR(32) NOT NULL,
-    sealed BLOB NOT NULL,
-    hint VARCHAR(12) NOT NULL,
-    state VARCHAR(20) NOT NULL,
-    requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    checked_at DATETIME NULL,
-    retry_at DATETIME NULL,
-    INDEX pending(state, requested_at),
-    CONSTRAINT xmu_qoj_account_owner FOREIGN KEY (userid) REFERENCES `user`(userid) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 网页会话只保留随机版本和该版本下的身份摘要。浏览器资料位于实例私有的临时文件系统。
 CREATE TABLE IF NOT EXISTS xmu_qoj_web (

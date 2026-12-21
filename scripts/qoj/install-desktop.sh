@@ -6,10 +6,11 @@ cd "$(dirname "$0")/../.."
 root=/usr/local/lib/xmu-judge-qoj-desktop
 mod=scripts/qoj
 con=extension/resources/qoj/connector
-driver=/usr/local/lib/xmu-judge-qoj-browser/playwright/driver
-[[ $EUID != 0 && $(uname -m) == x86_64 && -x "$driver/node" && ! -e "$root" ]]
+[[ $EUID != 0 && $(uname -m) == x86_64 && ! -e "$root" ]]
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
+python3 -IB "$mod/install-browser.py" "$work/tool"
+driver="$work/tool/playwright/driver"
 export PLAYWRIGHT_BROWSERS_PATH="$work/pw"
 "$driver/node" "$driver/package/cli.js" install chromium --no-shell
 chrome=("$work"/pw/chromium-*/chrome-linux64)

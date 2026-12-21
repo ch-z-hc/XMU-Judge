@@ -1,8 +1,8 @@
 [Unit]
 Description=XMU Judge 自动造题
 After=xmu-judge-db.service xmu-judge-qoj-run.socket network-online.target
-After=xmu-judge-qoj-browser.socket xmu-judge-qoj-pdf.socket
-Wants=xmu-judge-qoj-browser.socket xmu-judge-qoj-pdf.socket
+After=xmu-judge-qoj-desktop.service xmu-judge-qoj-pdf.socket
+Wants=xmu-judge-qoj-desktop.service xmu-judge-qoj-pdf.socket
 Requires=xmu-judge-db.service xmu-judge-qoj-run.socket
 PartOf=xmu-judge.target
 

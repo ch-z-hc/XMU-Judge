@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuProblemArchive, XmuQojAccount, XmuQojJobs};
+use App\Service\{XmuProblemArchive, XmuQojDesktop, XmuQojJobs};
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -23,7 +23,7 @@ final class XmuQojCommand extends Command
         private readonly EntityManagerInterface $em,
         private readonly XmuProblemArchive $archive,
         private readonly XmuQojJobs $jobs,
-        private readonly XmuQojAccount $accounts,
+        private readonly XmuQojDesktop $desktop,
     ) {
         parent::__construct();
     }
@@ -45,7 +45,6 @@ final class XmuQojCommand extends Command
             return Command::FAILURE;
         }
         try {
-            $this->accounts->initialize();
             $this->db->executeStatement("UPDATE xmu_qoj_job SET state='queued',stage='等待恢复',detail='',percent=0
                 WHERE state='running'");
             $nextBeat = 0;
@@ -55,9 +54,6 @@ final class XmuQojCommand extends Command
                 if (time() >= $nextBeat) {
                     $this->heartbeat($busy ? '比赛期间暂停领取新任务' : '造题服务在线');
                     $nextBeat = time() + 9;
-                }
-                if ($this->accounts->verifyNext($this->jobs)) {
-                    continue;
                 }
                 $job = $busy ? false : $this->db->fetchAssociative("SELECT * FROM xmu_qoj_job WHERE state='queued' ORDER BY id LIMIT 1");
                 if ($job && $this->db->executeStatement("UPDATE xmu_qoj_job SET state='running', stage='正在启动',
@@ -110,12 +106,12 @@ final class XmuQojCommand extends Command
             $this->db->executeStatement("UPDATE xmu_qoj_job SET stage='登录后拉取题面',percent=3,updated_at=NOW()
                 WHERE id=? AND state='running'", [$job['id']]);
             try {
-                $input += $this->accounts->page($uid, $job['account_version'], $job['source']);
+                $input += $this->desktop->page($uid, $job['account_version'], $job['source']);
             } catch (DomainException $e) {
                 $this->db->transactional(function () use ($uid, $job, $e) {
                     $this->db->fetchOne('SELECT userid FROM user WHERE userid=? FOR UPDATE', [$uid]);
                     if (str_starts_with($job['account_version'], 'w')) {
-                        $account = $this->accounts->selected($uid, null);
+                        $account = $this->desktop->view($uid);
                         if ($account && $account['version'] === $job['account_version'] && !$account['live']) {
                             $this->finish($job, 'waiting', '等待网页验证', '用原 QOJ 账号验证后，任务将自动继续。');
                             return;
@@ -201,9 +197,9 @@ final class XmuQojCommand extends Command
                 if (!$this->jobs->authorized($uid)) {
                     $this->finish($job, 'blocked', '无导入权限', '已停止入库。');
                 } elseif (isset($result['login']) && !$job['account_version'] && !$job['payload']) {
-                    $account = $this->accounts->selected($uid, null);
+                    $account = $this->desktop->view($uid);
                     if ($account && $account['live']) {
-                        $this->finish($job, 'blocked', '需要登录', 'QOJ 要求登录，请用账号重试。');
+                        $this->finish($job, 'blocked', '需要登录', 'QOJ 要求登录，请用网页会话重试。');
                     } else {
                         $this->db->update('xmu_qoj_job', ['account_version' => $account['version'] ?? null], ['id' => $job['id']]);
                         $this->finish($job, 'waiting', '等待网页验证', 'QOJ 要求登录，完成网页验证后将自动继续。');

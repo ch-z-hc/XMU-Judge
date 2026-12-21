@@ -2,7 +2,7 @@
 
 namespace App\Controller;
 
-use App\Service\{XmuQojAccount, XmuQojDesktop, XmuQojJobs};
+use App\Service\{XmuQojDesktop, XmuQojJobs};
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\{Cookie, File\UploadedFile, Request, Response};
@@ -12,33 +12,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_JURY')]
 final class XmuQojController extends AbstractController
 {
-    #[Route('/public/p/qoj/account', name: 'xmu_qoj_account', methods: ['POST'])]
-    public function account(Request $request, XmuQojAccount $accounts): Response
-    {
-        $form = $request->request;
-        $password = (string)$form->get('qoj_password');
-        $form->remove('qoj_password');
-        unset($_POST['qoj_password']);
-        $loopback = in_array($request->getClientIp(), ['127.0.0.1', '::1'], true)
-            && in_array($request->getHost(), ['127.0.0.1', 'localhost', '[::1]'], true);
-        if ((!$request->isSecure() && !$loopback)
-            || !$this->isCsrfTokenValid('qoj-account', (string)$form->get('_token'))) {
-            throw $this->createAccessDeniedException();
-        }
-        try {
-            $action = (string)$form->get('action');
-            $accounts->change($this->getUser()->getUserid(), $action, (string)$form->get('qoj_username'), $password);
-            if ($action === 'unlink') {
-                $this->addFlash('success', '已解除密码绑定。');
-            }
-        } catch (DomainException $e) {
-            $this->addFlash('danger', $e->getMessage());
-        } finally {
-            unset($password);
-        }
-        return $this->redirectToRoute('xmu_problemset_qoj', ['account' => 1], 303);
-    }
-
     #[Route('/public/p/qoj/session', name: 'xmu_qoj_session', methods: ['POST'])]
     public function session(Request $request, XmuQojJobs $jobs, XmuQojDesktop $desktop): Response
     {
@@ -112,7 +85,7 @@ final class XmuQojController extends AbstractController
         $part = $request->isMethod('GET') && $request->query->getBoolean('progress');
         $view = $part ? '_qoj_jobs' : 'qoj';
         $response = $this->render("xmu/problemset/$view.html.twig", $params + [
-            'sources' => $text, 'partial' => $part, 'openAccount' => $request->query->getBoolean('account'),
+            'sources' => $text, 'partial' => $part,
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         if ($part) {

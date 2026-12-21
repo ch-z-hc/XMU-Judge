@@ -34,17 +34,6 @@
     document.addEventListener('change', event => {
         if (event.target.matches('#qoj-account .qoj-use input')) updateMode();
     });
-    document.addEventListener('submit', event => {
-        if ((event.submitter?.hasAttribute('data-unlink') ||
-            (event.target.id === 'qoj-bind' && document.getElementById('qoj-account').dataset.password)) &&
-            !confirm('将清除原密码绑定，并取消使用该密码绑定的未完成任务，确定继续吗？')) event.preventDefault();
-    });
-    document.addEventListener('close', event => {
-        if (event.target.id !== 'qoj-settings') return;
-        event.target.querySelector('#qoj-bind')?.reset();
-        if (event.target.querySelector('[data-window-unlink]')) event.target.querySelector('.qoj-password-option').open = false;
-    }, true);
-    window.addEventListener('pagehide', () => document.getElementById('qoj-bind')?.reset());
     function updateAccount(fragment, force) {
         const current = document.getElementById('qoj-account');
         const template = fragment.querySelector('#qoj-account-update');
@@ -54,22 +43,17 @@
             notice.textContent = 'QOJ 账号绑定已变化，请刷新页面。';
             return false;
         }
-        if (force || current.dataset.password !== next.dataset.password ||
-            current.dataset.state !== next.dataset.state || current.dataset.retry !== next.dataset.retry ||
-            current.dataset.checked !== next.dataset.checked) {
-            const wasOpen = settings().open;
+        if (force || current.dataset.state !== next.dataset.state || current.dataset.checked !== next.dataset.checked) {
+            const wasOpen = settings()?.open;
             const focused = current.contains(document.activeElement);
             const oldChoice = current.querySelector('.qoj-use input');
             const newChoice = next.querySelector('.qoj-use input');
             if (oldChoice && newChoice && oldChoice.value === newChoice.value) newChoice.checked = oldChoice.checked;
-            if (!force) {
-                next.querySelector('.qoj-password-option').open = current.querySelector('.qoj-password-option').open;
-            }
             if (wasOpen) settings().close();
             current.replaceWith(next);
             updateMode();
-            if (focused) next.querySelector('[data-settings]').focus({preventScroll: true});
-            if (wasOpen && !force) settings().showModal();
+            if (focused) next.querySelector('[data-settings], [data-window-start]')?.focus({preventScroll: true});
+            if (wasOpen && !force) settings()?.showModal();
         }
         return true;
     }
@@ -98,7 +82,7 @@
             const fragment = document.createElement('template');
             fragment.innerHTML = await result.text();
             const accountOK = updateAccount(fragment.content, force);
-            const {active, checking} = fragment.content.querySelector('[data-active]').dataset;
+            const {active} = fragment.content.querySelector('[data-active]').dataset;
             const tbody = box.querySelector('tbody');
             const incoming = fragment.content.querySelector('tbody');
             // 保留未变化的行和按钮焦点，展开过程时仍可看见新进度。
@@ -130,7 +114,7 @@
             if (live.textContent !== summary) live.textContent = summary;
             failures = 0;
             notice.hidden = accountOK;
-            schedule(Number(active) || Number(checking) ? 1200 : 20000);
+            schedule(Number(active) ? 1200 : 20000);
         } catch {
             notice.textContent = '进度更新中断，正在重连。若登录已过期，请重新登录。';
             notice.hidden = false;
@@ -252,7 +236,7 @@
         if (event.target.closest('[data-settings]')) settings().showModal();
         if (event.target.closest('[data-settings-close]')) settings().close();
         if (event.target.closest('[data-window-start]')) {
-            settings().close();
+            settings()?.close();
             await openWindow();
         }
         if (event.target.closest('[data-window-unlink]') &&
@@ -275,7 +259,6 @@
     document.addEventListener('visibilitychange', () => schedule(0));
     window.addEventListener('pageshow', event => { if (event.persisted) schedule(0); });
     updateMode();
-    if (settings().hasAttribute('data-open')) settings().showModal();
-    const {active, checking} = box.querySelector('[data-active]').dataset;
-    schedule(Number(active) || Number(checking) ? 900 : 20000);
+    const {active} = box.querySelector('[data-active]').dataset;
+    schedule(Number(active) ? 900 : 20000);
 })();

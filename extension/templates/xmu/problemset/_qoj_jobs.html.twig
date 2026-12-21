@@ -1,7 +1,7 @@
 {% if partial %}
   <template id="qoj-account-update">{% include 'xmu/problemset/_qoj_account.html.twig' %}</template>
 {% endif %}
-<div class="xmu-page-heading" data-active="{{ active }}" data-checking="{{ passwordAccount and passwordAccount.state in ['queued','checking'] ? '1' : '0' }}">
+<div class="xmu-page-heading" data-active="{{ active }}">
   <h2 class="ui small header">造题进度{% if active %}（{{ active }} 项待完成）{% endif %}</h2>
   <span class="qoj-worker">
     {% if not worker or not worker.online %}<i class="warning sign orange icon" aria-hidden="true"></i>造题服务未连接
@@ -52,7 +52,7 @@
             <input type="hidden" name="id" value="{{ job.id }}">
             <input type="hidden" name="action" value="{{ busy ? 'cancel' : 'retry' }}">
             {% if not busy and account and account.state == 'ready' and not job.uploaded and account.version != job.account_version %}
-              <button type="submit" name="account_version" value="{{ account.version }}" class="ui mini button">用账号重试</button>
+              <button type="submit" name="account_version" value="{{ account.version }}" class="ui mini button">用网页会话重试</button>
             {% endif %}
             {% if busy or not job.account_version or (account and account.version == job.account_version and account.state == 'ready') %}
               <button type="submit" value="{{ busy ? 'cancel' : 'retry' }}" class="ui mini button">{{ busy ? '取消' : '重试' }}</button>

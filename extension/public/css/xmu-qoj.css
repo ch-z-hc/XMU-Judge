@@ -45,15 +45,8 @@
 .xmu-qoj #qoj-settings [data-settings-close] i.icon { margin: 0; }
 .xmu-qoj .qoj-account-tools { gap: .55rem .8rem; }
 .xmu-qoj #qoj-settings .qoj-account-tools .red.button { margin-inline-start: auto; }
-.xmu-qoj .qoj-password-option { margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid #e1e6eb; }
-.xmu-qoj .qoj-password-option summary { cursor: pointer; color: #1678bb; width: fit-content; }
 .xmu-qoj .qoj-use { display: flex; align-items: center; gap: .55rem; margin-top: .9rem; width: fit-content; cursor: pointer; }
 .xmu-qoj .qoj-use input { accent-color: #2185d0; }
-.xmu-qoj .qoj-replace { margin-top: .9em; }
-.xmu-qoj .qoj-credentials { display: grid; gap: .9rem; margin-top: 1rem; }
-.xmu-qoj #qoj-bind .field { margin: 0; min-width: 0; }
-.xmu-qoj #qoj-bind .button { justify-self: start; }
-.xmu-qoj #qoj-bind input { width: 100%; min-width: 0; box-sizing: border-box; }
 .xmu-qoj .ui.form textarea { min-height: 6.6rem; resize: vertical; }
 .xmu-qoj #qoj-sources::placeholder { color: #738295; opacity: 1; }
 .xmu-qoj #qoj-progress { margin-top: 2.3rem; }

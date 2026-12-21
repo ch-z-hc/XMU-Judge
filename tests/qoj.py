@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[1] / 'extension/resources/qoj'
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parents[2] / 'scripts/qoj'))
 
-import browser
 import generator
 import qoj_document
 import render
@@ -70,6 +69,12 @@ class DesktopTests(unittest.IsolatedAsyncioTestCase):
     async def call(self, op, **args):
         return await self.d.control({**self.base, 'op': op, **args})
 
+    async def test_reject_legacy_version(self):
+        for op in ('start', 'alive', 'read'):
+            reply = await self.call(op, version='a' * 32, source='problem/1')
+            self.assertEqual(reply['status'], 'invalid')
+        self.assertEqual((await self.call('ping'))['status'], 'open')
+
     async def test_window(self):
         for params in [{'owner': 'c' * 64}, {'uid': 2}, {'version': 'w' + 'c' * 31}]:
             for op in ('ping', 'finish', 'cancel'):
@@ -114,65 +119,7 @@ class DesktopTests(unittest.IsolatedAsyncioTestCase):
 
 
 class Tests(unittest.TestCase):
-    def test_account_statuses(self):
-        for code, html, expected in [(403, '<title>Just a moment...</title>', 'challenge'),
-                                     (429, '', 'limited'), (403, '', 'denied'), (502, '', 'unavailable')]:
-            with self.assertRaises(browser.Stop) as problem:
-                browser.check(code, html, {})
-            self.assertEqual(problem.exception.result['status'], expected)
-        page = '<a href="/logout?test"></a><a href="/user/profile/example"></a>'
-        self.assertTrue(browser.Navigation(page, 'example').signed)
-        self.assertFalse(browser.Navigation(page, 'other').signed)
-        self.assertFalse(browser.Navigation(page + '<input type="password">', 'example').signed)
-
-    def test_account_transport(self):
-        for url in ['https://qoj.ac.invalid/login', 'http://qoj.ac/login', 'https://qoj.ac/submit']:
-            route = Mock()
-            route.request.url, route.request.method = url, 'POST'
-            browser.allow(route)
-            route.abort.assert_called_once()
-            route.fetch.assert_not_called()
-        route = Mock()
-        route.request.url, route.request.method, route.request.redirected_from = browser.LOGIN, 'POST', None
-        route.fetch.return_value.status = 307
-        browser.allow(route)
-        route.fetch.assert_called_once_with(max_redirects=0, timeout=10000)
-        route.abort.assert_called_once()
-
-    def test_login_challenge_before_address_and_form(self):
-        route, page = Mock(), Mock()
-        route.request.url, route.request.method, route.request.redirected_from = browser.LOGIN, 'GET', None
-        response = route.fetch.return_value
-        response.status = 403
-        response.headers = {'cf-mitigated': 'challenge', 'retry-after': '1800', 'set-cookie': 'unused'}
-        browser.allow(route)
-        route.fulfill.assert_called_once_with(status=403, content_type='text/html', body='',
-                                             headers={'cf-mitigated': 'challenge', 'retry-after': '1800'})
-        page.url = browser.LOGIN + '?verification'
-        page.goto.return_value = response
-        response.text.return_value = ''
-        with self.assertRaises(browser.Stop) as error:
-            browser.login_form(page)
-        self.assertEqual(error.exception.result, {'status': 'challenge', 'retry': 1800})
-        page.locator.assert_not_called()
-        response.status, response.headers = 200, {}
-        with self.assertRaises(browser.Stop) as error:
-            browser.login_form(page)
-        self.assertEqual(error.exception.result['status'], 'unsupported')
-        page.locator.assert_not_called()
-
-    def test_session_reuse_and_expiry(self):
-        client = Mock()
-        client.cookies.return_value = [{'domain':'qoj.ac'}, {'domain':'other.invalid'}]
-        data = dict(name='example', cookies=[{}], source='problem/3')
-        with patch.object(browser, 'read', return_value='ok'), patch.object(browser, 'login') as login:
-            self.assertEqual(browser.run(client, data)['cookies'], [{'domain':'qoj.ac'}])
-            login.assert_not_called()
-        with patch.object(browser, 'read', return_value=None), patch.object(browser, 'login') as login:
-            with self.assertRaises(browser.Stop) as problem:
-                browser.run(client, data)
-            login.assert_called_once()
-            self.assertEqual(problem.exception.result['status'], 'expired')
+    def test_web_login_page_never_falls_back_to_public(self):
         with patch.object(sources, 'fetch', side_effect=AssertionError), \
                 patch.object(sources, 'indexed_problem', side_effect=AssertionError):
             with self.assertRaises(generator.Hold):

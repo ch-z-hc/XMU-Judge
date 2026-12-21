@@ -7,7 +7,7 @@ use DomainException;
 
 final class XmuQojJobs
 {
-    public function __construct(private readonly Connection $db, private readonly XmuQojAccount $accounts) {}
+    public function __construct(private readonly Connection $db, private readonly XmuQojDesktop $desktop) {}
 
     /** @return list<string> */
     public static function sources(string $text): array
@@ -49,7 +49,7 @@ final class XmuQojJobs
         return $this->db->transactional(function () use ($uid, $sources, $payload, $parent, $version) {
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
             if ($version !== null) {
-                $this->accounts->requireReady($uid, $version);
+                $this->desktop->requireReady($uid, $version);
             }
             $active = $this->db->fetchFirstColumn("SELECT source FROM xmu_qoj_job WHERE userid = ? AND state IN ('queued','running','waiting')", [$uid]);
             $new = array_diff($sources, $active);
@@ -83,7 +83,7 @@ final class XmuQojJobs
             }
             $version = $job['uploaded'] ? null : ($version ?? $job['account_version']);
             if ($version !== null) {
-                $this->accounts->requireReady($uid, $version);
+                $this->desktop->requireReady($uid, $version);
             }
             $this->db->executeStatement("UPDATE xmu_qoj_job SET state='queued', stage='排队中', percent=0,
                 detail='', history=NULL, account_version=?, updated_at=NOW() WHERE id=?", [$version, $id]);
@@ -105,8 +105,7 @@ final class XmuQojJobs
         foreach ($jobs as &$row) {
             $row['history'] = json_decode($row['history'] ?? '[]', true);
         }
-        $passwordAccount = $this->accounts->view($uid);
-        $account = $this->accounts->selected($uid, $passwordAccount);
-        return compact('jobs', 'active', 'worker', 'page', 'more', 'account', 'passwordAccount');
+        $account = $this->desktop->view($uid);
+        return compact('jobs', 'active', 'worker', 'page', 'more', 'account');
     }
 }

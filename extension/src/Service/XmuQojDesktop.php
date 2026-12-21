@@ -77,6 +77,7 @@ final class XmuQojDesktop
         $web['live'] = $web['live'] && ($this->request([
             'op' => 'alive', 'uid' => $uid, 'version' => $web['version'],
         ])['status'] ?? '') === 'ready';
+        $web['state'] = $web['live'] ? 'ready' : 'expired';
         return $web;
     }
 
@@ -150,8 +151,23 @@ final class XmuQojDesktop
         return ['status' => 'ready', 'resumed' => $count];
     }
 
+    public function requireReady(int $uid, string $version): void
+    {
+        if (!preg_match('/\Aw[0-9a-f]{31}\z/', $version)) {
+            throw new DomainException('请使用网页验证后重试。');
+        }
+        $web = $this->view($uid);
+        if (!$web || !$web['live'] || $web['version'] !== $version) {
+            throw new DomainException('网页验证已失效，请用原账号重新验证。');
+        }
+    }
+
     public function page(int $uid, string $version, string $source): array
     {
+        if (!preg_match('~\A(?:contest|problem)/[1-9][0-9]{0,7}\z~', $source)) {
+            throw new DomainException('无效的 QOJ 来源。');
+        }
+        $this->requireReady($uid, $version);
         $reply = $this->request(compact('uid', 'version', 'source') + ['op' => 'read']);
         if (($reply['status'] ?? '') !== 'ok') {
             throw self::error($reply);
