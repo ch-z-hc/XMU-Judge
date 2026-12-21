@@ -334,6 +334,31 @@ def check(page, root):
         assert page.request.get(root + '/seasons?year=' + str(year)).status == 404
     visit('/login?contests=1')
     assert page.title() == '登录'
+    if page.evaluate("'onpagereveal' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches"):
+        page.add_init_script("""addEventListener('pagereveal', ({viewTransition}) => {
+            window.authTransition = viewTransition?.ready.then(() => true, () => false);
+        }, {once: true})""")
+
+        def switch_form(selector, animated=True):
+            link = page.locator(selector)
+            target = link.get_attribute('href')
+            link.press('Enter')
+            page.wait_for_url(root + target)
+            panel = page.locator('main.xmu-compact .ui.segment').last
+            panel.wait_for()
+            assert bool(page.evaluate('window.authTransition')) == animated, target
+            assert panel.evaluate("el => getComputedStyle(el).viewTransitionName !== 'none'") == animated, target
+
+        register = '#menuDefault a[href^="/register"]'
+        if page.locator(register).count():
+            switch_form(register)
+            if page.locator('main nav a[href="/register/team"]').count():
+                switch_form('main nav a[href="/register/team"]')
+            switch_form('#menuDefault a[href^="/login"]')
+        switch_form('main a[href="/forgot-password"]')
+        page.emulate_media(reduced_motion='reduce')
+        switch_form('main a[href="/login"]', animated=False)
+        page.emulate_media(reduced_motion='null')
     visit('/p')
     assert page.title() == '题库'
     rows = page.locator('[data-xmu-prob-row]')

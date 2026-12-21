@@ -5,6 +5,30 @@
 @media (max-width: 575.98px) {
     .xmu-registration .ui.segment { padding: 1rem; }
 }
+@media (prefers-reduced-motion: no-preference) {
+    .xmu-registration.xmu-compact .ui.segment:has(> h1, > nav) { view-transition-name: xmu-auth-panel; }
+    .xmu-registration.xmu-compact .registration-return { view-transition-name: xmu-auth-links; }
+    ::view-transition-old(root) { animation-duration: .065s; }
+    ::view-transition-new(xmu-register-tabs):only-child,
+    ::view-transition-new(xmu-register-indicator):only-child,
+    ::view-transition-new(xmu-auth-panel),
+    ::view-transition-new(xmu-auth-links) {
+        animation-delay: .04s;
+        animation-duration: .13s;
+    }
+    /* 只让边框随高度伸缩，输入框和文字保持原尺寸并从顶部对齐。 */
+    ::view-transition-image-pair(xmu-auth-panel) {
+        overflow: clip;
+        border-radius: .285714rem;
+        box-shadow: inset 0 0 0 1px rgba(34, 36, 38, .15), 0 1px 2px rgba(34, 36, 38, .15);
+    }
+    ::view-transition-old(xmu-auth-panel),
+    ::view-transition-new(xmu-auth-panel) {
+        margin: 0;
+        height: auto;
+        clip-path: inset(1px);
+    }
+}
 .xmu-email .xmu-code-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

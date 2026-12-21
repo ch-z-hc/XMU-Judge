@@ -25,10 +25,11 @@ html:has(body > .xmu-loj-header) { scrollbar-gutter: stable; }
 #menuDefault.xmu-loj-menu a.item:not(.header) {
     transition: color .15s ease, background-color .15s ease;
 }
-#menuDefault.xmu-loj-menu .xmu-account > .item.active {
+#menuDefault.xmu-loj-menu .xmu-account > details.item.active {
     color: #1678c2;
     box-shadow: inset 0 -2px 0 #2185d0;
 }
+#menuDefault.xmu-loj-menu .xmu-account > a.item.active,
 #menuDefault.xmu-loj-menu > .ui.container > a.item.active:not(.header) {
     color: #1678c2;
     &::after {
@@ -45,9 +46,21 @@ html:has(body > .xmu-loj-header) { scrollbar-gutter: stable; }
     #menuDefault.xmu-loj-menu > .ui.container > a.item.active:not(.header)::after {
         view-transition-name: xmu-indicator;
     }
+    #menuDefault.xmu-loj-menu .xmu-account > a.item.active::after {
+        view-transition-name: xmu-account-indicator;
+    }
     ::view-transition-group(root) { animation-duration: .15s; }
     ::view-transition-group(xmu-menu) { animation-duration: .12s; }
-    ::view-transition-group(xmu-indicator) {
+    ::view-transition-old(xmu-auth-panel),
+    ::view-transition-old(xmu-auth-links),
+    ::view-transition-old(xmu-register-tabs):only-child,
+    ::view-transition-old(xmu-register-indicator):only-child { animation-duration: .065s; }
+    ::view-transition-group(xmu-auth-panel),
+    ::view-transition-group(xmu-auth-links),
+    ::view-transition-group(xmu-register-tabs),
+    ::view-transition-group(xmu-indicator),
+    ::view-transition-group(xmu-account-indicator),
+    ::view-transition-group(xmu-register-indicator) {
         animation-duration: .17s;
         animation-timing-function: cubic-bezier(.2, .65, .32, 1);
     }

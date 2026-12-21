@@ -74,12 +74,19 @@
             toggle(field.type === 'password');
         });
         field.form.addEventListener('submit', () => toggle(false));
+        window.addEventListener('pageswap', () => toggle(false));
         window.addEventListener('pagehide', () => toggle(false));
         wrapper.append(button);
     }
 
     const send = document.getElementById('send-code');
     if (!send) return;
+    // 浏览器后退时也可能回填明文验证码。
+    const protectCode = event => {
+        if (document.getElementById('mail-code').value) event.viewTransition?.skipTransition();
+    };
+    window.addEventListener('pageswap', protectCode);
+    window.addEventListener('pagereveal', protectCode);
     const address = document.getElementById('mail-address');
     const confirm = document.getElementById('confirm-code');
     send.addEventListener('click', event => {
