@@ -3,7 +3,7 @@
 namespace App\EventListener;
 
 use App\Entity\User;
-use App\Service\{DOMJudgeService, XmuPractice};
+use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice};
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -17,6 +17,7 @@ final class XmuSubmissionAccessListener
     public function __construct(
         private readonly DOMJudgeService $dj,
         private readonly XmuPractice $practice,
+        private readonly XmuContestRegistration $registration,
         private readonly AuthorizationCheckerInterface $auth,
     ) {}
 
@@ -50,6 +51,7 @@ final class XmuSubmissionAccessListener
         $team = $user instanceof User ? $user->getTeam() : null;
         $myTeamId = $team?->getTeamid();
         $myTeamExt = $team?->getExternalid();
+        $liveCids = $myTeamId !== null ? $this->registration->registeredLiveContestIds($myTeamId) : [];
 
         if ($isPublicSub) {
             if ($route === 'public_submissions_data') {
@@ -59,23 +61,33 @@ final class XmuSubmissionAccessListener
             if ($myTeamExt === null || !is_string($requestedTeam) || $requestedTeam !== $myTeamExt) {
                 throw new AccessDeniedException(self::DENIED_MESSAGE);
             }
+            if ($liveCids !== []) {
+                $cid = $request->query->getInt('cid') ?: $this->dj->getCurrentContest(onlyPublic: true)?->getCid();
+                if ($cid === null || !in_array($cid, $liveCids, true)) {
+                    throw new AccessDeniedException(self::DENIED_MESSAGE);
+                }
+            }
             return;
         }
 
         if ($isTeamSub) {
             $submitId = (int)$request->attributes->get('submitId');
-            $owner = $this->practice->submissionTeamId($submitId);
-            if ($myTeamId === null || ($owner !== null && $owner !== $myTeamId)) {
+            $meta = $this->practice->submissionMeta($submitId);
+            if ($myTeamId === null || ($meta !== null && $meta['teamid'] !== $myTeamId)) {
+                throw new AccessDeniedException(self::DENIED_MESSAGE);
+            }
+            if ($liveCids !== [] && $meta !== null && !in_array($meta['cid'], $liveCids, true)) {
                 throw new AccessDeniedException(self::DENIED_MESSAGE);
             }
             return;
         }
 
-        // API 只读提交/评测接口：单条提交仅放行本人，其余列表与他人的记录一律拒绝。
+        // API 只读提交/评测接口：单条提交仅放行本人（已报名赛时仅限当场比赛），其余列表与记录一律拒绝。
         if ($request->attributes->has('id') && !str_contains($route, 'judgement')) {
             $id = (string)$request->attributes->get('id');
-            $owner = $this->practice->submissionTeamIdByApiId($id);
-            if ($myTeamId !== null && $owner !== null && $owner === $myTeamId) {
+            $meta = $this->practice->submissionMetaByApiId($id);
+            if ($myTeamId !== null && $meta !== null && $meta['teamid'] === $myTeamId
+                && ($liveCids === [] || in_array($meta['cid'], $liveCids, true))) {
                 return;
             }
         }

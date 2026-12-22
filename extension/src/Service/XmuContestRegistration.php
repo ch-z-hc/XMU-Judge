@@ -49,21 +49,30 @@ final class XmuContestRegistration
         );
     }
 
-    /** 当前队伍是否已报名任意一场正在进行的比赛。 */
-    public function hasRegisteredLiveContest(int $teamId, ?float $now = null): bool
+    /**
+     * 返回当前队伍已报名且正在进行中的比赛 ID 列表。
+     *
+     * @return list<int>
+     */
+    public function registeredLiveContestIds(int $teamId, ?float $now = null): array
     {
         $now ??= Utils::now();
-        return (bool)$this->db->fetchOne(
-            'SELECT 1
+        return array_map('intval', $this->db->fetchFirstColumn(
+            'SELECT r.cid
                FROM xmu_contest_registration r
                JOIN contest c ON c.cid = r.cid
               WHERE r.teamid = ?
                 AND c.enabled = 1 AND c.starttime_enabled = 1
                 AND c.activatetime <= ? AND c.starttime <= ? AND c.endtime > ?
-                AND (c.deactivatetime IS NULL OR c.deactivatetime > ?)
-              LIMIT 1',
+                AND (c.deactivatetime IS NULL OR c.deactivatetime > ?)',
             [$teamId, $now, $now, $now, $now]
-        );
+        ));
+    }
+
+    /** 当前队伍是否已报名任意一场正在进行的比赛。 */
+    public function hasRegisteredLiveContest(int $teamId, ?float $now = null): bool
+    {
+        return $this->registeredLiveContestIds($teamId, $now) !== [];
     }
 
     /**

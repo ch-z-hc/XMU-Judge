@@ -346,10 +346,12 @@ final class XmuProblemsetController extends AbstractController
         $isAdmin = $this->isAdmin();
         $team = $state && $user instanceof User ? $user->getTeam() : null;
         $liveRestricted = !$isAdmin && $this->practice->hasLiveContest();
+        $liveCids = $liveRestricted && $team ? $this->registration->registeredLiveContestIds($team->getTeamid()) : [];
+        $inRegisteredLiveContest = $liveCids !== [];
 
         $filterPid = trim((string)$request->query->get('problem_id', ''));
         $invalidPid = $filterPid !== '' && !preg_match('/^#?[0-9]+$/D', $filterPid);
-        $practiceId = max(0, $request->query->getInt('practice'));
+        $practiceId = $inRegisteredLiveContest ? 0 : max(0, $request->query->getInt('practice'));
         $mine = $request->query->getBoolean('mine') || $practiceId > 0;
         $effectiveMine = $mine || $liveRestricted;
         $page = max(1, min(100000000, $request->query->getInt('page', 1)));
@@ -363,9 +365,14 @@ final class XmuProblemsetController extends AbstractController
         );
 
         $items = [];
-        if ($visiblePids && !$invalidPid && (!$effectiveMine || $team)) {
-            $where = ['s.valid = 1', 's.probid IN (' . implode(',', array_map('intval', $visiblePids)) . ')'];
+        if (($visiblePids || $inRegisteredLiveContest) && !$invalidPid && (!$effectiveMine || $team)) {
+            $where = ['s.valid = 1'];
             $params = [];
+            if ($inRegisteredLiveContest) {
+                $where[] = 's.cid IN (' . implode(',', array_map('intval', $liveCids)) . ')';
+            } else {
+                $where[] = 's.probid IN (' . implode(',', array_map('intval', $visiblePids)) . ')';
+            }
             if ($filterPid !== '') {
                 $where[] = 's.probid = ?';
                 $params[] = (int)ltrim($filterPid, '#');
@@ -428,6 +435,7 @@ final class XmuProblemsetController extends AbstractController
             'teamView' => $team !== null,
             'isAdmin' => $isAdmin,
             'liveRestricted' => $liveRestricted,
+            'inRegisteredLiveContest' => $inRegisteredLiveContest,
             'myTeamId' => $team?->getTeamid(),
             'page' => $page,
             'hasNext' => count($items) > $pageSize,
@@ -518,19 +526,23 @@ final class XmuProblemsetController extends AbstractController
         $team = $state && $user instanceof User ? $user->getTeam() : null;
         $myTeamId = $team?->getTeamid();
         $liveRestricted = !$isAdmin && $this->practice->hasLiveContest();
+        $liveCids = $liveRestricted && $myTeamId !== null ? $this->registration->registeredLiveContestIds($myTeamId) : [];
 
         if ($liveRestricted) {
-            $owner = $this->practice->submissionTeamId($submitId);
-            if ($myTeamId === null || ($owner !== null && $owner !== $myTeamId)) {
+            $meta = $this->practice->submissionMeta($submitId);
+            if ($myTeamId === null || ($meta !== null && $meta['teamid'] !== $myTeamId)) {
                 throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
             }
-            if ($owner === null) {
+            if ($meta === null) {
                 throw $this->createNotFoundException();
+            }
+            if ($liveCids !== [] && !in_array($meta['cid'], $liveCids, true)) {
+                throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
             }
         }
 
         [$visible, $publicMeta] = $this->problemAccess($request, $pid);
-        if (!$visible) {
+        if (!$visible && $liveCids === []) {
             throw $this->createNotFoundException();
         }
         $poll = $request->query->getBoolean('status_only');
@@ -546,6 +558,9 @@ final class XmuProblemsetController extends AbstractController
         if ($liveRestricted) {
             $where[] = 's.teamid = ?';
             $params[] = $myTeamId;
+            if ($liveCids !== []) {
+                $where[] = 's.cid IN (' . implode(',', array_map('intval', $liveCids)) . ')';
+            }
         } elseif (!$isAdmin) {
             $now = Utils::now();
             if ($myTeamId !== null) {
@@ -586,7 +601,7 @@ final class XmuProblemsetController extends AbstractController
         unset($f);
 
         $cases = [];
-        if ($isAdmin || $this->dataReleased($pid, isset($publicMeta[$pid]))) {
+        if ($isAdmin || ($liveCids === [] && $this->dataReleased($pid, isset($publicMeta[$pid])))) {
             [$cases] = $this->loadTestcases($pid, (int)$row['judgingid']);
         }
         $times = array_filter(array_column($cases, 'runtime'), 'is_numeric');

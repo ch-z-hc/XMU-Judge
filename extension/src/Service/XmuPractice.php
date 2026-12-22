@@ -35,22 +35,34 @@ final class XmuPractice
         );
     }
 
-    public function submissionTeamId(int $submitId): ?int
+    /** @return array{teamid: int, cid: int}|null */
+    public function submissionMeta(int $submitId): ?array
     {
-        $teamId = $this->em->getConnection()->fetchOne(
-            'SELECT teamid FROM submission WHERE submitid = ? AND valid = 1',
+        $row = $this->em->getConnection()->fetchAssociative(
+            'SELECT teamid, cid FROM submission WHERE submitid = ? AND valid = 1',
             [$submitId]
         );
-        return $teamId === false ? null : (int)$teamId;
+        return $row === false ? null : ['teamid' => (int)$row['teamid'], 'cid' => (int)$row['cid']];
+    }
+
+    /** @return array{teamid: int, cid: int}|null */
+    public function submissionMetaByApiId(string $id): ?array
+    {
+        $row = $this->em->getConnection()->fetchAssociative(
+            'SELECT teamid, cid FROM submission WHERE (externalid = ? OR CAST(submitid AS CHAR) = ?) AND valid = 1 LIMIT 1',
+            [$id, $id]
+        );
+        return $row === false ? null : ['teamid' => (int)$row['teamid'], 'cid' => (int)$row['cid']];
+    }
+
+    public function submissionTeamId(int $submitId): ?int
+    {
+        return $this->submissionMeta($submitId)['teamid'] ?? null;
     }
 
     public function submissionTeamIdByApiId(string $id): ?int
     {
-        $teamId = $this->em->getConnection()->fetchOne(
-            'SELECT teamid FROM submission WHERE (externalid = ? OR CAST(submitid AS CHAR) = ?) AND valid = 1 LIMIT 1',
-            [$id, $id]
-        );
-        return $teamId === false ? null : (int)$teamId;
+        return $this->submissionMetaByApiId($id)['teamid'] ?? null;
     }
 
     // 已停用的历史赛仍可训练，未公开、已禁用或未解冻的比赛不开放。

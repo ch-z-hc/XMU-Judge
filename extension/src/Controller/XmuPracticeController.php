@@ -86,6 +86,9 @@ final class XmuPracticeController extends AbstractController
             $data['resolution'] = $this->practice->resolution($contest, $data['scoreboard']);
         }
         $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
+        if ($tab === 'records' && !$isAdmin && $teamId && $this->registration->hasRegisteredLiveContest($teamId)) {
+            throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+        }
         if ($tab === 'board' && $teamId && !empty($data['state']['canSubmit']) && $contest->getAllowSubmit()
             && ($isAdmin || !$this->practice->hasLiveContest())) {
             foreach ($this->practice->acceptedByProblem($problems, $teamId) as $problemId => $submissions) {
@@ -181,8 +184,12 @@ final class XmuPracticeController extends AbstractController
         $user = $this->getUser();
         $myTeamId = $user instanceof User ? $user->getTeamId() : null;
         if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY') && $this->practice->hasLiveContest()) {
-            $owner = $this->practice->submissionTeamId($submitId);
-            if ($myTeamId === null || ($owner !== null && $owner !== $myTeamId)) {
+            $meta = $this->practice->submissionMeta($submitId);
+            if ($myTeamId === null || ($meta !== null && $meta['teamid'] !== $myTeamId)) {
+                throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+            }
+            $liveCids = $this->registration->registeredLiveContestIds($myTeamId);
+            if ($liveCids !== [] && (!in_array($cid, $liveCids, true) || ($meta !== null && !in_array($meta['cid'], $liveCids, true)))) {
                 throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
             }
         }
@@ -211,8 +218,12 @@ final class XmuPracticeController extends AbstractController
         $user = $this->getUser();
         $myTeamId = $user instanceof User ? $user->getTeamId() : null;
         if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY') && $this->practice->hasLiveContest()) {
-            $owner = $this->practice->submissionTeamId($submitId);
-            if ($myTeamId === null || ($owner !== null && $owner !== $myTeamId)) {
+            $meta = $this->practice->submissionMeta($submitId);
+            if ($myTeamId === null || ($meta !== null && $meta['teamid'] !== $myTeamId)) {
+                throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+            }
+            $liveCids = $this->registration->registeredLiveContestIds($myTeamId);
+            if ($liveCids !== [] && (!in_array($cid, $liveCids, true) || ($meta !== null && !in_array($meta['cid'], $liveCids, true)))) {
                 throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
             }
         }

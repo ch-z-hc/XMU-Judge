@@ -53,7 +53,7 @@
     </form>
     {% if invalidPid %}<p id="xmu-problem-id-error" class="xmu-submission-alert" role="alert">题号格式不正确，请输入数字，例如 12 或 #12。</p>{% endif %}
     {% if liveRestricted|default(false) %}
-      <div class="xmu-judge-notice" role="status">当前有比赛正在进行，赛时仅可查看自己的提交记录。</div>
+      <div class="xmu-judge-notice" role="status">{{ inRegisteredLiveContest|default(false) ? '你已报名正在进行的比赛，赛时仅可查看本场比赛中自己的提交记录。' : '当前有比赛正在进行，赛时仅可查看自己的提交记录。' }}</div>
     {% endif %}
     {% include 'xmu/partials/judge_notice.html.twig' %}
 

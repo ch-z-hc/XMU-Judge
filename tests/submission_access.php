@@ -4,7 +4,7 @@
 use App\Controller\{XmuPracticeController, XmuProblemsetController};
 use App\Entity\{Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
-use App\Service\{DOMJudgeService, XmuPractice};
+use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice};
 use Doctrine\DBAL\DriverManager;
 use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
@@ -33,7 +33,7 @@ $db = DriverManager::getConnection([
     'user' => $user,
 ]);
 
-foreach (['contest', 'problem', 'language', 'team', 'submission', 'submission_file', 'judging', 'xmu_upsolve'] as $table) {
+foreach (['contest', 'problem', 'language', 'team', 'submission', 'submission_file', 'judging', 'xmu_upsolve', 'xmu_contest_registration'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -73,6 +73,7 @@ $practiceRef = new ReflectionClass(XmuPractice::class);
 /** @var XmuPractice $practice */
 $practice = $practiceRef->newInstanceWithoutConstructor();
 $practiceRef->getProperty('em')->setValue($practice, $em);
+$registration = new XmuContestRegistration($db);
 
 // 1. 验证 hasLiveContest 在各类比赛状态下的判定。
 expect(!$practice->hasLiveContest($now), '只有已结束比赛时不应判定为赛时');
@@ -119,11 +120,13 @@ $runGuard = static function (
     ?User $user,
     string $route,
     array $attrs = [],
-    string $method = 'GET'
-): ?string {
+    string $method = 'GET',
+    array $query = []
+) use ($registration): ?string {
     $dj = new class($user) extends DOMJudgeService {
         public function __construct(private readonly ?User $u) {}
         public function getUser(): ?User { return $this->u; }
+        public function getCurrentContest(?int $teamId = null, bool $onlyPublic = false): ?\App\Entity\Contest { return null; }
     };
     $auth = new class($roles) implements AuthorizationCheckerInterface {
         public function __construct(private readonly array $roles) {}
@@ -132,8 +135,8 @@ $runGuard = static function (
             return in_array($attribute, $this->roles, true);
         }
     };
-    $listener = new XmuSubmissionAccessListener($dj, $practice, $auth);
-    $request = Request::create('/test', $method);
+    $listener = new XmuSubmissionAccessListener($dj, $practice, $registration, $auth);
+    $request = Request::create('/test', $method, $query);
     $request->attributes->set('_route', $route);
     foreach ($attrs as $k => $v) {
         $request->attributes->set($k, $v);
@@ -218,6 +221,7 @@ $practiceCtrlRef = new ReflectionClass(XmuPracticeController::class);
 /** @var XmuPracticeController $practiceCtrl */
 $practiceCtrl = $practiceCtrlRef->newInstanceWithoutConstructor();
 $practiceCtrlRef->getProperty('practice')->setValue($practiceCtrl, $practice);
+$practiceCtrlRef->getProperty('registration')->setValue($practiceCtrl, $registration);
 $dummyRendered = [];
 $practiceCtrl->setContainer($mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered));
 $caught = null;
@@ -242,6 +246,7 @@ $psRef = new ReflectionClass(XmuProblemsetController::class);
 $psCtrl = $psRef->newInstanceWithoutConstructor();
 $psRef->getProperty('db')->setValue($psCtrl, $db);
 $psRef->getProperty('practice')->setValue($psCtrl, $practice);
+$psRef->getProperty('registration')->setValue($psCtrl, $registration);
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered));
 $reqOther = Request::create('/team/p/11/submission/102');
 $reqOther->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 1]);
@@ -255,8 +260,10 @@ expect($caught === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时 submissi
 
 // 赛时访问其他题上的他人提交（如赛中题 25），同样返回 403「赛时没有访问权限。」
 $db->executeStatement(
-    "INSERT INTO submission (submitid, externalid, cid, teamid, probid, langid, submittime, valid) VALUES (200, 's200', 20, 20, 25, 'cpp', ?, 1)",
-    [$now - 30]
+    "INSERT INTO submission (submitid, externalid, cid, teamid, probid, langid, submittime, valid) VALUES
+     (200, 's200', 20, 20, 25, 'cpp', ?, 1),
+     (201, 's201', 20, 10, 25, 'cpp', ?, 1)",
+    [$now - 30, $now - 20]
 );
 $caught = null;
 try {
@@ -265,6 +272,41 @@ try {
     $caught = $e->getMessage();
 }
 expect($caught === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时访问他人赛中题提交必须返回「赛时没有访问权限。」');
+
+// 4. 报名参赛者在比赛中：不能查看自己非当场比赛（如归档赛 4 的 101）的提交记录，只能看当场比赛（20 的 201）。
+$registration->register(20, 10);
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission', ['submitId' => 101]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能通过 team_submission 查看自己非当场比赛的提交');
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission_download', ['submitId' => 101]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能下载自己非当场比赛的提交源码');
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'v4_app_api_submission_single', ['id' => 's101']) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能通过 API 查看自己非当场比赛的提交');
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'public_submissions', ['teamId' => 't10', 'problemId' => 'p11'], 'GET', ['cid' => 4]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能通过 public_submissions 查看非当场比赛的提交');
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission', ['submitId' => 201]) === null, '已报名参赛者赛时允许查看自己当场比赛的 team_submission');
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'v4_app_api_submission_single', ['id' => 's201']) === null, '已报名参赛者赛时允许通过 API 查看自己当场比赛的提交');
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'public_submissions', ['teamId' => 't10', 'problemId' => 'p25'], 'GET', ['cid' => 20]) === null, '已报名参赛者赛时允许查看自己当场比赛的 public_submissions');
+
+$caught = null;
+try {
+    $psCtrl->submissionDetail(Request::create('/team/p/11/submission/101'), 11, 101);
+} catch (AccessDeniedException $e) {
+    $caught = $e->getMessage();
+}
+expect($caught === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时访问自己非当场比赛 submissionDetail 必须返回 403');
+$reqSelfOld = Request::create('/team/p/11/submission/101');
+$reqSelfOld->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 1]);
+$caught = null;
+try {
+    $psCtrl->submissionDetail($reqSelfOld, 11, 101);
+} catch (AccessDeniedException $e) {
+    $caught = $e->getMessage();
+}
+expect($caught === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时带身份访问自己非当场比赛 submissionDetail 必须返回 403');
+
+$caught = null;
+try {
+    $practiceCtrl->submission(Request::create('/team/practice/4/submission/101'), 4, 101);
+} catch (AccessDeniedException $e) {
+    $caught = $e->getMessage();
+}
+expect($caught === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时访问自己历史赛 xmu_after_submission 必须返回 403');
 
 // 赛时无队伍的非管理员账号访问任何提交也返回 403「赛时没有访问权限。」
 $psCtrl->setContainer($mockContainer(['ROLE_BALLOON'], $noTeam, $dummyRendered));
@@ -291,6 +333,6 @@ $nonLiveRows = $db->fetchFirstColumn(
       ORDER BY s.submitid',
     [10, $now, $now]
 );
-expect(array_map('intval', $nonLiveRows) === [101, 102], '非赛时非管理员应可查看自己及所有公开归档提交，不泄露私有赛提交');
+expect(array_map('intval', $nonLiveRows) === [101, 102, 201], '非赛时非管理员应可查看自己及所有公开归档提交，不泄露他人私有赛提交');
 
 echo "赛时提交记录权限隔离、403 提示与非赛时自由查看检查全部通过。\n";
