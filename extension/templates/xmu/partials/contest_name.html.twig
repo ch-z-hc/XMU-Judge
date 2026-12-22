@@ -1,4 +1,8 @@
 {%- set name = contest.name|default('XMU Judge') -%}
 {%- set group = group ?? (contest.teamCategories|default([])|first).externalid|default('') -%}
-{%- set suffix = xmu_divisions[group] is defined ? ' · ' ~ xmu_divisions[group] : '' -%}
-{{- suffix and name ends with suffix ? name|slice(0, -(suffix|length)) : name|xmu_contest_label -}}
+{%- set suffixes = {'xmu-solo': [' · 个人赛', ' · Individual', ' · Solo'], 'xmu-team': [' · 团队赛', ' · Team']}[group]|default([]) -%}
+{%- set stripped = name -%}
+{%- for suffix in suffixes -%}
+  {%- if stripped == name and name ends with suffix -%}{%- set stripped = name|slice(0, -(suffix|length)) -%}{%- endif -%}
+{%- endfor -%}
+{{- stripped == name ? name|xmu_contest_label : stripped -}}

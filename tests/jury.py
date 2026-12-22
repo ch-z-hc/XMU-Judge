@@ -605,7 +605,7 @@ def check_schedule_layout(page):
     page.keyboard.press('ArrowDown')
     category.locator('a[href*="division=xmu-solo"]:focus').press('Enter')
     page.wait_for_url('**/jury?division=xmu-solo')
-    assert category.locator('summary').inner_text().strip() == 'Individual'
+    assert category.locator('summary').inner_text().strip() == '个人赛'
     assert not page.locator('[data-xmu-contest-row]:not([data-xmu-division="xmu-solo"])').count()
     assert page.locator('.xmu-contest-toolbar').evaluate("""bar => {
         const rect = bar.getBoundingClientRect();

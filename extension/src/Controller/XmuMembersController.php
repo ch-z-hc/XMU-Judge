@@ -41,7 +41,7 @@ final class XmuMembersController extends AbstractController
                         throw new DomainException('名单已被其他管理员更新。请核对后重新保存。');
                     }
                     if ($seats && count($this->eligible($db, array_values($seats))) !== count($seats)) {
-                        throw new DomainException('只能选择已启用且仅有选手权限的 Individual 账号。');
+                        throw new DomainException('只能选择已启用且仅有选手权限的个人赛账号。');
                     }
                     $db->delete('xmu_roster', ['teamid' => $teamId]);
                     foreach ($seats as $seat => $userId) {
@@ -105,7 +105,7 @@ final class XmuMembersController extends AbstractController
                 continue;
             }
             if (!is_string($value) || !preg_match('/^[1-9][0-9]{0,9}$/D', $value)) {
-                throw new DomainException('请选择有效的 Individual 账号。');
+                throw new DomainException('请选择有效的个人赛账号。');
             }
             $seats[$seat] = (int)$value;
         }

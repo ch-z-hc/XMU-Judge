@@ -106,7 +106,7 @@ def check(page, root):
                 }"""), width
         visit('/contests')
 
-    divisions = {'xmu-solo': 'Individual', 'xmu-team': 'Team'}
+    divisions = {'xmu-solo': '个人赛', 'xmu-team': '团队赛'}
     category = page.locator('#select_category > summary')
     category.press('ArrowUp')
     assert page.locator('[data-xmu-filter="xmu-team"]:focus').count()

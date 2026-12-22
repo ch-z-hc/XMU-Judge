@@ -2,8 +2,8 @@
 twig:
     globals:
         xmu_divisions:
-            xmu-solo: Individual
-            xmu-team: Team
+            xmu-solo: 个人赛
+            xmu-team: 团队赛
         xmu_verdicts:
             correct: {cls: 'accepted', label: 'Accepted', icon: 'checkmark'}
             wrong-answer: {cls: 'wrong_answer', label: 'Wrong Answer', icon: 'remove'}
