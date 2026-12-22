@@ -11,7 +11,6 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -21,7 +20,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/team/manage/contests', name: 'xmu_manage_')]
-#[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 final class XmuManageContestController extends AbstractController
 {
     private const DEFAULT_HOURS = 5;
@@ -44,11 +43,7 @@ final class XmuManageContestController extends AbstractController
                 return $u->getUserid();
             }
         }
-        $user = $request->attributes->get('xmu');
-        if (($user['category'] ?? null) !== 'xmu-solo') {
-            throw $this->createAccessDeniedException('请使用个人账号管理比赛。');
-        }
-        return $user['userId'];
+        throw $this->createAccessDeniedException('只有管理员可以创建或管理比赛。');
     }
 
     #[Route('', name: 'index', methods: ['GET'])]
@@ -61,7 +56,10 @@ final class XmuManageContestController extends AbstractController
     #[Route('/example.zip', name: 'example', methods: ['GET'])]
     public function example(Request $request): Response
     {
-        $this->author($request);
+        $user = $request->attributes->get('xmu');
+        if (!$this->isAdmin() && ($user['category'] ?? null) !== 'xmu-solo') {
+            throw $this->createAccessDeniedException('没有访问权限。');
+        }
         return $this->file(dirname(__DIR__, 2) . '/resources/xmu-example.zip', 'A.zip');
     }
 

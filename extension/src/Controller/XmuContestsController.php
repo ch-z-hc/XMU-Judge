@@ -44,31 +44,19 @@ final class XmuContestsController extends AbstractController
 
         $accountGroup = $team?->getCategory()?->getExternalid();
         $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
-        $canCreate = $isAdmin || ($accountGroup === 'xmu-solo' && !empty($identity['userId']));
+        $canCreate = $isAdmin;
         $drafts = [];
         if ($canCreate) {
-            if ($isAdmin) {
-                $rows = $db->fetchAllAssociative(
-                    'SELECT c.cid, c.name, c.starttime, c.endtime, c.enabled, a.published_at,
-                            (SELECT tc.externalid FROM contestteamcategory ctc
-                               JOIN team_category tc ON tc.categoryid = ctc.categoryid
-                              WHERE ctc.cid = c.cid LIMIT 1) AS category
-                       FROM contest c
-                       LEFT JOIN xmu_contest_author a ON a.cid = c.cid
-                      WHERE c.enabled = 0 AND c.shortname <> \'demo\'
-                      ORDER BY c.starttime DESC, c.cid DESC'
-                );
-            } else {
-                $rows = $db->fetchAllAssociative(
-                    'SELECT c.cid, c.name, c.starttime, c.endtime, c.enabled, a.published_at,
-                            (SELECT tc.externalid FROM contestteamcategory ctc
-                               JOIN team_category tc ON tc.categoryid = ctc.categoryid
-                              WHERE ctc.cid = c.cid LIMIT 1) AS category
-                       FROM xmu_contest_author a JOIN contest c ON c.cid = a.cid
-                      WHERE a.userid = ? ORDER BY c.starttime DESC, c.cid DESC',
-                    [$identity['userId']]
-                );
-            }
+            $rows = $db->fetchAllAssociative(
+                'SELECT c.cid, c.name, c.starttime, c.endtime, c.enabled, a.published_at,
+                        (SELECT tc.externalid FROM contestteamcategory ctc
+                           JOIN team_category tc ON tc.categoryid = ctc.categoryid
+                          WHERE ctc.cid = c.cid LIMIT 1) AS category
+                   FROM contest c
+                   LEFT JOIN xmu_contest_author a ON a.cid = c.cid
+                  WHERE c.enabled = 0 AND c.shortname <> \'demo\'
+                  ORDER BY c.starttime DESC, c.cid DESC'
+            );
             foreach ($rows as $row) {
                 $cid = (int)$row['cid'];
                 $cat = (string)($row['category'] ?? 'xmu-solo');
