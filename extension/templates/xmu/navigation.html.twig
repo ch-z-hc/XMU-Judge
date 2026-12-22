@@ -164,7 +164,13 @@
             </div>
         {% endif %}
 
-        {% include 'partials/menu_login_logout_button.html.twig' with {confirmLogout: teamView, loginParams: loginParams} %}
+        {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+            <a class="btn btn-info btn-sm me-2" href="{{ path('xmu_contests') }}">
+                <i class="fas fa-arrow-left"></i> Back
+            </a>
+        {% else %}
+            {% include 'partials/menu_login_logout_button.html.twig' with {confirmLogout: teamView, loginParams: loginParams} %}
+        {% endif %}
     </div>
     {% include 'partials/menu_countdown.html.twig' with {contest: activeContest} %}
   </div>
