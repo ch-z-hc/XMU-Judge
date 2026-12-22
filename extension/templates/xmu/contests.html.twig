@@ -22,7 +22,10 @@
       archive: archive,
       canCreate: canCreate,
       isAdmin: isAdmin,
-      registered: registered
+      hasLiveContest: hasLiveContest|default(false),
+      registered: registered,
+      officialEnded: officialEnded|default({}),
+      virtualStates: virtualStates|default({})
     } only %}
   </div>
 </main>

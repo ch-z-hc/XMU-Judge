@@ -1,11 +1,11 @@
-/* 比赛列表报名列与未报名锁定状态 */
+/* 比赛列表报名列、虚拟参赛入口与未报名锁定状态 */
 @media (min-width: 768px) {
     .xmu-contests .ui.table th:nth-child(3),
     .xmu-contests .ui.table th:nth-child(4) {
-        width: 21%;
+        width: 20%;
     }
     .xmu-contests .ui.table th.xmu-contest-action-col {
-        width: 108px;
+        width: 124px;
     }
 }
 
@@ -43,6 +43,103 @@
     color: #8c99a8;
     font-size: 12px;
     white-space: nowrap;
+}
+
+/* 榜单工具栏与虚拟参赛队伍灰色 * 样式 */
+.xmu-board-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+}
+
+.xmu-board-toolbar-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+.xmu-virtual-name,
+a .xmu-virtual-name,
+.scoreboard td.scoretn a .xmu-virtual-name {
+    color: #7c8794 !important;
+}
+
+.xmu-virtual-star {
+    font-weight: 700;
+    color: #7c8794;
+}
+
+.xmu-virtual-scoreboard {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* 虚拟参赛设置页 */
+.xmu-virtual-setup-card {
+    max-width: 680px;
+    margin: 1rem auto !important;
+    padding: 1.5rem 1.75rem !important;
+}
+
+.xmu-virtual-setup-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.xmu-virtual-setup-sub {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    flex-wrap: wrap;
+    color: #344054;
+}
+
+.xmu-virtual-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: .75rem 1rem;
+    margin-bottom: 1.25rem;
+    padding: .75rem 1rem;
+    background: #f8fafc;
+    border: 1px solid #e5ebf1;
+    border-radius: .28571429rem;
+}
+
+.xmu-virtual-meta span {
+    display: block;
+    font-size: 12px;
+    color: #667085;
+    margin-bottom: .2rem;
+}
+
+.xmu-virtual-time-row {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    flex-wrap: wrap;
+}
+
+.xmu-virtual-time-row input[type="datetime-local"] {
+    width: auto !important;
+    min-width: 220px;
+}
+
+.xmu-virtual-presets {
+    display: flex;
+    gap: .35rem;
+    flex-wrap: wrap;
+}
+
+.xmu-virtual-setup-actions {
+    display: flex;
+    gap: .6rem;
+    margin-top: 1.25rem;
 }
 
 @media (max-width: 767.98px) {

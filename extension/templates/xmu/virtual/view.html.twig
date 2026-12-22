@@ -1,0 +1,134 @@
+{% extends 'xmu/virtual/base.html.twig' %}
+{% block virtual_title %}{{ {problems:'题单', board:'榜单', records:'提交记录'}[tab] }} · {{ contest.name|xmu_contest_label }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3">
+    {% for label, messages in app.flashes %}
+        {% for msg in messages %}
+            <div class="alert alert-{{ label == 'success' ? 'success' : (label == 'warning' ? 'warning' : 'danger') }} alert-dismissible fade show" role="status">
+                {{ msg }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        {% endfor %}
+    {% endfor %}
+
+    {% if stage == 'upcoming' %}
+        <div class="card mx-auto my-5 text-center" style="max-width: 560px;">
+            <div class="card-body py-5">
+                <span class="badge text-bg-info mb-2">虚拟参赛已预约</span>
+                <h2 class="h4 mb-3">{{ contest.name|xmu_contest_label }}</h2>
+                <p class="text-muted mb-2">开赛时间：{{ vp.starttime|printtime('Y-m-d H:i:s') }}（北京时间）</p>
+                <div id="xmu-vp-big-countdown" class="display-5 fw-bold my-3 text-primary">--:--:--</div>
+                <p class="small text-muted mb-4">倒计时结束后将自动刷新并开放题单与实时榜单。</p>
+                <form method="post" action="{{ path('xmu_virtual_cancel', {cid: contest.cid}) }}" class="d-inline"
+                      onsubmit="return confirm('确认取消本场虚拟参赛预约吗？取消后可重新选择时间。')">
+                    <input type="hidden" name="_token" value="{{ csrf_token('virtual-cancel-' ~ contest.cid) }}">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">取消预约</button>
+                </form>
+                <a class="btn btn-outline-secondary btn-sm ms-2" href="{{ path('xmu_contests') }}">返回比赛列表</a>
+            </div>
+        </div>
+
+    {% elseif tab == 'problems' %}
+        {% if stage == 'finished' %}
+            <div class="alert alert-secondary d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>本场虚拟参赛已结束，你的虚拟成绩已保留在终榜中（带 <code>*</code> 标记）。</span>
+                <a class="btn btn-sm btn-outline-primary" href="{{ path('xmu_after_view', {cid: contest.cid, tab: 'board'}) }}">查看完整终榜</a>
+            </div>
+        {% endif %}
+
+        <h1 class="h3 text-center mb-4">{{ contest.name|xmu_contest_label }} · 题目列表</h1>
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+            {% for pid, cp in problems %}
+                {% set st = problemStatus[pid]|default('') %}
+                <div class="col">
+                    <div class="card h-100 {{ st == 'ac' ? 'border-success' : (st == 'tried' ? 'border-danger' : '') }}">
+                        <div class="card-body d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <h2 class="h5 card-title mb-0">
+                                    {{ cp|problemBadge }} {{ cp.problem.name }}
+                                </h2>
+                                {% if st == 'ac' %}
+                                    <span class="badge text-bg-success">已通过</span>
+                                {% elseif st == 'pending' %}
+                                    <span class="badge text-bg-info">评测中</span>
+                                {% elseif st == 'tried' %}
+                                    <span class="badge text-bg-danger">未通过</span>
+                                {% endif %}
+                            </div>
+                            <p class="small text-muted mb-3">
+                                时限 {{ cp.problem.timelimit }} s · 内存 {{ ((cp.problem.memlimit ?: defaultMemoryLimit) / 1024)|round(0, 'floor') }} MiB
+                            </p>
+                            <div class="mt-auto d-flex flex-wrap gap-2">
+                                {% if cp.problem.problemstatementType %}
+                                    <a class="btn btn-outline-primary btn-sm" href="{{ path('xmu_virtual_problem', {cid: contest.cid, pid: pid}) }}">
+                                        <i class="fas fa-file-alt"></i> 查看题面
+                                    </a>
+                                {% endif %}
+                                {% if samples[pid]|default(0) > 0 %}
+                                    <a class="btn btn-outline-secondary btn-sm" href="{{ path('xmu_problemset_samples', {pid: pid}) }}">
+                                        <i class="fas fa-download"></i> 样例
+                                    </a>
+                                {% endif %}
+                                {% if stage == 'live' and state.canSubmit|default(false) and cp.allowJudge %}
+                                    <a class="btn btn-success btn-sm ms-auto" href="{{ path('xmu_virtual_submit', {cid: contest.cid, pid: pid}) }}">
+                                        <i class="fas fa-cloud-upload-alt"></i> Submit
+                                    </a>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+    {% elseif tab == 'board' %}
+        <div id="xmu-vp-board-host" data-refresh-url="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'board', official: officialOnly ? 1 : null}) }}">
+            {% include 'xmu/partials/virtual_scoreboard.html.twig' with {
+                contest: contest,
+                board: board,
+                officialOnly: officialOnly,
+                boardToggleUrl: boardToggleUrl,
+                problemRoute: 'xmu_virtual_problem',
+                problemRouteParams: {cid: contest.cid},
+                showToggle: stage == 'finished'
+            } %}
+        </div>
+        {% if stage == 'live' %}
+            <script>
+            (function () {
+              var host = document.getElementById('xmu-vp-board-host');
+              if (!host) return;
+              var url = host.dataset.refreshUrl;
+              setInterval(function () {
+                fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                  .then(function (r) { return r.ok ? r.text() : null; })
+                  .then(function (html) { if (html) host.innerHTML = html; })
+                  .catch(function () {});
+              }, 15000);
+            })();
+            </script>
+        {% endif %}
+
+    {% elseif tab == 'records' %}
+        <div id="xmu-vp-records-host" data-refresh-url="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'records'}) }}">
+            {% include 'xmu/virtual/records_partial.html.twig' %}
+        </div>
+        {% if stage == 'live' %}
+            <script>
+            (function () {
+              var host = document.getElementById('xmu-vp-records-host');
+              if (!host) return;
+              var url = host.dataset.refreshUrl;
+              setInterval(function () {
+                fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                  .then(function (r) { return r.ok ? r.text() : null; })
+                  .then(function (html) { if (html) host.innerHTML = html; })
+                  .catch(function () {});
+              }, 10000);
+            })();
+            </script>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

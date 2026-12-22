@@ -1,0 +1,95 @@
+{% if myRow %}
+<div class="table-responsive mb-4">
+<table class="scoreboard center xmu-virtual-scoreboard">
+    <thead>
+    <tr class="scoreheader">
+        <th scope="col">rank</th>
+        <th scope="col">team</th>
+        <th colspan="2" scope="col">score</th>
+        {% for pid, problem in board.problems %}
+            <th scope="col">
+                <a href="{{ path('xmu_virtual_problem', {cid: contest.cid, pid: pid}) }}" target="_blank">
+                    {{ problem|problemBadge }}
+                </a>
+            </th>
+        {% endfor %}
+    </tr>
+    </thead>
+    <tbody>
+    <tr class="scorethisisme xmu-virtual-row">
+        <td class="scorepl rank">{{ myRow.rank }}</td>
+        <td class="scoretn">
+            <span class="forceWidth xmu-virtual-name"><span class="xmu-virtual-star">*</span> {{ myRow.name }}</span>
+        </td>
+        <td class="scorenc">{{ myRow.solved }}</td>
+        <td class="scorett">{{ myRow.penalty }}</td>
+        {% for pid, problem in board.problems %}
+            {% set cell = myRow.cells[pid] %}
+            <td class="score_cell">
+                {% if cell.solved %}
+                    <div class="score_correct">{{ cell.displayTime }}<span>{{ cell.tries }} {{ cell.tries == 1 ? 'try' : 'tries' }}</span></div>
+                {% elseif cell.pending > 0 %}
+                    <div class="score_pending">&nbsp;<span>{% if cell.tries > 0 %}{{ cell.tries }} + {% endif %}{{ cell.pending }} pending</span></div>
+                {% elseif cell.tries > 0 %}
+                    <div class="score_incorrect">&nbsp;<span>{{ cell.tries }} {{ cell.tries == 1 ? 'try' : 'tries' }}</span></div>
+                {% endif %}
+            </td>
+        {% endfor %}
+    </tr>
+    </tbody>
+</table>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong>本场虚拟参赛提交记录</strong>
+        {% if stage == 'live' and state.canSubmit|default(false) %}
+            <a class="btn btn-success btn-sm" href="{{ path('xmu_virtual_submit', {cid: contest.cid}) }}">
+                <i class="fas fa-cloud-upload-alt"></i> Submit
+            </a>
+        {% endif %}
+    </div>
+    {% if submissions is empty %}
+        <div class="card-body text-center text-muted py-4">暂无提交记录。</div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover table-sm mb-0 align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">编号</th>
+                    <th scope="col">虚拟赛时</th>
+                    <th scope="col">题目</th>
+                    <th scope="col">语言</th>
+                    <th scope="col">结果</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for s in submissions %}
+                    {% set rel = s.rel_time|round(0, 'floor') %}
+                    {% set h = (rel // 3600)|round(0, 'floor') %}
+                    {% set m = ((rel % 3600) // 60)|round(0, 'floor') %}
+                    {% set sec = rel % 60 %}
+                    {% set st = s.result ? (xmu_verdicts[s.result]|default({cls: 'unknown', label: s.result})) : {cls: 'waiting', label: 'Pending'} %}
+                    <tr>
+                        <td><a href="{{ path('xmu_virtual_submission', {cid: contest.cid, submitId: s.submitid}) }}">#{{ s.submitid }}</a></td>
+                        <td>{{ '%d:%02d:%02d'|format(h, m, sec) }}</td>
+                        <td>
+                            <a href="{{ path('xmu_virtual_problem', {cid: contest.cid, pid: s.probid}) }}">
+                                <strong>{{ s.shortname }}</strong>. {{ s.prob_name }}
+                            </a>
+                        </td>
+                        <td>{{ s.lang_name }}</td>
+                        <td>
+                            <a href="{{ path('xmu_virtual_submission', {cid: contest.cid, submitId: s.submitid}) }}"
+                               class="badge text-decoration-none {{ s.result == 'correct' ? 'text-bg-success' : (s.result ? 'text-bg-danger' : 'text-bg-info') }}">
+                                {{ st.label }}
+                            </a>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>

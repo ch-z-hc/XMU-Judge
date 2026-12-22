@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, User};
-use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice};
+use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuVirtualService};
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\{Request, Response};
@@ -18,6 +18,7 @@ final class XmuContestsController extends AbstractController
         DOMJudgeService $dj,
         XmuPractice $practice,
         XmuContestRegistration $registration,
+        XmuVirtualService $virtual,
         Connection $db
     ): Response {
         $identity = $request->attributes->get('xmu');
@@ -51,8 +52,16 @@ final class XmuContestsController extends AbstractController
         $accountGroup = $team?->getCategory()?->getExternalid();
         $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
         $canCreate = $isAdmin;
+        $hasLiveContest = $practice->hasLiveContest();
         $registered = $team && !$isAdmin
             ? $registration->registeredContestIds($team->getTeamid(), array_keys($current))
+            : [];
+        $endedIds = array_keys($ended);
+        $officialEnded = $team && !$isAdmin
+            ? $virtual->officialContestIds($team->getTeamid(), $endedIds)
+            : [];
+        $virtualStates = $team && !$isAdmin
+            ? $virtual->teamVirtualStates($team->getTeamid(), $endedIds)
             : [];
         $drafts = [];
         if ($canCreate) {
@@ -82,7 +91,10 @@ final class XmuContestsController extends AbstractController
             'accountGroup' => $accountGroup,
             'canCreate' => $canCreate,
             'isAdmin' => $isAdmin,
+            'hasLiveContest' => $hasLiveContest,
             'registered' => $registered,
+            'officialEnded' => $officialEnded,
+            'virtualStates' => $virtualStates,
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;

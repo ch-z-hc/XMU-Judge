@@ -100,6 +100,8 @@
           <td>{% if time %}<time datetime="{{ time|printtime('c') }}">{{ time|printtime('Y-m-d H:i:s') }}</time>{% else %}待定{% endif %}</td>
         {% endfor %}
         {% if not juryList %}
+          {% set vpInfo = virtualStates[id]|default(null) %}
+          {% set isOfficialEnded = officialEnded is defined and officialEnded[id] is defined %}
           <td class="xmu-contest-action-cell">
             {% if entry.draft is not defined and stage in ['live', 'upcoming'] and not isAdmin|default(false) %}
               {% if isRegistered %}
@@ -111,6 +113,14 @@
                 </form>
               {% else %}
                 <span class="xmu-contest-reg-mismatch">仅限{{ label }}</span>
+              {% endif %}
+            {% elseif entry.draft is not defined and stage == 'finished' and archive[id] is defined and not isAdmin|default(false) %}
+              {% if vpInfo and vpInfo.state in ['upcoming', 'live'] %}
+                <a class="ui mini teal button" href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming' ? '等待虚拟赛' : '进入虚拟赛' }}</a>
+              {% elseif not hasLiveContest|default(false) and accountGroup == group and not isOfficialEnded and not vpInfo %}
+                <a class="ui mini basic blue button" href="{{ path('xmu_virtual_setup', {cid: id}) }}">虚拟参赛</a>
+              {% elseif vpInfo and vpInfo.state == 'finished' %}
+                <a class="ui mini grey basic label" href="{{ path('xmu_virtual_view', {cid: id, tab: 'records'}) }}" title="查看虚拟参赛记录">已虚拟参赛</a>
               {% endif %}
             {% endif %}
           </td>

@@ -1,0 +1,145 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ block('virtual_title') }} · 虚拟参赛{% endblock %}
+{% block extrahead %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('css/custom/xmu-contest-registration.css') }}">
+{% endblock %}
+
+{% block menu %}
+<header class="xmu-navigation xmu-dj-header">
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+  <div class="container-fluid">
+    <a class="navbar-brand hidden-sm-down" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'problems'}) }}">
+        {% include 'xmu/partials/xmu_brand.html.twig' %}
+        <span class="badge text-bg-info ms-2" style="font-size: .72rem; vertical-align: middle;">虚拟赛</span>
+    </a>
+    <button class="navbar-toggler order-1" type="button" data-bs-toggle="collapse" data-bs-target="#menuDefault"
+            aria-controls="menuDefault" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse order-last order-lg-0" id="menuDefault">
+        <ul class="navbar-nav me-auto">
+            <li class="nav-item">
+                {% if stage != 'upcoming' %}
+                    <a class="nav-link{{ tab == 'records' ? ' active' }}" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'records'}) }}">
+                        <i class="fas fa-home"></i> Home
+                    </a>
+                {% else %}
+                    <a class="nav-link disabled"><i class="fas fa-home"></i> Home</a>
+                {% endif %}
+            </li>
+            <li class="nav-item">
+                {% if stage != 'upcoming' %}
+                    <a class="nav-link{{ tab == 'problems' ? ' active' }}" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'problems'}) }}">
+                        <i class="fas fa-book-open"></i> Problemset
+                    </a>
+                {% else %}
+                    <a class="nav-link disabled"><i class="fas fa-book-open"></i> Problemset</a>
+                {% endif %}
+            </li>
+            <li class="nav-item">
+                {% if stage != 'upcoming' %}
+                    <a class="nav-link{{ tab == 'board' ? ' active' }}" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'board'}) }}">
+                        <i class="fas fa-list-ol"></i> Scoreboard
+                    </a>
+                {% else %}
+                    <a class="nav-link disabled"><i class="fas fa-list-ol"></i> Scoreboard</a>
+                {% endif %}
+            </li>
+        </ul>
+
+        <div class="ml-auto me-3">
+            {% if stage == 'live' %}
+                {% if state.canSubmit|default(false) %}
+                    <a class="nav-link" href="{{ path('xmu_virtual_submit', {cid: contest.cid}) }}">
+                        <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt"></i> Submit</span>
+                    </a>
+                {% elseif state.needsProfile|default(false) %}
+                    <a class="nav-link" href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">
+                        <span class="btn btn-warning btn-sm">完善资料</span>
+                    </a>
+                {% endif %}
+            {% endif %}
+        </div>
+
+        <a class="btn btn-info btn-sm me-2" href="{{ path('xmu_contests') }}">
+            <i class="fas fa-arrow-left"></i> Back
+        </a>
+    </div>
+
+    <div class="navbar-text ms-2" style="white-space: nowrap;">
+        <i class="fas fa-clock"></i>
+        <span id="xmu-vp-clock"
+              data-start="{{ vp.starttime }}"
+              data-end="{{ vp.endtime }}"
+              data-server-now="{{ nowTs }}"
+              data-stage="{{ stage }}">
+            {% if stage == 'upcoming' %}
+                距离开赛 --:--:--
+            {% elseif stage == 'live' %}
+                剩余 --:--:--
+            {% else %}
+                虚拟赛已结束
+            {% endif %}
+        </span>
+    </div>
+  </div>
+</nav>
+</header>
+<div class="progress" style="height: 6px; margin-top: -9px; margin-bottom: 12px; border-radius: 0;">
+    {% set pct = stage == 'upcoming' ? 0 : (stage == 'finished' ? 100 : ((elapsed / duration) * 100)|round(1)) %}
+    <div id="xmu-vp-progress" class="progress-bar {{ stage == 'finished' ? 'bg-secondary' : 'bg-info' }}"
+         role="progressbar" style="width: {{ pct }}%;" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+</div>
+{% endblock %}
+
+{% block footer %}
+<script>
+(function () {
+  var el = document.getElementById('xmu-vp-clock');
+  var bar = document.getElementById('xmu-vp-progress');
+  if (!el) return;
+  var start = parseFloat(el.dataset.start);
+  var end = parseFloat(el.dataset.end);
+  var serverNow = parseFloat(el.dataset.serverNow);
+  var stage = el.dataset.stage;
+  var offset = serverNow - Date.now() / 1000;
+  var dur = Math.max(1, end - start);
+
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function tick() {
+    var now = Date.now() / 1000 + offset;
+    if (now < start) {
+      el.textContent = '距离开赛 ' + fmt(start - now);
+      if (bar) bar.style.width = '0%';
+      var big = document.getElementById('xmu-vp-big-countdown');
+      if (big) big.textContent = fmt(start - now);
+    } else if (now < end) {
+      if (stage === 'upcoming') {
+        window.location.reload();
+        return;
+      }
+      el.textContent = '剩余 ' + fmt(end - now);
+      if (bar) bar.style.width = Math.min(100, ((now - start) / dur) * 100).toFixed(1) + '%';
+    } else {
+      el.textContent = '虚拟赛已结束';
+      if (bar) bar.style.width = '100%';
+      if (stage === 'live') {
+        window.location.reload();
+        return;
+      }
+    }
+  }
+  tick();
+  setInterval(tick, 1000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,77 @@
+{% extends 'xmu/virtual/base.html.twig' %}
+{% block virtual_title %}提交代码 · {{ contest.name|xmu_contest_label }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 860px;">
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>虚拟参赛提交 · {{ contest.name|xmu_contest_label }}</strong>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'problems'}) }}">返回题单</a>
+        </div>
+        <div class="card-body">
+            {% include 'xmu/partials/judge_notice.html.twig' %}
+            {% if error %}
+                <div class="alert alert-danger" role="alert">{{ error }}</div>
+            {% endif %}
+
+            <form method="post" action="{{ path('xmu_virtual_submit', {cid: contest.cid, pid: selectedPid}) }}" enctype="multipart/form-data">
+                <input type="hidden" name="_token" value="{{ csrf_token('virtual-submit-' ~ contest.cid) }}">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="vp_problem_id" class="form-label">题目</label>
+                        <select id="vp_problem_id" name="problem_id" class="form-select" required>
+                            {% for pid, cp in problems %}
+                                <option value="{{ pid }}"{{ pid == selectedPid ? ' selected' }}>{{ cp.shortname }}. {{ cp.problem.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="vp_language" class="form-label">语言</label>
+                        <select id="vp_language" name="language" class="form-select" required>
+                            {% set labels = xmu_language_labels() %}
+                            {% for lid, lang in languages %}
+                                <option value="{{ lid }}"{{ lid == selectedLang ? ' selected' }}
+                                        data-entry="{{ lang.requireEntryPoint ? '1' : '0' }}">{{ labels[lid] ?? lang.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mb-3" id="vp_entry_wrap" hidden>
+                    <label for="vp_entry_point" class="form-label">程序入口</label>
+                    <input type="text" id="vp_entry_point" name="entry_point" class="form-control" placeholder="Main">
+                </div>
+
+                <div class="mb-3">
+                    <label for="vp_code" class="form-label">源代码（粘贴代码或下方上传文件二选一）</label>
+                    <textarea id="vp_code" name="code" class="form-control font-monospace" rows="14" spellcheck="false"
+                              placeholder="在此粘贴代码...">{{ app.request.request.get('code', '') }}</textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label for="vp_file" class="form-label">或上传源文件</label>
+                    <input type="file" id="vp_file" name="file" class="form-control">
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <a class="btn btn-outline-secondary" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'problems'}) }}">取消</a>
+                    <button type="submit" class="btn btn-success"><i class="fas fa-cloud-upload-alt"></i> 提交评测</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+  var lang = document.getElementById('vp_language');
+  var wrap = document.getElementById('vp_entry_wrap');
+  function sync() {
+    var opt = lang && lang.options[lang.selectedIndex];
+    if (wrap) wrap.hidden = !(opt && opt.dataset.entry === '1');
+  }
+  if (lang) lang.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{% endblock %}

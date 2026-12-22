@@ -89,7 +89,7 @@ final class XmuIdentity
         $group = self::category($submission->getContest());
         $late = $submission->getSubmittime() >= $submission->getContest()->getEndtime();
         $route = $request->attributes->get('_route');
-        $practice = in_array($route, ['xmu_after_submit', 'xmu_after_form', 'xmu_problemset_submit'], true);
+        $practice = in_array($route, ['xmu_after_submit', 'xmu_after_form', 'xmu_problemset_submit', 'xmu_virtual_submit'], true);
         if ($late !== $practice) {
             throw new AccessDeniedHttpException('比赛状态已改变，请刷新本场比赛，解冻后可用 Submit 补题。');
         }
