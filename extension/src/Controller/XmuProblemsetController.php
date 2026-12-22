@@ -399,6 +399,8 @@ final class XmuProblemsetController extends AbstractController
             }
             if ($filterStatus === 'pending') {
                 $where[] = '(j.result IS NULL OR j.result = \'\')';
+            } elseif ($filterStatus === 'wrong-answer') {
+                $where[] = 'j.result IN (\'wrong-answer\', \'no-output\')';
             } elseif ($filterStatus !== '') {
                 $where[] = 'j.result = ?';
                 $params[] = $filterStatus;

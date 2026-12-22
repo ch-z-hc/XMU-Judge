@@ -11,7 +11,7 @@ twig:
             run-error: {cls: 'runtime_error', label: 'Runtime Error', icon: 'bomb'}
             compiler-error: {cls: 'compile_error', label: 'Compile Error', icon: 'code'}
             output-limit: {cls: 'output_limit_exceeded', label: 'Output Limit Exceeded', icon: 'print'}
-            no-output: {cls: 'wrong_answer', label: 'No Output', icon: 'remove'}
+            no-output: {cls: 'wrong_answer', label: 'Wrong Answer', icon: 'remove'}
             too-late: {cls: 'skipped', label: 'Too Late', icon: 'ban'}
     paths:
         '%kernel.project_dir%/templates/xmu': ~

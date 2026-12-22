@@ -36,7 +36,9 @@
         <select name="status">
           <option value="">不限</option>
           {% for key, status in xmu_verdicts|merge({pending: {label: 'Pending'}}) %}
-            <option value="{{ key }}" {{ form.status == key ? 'selected' }}>{{ status.label }}</option>
+            {% if key != 'no-output' %}
+              <option value="{{ key }}" {{ form.status == key ? 'selected' }}>{{ status.label }}</option>
+            {% endif %}
           {% endfor %}
         </select>
       </label>

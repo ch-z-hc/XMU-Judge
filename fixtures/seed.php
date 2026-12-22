@@ -86,6 +86,7 @@ function install(EntityManagerInterface $em, bool $preview): void
         'sourcefiles_limit' => 1, 'sourcesize_limit' => 128, 'memory_limit' => 262144,
         'output_limit' => 1024, 'show_sample_output' => false, 'show_compile' => 1,
         'show_affiliations' => false, 'show_affiliation_logos' => false,
+        'results_remap' => ['no-output' => 'wrong-answer'],
     ];
     foreach ($settings as $name => $value) {
         $setting = $em->getRepository(Configuration::class)->findOneBy(['name' => $name])
