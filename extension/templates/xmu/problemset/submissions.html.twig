@@ -17,7 +17,7 @@
       </label>
       {% if form.mine %}
         <input type="hidden" name="mine" value="1">
-      {% else %}
+      {% elseif not liveRestricted|default(false) %}
         <label>提交者
           <input name="submitter" type="text" placeholder="选手 / 队伍" value="{{ form.submitter }}">
         </label>
@@ -42,7 +42,7 @@
       </label>
       <div class="xmu-submission-actions">
         <button class="ui small button" type="submit">查询</button>
-        {% if myTeamId %}
+        {% if myTeamId and not liveRestricted|default(false) %}
           <a class="ui small blue button" href="{{ path('xmu_submissions', form|merge({mine: form.mine ? null : 1, submitter: null, practice: null})) }}">{{ form.mine ? '全部提交' : '我的提交' }}</a>
         {% endif %}
         {% if form.practice %}<a href="{{ path('xmu_after_view', {cid:form.practice}) }}">本场补题</a>{% endif %}
@@ -50,6 +50,9 @@
       </div>
     </form>
     {% if invalidPid %}<p id="xmu-problem-id-error" class="xmu-submission-alert" role="alert">题号格式不正确，请输入数字，例如 12 或 #12。</p>{% endif %}
+    {% if liveRestricted|default(false) %}
+      <div class="xmu-judge-notice" role="status">当前有比赛正在进行，赛时仅可查看自己的提交记录。</div>
+    {% endif %}
     {% include 'xmu/partials/judge_notice.html.twig' %}
 
     {% if items is not empty %}
@@ -67,10 +70,10 @@
         <tbody>
           {% for item in items %}
             {% set st = item.result ? (xmu_verdicts[item.result]|default({cls: 'unknown', label: item.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
-            {% set isMine = isAdmin|default(false) or (myTeamId and myTeamId == item.teamid) %}
+            {% set canView = isAdmin|default(false) or not liveRestricted|default(false) or (myTeamId and myTeamId == item.teamid) %}
             <tr>
               <td data-label="编号">
-                {% if isMine %}
+                {% if canView %}
                   <a aria-label="提交 #{{ item.submitid }}" href="{{ path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid}) }}"><b>#{{ item.submitid }}</b></a>
                 {% else %}
                   <b>#{{ item.submitid }}</b>
@@ -80,7 +83,7 @@
                 <a href="{{ path('xmu_problemset_show', {pid: item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
               </td>
               <td data-label="状态">
-                {% if isMine %}
+                {% if canView %}
                   <a tabindex="-1" href="{{ path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid}) }}">
                     {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
                   </a>

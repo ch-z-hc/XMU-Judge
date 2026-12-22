@@ -3,8 +3,10 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, Problem, ProblemStatementContent, Team, User};
+use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
 use App\Service\{DOMJudgeService, XmuPractice, XmuProblemArchive};
+use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -336,15 +338,18 @@ final class XmuProblemsetController extends AbstractController
         [$visiblePids] = $this->problemAccess($request);
         $state = $request->attributes->get('xmu');
         $user = $this->getUser();
+        $isAdmin = $this->isAdmin();
         $team = $state && $user instanceof User ? $user->getTeam() : null;
+        $liveRestricted = !$isAdmin && $this->practice->hasLiveContest();
 
         $filterPid = trim((string)$request->query->get('problem_id', ''));
         $invalidPid = $filterPid !== '' && !preg_match('/^#?[0-9]+$/D', $filterPid);
         $practiceId = max(0, $request->query->getInt('practice'));
         $mine = $request->query->getBoolean('mine') || $practiceId > 0;
+        $effectiveMine = $mine || $liveRestricted;
         $page = max(1, min(100000000, $request->query->getInt('page', 1)));
         $pageSize = 50;
-        $filterSubmitter = trim((string)$request->query->get('submitter', ''));
+        $filterSubmitter = $liveRestricted ? '' : trim((string)$request->query->get('submitter', ''));
         $filterLang = trim((string)$request->query->get('language', ''));
         $filterStatus = trim((string)$request->query->get('status', ''));
 
@@ -353,7 +358,7 @@ final class XmuProblemsetController extends AbstractController
         );
 
         $items = [];
-        if ($visiblePids && !$invalidPid && (!$mine || $team)) {
+        if ($visiblePids && !$invalidPid && (!$effectiveMine || $team)) {
             $where = ['s.valid = 1', 's.probid IN (' . implode(',', array_map('intval', $visiblePids)) . ')'];
             $params = [];
             if ($filterPid !== '') {
@@ -364,14 +369,29 @@ final class XmuProblemsetController extends AbstractController
                 $where[] = 's.cid = ? AND EXISTS (SELECT 1 FROM xmu_upsolve u WHERE u.submitid = s.submitid)';
                 $params[] = $practiceId;
             }
-            if ($mine) {
+            if ($effectiveMine) {
                 $where[] = 's.teamid = ?';
                 $params[] = $team->getTeamid();
-            } elseif ($filterSubmitter !== '') {
-                $where[] = '(t.name LIKE ? OR t.display_name LIKE ?)';
-                $like = '%' . $filterSubmitter . '%';
-                $params[] = $like;
-                $params[] = $like;
+            } else {
+                if (!$isAdmin) {
+                    $now = Utils::now();
+                    if ($team) {
+                        $where[] = '(s.teamid = ? OR (c.enabled = 1 AND c.public = 1 AND c.endtime <= ? AND (c.freezetime IS NULL OR c.unfreezetime <= ?)))';
+                        $params[] = $team->getTeamid();
+                        $params[] = $now;
+                        $params[] = $now;
+                    } else {
+                        $where[] = '(c.enabled = 1 AND c.public = 1 AND c.endtime <= ? AND (c.freezetime IS NULL OR c.unfreezetime <= ?))';
+                        $params[] = $now;
+                        $params[] = $now;
+                    }
+                }
+                if ($filterSubmitter !== '') {
+                    $where[] = '(t.name LIKE ? OR t.display_name LIKE ?)';
+                    $like = '%' . $filterSubmitter . '%';
+                    $params[] = $like;
+                    $params[] = $like;
+                }
             }
             if ($filterLang !== '') {
                 $where[] = 's.langid = ?';
@@ -386,6 +406,7 @@ final class XmuProblemsetController extends AbstractController
             $sql = 'SELECT s.submitid, s.probid, p.name AS prob_name, s.langid, l.name AS lang_name,
                            s.submittime, s.teamid, COALESCE(t.display_name, t.name) AS team_name, j.result
                       FROM submission s
+                      JOIN contest c ON c.cid = s.cid
                       JOIN problem p ON p.probid = s.probid
                       JOIN language l ON l.langid = s.langid
                       JOIN team t ON t.teamid = s.teamid
@@ -396,9 +417,10 @@ final class XmuProblemsetController extends AbstractController
             $items = $this->db->fetchAllAssociative($sql, $params);
         }
 
-        return $this->render('xmu/problemset/submissions.html.twig', [
+        $response = $this->render('xmu/problemset/submissions.html.twig', [
             'teamView' => $team !== null,
-            'isAdmin' => $this->isAdmin(),
+            'isAdmin' => $isAdmin,
+            'liveRestricted' => $liveRestricted,
             'myTeamId' => $team?->getTeamid(),
             'page' => $page,
             'hasNext' => count($items) > $pageSize,
@@ -406,15 +428,18 @@ final class XmuProblemsetController extends AbstractController
             'items' => array_slice($items, 0, $pageSize),
             'languages' => $languages,
             'form' => [
-                'mine' => $mine ? 1 : null,
+                'mine' => (!$liveRestricted && $mine) ? 1 : null,
                 'practice' => $practiceId ?: null,
                 'problem_id' => $filterPid,
                 'submitter' => $filterSubmitter,
                 'language' => $filterLang,
                 'status' => $filterStatus,
             ],
-            'isFiltered' => $mine || $filterPid !== '' || $filterSubmitter !== '' || $filterLang !== '' || $filterStatus !== '',
+            'isFiltered' => $practiceId > 0 || $filterPid !== '' || $filterLang !== '' || $filterStatus !== ''
+                || (!$liveRestricted && ($mine || $filterSubmitter !== '')),
         ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
@@ -469,32 +494,62 @@ final class XmuProblemsetController extends AbstractController
         }
     }
 
-    #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/team/p/{pid<\d+>}/submission/{submitId<\d+>}', name: 'xmu_problemset_submission', methods: ['GET'])]
     public function submissionDetail(Request $request, int $pid, int $submitId): Response
     {
-        [$visible, $publicMeta] = $this->problemAccess($request, $pid);
-        if (!$visible) {
-            throw $this->createNotFoundException();
-        }
         $state = $request->attributes->get('xmu');
         $user = $this->getUser();
         $isAdmin = $this->isAdmin();
         $team = $state && $user instanceof User ? $user->getTeam() : null;
-        if (!$isAdmin && !$team) {
-            throw $this->createAccessDeniedException();
+        $myTeamId = $team?->getTeamid();
+        $liveRestricted = !$isAdmin && $this->practice->hasLiveContest();
+
+        if ($liveRestricted) {
+            $owner = $this->practice->submissionTeamId($submitId);
+            if ($myTeamId === null || ($owner !== null && $owner !== $myTeamId)) {
+                throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+            }
+            if ($owner === null) {
+                throw $this->createNotFoundException();
+            }
+        }
+
+        [$visible, $publicMeta] = $this->problemAccess($request, $pid);
+        if (!$visible) {
+            throw $this->createNotFoundException();
         }
         $poll = $request->query->getBoolean('status_only');
         $fields = $poll ? 'j.result' : 's.submitid, s.langid, l.name AS lang_name, s.submittime,
             j.judgingid, j.result, j.output_compile, p.name, s.probid, COALESCE(t.display_name, t.name) AS team_name,
             IF(u.submitid IS NULL, NULL, s.cid) AS practice_id';
-        $joins = $poll ? '' : ' JOIN team t ON t.teamid = s.teamid JOIN language l ON l.langid = s.langid JOIN problem p ON p.probid = s.probid
+        $joins = $poll
+            ? ' JOIN contest c ON c.cid = s.cid'
+            : ' JOIN contest c ON c.cid = s.cid JOIN team t ON t.teamid = s.teamid JOIN language l ON l.langid = s.langid JOIN problem p ON p.probid = s.probid
             LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid';
+        $where = ['s.submitid = ?', 's.probid = ?', 's.valid = 1'];
+        $params = [$submitId, $pid];
+        if ($liveRestricted) {
+            $where[] = 's.teamid = ?';
+            $params[] = $myTeamId;
+        } elseif (!$isAdmin) {
+            $now = Utils::now();
+            if ($myTeamId !== null) {
+                $where[] = '(s.teamid = ? OR (c.enabled = 1 AND c.public = 1 AND c.endtime <= ? AND (c.freezetime IS NULL OR c.unfreezetime <= ?)))';
+                $params[] = $myTeamId;
+                $params[] = $now;
+                $params[] = $now;
+            } else {
+                $where[] = '(c.enabled = 1 AND c.public = 1 AND c.endtime <= ? AND (c.freezetime IS NULL OR c.unfreezetime <= ?))';
+                $params[] = $now;
+                $params[] = $now;
+            }
+        }
         $row = $this->db->fetchAssociative(
             "SELECT $fields FROM submission s $joins
                LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
-              WHERE s.submitid = ? AND s.probid = ? AND s.valid = 1" . ($isAdmin ? '' : ' AND s.teamid = ?'),
-            $isAdmin ? [$submitId, $pid] : [$submitId, $pid, $team->getTeamid()]
+              WHERE " . implode(' AND ', $where),
+            $params
         );
         if (!$row) {
             throw $this->createNotFoundException();
@@ -522,15 +577,17 @@ final class XmuProblemsetController extends AbstractController
         }
         $times = array_filter(array_column($cases, 'runtime'), 'is_numeric');
         $memory = array_filter(array_column($cases, 'memory'), 'is_numeric');
-        return $this->render('xmu/problemset/submission.html.twig', [
+        $response = $this->render('xmu/problemset/submission.html.twig', [
             'cases' => $cases,
             'totalMs' => $times ? (int)round(array_sum($times) * 1000) : null,
             'peakMemory' => $memory ? max($memory) : null,
             'sourceSize' => array_sum(array_map(static fn($f) => strlen((string)$f['sourcecode']), $files)),
-            'teamView' => true,
+            'teamView' => $team !== null,
             'submission' => $row,
             'files' => $files,
         ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     #[Route('/public/p/{pid<\d+>}/samples.zip', name: 'xmu_problemset_samples', methods: ['GET'])]

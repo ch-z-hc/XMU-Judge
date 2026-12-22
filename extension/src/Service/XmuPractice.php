@@ -21,6 +21,38 @@ final class XmuPractice
         private readonly ConfigurationService $config
     ) {}
 
+    /** 站点当前是否存在正在进行的比赛（启用且已开赛、尚未结束）。 */
+    public function hasLiveContest(?float $now = null): bool
+    {
+        $now ??= Utils::now();
+        return (bool)$this->em->getConnection()->fetchOne(
+            'SELECT 1 FROM contest
+              WHERE enabled = 1 AND starttime_enabled = 1
+                AND activatetime <= ? AND starttime <= ? AND endtime > ?
+                AND (deactivatetime IS NULL OR deactivatetime > ?)
+              LIMIT 1',
+            [$now, $now, $now, $now]
+        );
+    }
+
+    public function submissionTeamId(int $submitId): ?int
+    {
+        $teamId = $this->em->getConnection()->fetchOne(
+            'SELECT teamid FROM submission WHERE submitid = ? AND valid = 1',
+            [$submitId]
+        );
+        return $teamId === false ? null : (int)$teamId;
+    }
+
+    public function submissionTeamIdByApiId(string $id): ?int
+    {
+        $teamId = $this->em->getConnection()->fetchOne(
+            'SELECT teamid FROM submission WHERE (externalid = ? OR CAST(submitid AS CHAR) = ?) AND valid = 1 LIMIT 1',
+            [$id, $id]
+        );
+        return $teamId === false ? null : (int)$teamId;
+    }
+
     // 已停用的历史赛仍可训练，未公开、已禁用或未解冻的比赛不开放。
     public function available(Contest $contest): bool
     {

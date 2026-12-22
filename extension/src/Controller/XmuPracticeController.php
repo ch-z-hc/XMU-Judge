@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Clarification, Contest, User};
+use App\EventListener\XmuSubmissionAccessListener;
 use App\Service\{ConfigurationService, DOMJudgeService, ScoreboardService, XmuPractice};
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -83,7 +84,9 @@ final class XmuPracticeController extends AbstractController
         if ($tab === 'board' && $data['showTeamSubmissions'] && $data['scoreboard']) {
             $data['resolution'] = $this->practice->resolution($contest, $data['scoreboard']);
         }
-        if ($tab === 'board' && $teamId && !empty($data['state']['canSubmit']) && $contest->getAllowSubmit()) {
+        $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
+        if ($tab === 'board' && $teamId && !empty($data['state']['canSubmit']) && $contest->getAllowSubmit()
+            && ($isAdmin || !$this->practice->hasLiveContest())) {
             foreach ($this->practice->acceptedByProblem($problems, $teamId) as $problemId => $submissions) {
                 foreach ($submissions as $id => $entry) {
                     $data['xmuCodes'][$entry['teamid']][$problemId][(int)$entry['practice']] ??= $id;
@@ -138,10 +141,13 @@ final class XmuPracticeController extends AbstractController
         return $this->render('xmu/practice.html.twig', $data);
     }
 
-    #[IsGranted('ROLE_TEAM')]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/team/practice/{cid<\d+>}/{pid<\d+>}/code/{submitId<\d+>}', name: 'xmu_after_code', methods: ['GET'])]
     public function code(Request $request, int $cid, int $pid, int $submitId): Response
     {
+        if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY') && $this->practice->hasLiveContest()) {
+            throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+        }
         $contest = $this->practice->contest($cid);
         $teamId = $this->teamId($contest, $request);
         $state = $request->attributes->get('xmu');
@@ -166,12 +172,19 @@ final class XmuPracticeController extends AbstractController
         return $response;
     }
 
-    #[IsGranted('ROLE_TEAM')]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/team/contest/{cid<\d+>}/submission/{submitId<\d+>}/source', name: 'xmu_team_source', methods: ['GET'])]
     public function source(Request $request, DOMJudgeService $dj, int $cid, int $submitId): Response
     {
         // 待判或待审核时只读本人的源文件，不把隐藏的判定传给模板。
         $user = $this->getUser();
+        $myTeamId = $user instanceof User ? $user->getTeamId() : null;
+        if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY') && $this->practice->hasLiveContest()) {
+            $owner = $this->practice->submissionTeamId($submitId);
+            if ($myTeamId === null || ($owner !== null && $owner !== $myTeamId)) {
+                throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+            }
+        }
         if (!$user instanceof User || !$user->getTeam()) {
             throw $this->createNotFoundException();
         }
@@ -190,10 +203,18 @@ final class XmuPracticeController extends AbstractController
         return $this->render($request->isXmlHttpRequest() ? 'team/submission_modal.html.twig' : 'team/submission.html.twig', $data);
     }
 
-    #[IsGranted('ROLE_TEAM')]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/team/practice/{cid<\d+>}/submission/{submitId<\d+>}', name: 'xmu_after_submission', methods: ['GET'])]
     public function submission(Request $request, int $cid, int $submitId): Response
     {
+        $user = $this->getUser();
+        $myTeamId = $user instanceof User ? $user->getTeamId() : null;
+        if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY') && $this->practice->hasLiveContest()) {
+            $owner = $this->practice->submissionTeamId($submitId);
+            if ($myTeamId === null || ($owner !== null && $owner !== $myTeamId)) {
+                throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+            }
+        }
         $contest = $this->practice->contest($cid);
         $teamId = $this->teamId($contest, $request);
         if (!$teamId) {
