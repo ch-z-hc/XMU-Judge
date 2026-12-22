@@ -4,6 +4,7 @@ namespace App\EventListener;
 
 use App\Controller\API\SubmissionController as ApiSubmissions;
 use App\Entity\{Contest, Submission, SubmissionSource, User};
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
@@ -73,7 +74,7 @@ final class XmuIdentity
         }
     }
 
-    public static function checkSubmission(Request $request, Submission $submission): void
+    public static function checkSubmission(Request $request, Submission $submission, ?Connection $db = null): void
     {
         if (!in_array($submission->getSource(), [SubmissionSource::TEAM_PAGE, SubmissionSource::API], true)) {
             return;
@@ -93,6 +94,12 @@ final class XmuIdentity
         if (!$state['canSubmit'] || $state['userId'] !== $submission->getUser()?->getUserid()
             || $team->getTeamid() !== $state['teamId'] || $group !== $state['category']) {
             throw new AccessDeniedHttpException('当前账号不能提交到这场比赛。');
+        }
+        if (!$practice && !$late && $db && !$db->fetchOne(
+            'SELECT 1 FROM xmu_contest_registration WHERE cid = ? AND teamid = ?',
+            [$submission->getContest()->getCid(), $team->getTeamid()]
+        )) {
+            throw new AccessDeniedHttpException('请先在比赛列表报名后再提交。');
         }
     }
 }

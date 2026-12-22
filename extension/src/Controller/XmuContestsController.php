@@ -2,18 +2,24 @@
 
 namespace App\Controller;
 
-use App\Entity\Contest;
-use App\Service\{DOMJudgeService, XmuPractice};
+use App\Entity\{Contest, User};
+use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice};
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 final class XmuContestsController extends AbstractController
 {
     #[Route('/public/contests', name: 'xmu_contests', methods: ['GET'])]
-    public function index(Request $request, DOMJudgeService $dj, XmuPractice $practice, Connection $db): Response
-    {
+    public function index(
+        Request $request,
+        DOMJudgeService $dj,
+        XmuPractice $practice,
+        XmuContestRegistration $registration,
+        Connection $db
+    ): Response {
         $identity = $request->attributes->get('xmu');
         $team = $identity ? $dj->getUser()?->getTeam() : null;
         $active = $dj->getCurrentContests(onlyPublic: true);
@@ -45,6 +51,9 @@ final class XmuContestsController extends AbstractController
         $accountGroup = $team?->getCategory()?->getExternalid();
         $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
         $canCreate = $isAdmin;
+        $registered = $team && !$isAdmin
+            ? $registration->registeredContestIds($team->getTeamid(), array_keys($current))
+            : [];
         $drafts = [];
         if ($canCreate) {
             $rows = $db->fetchAllAssociative(
@@ -66,12 +75,60 @@ final class XmuContestsController extends AbstractController
             }
         }
 
-        return $this->render('xmu/contests.html.twig', [
+        $response = $this->render('xmu/contests.html.twig', [
             'entries' => array_intersect_key($events, $current) + $drafts + array_intersect_key($events, $ended),
             'archive' => $archive,
             'teamView' => $team !== null,
             'accountGroup' => $accountGroup,
             'canCreate' => $canCreate,
+            'isAdmin' => $isAdmin,
+            'registered' => $registered,
         ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
+    }
+
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    #[Route('/team/contests/{cid<\d+>}/register', name: 'xmu_contest_register', methods: ['POST'])]
+    public function register(
+        Request $request,
+        int $cid,
+        DOMJudgeService $dj,
+        XmuContestRegistration $registration
+    ): Response {
+        if (!$this->isCsrfTokenValid('contest-register-' . $cid, (string)$request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('表单已过期，请刷新比赛列表后再试。');
+        }
+        $user = $this->getUser();
+        $identity = $request->attributes->get('xmu');
+        $team = $identity && $user instanceof User ? $user->getTeam() : null;
+        if (!$team || !$user->getEnabled() || !$team->getEnabled()) {
+            $this->addFlash('danger', '请使用已启用的参赛账号报名。');
+            return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+        }
+
+        $contest = $dj->getContest($cid);
+        if (!$contest || !$contest->getEnabled()) {
+            throw $this->createNotFoundException();
+        }
+        if ($contest->getFreezeData()->stopped()) {
+            $this->addFlash('warning', '该比赛已结束，无需报名，可直接进入查看。');
+            return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+        }
+
+        $categories = $contest->getTeamCategories();
+        $group = $categories->count() === 1 ? $categories->first()->getExternalid() : null;
+        $accountGroup = $team->getCategory()?->getExternalid();
+        if (!in_array($group, ['xmu-solo', 'xmu-team'], true) || $accountGroup !== $group) {
+            $this->addFlash(
+                'danger',
+                $group === 'xmu-team' ? '该比赛为团队赛，请使用队伍账号报名。' : '该比赛为个人赛，请使用个人账号报名。'
+            );
+            return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+        }
+
+        $registration->register($cid, $team->getTeamid());
+        $this->addFlash('success', '报名成功，现在可以进入比赛界面。');
+        return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
     }
 }

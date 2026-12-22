@@ -93,7 +93,7 @@ final class XmuParticipationGuard implements EventSubscriberInterface
             $new = $uow->isScheduledForInsert($entity);
             $changes = $uow->getEntityChangeSet($entity);
             if ($entity instanceof Submission && $new) {
-                XmuIdentity::checkSubmission($this->requests->getMainRequest(), $entity);
+                XmuIdentity::checkSubmission($this->requests->getMainRequest(), $entity, $em->getConnection());
             }
             if ($entity instanceof Contest && !$new && isset($changes['endtime']) && $em->getConnection()->fetchOne(
                 'SELECT 1 FROM submission s JOIN xmu_upsolve u USING(submitid) WHERE s.cid = ? AND s.submittime < ? LIMIT 1',

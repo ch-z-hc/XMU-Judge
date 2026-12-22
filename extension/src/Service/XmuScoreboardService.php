@@ -2,30 +2,44 @@
 
 namespace App\Service;
 
-use App\Entity\Contest;
+use App\Entity\{Contest, Team};
 use App\Utils\Scoreboard\Filter;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
-use Symfony\Component\HttpFoundation\{Request, Response};
 
 #[AsDecorator(decorates: ScoreboardService::class)]
 final class XmuScoreboardService extends ScoreboardService
 {
-    // 每场比赛只有一个参赛类型。旧链接和浏览器中的筛选条件不应隐藏参赛者。
-    public function initializeScoreboardFilter(Request $request, ?Response $response): Filter
-    {
-        if ($response && $request->cookies->has('domjudge_scorefilter')) {
-            $this->dj->clearCookie('domjudge_scorefilter', response: $response);
+    public function __construct(
+        EntityManagerInterface $em,
+        DOMJudgeService $dj,
+        ConfigurationService $config,
+        LoggerInterface $logger,
+        private readonly XmuContestRegistration $registration,
+    ) {
+        parent::__construct($em, $dj, $config, $logger);
+    }
+
+    /**
+     * 仅展示已报名本场比赛的个人 / 队伍（同时兼容历史赛中已有赛内提交的记录）。
+     *
+     * @return Team[]
+     */
+    protected function getTeamsInOrder(
+        Contest $contest,
+        bool $jury = false,
+        ?Filter $filter = null,
+        bool $restricted = false
+    ): array {
+        $teams = parent::getTeamsInOrder($contest, $jury, $filter, $restricted);
+        if (!$teams) {
+            return [];
         }
-        return new Filter();
-    }
-
-    public function getFilterValues(Contest $contest, bool $jury): array
-    {
-        return ['affiliations' => [], 'countries' => [], 'categories' => []];
-    }
-
-    public function getGroupedAffiliations(Contest $contest): array
-    {
-        return [];
+        $allowed = $this->registration->scoreboardTeamIds($contest->getCid());
+        if (!$allowed) {
+            return [];
+        }
+        return array_intersect_key($teams, $allowed);
     }
 }

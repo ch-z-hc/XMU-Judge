@@ -3,12 +3,26 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/custom/xmu-contest-registration.css') }}">
 {% endblock %}
 {% block content %}
 <main class="ui main container xmu-contests">
   <div class="padding">
+    {% for label, messages in app.flashes %}
+      {% for msg in messages %}
+        <div class="ui {{ label == 'success' ? 'positive' : (label == 'warning' ? 'warning' : 'error') }} message" role="status" style="margin-bottom: 1rem;">
+          {{ msg }}
+        </div>
+      {% endfor %}
+    {% endfor %}
     {% include 'xmu/partials/contest_list.html.twig' with {
-      juryList: false, entries: entries, accountGroup: accountGroup, archive: archive, canCreate: canCreate
+      juryList: false,
+      entries: entries,
+      accountGroup: accountGroup,
+      archive: archive,
+      canCreate: canCreate,
+      isAdmin: isAdmin,
+      registered: registered
     } only %}
   </div>
 </main>
