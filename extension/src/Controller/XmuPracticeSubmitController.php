@@ -4,7 +4,7 @@ namespace App\Controller;
 
 use App\Entity\{ContestProblem, Language, Problem, User};
 use App\Form\Type\SubmitProblemType;
-use App\Service\{SubmissionService, XmuPractice};
+use App\Service\{SubmissionService, XmuContestRegistration, XmuPractice};
 use DomainException;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -20,6 +20,7 @@ final class XmuPracticeSubmitController extends AbstractController
 {
     public function __construct(
         private readonly XmuPractice $practice,
+        private readonly XmuContestRegistration $registration,
         private readonly FormFactoryInterface $forms,
     ) {}
 
@@ -33,6 +34,10 @@ final class XmuPracticeSubmitController extends AbstractController
         if (!$user instanceof User || empty($state['canSubmit']) || !$user->getEnabled()
             || !$user->getTeam()?->getEnabled() || $user->getTeam()->getCategory() !== $contest->getTeamCategories()->first()) {
             throw $this->createAccessDeniedException('请确认登录账号与比赛组别一致，个人账号需先完善资料。');
+        }
+        if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY')
+            && $this->registration->hasRegisteredLiveContest($user->getTeamId())) {
+            throw $this->createAccessDeniedException(XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED);
         }
         if (!$contest->getAllowSubmit()) {
             throw $this->createAccessDeniedException('该场比赛已暂停提交。');

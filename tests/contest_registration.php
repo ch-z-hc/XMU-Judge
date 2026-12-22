@@ -44,6 +44,7 @@ $conn->executeStatement('CREATE TEMPORARY TABLE contest (
     activatetime DECIMAL(32,9),
     starttime DECIMAL(32,9),
     endtime DECIMAL(32,9),
+    deactivatetime DECIMAL(32,9) NULL,
     starttime_enabled TINYINT(1),
     enabled TINYINT(1),
     public TINYINT(1),
@@ -338,4 +339,26 @@ $reqSubReg->attributes->set('_route', 'team_submit');
 $reqSubReg->attributes->set('xmu', ['userId' => 12, 'teamId' => 26, 'category' => 'xmu-solo', 'canSubmit' => true]);
 XmuIdentity::checkSubmission($reqSubReg, $makeSub($cLive, $t1, $uReg, $now), $conn);
 
-echo "比赛报名、赛前/赛中准入拦截、提交校验与榜单过滤检查全部通过。\n";
+// 6. 验证赛时已报名用户禁止在题库/补题提交，未报名用户或仅报名未开始赛用户仍可在题库提交
+assertTrue($reg->hasRegisteredLiveContest(26, $now), '已报名进行中比赛的 team 26 应判定为赛时锁定');
+assertTrue(!$reg->hasRegisteredLiveContest(27, $now), '未报名进行中比赛的 team 27 不应被锁定');
+$reg->register(9101, 27); // 仅报名未开始比赛
+assertTrue(!$reg->hasRegisteredLiveContest(27, $now), '仅报名未开始比赛的 team 27 不应被锁定');
+
+$reqPsReg = Request::create('/team/p/11/submit', 'POST');
+$reqPsReg->attributes->set('_route', 'xmu_problemset_submit');
+$reqPsReg->attributes->set('xmu', ['userId' => 12, 'teamId' => 26, 'category' => 'xmu-solo', 'canSubmit' => true]);
+$caughtPs = false;
+try {
+    XmuIdentity::checkSubmission($reqPsReg, $makeSub($cEnded, $t1, $uReg, $now), $conn);
+} catch (AccessDeniedHttpException $e) {
+    $caughtPs = $e->getMessage() === XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED;
+}
+assertTrue($caughtPs, '已报名进行中比赛的用户在题库提交必须被拒绝');
+
+$reqPsUnreg = Request::create('/team/p/11/submit', 'POST');
+$reqPsUnreg->attributes->set('_route', 'xmu_problemset_submit');
+$reqPsUnreg->attributes->set('xmu', ['userId' => 13, 'teamId' => 27, 'category' => 'xmu-solo', 'canSubmit' => true]);
+XmuIdentity::checkSubmission($reqPsUnreg, $makeSub($cEnded, $t2, $uUnreg, $now), $conn);
+
+echo "比赛报名、赛前/赛中准入拦截、题库禁交、提交校验与榜单过滤检查全部通过。\n";

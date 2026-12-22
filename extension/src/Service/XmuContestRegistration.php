@@ -2,11 +2,14 @@
 
 namespace App\Service;
 
+use App\Utils\Utils;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 final class XmuContestRegistration
 {
+    public const LIVE_PROBLEMSET_SUBMIT_DENIED = '你已报名正在进行的比赛，比赛过程中不能在题库提交代码。';
+
     public function __construct(private readonly Connection $db) {}
 
     public function isRegistered(int $cid, int $teamId): bool
@@ -43,6 +46,23 @@ final class XmuContestRegistration
         $this->db->executeStatement(
             'INSERT IGNORE INTO xmu_contest_registration (cid, teamid) VALUES (?, ?)',
             [$cid, $teamId]
+        );
+    }
+
+    /** 当前队伍是否已报名任意一场正在进行的比赛。 */
+    public function hasRegisteredLiveContest(int $teamId, ?float $now = null): bool
+    {
+        $now ??= Utils::now();
+        return (bool)$this->db->fetchOne(
+            'SELECT 1
+               FROM xmu_contest_registration r
+               JOIN contest c ON c.cid = r.cid
+              WHERE r.teamid = ?
+                AND c.enabled = 1 AND c.starttime_enabled = 1
+                AND c.activatetime <= ? AND c.starttime <= ? AND c.endtime > ?
+                AND (c.deactivatetime IS NULL OR c.deactivatetime > ?)
+              LIMIT 1',
+            [$teamId, $now, $now, $now, $now]
         );
     }
 

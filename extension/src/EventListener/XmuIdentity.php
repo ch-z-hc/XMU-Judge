@@ -4,6 +4,8 @@ namespace App\EventListener;
 
 use App\Controller\API\SubmissionController as ApiSubmissions;
 use App\Entity\{Contest, Submission, SubmissionSource, User};
+use App\Service\XmuContestRegistration;
+use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -100,6 +102,22 @@ final class XmuIdentity
             [$submission->getContest()->getCid(), $team->getTeamid()]
         )) {
             throw new AccessDeniedHttpException('请先在比赛列表报名后再提交。');
+        }
+        if ($practice && $db) {
+            $now = Utils::now();
+            if ($db->fetchOne(
+                'SELECT 1
+                   FROM xmu_contest_registration r
+                   JOIN contest c ON c.cid = r.cid
+                  WHERE r.teamid = ?
+                    AND c.enabled = 1 AND c.starttime_enabled = 1
+                    AND c.activatetime <= ? AND c.starttime <= ? AND c.endtime > ?
+                    AND (c.deactivatetime IS NULL OR c.deactivatetime > ?)
+                  LIMIT 1',
+                [$team->getTeamid(), $now, $now, $now, $now]
+            )) {
+                throw new AccessDeniedHttpException(XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED);
+            }
         }
     }
 }

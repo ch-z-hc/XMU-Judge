@@ -4,7 +4,7 @@ namespace App\Controller;
 
 use App\Entity\{Clarification, Contest, User};
 use App\EventListener\XmuSubmissionAccessListener;
-use App\Service\{ConfigurationService, DOMJudgeService, ScoreboardService, XmuPractice};
+use App\Service\{ConfigurationService, DOMJudgeService, ScoreboardService, XmuContestRegistration, XmuPractice};
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -17,6 +17,7 @@ final class XmuPracticeController extends AbstractController
 {
     public function __construct(
         private readonly XmuPractice $practice,
+        private readonly XmuContestRegistration $registration,
         private readonly ScoreboardService $boards,
         private readonly Connection $db,
         private readonly EntityManagerInterface $em,
@@ -238,6 +239,10 @@ final class XmuPracticeController extends AbstractController
         if (!$cp || !$teamId || empty($state['canSubmit']) || !$user instanceof User ||
             !$this->isCsrfTokenValid("practice_upsolve_{$cid}_{$pid}_{$teamId}_{$state['userId']}", $post->get('_token'))) {
             throw $this->createAccessDeniedException('请确认登录账号并重新打开提交窗口。');
+        }
+        if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY')
+            && $this->registration->hasRegisteredLiveContest($teamId)) {
+            throw $this->createAccessDeniedException(XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED);
         }
         try {
             $sid = $this->practice->withLockedContest($contest, fn() =>

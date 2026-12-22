@@ -46,7 +46,7 @@
       <div>
         {% if canSubmit %}
           <a class="ui small primary button" href="#submit_code"><i class="send icon" aria-hidden="true"></i>提交</a>
-        {% elseif needsProfile and meta.sourceContest %}
+        {% elseif needsProfile and not liveContestLocked|default(false) and meta.sourceContest %}
           <a class="ui small primary button" href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">完善资料后提交</a>
         {% elseif not loggedIn and meta.sourceContest %}
           <a class="ui small primary button" href="{{ path('login', {problem: problem.probid}) }}">登录后提交</a>
@@ -70,7 +70,9 @@
       {% endif %}
     </div>
     <div class="ui grid">
-    {% if not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and meta.sourceContest %}
+    {% if liveContestLocked|default(false) and meta.sourceContest %}
+      <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">你已报名正在进行的比赛，比赛过程中不能在题库提交代码。</div></div></div>
+    {% elseif not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and meta.sourceContest %}
       <div class="row"><div class="column">当前账号不能提交本题，请检查账号组别和比赛的提交设置。</div></div>
     {% endif %}
     <div class="row" data-xmu-ybtoj-section-host>

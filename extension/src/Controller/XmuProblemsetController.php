@@ -5,7 +5,7 @@ namespace App\Controller;
 use App\Entity\{Contest, Problem, ProblemStatementContent, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
-use App\Service\{DOMJudgeService, XmuPractice, XmuProblemArchive};
+use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuProblemArchive};
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,6 +25,7 @@ final class XmuProblemsetController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly Connection $db,
         private readonly XmuPractice $practice,
+        private readonly XmuContestRegistration $registration,
         private readonly DOMJudgeService $dj,
     ) {}
 
@@ -278,12 +279,13 @@ final class XmuProblemsetController extends AbstractController
         $user = $this->getUser();
         $isAdmin = $this->isAdmin();
         $team = $state && $user instanceof User ? $user->getTeam() : null;
+        $liveContestLocked = !$isAdmin && $team !== null && $this->registration->hasRegisteredLiveContest($team->getTeamid());
         $submitTeam = $isAdmin && $user instanceof User ? $this->adminSubmitTeam($user) : $team;
         $sourceContest = $meta['sourceContest'];
         $canSubmit = false;
         $languages = [];
         $defaultLang = '';
-        if ($sourceContest && $submitTeam && $user instanceof User && $user->getEnabled() && $submitTeam->getEnabled()
+        if (!$liveContestLocked && $sourceContest && $submitTeam && $user instanceof User && $user->getEnabled() && $submitTeam->getEnabled()
             && $sourceContest->getAllowSubmit()
             && ($isAdmin || (!empty($state['canSubmit']) && $team?->getCategory()?->getExternalid() === $meta['sourceDivision']))) {
             $cp = $this->practice->problems($sourceContest)[$pid] ?? null;
@@ -314,13 +316,14 @@ final class XmuProblemsetController extends AbstractController
             $samplesUrl = $this->generateUrl('xmu_problemset_samples', ['pid' => $pid]);
         }
 
-        return $this->render('xmu/problemset/show.html.twig', [
+        $response = $this->render('xmu/problemset/show.html.twig', [
             'teamView' => $team !== null,
             'problem' => $problem,
             'meta' => $meta,
             'statement' => XmuProblemViewController::prepareStatement($problem),
             'rawUrl' => $this->generateUrl('xmu_problemset_show', ['pid' => $pid, 'raw' => 1]),
             'canSubmit' => $canSubmit,
+            'liveContestLocked' => $liveContestLocked,
             'languages' => $languages,
             'defaultLang' => $defaultLang,
             'samplesUrl' => $samplesUrl,
@@ -330,6 +333,8 @@ final class XmuProblemsetController extends AbstractController
             'needsProfile' => !$isAdmin && $team !== null && !empty($state['needsProfile']),
             'loggedIn' => $user instanceof User,
         ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     #[Route('/public/submissions', name: 'xmu_submissions', methods: ['GET'])]
@@ -461,6 +466,13 @@ final class XmuProblemsetController extends AbstractController
         $user = $this->getUser();
         $isAdmin = $this->isAdmin();
         $team = $state && $user instanceof User ? $user->getTeam() : null;
+        if (!$isAdmin && $team !== null && $this->registration->hasRegisteredLiveContest($team->getTeamid())) {
+            $msg = XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED;
+            if ($request->isXmlHttpRequest()) {
+                return $this->json(['error' => $msg], 403);
+            }
+            throw $this->createAccessDeniedException($msg);
+        }
         $submitTeam = $isAdmin && $user instanceof User ? $this->adminSubmitTeam($user) : $team;
         if (!$sourceContest || !$submitTeam || !$user instanceof User || !$user->getEnabled() || !$submitTeam->getEnabled()
             || !$sourceContest->getAllowSubmit()
