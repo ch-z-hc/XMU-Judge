@@ -47,7 +47,7 @@
         <th scope="col">开始时间</th>
         <th scope="col">结束时间</th>
         {% if participant %}
-          <th scope="col" class="xmu-contest-action-col" aria-label="操作"></th>
+          <th scope="col" class="xmu-contest-action-col">操作</th>
         {% endif %}
       </tr>
     </thead>
@@ -118,11 +118,11 @@
               </form>
             {% elseif entry.draft is not defined and stage == 'finished' and archive[id] is defined %}
               {% if vpInfo and vpInfo.state in ['upcoming', 'live'] %}
-                <a class="ui mini teal button" href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming' ? '等待虚拟赛' : '进入虚拟赛' }}</a>
+                <a href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming' ? '等待虚拟赛' : '进入虚拟赛' }}</a>
               {% elseif not hasLiveContest|default(false) and accountGroup == group and not isOfficialEnded and not vpInfo %}
-                <a class="ui mini basic blue button" href="{{ path('xmu_virtual_setup', {cid: id}) }}">虚拟参赛</a>
+                <a href="{{ path('xmu_virtual_setup', {cid: id}) }}">虚拟参赛</a>
               {% elseif vpInfo and vpInfo.state == 'finished' %}
-                <a class="ui mini grey basic label" href="{{ path('xmu_virtual_view', {cid: id, tab: 'records'}) }}" title="查看虚拟参赛记录">已虚拟参赛</a>
+                <a href="{{ path('xmu_virtual_view', {cid: id, tab: 'records'}) }}" title="查看虚拟参赛记录">已虚拟参赛</a>
               {% endif %}
             {% endif %}
           </td>
