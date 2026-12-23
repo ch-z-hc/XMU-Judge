@@ -80,7 +80,7 @@
     .xmu-teams .team-login, .xmu-teams .team-count { font-size: .93rem; color: #526477; }
     .xmu-teams .team-count { grid-area: 1 / 2; }
     .xmu-teams .team-login, .xmu-teams .team-members { grid-column: 1 / -1; }
-    .xmu-teams .team-login::before { content: "队伍用户名"; margin-right: .6rem; }
+    .xmu-teams .team-login::before { content: "账户名"; margin-right: .6rem; }
     .xmu-teams .ui.table tr .team-members { padding-top: .4rem; }
 }
 @media (max-width: 575.98px) {

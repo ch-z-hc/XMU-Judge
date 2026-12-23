@@ -35,21 +35,29 @@
         {% if error and not taken %}<div class="ui negative message" role="alert">{{ error }}</div>{% endif %}
         <form class="ui form" method="post" action="{{ path(team ? 'xmu_register_team' : 'register') }}">
           <input type="hidden" name="_token" value="{{ csrf_token(token) }}">
-          <div class="registration-row">
-            {% if team %}
-              <div class="field">
-                <label for="team_name">队名</label>
-                <input id="team_name" name="team_name" value="{{ values.team_name|default('') }}" required maxlength="64">
-              </div>
-            {% endif %}
+          {% if team %}
             <div class="field{{ taken ? ' error' }}">
-              <label for="reg-username">{{ team ? '队伍用户名' : '用户名' }}</label>
+              <label for="reg-username">账户名</label>
               <input id="reg-username" name="username" value="{{ values.username|default('') }}" required minlength="3" maxlength="32"
                      autocomplete="username" spellcheck="false" autocapitalize="none" aria-describedby="username-error"
+                     placeholder="登录团队赛用，3–32 位字母 / 数字 / 下划线，不支持中文"
                      data-check="{{ path('xmu_username_check') }}" data-taken="{{ takenMessage }}"{% if taken %} aria-invalid="true"{% endif %}>
               <div id="username-error" class="username-error" aria-live="polite">{{ taken ? takenMessage }}</div>
             </div>
-            {% if not team %}
+            <div class="field">
+              <label for="team_name">队名</label>
+              <input id="team_name" name="team_name" value="{{ values.team_name|default('') }}" required maxlength="64"
+                     placeholder="榜单展示名称，支持中文，最多 64 字">
+            </div>
+          {% else %}
+            <div class="registration-row">
+              <div class="field{{ taken ? ' error' }}">
+                <label for="reg-username">用户名</label>
+                <input id="reg-username" name="username" value="{{ values.username|default('') }}" required minlength="3" maxlength="32"
+                       autocomplete="username" spellcheck="false" autocapitalize="none" aria-describedby="username-error"
+                       data-check="{{ path('xmu_username_check') }}" data-taken="{{ takenMessage }}"{% if taken %} aria-invalid="true"{% endif %}>
+                <div id="username-error" class="username-error" aria-live="polite">{{ taken ? takenMessage }}</div>
+              </div>
               {% set verified = app.request.attributes.get('xmu_verified_email') %}
               <div class="field">
                 {% if verified %}<a class="xmu-change-email" href="{{ path('register', {change: 1}) }}">更换邮箱</a>{% endif %}
@@ -57,8 +65,8 @@
                 <input type="email" id="reg-email" name="email" value="{{ verified ?: values.email|default('') }}" required
                        maxlength="254" autocomplete="email"{% if verified %} readonly title="{{ verified }}"{% endif %}>
               </div>
-            {% endif %}
-          </div>
+            </div>
+          {% endif %}
           <div class="registration-row">
             <div class="field">
               <label for="reg-password">{{ team ? '队伍密码' : '密码' }}</label>
