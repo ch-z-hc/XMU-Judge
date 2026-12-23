@@ -1,0 +1,11 @@
+<dl class="xmu-profile-details">
+    {% for label, value in {'姓名': person.full_name, '学院': person.college, '性别': person.gender} %}
+        <div>
+            <dt>{{ label }}</dt>
+            <dd>{{ value }}</dd>
+        </div>
+    {% endfor %}
+</dl>
+{% if medals %}
+    {% include 'xmu/partials/profile_awards.html.twig' with {medals: medals} only %}
+{% endif %}

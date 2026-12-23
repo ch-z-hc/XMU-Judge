@@ -51,7 +51,11 @@ $teamModal = [
     '{% block title %}' => <<<'TWIG'
 {% set profileModal = team.category.externalid|default('') in ['xmu-solo', 'xmu-team'] %}
 {% set size = profileModal ? 'md' : 'lg' %}
+{% if profileModal %}{% set modalId = 'xmu-profile-dialog' %}{% endif %}
 {% block title %}
+TWIG,
+    '{{ team.effectiveName }}' => <<<'TWIG'
+{% if profileModal %}{% include 'xmu/partials/profile_account.html.twig' %}{% else %}{{ team.effectiveName }}{% endif %}
 TWIG,
     "with {size: 6}" => "with {size: profileModal ? 12 : 6}",
     '{% block content %}' => "{% block closeButtonText %}关闭{% endblock %}\n{% block content %}",
@@ -71,7 +75,13 @@ $teamPage = [
       <div class="padding">
         <div class="ui segment">
 TWIG,
-    '<h1 class="mt-3">' => '<h1 class="ui large dividing header text-break">',
+    '<h1 class="mt-3">{{ team.effectiveName }}</h1>' => <<<'TWIG'
+{% if profileModal %}
+            <h1 class="xmu-profile-header">{% include 'xmu/partials/profile_account.html.twig' %}</h1>
+        {% else %}
+            <h1 class="ui large dividing header text-break">{{ team.effectiveName }}</h1>
+        {% endif %}
+TWIG,
     "{% include 'partials/team.html.twig' %}" => <<<'TWIG'
 {% include 'partials/team.html.twig' with {size: 12} %}
         </div>
@@ -404,13 +414,18 @@ TWIG,
     'public/team' => $teamPage,
     'partials/team' => [
         '<table class="table table-sm table-striped">' => <<<'TWIG'
-<table class="table table-sm {{ profileModal|default(false) ? 'xmu-profile-table align-middle mb-0' : 'table-striped' }}">
-                {% if team.category.externalid|default('') not in ['xmu-solo', 'xmu-team'] %}
+{% set profileModal = profileModal|default(false) %}
+            {% set category = team.category.externalid|default('') %}
+            {% set person = category == 'xmu-solo' ? xmu_public_person(team.teamid) : null %}
+            {% if profileModal and person %}
+                {% include 'xmu/partials/public_person.html.twig' with {person: person, medals: medals|default([])} only %}
+            {% endif %}
+            {% set teamRows %}
+                {% if category not in ['xmu-solo', 'xmu-team'] %}
 TWIG,
         '{% if team.publicdescription is not empty %}' => <<<'TWIG'
-{% elseif team.category.externalid == 'xmu-solo' %}
-                    {% set person = xmu_public_person(team.teamid) %}
-                    {% if person %}
+{% elseif category == 'xmu-solo' %}
+                    {% if person and not profileModal %}
                         {% for label, value in {'姓名': person.full_name, '学院': person.college, '性别': person.gender} %}
                             <tr><th scope="row" class="text-nowrap">{{ label }}</th><td class="text-break">{{ value }}</td></tr>
                         {% endfor %}
@@ -430,7 +445,18 @@ TWIG,
                         </tr>
                     {% endif %}
 TWIG => '',
-        '{% if team.location is not empty %}' => "{% include 'xmu/partials/xmu_flag.html.twig' %}\n                {% if team.location is not empty %}",
+        '{% if team.location is not empty %}' => <<<'TWIG'
+{% if not profileModal %}{% include 'xmu/partials/xmu_flag.html.twig' %}{% endif %}
+                {% if team.location is not empty %}
+TWIG,
+        '</table>' => <<<'TWIG'
+{% endset %}
+            {% if teamRows|trim %}
+                <table class="table table-sm {{ profileModal ? 'xmu-profile-table align-middle mb-0' : 'table-striped' }}">
+                    {{ teamRows }}
+                </table>
+            {% endif %}
+TWIG,
     ],
 ];
 

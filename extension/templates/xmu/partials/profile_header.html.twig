@@ -1,13 +1,9 @@
 {% set images = xmu_images([team.teamid]) %}
 <form class="xmu-profile-header" method="post" action="{{ path('xmu_profile') }}" enctype="multipart/form-data"
       data-xmu-image data-max-bytes="{{ maxImageBytes }}">
-    <div class="xmu-profile-account">
-        <img src="{{ images[team.teamid]|default(asset('images/xmu-avatar.svg')) }}" width="64" height="48" alt="榜单图片预览">
-        <div>
-            <h1 id="xmu-profile-name" class="modal-title">{{ team.effectiveName }}</h1>
-            <span>{{ xmu_divisions[state.category] }}</span>
-        </div>
-    </div>
+    <h1 id="xmu-profile-name" class="modal-title">
+        {% include 'xmu/partials/profile_account.html.twig' with {xmuImages: images} %}
+    </h1>
     {% if canEditImage|default(false) %}
         <input type="hidden" name="_token" value="{{ csrf_token('xmu_image_' ~ team.teamid) }}">
         <div class="xmu-profile-image-actions">
