@@ -12,7 +12,14 @@
 <main class="ui main container xmu-registration{{ team and not captain ? ' xmu-compact' }}">
   <div class="padding">
     <div class="ui segment">
-      <h1 class="ui small dividing header">{{ block('title') }}</h1>
+      {% if team and captain %}
+        <header class="team-registration-heading">
+          <h1 class="ui small header">{{ block('title') }}</h1>
+          <span>队长 {{ app.user.username }}</span>
+        </header>
+      {% else %}
+        <h1 class="ui small dividing header">{{ block('title') }}</h1>
+      {% endif %}
       {% if team and not captain %}
         {% if app.user %}
           <p>请切换到个人账号创建队伍。</p>
@@ -26,31 +33,23 @@
         {% set takenMessage = '用户名已使用，请换一个。' %}
         {% set taken = error == takenMessage %}
         {% if error and not taken %}<div class="ui negative message" role="alert">{{ error }}</div>{% endif %}
-        <form class="ui form" method="post" action="{{ path(team ? 'xmu_register_team' : 'register') }}">
+        <form class="ui form{{ team ? ' team-registration' }}" method="post" action="{{ path(team ? 'xmu_register_team' : 'register') }}">
           <input type="hidden" name="_token" value="{{ csrf_token(token) }}">
-          {% if team %}
+          <div class="registration-row">
             <div class="field{{ taken ? ' error' }}">
-              <label for="reg-username">账户名</label>
+              <label for="reg-username">{{ team ? '队伍账号' : '用户名' }}</label>
               <input id="reg-username" name="username" value="{{ values.username|default('') }}" required minlength="3" maxlength="32"
                      autocomplete="username" spellcheck="false" autocapitalize="none" aria-describedby="username-error"
-                     placeholder="登录团队赛用，3–32 位字母 / 数字 / 下划线，不支持中文"
+                     {% if team %}placeholder="3–32 位，如 xmu_01"{% endif %}
                      data-check="{{ path('xmu_username_check') }}" data-taken="{{ takenMessage }}"{% if taken %} aria-invalid="true"{% endif %}>
               <div id="username-error" class="username-error" aria-live="polite">{{ taken ? takenMessage }}</div>
             </div>
-            <div class="field">
-              <label for="team_name">队名</label>
-              <input id="team_name" name="team_name" value="{{ values.team_name|default('') }}" required maxlength="64"
-                     placeholder="榜单展示名称，支持中文，最多 64 字">
-            </div>
-          {% else %}
-            <div class="registration-row">
-              <div class="field{{ taken ? ' error' }}">
-                <label for="reg-username">用户名</label>
-                <input id="reg-username" name="username" value="{{ values.username|default('') }}" required minlength="3" maxlength="32"
-                       autocomplete="username" spellcheck="false" autocapitalize="none" aria-describedby="username-error"
-                       data-check="{{ path('xmu_username_check') }}" data-taken="{{ takenMessage }}"{% if taken %} aria-invalid="true"{% endif %}>
-                <div id="username-error" class="username-error" aria-live="polite">{{ taken ? takenMessage }}</div>
+            {% if team %}
+              <div class="field">
+                <label for="team_name">队名</label>
+                <input id="team_name" name="team_name" value="{{ values.team_name|default('') }}" required maxlength="64">
               </div>
+            {% else %}
               {% set verified = app.request.attributes.get('xmu_verified_email') %}
               <div class="field">
                 {% if verified %}<a class="xmu-change-email" href="{{ path('register', {change: 1}) }}">更换邮箱</a>{% endif %}
@@ -58,8 +57,8 @@
                 <input type="email" id="reg-email" name="email" value="{{ verified ?: values.email|default('') }}" required
                        maxlength="254" autocomplete="email"{% if verified %} readonly title="{{ verified }}"{% endif %}>
               </div>
-            </div>
-          {% endif %}
+            {% endif %}
+          </div>
           <div class="registration-row">
             <div class="field">
               <label for="reg-password">{{ team ? '队伍密码' : '密码' }}</label>
@@ -72,17 +71,18 @@
             </div>
           </div>
           {% if team %}
-            <div class="ui divider"></div>
-            <p class="team-captain"><span class="ui small label">队长</span>{{ app.user.username }}</p>
-            <div class="registration-row">
-              {% for key, label in {'member1': '队员一', 'member2': '队员二'} %}
-                <div class="field">
-                  <label for="{{ key }}">{{ label }}（选填）</label>
-                  <input id="{{ key }}" name="{{ key }}" maxlength="255" autocomplete="off" autocapitalize="none" spellcheck="false"
-                         value="{{ values[key]|default('') }}" placeholder="个人用户名">
-                </div>
-              {% endfor %}
-            </div>
+            <fieldset class="registration-members">
+              <legend>队员用户名 <span>选填</span></legend>
+              <div class="registration-row">
+                {% for key, label in {'member1': '队员一', 'member2': '队员二'} %}
+                  <div class="field">
+                    <label class="visually-hidden" for="{{ key }}">{{ label }}的个人用户名</label>
+                    <input id="{{ key }}" name="{{ key }}" maxlength="255" autocomplete="off" autocapitalize="none"
+                           spellcheck="false" value="{{ values[key]|default('') }}">
+                  </div>
+                {% endfor %}
+              </div>
+            </fieldset>
           {% else %}
             <div class="ui divider"></div>
             <div class="registration-row registration-pair">
