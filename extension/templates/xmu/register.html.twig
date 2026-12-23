@@ -12,14 +12,7 @@
 <main class="ui main container xmu-registration{{ team and not captain ? ' xmu-compact' }}">
   <div class="padding">
     <div class="ui segment">
-      {% if not app.user and xmu_registration_open('xmu-solo') and xmu_registration_open('xmu-team') %}
-        <nav class="ui two item secondary pointing menu" aria-label="注册类型">
-          <a class="item{{ not team ? ' active' }}" href="{{ path('register') }}"{% if not team %} aria-current="page"{% endif %}>个人注册</a>
-          <a class="item{{ team ? ' active' }}" href="{{ path('xmu_register_team') }}"{% if team %} aria-current="page"{% endif %}>队伍注册</a>
-        </nav>
-      {% else %}
-        <h1 class="ui small dividing header">{{ block('title') }}</h1>
-      {% endif %}
+      <h1 class="ui small dividing header">{{ block('title') }}</h1>
       {% if team and not captain %}
         {% if app.user %}
           <p>请切换到个人账号创建队伍。</p>

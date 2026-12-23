@@ -177,7 +177,7 @@ final class XmuEmailController extends AbstractController
         return $this->render('xmu/security/email.html.twig', [
             'reset' => $reset, 'email' => mb_substr($email, 0, 254), 'sent' => $sent, 'error' => $error,
             'minimum' => $this->minimum, 'token' => $token,
-            'showTeam' => $request->attributes->get('_route') === 'xmu_register' && $this->open('xmu-team'),
+            'showTeam' => false,
         ], new Response(status: $status));
     }
 }
