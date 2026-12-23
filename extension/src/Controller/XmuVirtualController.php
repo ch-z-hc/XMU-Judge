@@ -124,8 +124,15 @@ final class XmuVirtualController extends AbstractController
         [, $team, $state] = $this->requireTeam($request);
         $contest = $this->practice->contest($cid);
         $teamId = $team->getTeamid();
+        $pruned = $this->virtual->pruneEmptyFinished($cid, $teamId);
         $vp = $this->virtual->find($cid, $teamId);
         if (!$vp) {
+            if ($pruned > 0) {
+                $this->addFlash('info', '本次虚拟参赛结束时没有任何提交记录，已自动视为未参加，你可以重新选择时间再次参加。');
+                if ($this->virtual->eligibilityError($contest, $team) !== null) {
+                    return $this->redirectToRoute('xmu_contests');
+                }
+            }
             return $this->redirectToRoute('xmu_virtual_setup', ['cid' => $cid]);
         }
 
@@ -258,8 +265,15 @@ final class XmuVirtualController extends AbstractController
         [$user, $team, $state] = $this->requireTeam($request);
         $contest = $this->practice->contest($cid);
         $teamId = $team->getTeamid();
+        $pruned = $this->virtual->pruneEmptyFinished($cid, $teamId);
         $vp = $this->virtual->find($cid, $teamId);
         if (!$vp) {
+            if ($pruned > 0) {
+                $this->addFlash('info', '本次虚拟参赛结束时没有任何提交记录，已自动视为未参加，你可以重新选择时间再次参加。');
+                if ($this->virtual->eligibilityError($contest, $team) !== null) {
+                    return $this->redirectToRoute('xmu_contests');
+                }
+            }
             return $this->redirectToRoute('xmu_virtual_setup', ['cid' => $cid]);
         }
         $now = Utils::now();

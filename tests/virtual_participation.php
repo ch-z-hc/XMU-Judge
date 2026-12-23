@@ -246,4 +246,20 @@ assertOk($finalAll['officialCount'] === 1 && $finalAll['virtualCount'] === 3 && 
 $finalOff = $virtual->buildScoreboard($contest, elapsedLimit: null, officialOnly: true, wallNow: $now);
 assertOk(array_column($finalOff['rows'], 'teamid') === [101] && $finalOff['rows'][0]['rank'] === 1 && $finalOff['virtualCount'] === 0, '终榜勾选只看赛时队伍后应只保留正式赛时队伍并重算排名');
 
-echo "虚拟参赛资格、预约取消、并发时间模拟榜单与终榜筛选检查全部通过。\n";
+// 6. 验证虚拟赛结束后全程无提交：自动清除并视为未参加，不上终榜且可再次参加；有提交的结束后仍保留。
+$vpEmpty = $virtual->create($contest, $uFresh, $now - 30, $now - 60);
+assertOk($virtual->find(50, 106, $now) !== null, '进行中的 0 提交虚拟赛不应提前清除');
+$liveWithEmpty = $virtual->buildScoreboard($contest, elapsedLimit: 1200.0, officialOnly: false, wallNow: $now);
+assertOk(in_array(106, array_column($liveWithEmpty['rows'], 'teamid'), true), '进行中的 0 提交虚拟参赛者仍应显示在实时榜上');
+
+$afterEmptyEnd = $vpEmpty['endtime'] + 10;
+assertOk($virtual->find(50, 106, $afterEmptyEnd) === null, '虚拟赛结束后若全程无提交，应自动视为未参加');
+assertOk($virtual->eligibilityError($contest, $tFresh, $afterEmptyEnd) === null, '0 提交结束后应允许再次发起虚拟参赛');
+$boardAfterEmpty = $virtual->buildScoreboard($contest, elapsedLimit: null, officialOnly: false, wallNow: $afterEmptyEnd);
+assertOk(!in_array(106, array_column($boardAfterEmpty['rows'], 'teamid'), true), '0 提交结束的虚拟参赛者不应留在终榜中');
+assertOk(in_array(102, array_column($boardAfterEmpty['rows'], 'teamid'), true), '已有提交且已结束的虚拟参赛者 PastVirtual 应继续留在终榜中');
+
+$vpRetry = $virtual->create($contest, $uFresh, $afterEmptyEnd + 60, $afterEmptyEnd);
+assertOk($vpRetry['vpid'] > $vpEmpty['vpid'], '自动视为未参加后应能成功再次创建虚拟参赛');
+
+echo "虚拟参赛资格、预约取消、并发时间模拟榜单、0 提交结束自动重置与终榜筛选检查全部通过。\n";

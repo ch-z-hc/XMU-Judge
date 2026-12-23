@@ -18,9 +18,38 @@ final class XmuVirtualService
         private readonly ConfigurationService $config,
     ) {}
 
-    /** @return array{vpid:int, cid:int, teamid:int, userid:int, starttime:float, endtime:float}|null */
-    public function find(int $cid, int $teamId): ?array
+    /**
+     * 清理已结束且全程无任何有效提交的虚拟参赛记录：自动视为未参加，可再次参加且不留在终榜。
+     */
+    public function pruneEmptyFinished(?int $cid = null, ?int $teamId = null, ?float $now = null): int
     {
+        $now ??= Utils::now();
+        $where = ['vp.endtime <= ?'];
+        $params = [$now];
+        if ($cid !== null) {
+            $where[] = 'vp.cid = ?';
+            $params[] = $cid;
+        }
+        if ($teamId !== null) {
+            $where[] = 'vp.teamid = ?';
+            $params[] = $teamId;
+        }
+        $where[] = 'NOT EXISTS (
+            SELECT 1
+              FROM xmu_virtual_submission vs
+              JOIN submission s ON s.submitid = vs.submitid
+             WHERE vs.vpid = vp.vpid AND s.valid = 1
+        )';
+        return (int)$this->db->executeStatement(
+            'DELETE vp FROM xmu_virtual_participation vp WHERE ' . implode(' AND ', $where),
+            $params
+        );
+    }
+
+    /** @return array{vpid:int, cid:int, teamid:int, userid:int, starttime:float, endtime:float}|null */
+    public function find(int $cid, int $teamId, ?float $now = null): ?array
+    {
+        $this->pruneEmptyFinished($cid, $teamId, $now);
         $row = $this->db->fetchAssociative(
             'SELECT vpid, cid, teamid, userid, starttime, endtime
                FROM xmu_virtual_participation
@@ -50,6 +79,7 @@ final class XmuVirtualService
             return [];
         }
         $now ??= Utils::now();
+        $this->pruneEmptyFinished(null, $teamId, $now);
         $rows = $this->db->fetchAllAssociative(
             'SELECT vpid, cid, starttime, endtime
                FROM xmu_virtual_participation
@@ -123,7 +153,7 @@ final class XmuVirtualService
         if (isset($this->officialContestIds($teamId, [$cid])[$cid])) {
             return '你已报名或参加过该场正式比赛，无法再进行虚拟参赛。';
         }
-        if ($this->find($cid, $teamId) !== null) {
+        if ($this->find($cid, $teamId, $now) !== null) {
             return '你已预约或参加过该场比赛的虚拟参赛。';
         }
         return null;
@@ -159,7 +189,7 @@ final class XmuVirtualService
         } catch (UniqueConstraintViolationException) {
             throw new DomainException('你已预约或参加过该场比赛的虚拟参赛。');
         }
-        return $this->find($contest->getCid(), $team->getTeamid())
+        return $this->find($contest->getCid(), $team->getTeamid(), $now)
             ?? throw new DomainException('创建虚拟参赛失败，请稍后重试。');
     }
 
@@ -241,6 +271,7 @@ final class XmuVirtualService
         $virtualTeamIds = [];
         $allVirtualCount = 0;
 
+        $this->pruneEmptyFinished($cid, null, $wallNow);
         $vpRows = $this->db->fetchAllAssociative(
             'SELECT vpid, teamid, starttime, endtime
                FROM xmu_virtual_participation
