@@ -1,22 +1,12 @@
 {% if state.category == 'xmu-solo' %}
     <form id="xmu-person-form" class="ui form" method="post" action="{{ path('xmu_personal') }}" data-xmu-person>
-        <div class="row g-2">
-            <div class="col-sm-6">
-                <label class="form-label" for="xmu-student">学号</label>
-                <input class="form-control" id="xmu-student" name="student_number" required maxlength="32"
-                       value="{{ personal.student_number|default('') }}" autocomplete="off">
-            </div>
-            <div class="col-sm-6">
-                <label class="form-label" for="xmu-college">学院</label>
-                <input class="form-control" id="xmu-college" name="college" required maxlength="100"
-                       value="{{ personal.college|default('') }}" autocomplete="off">
-            </div>
-            <div class="col-7">
+        <div class="xmu-profile-fields">
+            <div>
                 <label class="form-label" for="xmu-name">姓名</label>
                 <input class="form-control" id="xmu-name" name="full_name" required maxlength="64"
                        value="{{ personal.full_name|default('') }}" autocomplete="off">
             </div>
-            <div class="col-5">
+            <div>
                 <label class="form-label" for="xmu-gender">性别</label>
                 <select name="gender" id="xmu-gender" class="form-select" required>
                     <option value="">请选择</option>
@@ -25,19 +15,27 @@
                     {% endfor %}
                 </select>
             </div>
+            <div>
+                <label class="form-label" for="xmu-student">学号</label>
+                <input class="form-control" id="xmu-student" name="student_number" required maxlength="32"
+                       value="{{ personal.student_number|default('') }}" autocomplete="off">
+            </div>
+            <div>
+                <label class="form-label" for="xmu-college">学院</label>
+                <input class="form-control" id="xmu-college" name="college" required maxlength="100"
+                       value="{{ personal.college|default('') }}" autocomplete="off">
+            </div>
         </div>
         <input type="hidden" name="_token" value="{{ csrf_token('xmu_person_' ~ state.userId) }}">
         <div role="alert" class="text-danger small mt-1"></div>
-        {% if not inModal|default(false) %}
-            <div class="mt-3 text-end">
-                <button class="btn btn-sm btn-primary text-nowrap ui small primary button" type="submit">保存资料</button>
-            </div>
-        {% endif %}
     </form>
+    {% if medals|default([]) %}
+        {% include 'xmu/partials/profile_awards.html.twig' with {medals: medals} only %}
+    {% endif %}
+{% else %}
+    <table class="table table-sm align-middle mb-0 xmu-profile-table">
+        <tbody>
+            {% include 'xmu/partials/roster.html.twig' %}
+        </tbody>
+    </table>
 {% endif %}
-<table class="table table-sm align-middle mb-0 xmu-profile-table">
-    <tbody>
-        {% include 'xmu/partials/roster.html.twig' %}
-        {% include 'xmu/partials/xmu_flag.html.twig' %}
-    </tbody>
-</table>

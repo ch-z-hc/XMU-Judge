@@ -1,33 +1,6 @@
 {% set images = xmuImages is defined ? xmuImages : xmu_images([team.teamid]) %}
 {% set current = images[team.teamid]|default(asset('images/xmu-avatar.svg')) %}
-{% if canEditImage|default(false) %}
-    <tr>
-        <th class="align-middle text-nowrap">榜单图片</th>
-        <td>
-            <form method="post" action="{{ path('xmu_profile') }}" enctype="multipart/form-data"
-                  data-xmu-image data-max-bytes="{{ maxImageBytes }}">
-                <input type="hidden" name="_token" value="{{ csrf_token('xmu_image_' ~ team.teamid) }}">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <div class="xmu-preview">
-                        <img src="{{ current }}" alt="榜单图片预览">
-                    </div>
-                    <label class="btn btn-sm btn-outline-secondary">
-                        更换图片
-                        <input type="file" name="image" class="visually-hidden" accept="image/jpeg,image/png,image/webp">
-                    </label>
-                    <button type="submit" class="btn btn-sm btn-primary" data-save hidden>保存图片</button>
-                    <noscript><button type="submit" class="btn btn-sm btn-primary">保存图片</button></noscript>
-                    {% if images[team.teamid] is defined %}
-                        <button type="submit" class="btn btn-sm btn-link" name="remove" value="1">恢复默认</button>
-                    {% endif %}
-                </div>
-                <div class="text-danger small" role="alert"></div>
-            </form>
-        </td>
-    </tr>
-{% else %}
-    <tr>
-        <th class="align-middle text-nowrap">榜单图片</th>
-        <td><img src="{{ current }}" width="64" height="48" alt="榜单图片"></td>
-    </tr>
-{% endif %}
+<tr>
+    <th class="align-middle text-nowrap">榜单图片</th>
+    <td><img src="{{ current }}" width="64" height="48" alt="榜单图片"></td>
+</tr>

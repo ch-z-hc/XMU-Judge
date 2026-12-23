@@ -8,8 +8,13 @@
     <main class="ui main container xmu-profile">
       <div class="padding">
         <div class="ui segment">
-          <h1 class="ui small dividing header">{{ team.effectiveName }} <span class="ui small label">{{ xmu_divisions[state.category] }}</span></h1>
+          {% include 'xmu/partials/profile_header.html.twig' %}
           {% include 'xmu/partials/profile_body.html.twig' %}
+          {% if state.category == 'xmu-solo' %}
+              <div class="mt-3 text-end">
+                  <button type="submit" form="xmu-person-form" class="btn btn-primary ui small primary button">保存资料</button>
+              </div>
+          {% endif %}
         </div>
       </div>
     </main>

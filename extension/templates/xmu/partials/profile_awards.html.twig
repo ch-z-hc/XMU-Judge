@@ -1,0 +1,18 @@
+<section class="xmu-profile-awards" aria-labelledby="xmu-profile-awards-title">
+    <h2 id="xmu-profile-awards-title">赛季奖项</h2>
+    {% set lastYear = null %}
+    <ul class="list-unstyled mb-0">
+        {% for anchor, medal in medals %}
+            {% set first = medal.year != lastYear %}
+            <li{% if first %} class="xmu-season-start"{% endif %}>
+                <a href="{{ path('xmu_seasons', {year: medal.year, _fragment: anchor}) }}">
+                    <span class="{{ first ? 'xmu-profile-year' : 'visually-hidden' }}">{{ medal.year }}–{{ (medal.year + 1)|slice(-2) }}</span>
+                    <span class="xmu-profile-site">{{ medal.site }}</span>
+                    <span data-award="{{ medal.award }}">{{ medal.award }}</span>
+                    <span class="xmu-profile-team">{{ medal.team }}</span>
+                </a>
+            </li>
+            {% set lastYear = medal.year %}
+        {% endfor %}
+    </ul>
+</section>

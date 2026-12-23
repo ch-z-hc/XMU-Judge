@@ -70,6 +70,7 @@
             error.textContent = '保存失败，请刷新后重试。';
         } finally {
             form.removeAttribute('aria-busy');
+            if (error.textContent) error.scrollIntoView({block: 'nearest'});
             buttons.forEach(button => button.disabled = false);
         }
     });
