@@ -200,11 +200,20 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-contest-toolbar .ui.button:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
 @media (max-width: 359.98px) {
     .xmu-contest-toolbar .ui.button:not(.labeled) { padding-inline: .65em; }
+    .xmu-contests .ui.table tr[data-xmu-contest-row] td:nth-child(2) { font-size: 13px; }
     .xmu-contest-toolbar .ui.button.labeled { padding-right: .8em !important; }
 }
 @media (min-width: 768px) {
-    .xmu-contests .ui.table { table-layout: fixed; }
-    .xmu-contests .ui.table th:nth-child(n+3) { width: 24%; }
+    .xmu-contests .xmu-contest-table { table-layout: auto; }
+    .xmu-contests .xmu-contest-table th:first-child { width: 10%; }
+    .xmu-contests .xmu-contest-table th:is(:nth-child(3), :nth-child(4)) { width: 20%; }
+}
+@media (min-width: 768px) and (max-width: 991.98px) {
+    .xmu-contests .xmu-contest-table th:is(:nth-child(3), :nth-child(4)) { width: 16%; }
+    .xmu-contests .xmu-contest-table tbody td { padding-inline: .45rem; }
+}
+@media (min-width: 992px) {
+    .xmu-contests .xmu-contest-table time { white-space: nowrap; }
 }
 .xmu-contests .ui.table tr[data-xmu-contest-row] td:nth-child(2) { overflow-wrap: anywhere; }
 .xjury-content :is(.table:not(.scoreboard), .xjury-clean-table) > thead > tr > th { color: #495461; font-weight: 600; }

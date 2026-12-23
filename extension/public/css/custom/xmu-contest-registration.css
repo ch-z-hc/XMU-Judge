@@ -1,11 +1,12 @@
-/* 比赛列表报名列、虚拟参赛入口与未报名锁定状态 */
+/* 组别筛选只隐藏行，按当前可见的操作决定是否显示整列。 */
+.xmu-contest-table:not(:has(tr:not([hidden]) .xmu-contest-action-cell > *))
+    :is(.xmu-contest-action-col, .xmu-contest-action-cell) {
+    display: none !important;
+}
+
 @media (min-width: 768px) {
-    .xmu-contests .ui.table th:nth-child(3),
-    .xmu-contests .ui.table th:nth-child(4) {
-        width: 20%;
-    }
     .xmu-contests .ui.table th.xmu-contest-action-col {
-        width: 124px;
+        width: 1%;
     }
 }
 
@@ -149,7 +150,7 @@
         text-align: left !important;
         margin-top: 4px;
     }
-    .xmu-contests .ui.table tr[data-xmu-contest-row] td.xmu-contest-action-cell:empty {
-        display: none;
+    .xmu-contests .ui.table tr[data-xmu-contest-row] td.xmu-contest-action-cell:not(:has(> *)) {
+        display: none !important;
     }
 }

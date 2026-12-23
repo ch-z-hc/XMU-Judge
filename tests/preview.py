@@ -106,6 +106,7 @@ def check(page, root):
                 }"""), width
         visit('/contests')
 
+    page.set_viewport_size({'width': 1240, 'height': 844})
     divisions = {'xmu-solo': '个人赛', 'xmu-team': '团队赛'}
     category = page.locator('#select_category > summary')
     category.press('ArrowUp')
@@ -123,6 +124,15 @@ def check(page, root):
         assert not page.locator(f'[data-xmu-contest-row]:not([data-xmu-division="{group}"]):visible').count()
         rows = page.locator(f'[data-xmu-division="{group}"]')
         assert rows.locator('td:first-child:visible').all_inner_texts() == [label] * rows.count()
+        actions = rows.locator('.xmu-contest-action-cell :is(button, a)')
+        assert page.locator('th.xmu-contest-action-col').is_visible() == bool(actions.count()), group
+        if actions.count():
+            assert actions.evaluate_all("""buttons => {
+                const cell = buttons[0].closest('td');
+                const style = getComputedStyle(cell);
+                const width = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                return Math.abs(width - Math.max(...buttons.map(b => b.offsetWidth))) <= 1;
+            }"""), group
         if not rows.count():
             assert page.locator('.xmu-contest-table').is_hidden()
             page.locator('[data-xmu-empty] button').press('Enter')

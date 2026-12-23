@@ -33,6 +33,7 @@
 {% endif %}
 
 {% if entries %}
+  {% set participant = not juryList and not isAdmin|default(false) %}
   {% set stages = {
     live: ['进行中', 'green'], upcoming: ['未开始', 'red'], finished: ['已结束', 'grey'],
     frozen: ['封榜中', 'orange'], paused: ['延期开赛', 'yellow'],
@@ -41,12 +42,12 @@
   <table class="ui very basic center aligned table xmu-contest-table" aria-label="比赛列表">
     <thead>
       <tr>
-        <th scope="col" style="width: 120px;">组别</th>
+        <th scope="col">组别</th>
         <th scope="col">比赛名称</th>
         <th scope="col">开始时间</th>
         <th scope="col">结束时间</th>
-        {% if not juryList %}
-          <th scope="col" class="xmu-contest-action-col" aria-label="报名"></th>
+        {% if participant %}
+          <th scope="col" class="xmu-contest-action-col" aria-label="操作"></th>
         {% endif %}
       </tr>
     </thead>
@@ -70,6 +71,7 @@
       {% endif %}
       {% set label = xmu_divisions[group]|default(c.open_to_all_teams|default(false) ? '不限' : '其他') %}
       {% set isRegistered = registered is defined and registered[id] is defined %}
+      {% set registrationOpen = participant and entry.draft is not defined and stage in ['live', 'upcoming'] %}
       {% set canEnter = juryList or entry.draft is defined or archive[id] is defined or isAdmin|default(false) or isRegistered %}
       <tr data-xmu-contest-row data-xmu-division="{{ group }}">
         <td>{{ label }}</td>
@@ -82,11 +84,17 @@
                 {% include 'xmu/partials/contest_name.html.twig' with {contest:c, group:group} only %}
               {% endif %}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
+              {% if registrationOpen and isRegistered %}
+                <span class="ui mini green basic label">已报名</span>
+              {% endif %}
             </a>
           {% else %}
             <span class="xmu-contest-locked" title="请先报名后再进入比赛">
               {% include 'xmu/partials/contest_name.html.twig' with {contest:c, group:group} only %}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
+              {% if registrationOpen and accountGroup != group %}
+                <span class="xmu-contest-reg-mismatch">仅限{{ label }}</span>
+              {% endif %}
             </span>
           {% endif %}
           {% if juryList %}
@@ -99,22 +107,16 @@
         {% for time in [c.starttime, c.endtime] %}
           <td>{% if time %}<time datetime="{{ time|printtime('c') }}">{{ time|printtime('Y-m-d H:i:s') }}</time>{% else %}待定{% endif %}</td>
         {% endfor %}
-        {% if not juryList %}
+        {% if participant %}
           {% set vpInfo = virtualStates[id]|default(null) %}
           {% set isOfficialEnded = officialEnded is defined and officialEnded[id] is defined %}
           <td class="xmu-contest-action-cell">
-            {% if entry.draft is not defined and stage in ['live', 'upcoming'] and not isAdmin|default(false) %}
-              {% if isRegistered %}
-                <span class="ui mini green basic label">已报名</span>
-              {% elseif accountGroup == group %}
-                <form method="post" action="{{ path('xmu_contest_register', {cid: id}) }}" class="xmu-contest-register-form">
-                  <input type="hidden" name="_token" value="{{ csrf_token('contest-register-' ~ id) }}">
-                  <button type="submit" class="ui mini blue button">报名</button>
-                </form>
-              {% else %}
-                <span class="xmu-contest-reg-mismatch">仅限{{ label }}</span>
-              {% endif %}
-            {% elseif entry.draft is not defined and stage == 'finished' and archive[id] is defined and not isAdmin|default(false) %}
+            {% if registrationOpen and not isRegistered and accountGroup == group %}
+              <form method="post" action="{{ path('xmu_contest_register', {cid: id}) }}" class="xmu-contest-register-form">
+                <input type="hidden" name="_token" value="{{ csrf_token('contest-register-' ~ id) }}">
+                <button type="submit" class="ui mini blue button">报名</button>
+              </form>
+            {% elseif entry.draft is not defined and stage == 'finished' and archive[id] is defined %}
               {% if vpInfo and vpInfo.state in ['upcoming', 'live'] %}
                 <a class="ui mini teal button" href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming' ? '等待虚拟赛' : '进入虚拟赛' }}</a>
               {% elseif not hasLiveContest|default(false) and accountGroup == group and not isOfficialEnded and not vpInfo %}
