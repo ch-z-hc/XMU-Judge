@@ -327,7 +327,7 @@ final class XmuProblemsetController extends AbstractController
             'languages' => $languages,
             'defaultLang' => $defaultLang,
             'samplesUrl' => $samplesUrl,
-            'publicData' => $this->dataReleased($pid, $meta['public']),
+            'publicData' => $isAdmin && $this->dataReleased($pid, $meta['public']),
             'canEdit' => $canEdit,
             'canDelete' => $canDelete,
             'needsProfile' => !$isAdmin && $team !== null && !empty($state['needsProfile']),
@@ -546,7 +546,7 @@ final class XmuProblemsetController extends AbstractController
             throw $this->createNotFoundException();
         }
         $poll = $request->query->getBoolean('status_only');
-        $fields = $poll ? 'j.result' : 's.submitid, s.langid, l.name AS lang_name, s.submittime,
+        $fields = $poll ? 'j.result' : 's.submitid, s.teamid, s.langid, l.name AS lang_name, s.submittime,
             j.judgingid, j.result, j.output_compile, p.name, s.probid, COALESCE(t.display_name, t.name) AS team_name,
             IF(u.submitid IS NULL, NULL, s.cid) AS practice_id';
         $joins = $poll
@@ -600,14 +600,37 @@ final class XmuProblemsetController extends AbstractController
         }
         unset($f);
 
+        $isOwner = $myTeamId !== null && (int)$row['teamid'] === $myTeamId;
         $cases = [];
         if ($isAdmin || ($liveCids === [] && $this->dataReleased($pid, isset($publicMeta[$pid])))) {
             [$cases] = $this->loadTestcases($pid, (int)$row['judgingid']);
+            $firstFailedRank = null;
+            if (!$isAdmin && $isOwner) {
+                foreach ($cases as $tc) {
+                    if (!empty($tc['runresult']) && $tc['runresult'] !== 'correct') {
+                        $firstFailedRank = (int)$tc['ranknumber'];
+                        break;
+                    }
+                }
+            }
+            foreach ($cases as &$tc) {
+                $allowData = $isAdmin || ($isOwner && $firstFailedRank !== null && (int)$tc['ranknumber'] === $firstFailedRank);
+                $tc['can_view_data'] = $allowData;
+                if (!$allowData) {
+                    $tc['input_data'] = null;
+                    $tc['answer_data'] = null;
+                    $tc['user_output'] = null;
+                    $tc['stderr'] = null;
+                    $tc['message'] = null;
+                }
+            }
+            unset($tc);
         }
         $times = array_filter(array_column($cases, 'runtime'), 'is_numeric');
         $memory = array_filter(array_column($cases, 'memory'), 'is_numeric');
         $response = $this->render('xmu/problemset/submission.html.twig', [
             'cases' => $cases,
+            'canDownloadAll' => $isAdmin,
             'totalMs' => $times ? (int)round(array_sum($times) * 1000) : null,
             'peakMemory' => $memory ? max($memory) : null,
             'sourceSize' => array_sum(array_map(static fn($f) => strlen((string)$f['sourcecode']), $files)),
@@ -977,21 +1000,82 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/p/{pid<\d+>}/testdata', name: 'xmu_problemset_public_testdata', methods: ['GET'])]
     public function publicTestdata(int $pid): Response
     {
+        if (!$this->isAdmin()) {
+            throw $this->createAccessDeniedException('没有查看全部测试数据的权限。');
+        }
         if (!$this->dataReleased($pid)) {
             throw $this->createNotFoundException();
         }
         return $this->renderTestdata($this->em->find(Problem::class, $pid) ?? throw $this->createNotFoundException(), false);
     }
 
-    private function requireDataDownload(Request $request, int $pid): void
+    private function canManageProblemTestdata(Request $request, int $pid): bool
     {
-        if ($this->dataReleased($pid)) {
-            return;
+        if ($this->isAdmin()) {
+            return true;
         }
         if (!$this->soloUid($request)) {
-            throw $this->createNotFoundException();
+            return false;
         }
-        $this->checkOwnedEditable($request, $pid, true);
+        try {
+            [, $canEdit] = $this->checkOwnedEditable($request, $pid, false);
+            return $canEdit;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function firstFailedTestcaseRank(int $pid, int $submitId, int $teamId): ?int
+    {
+        $judgingId = $this->db->fetchOne(
+            'SELECT j.judgingid
+               FROM submission s
+               JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
+              WHERE s.submitid = ? AND s.probid = ? AND s.teamid = ? AND s.valid = 1',
+            [$submitId, $pid, $teamId]
+        );
+        if (!$judgingId) {
+            return null;
+        }
+        $rank = $this->db->fetchOne(
+            "SELECT t.ranknumber
+               FROM testcase t
+               JOIN judging_run r ON r.testcaseid = t.testcaseid AND r.judgingid = ?
+              WHERE t.probid = ? AND t.deleted = 0
+                AND r.runresult IS NOT NULL AND r.runresult <> '' AND r.runresult <> 'correct'
+              ORDER BY t.ranknumber ASC
+              LIMIT 1",
+            [(int)$judgingId, $pid]
+        );
+        return $rank === false ? null : (int)$rank;
+    }
+
+    private function requireFullDataDownload(Request $request, int $pid): void
+    {
+        if (!$this->canManageProblemTestdata($request, $pid)) {
+            throw $this->createAccessDeniedException('没有下载全部测试数据的权限。');
+        }
+    }
+
+    private function requireSingleTestcaseDownload(Request $request, int $pid, int $rank): void
+    {
+        if ($this->canManageProblemTestdata($request, $pid)) {
+            return;
+        }
+        if (!$this->dataReleased($pid)) {
+            throw $this->createAccessDeniedException('没有下载该测试点数据的权限。');
+        }
+        $state = $request->attributes->get('xmu');
+        $user = $this->getUser();
+        $team = $state && $user instanceof User ? $user->getTeam() : null;
+        $myTeamId = $team?->getTeamid();
+        $submitId = $request->query->getInt('submitId');
+        if ($myTeamId === null || $submitId <= 0 || $this->registration->hasRegisteredLiveContest($myTeamId)) {
+            throw $this->createAccessDeniedException('没有下载该测试点数据的权限。');
+        }
+        if ($this->firstFailedTestcaseRank($pid, $submitId, $myTeamId) !== $rank) {
+            throw $this->createAccessDeniedException('没有下载该测试点数据的权限。');
+        }
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
@@ -1039,7 +1123,7 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/p/{pid<\d+>}/testdata/download', name: 'xmu_problemset_testdata_download_zip', methods: ['GET'])]
     public function testdataDownloadZip(Request $request, int $pid): Response
     {
-        $this->requireDataDownload($request, $pid);
+        $this->requireFullDataDownload($request, $pid);
 
         $rows = $this->db->fetchAllAssociative(
             'SELECT t.ranknumber, t.sample, tc.input, tc.output
@@ -1068,6 +1152,7 @@ final class XmuProblemsetController extends AbstractController
         return new Response($bytes ?: '', 200, [
             'Content-Type' => 'application/zip',
             'Content-Disposition' => "attachment; filename=\"problem-$pid-testdata.zip\"",
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
@@ -1075,7 +1160,7 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/p/{pid<\d+>}/testdata/download/{rank<\d+>}/{part<in|out>}', name: 'xmu_problemset_testdata_download_file', methods: ['GET'])]
     public function testdataDownloadFile(Request $request, int $pid, int $rank, string $part): Response
     {
-        $this->requireDataDownload($request, $pid);
+        $this->requireSingleTestcaseDownload($request, $pid, $rank);
 
         [$tcRows] = $this->loadTestcases($pid);
         $filename = null;
@@ -1100,6 +1185,7 @@ final class XmuProblemsetController extends AbstractController
         return new Response((string)$bytes, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 

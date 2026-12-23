@@ -3,6 +3,7 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/custom/xmu-contest-registration.css') }}">
     {% set syntax = {c:'c_cpp', cpp:'c_cpp', java:'java', py3:'python', python:'python', cs:'csharp', csharp:'csharp', js:'javascript', pas:'pascal', hs:'haskell', rb:'ruby'}[submission.langid]|default(null) %}
     {% if syntax and files %}
       <script defer src="{{ asset('js/loj/self/vendor/tokenizer/monaco-tokenizer.js') }}"></script>
@@ -86,39 +87,52 @@
     {% if cases %}
       <div class="xmu-case-tools">
         <strong>测试点（{{ cases|length }}）</strong>
-        <a href="{{ path('xmu_problemset_testdata_download_zip', {pid:submission.probid}) }}" download>
-          <i class="download icon" aria-hidden="true"></i>下载全部数据
-        </a>
+        {% if canDownloadAll|default(false) %}
+          <a href="{{ path('xmu_problemset_testdata_download_zip', {pid:submission.probid}) }}" download>
+            <i class="download icon" aria-hidden="true"></i>下载全部数据
+          </a>
+        {% endif %}
       </div>
       {% for tc in cases %}
         {% set result = tc.runresult
           ? xmu_verdicts[tc.runresult]|default({cls:'unknown', label:tc.runresult, icon:'question'})
           : (submission.result ? {cls:'skipped', label:'未执行', icon:'ban'} : {cls:'waiting', label:'Pending', icon:'hourglass half'}) %}
-        <details class="xmu-case">
-          <summary>
-            <span><i class="dropdown icon" aria-hidden="true"></i>测试点 #{{ tc.ranknumber }}</span>
-            <span class="status {{ result.cls }}"><i class="{{ result.icon }} icon" aria-hidden="true"></i>{{ result.label }}</span>
-            {% if tc.runtime is not null %}<span>用时 {{ (tc.runtime * 1000)|round }} ms</span>{% endif %}
-            {% if tc.memory is not null %}<span>内存 {{ tc.memory }} KiB</span>{% endif %}
-          </summary>
-          <div class="xmu-case-body">
-            {% for part, label in {in:'输入文件', out:'答案文件'} %}
-              {% set filename = tc[part ~ '_name'] %}
-              <strong>{{ label }}（{{ filename }}）</strong>
-              <a download title="下载 {{ filename }}" aria-label="下载 {{ filename }}"
-                 href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.ranknumber, part:part}) }}">
-                <i class="download icon" aria-hidden="true"></i>
-              </a>
-              <div class="ui existing segment"><pre><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
-            {% endfor %}
-            {% for key, label in {user_output:'用户输出', stderr:'标准错误流', message:'评测信息'} %}
-              {% if tc[key] is not null and (tc[key] != '' or key == 'user_output') %}
-                <strong>{{ label }}</strong>
-                <div class="ui existing segment"><pre><code>{{ tc[key] }}</code></pre></div>
-              {% endif %}
-            {% endfor %}
+        {% if tc.can_view_data|default(false) %}
+          <details class="xmu-case">
+            <summary>
+              <span><i class="dropdown icon" aria-hidden="true"></i>测试点 #{{ tc.ranknumber }}</span>
+              <span class="status {{ result.cls }}"><i class="{{ result.icon }} icon" aria-hidden="true"></i>{{ result.label }}</span>
+              {% if tc.runtime is not null %}<span>用时 {{ (tc.runtime * 1000)|round }} ms</span>{% endif %}
+              {% if tc.memory is not null %}<span>内存 {{ tc.memory }} KiB</span>{% endif %}
+            </summary>
+            <div class="xmu-case-body">
+              {% for part, label in {in:'输入文件', out:'答案文件'} %}
+                {% set filename = tc[part ~ '_name'] %}
+                <strong>{{ label }}（{{ filename }}）</strong>
+                <a download title="下载 {{ filename }}" aria-label="下载 {{ filename }}"
+                   href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.ranknumber, part:part, submitId:submission.submitid}) }}">
+                  <i class="download icon" aria-hidden="true"></i>
+                </a>
+                <div class="ui existing segment"><pre><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
+              {% endfor %}
+              {% for key, label in {user_output:'用户输出', stderr:'标准错误流', message:'评测信息'} %}
+                {% if tc[key] is not null and (tc[key] != '' or key == 'user_output') %}
+                  <strong>{{ label }}</strong>
+                  <div class="ui existing segment"><pre><code>{{ tc[key] }}</code></pre></div>
+                {% endif %}
+              {% endfor %}
+            </div>
+          </details>
+        {% else %}
+          <div class="xmu-case xmu-case-locked">
+            <div class="xmu-case-summary">
+              <span>测试点 #{{ tc.ranknumber }}</span>
+              <span class="status {{ result.cls }}"><i class="{{ result.icon }} icon" aria-hidden="true"></i>{{ result.label }}</span>
+              {% if tc.runtime is not null %}<span>用时 {{ (tc.runtime * 1000)|round }} ms</span>{% endif %}
+              {% if tc.memory is not null %}<span>内存 {{ tc.memory }} KiB</span>{% endif %}
+            </div>
           </div>
-        </details>
+        {% endif %}
       {% endfor %}
     {% endif %}
 

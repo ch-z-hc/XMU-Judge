@@ -33,7 +33,7 @@ $db = DriverManager::getConnection([
     'user' => $user,
 ]);
 
-foreach (['contest', 'problem', 'language', 'team', 'submission', 'submission_file', 'judging', 'xmu_upsolve', 'xmu_contest_registration'] as $table) {
+foreach (['contest', 'problem', 'language', 'team', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'xmu_upsolve', 'xmu_contest_registration'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -335,4 +335,45 @@ $nonLiveRows = $db->fetchFirstColumn(
 );
 expect(array_map('intval', $nonLiveRows) === [101, 102, 201], '非赛时非管理员应可查看自己及所有公开归档提交，不泄露他人私有赛提交');
 
-echo "赛时提交记录权限隔离、403 提示与非赛时自由查看检查全部通过。\n";
+// 5. 验证测试点数据查看与下载权限：普通用户不可看/下他人数据，自己提交仅可看/下第一个未通过的测试点。
+$db->executeStatement("INSERT INTO testcase (testcaseid, probid, ranknumber, sample, deleted, md5sum_input, md5sum_output) VALUES
+    (1, 11, 1, 1, 0, 'm1', 'o1'),
+    (2, 11, 2, 0, 0, 'm2', 'o2'),
+    (3, 11, 3, 0, 0, 'm3', 'o3'),
+    (4, 11, 4, 0, 0, 'm4', 'o4')");
+$db->executeStatement("INSERT INTO testcase_content (testcaseid, input, output) VALUES
+    (1, 'in1', 'out1'), (2, 'in2', 'out2'), (3, 'in3', 'out3'), (4, 'in4', 'out4')");
+// 提交 101（team 10）：全部通过（1..4 均为 correct）
+$db->executeStatement("INSERT INTO judging_run (runid, judgingid, testcaseid, runresult, runtime) VALUES
+    (11, 1, 1, 'correct', 0.01), (12, 1, 2, 'correct', 0.01)");
+// 提交 102（team 20）：点 1 通过，点 2 WA（首个失败点），点 3 WA，点 4 未执行
+$db->executeStatement("INSERT INTO judging_run (runid, judgingid, testcaseid, runresult, runtime) VALUES
+    (21, 2, 1, 'correct', 0.01), (22, 2, 2, 'wrong-answer', 0.02), (23, 2, 3, 'wrong-answer', 0.03)");
+
+$firstFailedRef = $psRef->getMethod('firstFailedTestcaseRank');
+$firstFailedRef->setAccessible(true);
+expect($firstFailedRef->invoke($psCtrl, 11, 101, 10) === null, '全 AC 提交没有首个未通过测试点');
+expect($firstFailedRef->invoke($psCtrl, 11, 102, 20) === 2, 'team 20 自己的提交 102 首个未通过测试点应为 #2');
+expect($firstFailedRef->invoke($psCtrl, 11, 102, 10) === null, 'team 10 查询他人提交 102 的首个未通过测试点必须返回 null');
+
+// 普通用户访问 publicTestdata / testdataDownloadZip 均返回 403
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered));
+$caught = false;
+try {
+    $psCtrl->publicTestdata(11);
+} catch (AccessDeniedException) {
+    $caught = true;
+}
+expect($caught, '普通用户访问 /public/p/{pid}/testdata 必须返回 403');
+
+$reqDl = Request::create('/public/p/11/testdata/download');
+$reqDl->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 1]);
+$caught = false;
+try {
+    $psCtrl->testdataDownloadZip($reqDl, 11);
+} catch (AccessDeniedException) {
+    $caught = true;
+}
+expect($caught, '普通用户下载全部测试数据 ZIP 必须返回 403');
+
+echo "赛时提交记录权限隔离、403 提示、非赛时自由查看与测试点数据权限检查全部通过。\n";
