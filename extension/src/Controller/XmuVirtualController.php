@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, User};
-use App\Service\{ConfigurationService, XmuContestRegistration, XmuPractice, XmuVirtualService};
+use App\Service\{ConfigurationService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use App\Utils\Utils;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -22,6 +22,7 @@ final class XmuVirtualController extends AbstractController
     public function __construct(
         private readonly XmuPractice $practice,
         private readonly XmuVirtualService $virtual,
+        private readonly XmuScoreboardService $boards,
         private readonly XmuContestRegistration $registration,
         private readonly ConfigurationService $config,
         private readonly Connection $db,
@@ -155,7 +156,6 @@ final class XmuVirtualController extends AbstractController
             'nowTs' => $now,
             'team' => $team,
             'state' => $state,
-            'officialOnly' => $request->query->getBoolean('official'),
         ];
 
         if ($stage !== 'upcoming') {
@@ -179,49 +179,16 @@ final class XmuVirtualController extends AbstractController
                     }
                 }
                 $data['problemStatus'] = $statusByProb;
-            } elseif ($tab === 'board') {
-                $board = $this->virtual->buildScoreboard(
-                    $contest,
-                    elapsedLimit: $stage === 'finished' ? null : $elapsed,
-                    officialOnly: $data['officialOnly'],
-                    wallNow: $now,
-                    myTeamId: $teamId
+            } else {
+                $data += $this->boards->getPracticeTwigData(
+                    $contest, $this->virtual, $teamId, $stage === 'finished' ? null : $elapsed, $now
                 );
-                $data['board'] = $board;
-                $data['boardToggleUrl'] = $this->generateUrl('xmu_virtual_view', [
-                    'cid' => $cid,
-                    'tab' => 'board',
-                    'official' => $data['officialOnly'] ? null : 1,
-                ]);
-                if ($request->isXmlHttpRequest()) {
-                    $resp = $this->render('xmu/partials/virtual_scoreboard.html.twig', $data + [
-                        'problemRoute' => 'xmu_virtual_problem',
-                        'problemRouteParams' => ['cid' => $cid],
-                        'showToggle' => $stage === 'finished',
-                    ]);
-                    $resp->headers->set('Cache-Control', 'private, no-store');
-                    return $resp;
+                if ($tab === 'records') {
+                    $data['submissions'] = $this->virtual->submissionsForVirtual($vp['vpid']);
                 }
-            } elseif ($tab === 'records') {
-                $board = $this->virtual->buildScoreboard(
-                    $contest,
-                    elapsedLimit: $stage === 'finished' ? null : $elapsed,
-                    officialOnly: false,
-                    wallNow: $now,
-                    myTeamId: $teamId
-                );
-                $myRow = null;
-                foreach ($board['rows'] as $row) {
-                    if ($row['teamid'] === $teamId) {
-                        $myRow = $row;
-                        break;
-                    }
-                }
-                $data['board'] = $board;
-                $data['myRow'] = $myRow;
-                $data['submissions'] = $this->virtual->submissionsForVirtual($vp['vpid']);
                 if ($request->isXmlHttpRequest()) {
-                    $resp = $this->render('xmu/virtual/records_partial.html.twig', $data);
+                    $template = $tab === 'records' ? 'xmu/virtual/records_partial.html.twig' : 'partials/scoreboard.html.twig';
+                    $resp = $this->render($template, $data);
                     $resp->headers->set('Cache-Control', 'private, no-store');
                     return $resp;
                 }

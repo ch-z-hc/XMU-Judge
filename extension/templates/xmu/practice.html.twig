@@ -1,27 +1,15 @@
 {% extends tab == 'records' and teamId ? 'team/index.html.twig' : (is_granted('ROLE_TEAM') and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig') %}
 {% block title %}{{ {upsolve:'题单', board:'榜单', records:'提交记录'}[tab] }}{% endblock %}
 
-{% block extrahead %}
-    {{ parent() }}
-    <link rel="stylesheet" href="{{ asset('css/custom/xmu-contest-registration.css') }}">
-{% endblock %}
-
 {% block content %}
 {% set canSend = teamId and state.canSubmit|default(false) %}
 {% if tab == 'board' %}
     <div data-ajax-refresh-target class="mt-3">
-        {% include 'xmu/partials/virtual_scoreboard.html.twig' with {
-            contest: event,
-            board: xmuBoard,
-            officialOnly: officialOnly|default(false),
-            boardToggleUrl: boardToggleUrl,
-            problemRoute: 'xmu_after_statement',
-            problemRouteParams: {cid: event.cid},
-            showToggle: true,
-            canVirtual: canVirtual|default(false),
-            myVirtual: myVirtual|default(null),
-            xmuCodes: xmuCodes|default({})
-        } %}
+        {% include 'partials/scoreboard.html.twig' %}
+        {% if resolution|default([]) and enable_ranking %}
+            <script src="{{ asset('js/xmu-resolve.js') }}" data-contest="{{ event.cid }}"
+                    data-scores="{{ resolution|json_encode|e('html_attr') }}"></script>
+        {% endif %}
     </div>
 {% elseif tab == 'records' and teamId %}
     {% include 'partials/messages.html.twig' %}

@@ -1,45 +1,6 @@
-{% if myRow %}
-<div class="table-responsive mb-4">
-<table class="scoreboard center xmu-virtual-scoreboard">
-    <thead>
-    <tr class="scoreheader">
-        <th scope="col">rank</th>
-        <th scope="col">team</th>
-        <th colspan="2" scope="col">score</th>
-        {% for pid, problem in board.problems %}
-            <th scope="col">
-                <a href="{{ path('xmu_virtual_problem', {cid: contest.cid, pid: pid}) }}" target="_blank">
-                    {{ problem|problemBadge }}
-                </a>
-            </th>
-        {% endfor %}
-    </tr>
-    </thead>
-    <tbody>
-    <tr class="scorethisisme xmu-virtual-row">
-        <td class="scorepl rank">{{ myRow.rank }}</td>
-        <td class="scoretn">
-            <span class="forceWidth xmu-virtual-name"><span class="xmu-virtual-star">*</span> {{ myRow.name }}</span>
-        </td>
-        <td class="scorenc">{{ myRow.solved }}</td>
-        <td class="scorett">{{ myRow.penalty }}</td>
-        {% for pid, problem in board.problems %}
-            {% set cell = myRow.cells[pid] %}
-            <td class="score_cell">
-                {% if cell.solved %}
-                    <div class="score_correct">{{ cell.displayTime }}<span>{{ cell.tries }} {{ cell.tries == 1 ? 'try' : 'tries' }}</span></div>
-                {% elseif cell.pending > 0 %}
-                    <div class="score_pending">&nbsp;<span>{% if cell.tries > 0 %}{{ cell.tries }} + {% endif %}{{ cell.pending }} pending</span></div>
-                {% elseif cell.tries > 0 %}
-                    <div class="score_incorrect">&nbsp;<span>{{ cell.tries }} {{ cell.tries == 1 ? 'try' : 'tries' }}</span></div>
-                {% endif %}
-            </td>
-        {% endfor %}
-    </tr>
-    </tbody>
-</table>
+<div class="mb-4">
+    {% include 'partials/scoreboard_table.html.twig' with {limitToTeams: [team], displayRank: true} %}
 </div>
-{% endif %}
 
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">

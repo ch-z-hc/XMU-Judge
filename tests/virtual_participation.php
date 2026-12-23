@@ -1,17 +1,18 @@
 <?php declare(strict_types=1);
 
-// 在 MariaDB 临时表中验证虚拟参赛资格、时间模拟榜单、并发虚拟参赛者同步、终榜只看赛时队伍与 * 灰色标识。
+// 在 MariaDB 临时表中验证虚拟参赛资格、时间模拟榜单、打星队与正式队的排名。
 // 用法：sudo -u xmudb /etc/xmu-judge/cli php -- /var/lib/xmu-judge/domserver/webapp < tests/virtual_participation.php
 
 $webapp = $argv[1] ?? '/var/lib/xmu-judge/domserver/webapp';
 require_once $webapp . '/config/load_db_secrets.php';
 
-use App\Entity\{Contest, ContestProblem, Problem, ScoreboardType, Team, TeamCategory, User};
+use App\Entity\{Contest, Team, TeamCategory, User};
 use App\Kernel;
-use App\Service\{ConfigurationService, XmuContestRegistration, XmuPractice, XmuVirtualService};
+use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use App\Utils\Utils;
 use Doctrine\DBAL\DriverManager;
-use Doctrine\ORM\Decorator\EntityManagerDecorator;
+use Doctrine\ORM\EntityManager;
+use Psr\Log\NullLogger;
 use Symfony\Component\Dotenv\Dotenv;
 
 (new Dotenv())->bootEnv(WEBAPPDIR . '/.env');
@@ -30,7 +31,8 @@ $conn = DriverManager::getConnection($params);
 
 // 临时表隔离，断开连接自动销毁，不触碰线上正式数据。
 foreach ([
-    'team_category', 'team', 'contest', 'problem', 'contestproblem',
+    'team_category', 'team', 'team_affiliation', 'contest', 'problem', 'contestproblem',
+    'contestteam', 'contestteamcategory', 'rankcache', 'scorecache',
     'submission', 'judging', 'xmu_upsolve', 'xmu_contest_registration',
     'xmu_virtual_participation', 'xmu_virtual_submission',
 ] as $table) {
@@ -61,6 +63,8 @@ foreach ([
     [105, 'vp4', 'FutureVirtual', 6],
     [106, 'vp5', 'FreshSolo', 6],
     [107, 'tm1', 'TeamAccount', 7],
+    [108, 'o2', 'OfficialTwo', 6],
+    [109, 'o3', 'OfficialThree', 6],
 ] as [$tid, $ext, $name, $cat]) {
     $conn->insert('team', [
         'teamid' => $tid, 'externalid' => $ext, 'name' => $name,
@@ -75,12 +79,18 @@ $conn->insert('contest', [
     'enabled' => 1, 'starttime_enabled' => 1, 'public' => 1, 'open_to_all_teams' => 0,
 ]);
 
-// 正式报名队伍 O1
-$conn->insert('xmu_contest_registration', ['cid' => 50, 'teamid' => 101]);
+$conn->insert('contestteamcategory', ['cid' => 50, 'categoryid' => 6]);
+foreach ([501 => 'A', 502 => 'B'] as $id => $letter) {
+    $conn->insert('problem', ['probid' => $id, 'name' => "Problem $letter", 'types' => 1]);
+    $conn->insert('contestproblem', [
+        'cid' => 50, 'probid' => $id, 'shortname' => $letter, 'lazy_eval_results' => 0,
+    ]);
+}
 
-// 构造实体对象
-$catSolo = (new TeamCategory())->setExternalid('xmu-solo')->setName('Individual')->setVisible(true);
-$catTeam = (new TeamCategory())->setExternalid('xmu-team')->setName('Team')->setVisible(true);
+$em = new EntityManager($conn, $realEm->getConfiguration());
+$contest = $em->find(Contest::class, 50);
+$catSolo = $em->find(TeamCategory::class, 6);
+$catTeam = $em->find(TeamCategory::class, 7);
 
 $makeTeam = static function (int $id, string $name, TeamCategory $cat): Team {
     $t = (new Team())->setName($name)->setCategory($cat)->setEnabled(true);
@@ -91,28 +101,6 @@ $makeUser = static function (int $uid, Team $team): User {
     $u = (new User())->setUsername('u' . $uid)->setEnabled(true)->setTeam($team);
     (new ReflectionProperty(User::class, 'userid'))->setValue($u, $uid);
     return $u;
-};
-
-$contest = (new Contest())->setExternalid('c50')->setShortname('round-50')->setName('测试历史赛 #50')
-    ->setEnabled(true)->setPublic(true)->setOpenToAllTeams(false)
-    ->setScoreboardType(ScoreboardType::PASS_FAIL)->addTeamCategory($catSolo);
-(new ReflectionProperty(Contest::class, 'cid'))->setValue($contest, 50);
-(new ReflectionProperty(Contest::class, 'activatetime'))->setValue($contest, $cStart - 3600);
-(new ReflectionProperty(Contest::class, 'starttime'))->setValue($contest, $cStart);
-(new ReflectionProperty(Contest::class, 'endtime'))->setValue($contest, $cEnd);
-(new ReflectionProperty(Contest::class, 'starttimeEnabled'))->setValue($contest, true);
-
-$pA = (new Problem())->setName('Problem A');
-(new ReflectionProperty(Problem::class, 'probid'))->setValue($pA, 501);
-$pB = (new Problem())->setName('Problem B');
-(new ReflectionProperty(Problem::class, 'probid'))->setValue($pB, 502);
-$cpA = (new ContestProblem())->setContest($contest)->setProblem($pA)->setShortname('A')->setAllowSubmit(true)->setAllowJudge(true);
-$cpB = (new ContestProblem())->setContest($contest)->setProblem($pB)->setShortname('B')->setAllowSubmit(true)->setAllowJudge(true);
-$contest->addProblem($cpA)->addProblem($cpB);
-
-$em = new class($realEm, $conn) extends EntityManagerDecorator {
-    public function __construct($w, private \Doctrine\DBAL\Connection $c) { parent::__construct($w); }
-    public function getConnection(): \Doctrine\DBAL\Connection { return $this->c; }
 };
 
 $practiceRef = new ReflectionClass(XmuPractice::class);
@@ -135,6 +123,11 @@ $config = new class extends ConfigurationService {
 
 $reg = new XmuContestRegistration($conn);
 $virtual = new XmuVirtualService($conn, $practice, $reg, $config);
+$dj = (new ReflectionClass(DOMJudgeService::class))->newInstanceWithoutConstructor();
+$boards = new XmuScoreboardService($em, $dj, $config, new NullLogger(), $reg);
+$empty = $boards->getPracticeScoreboard($contest, $virtual, now: $now);
+assertOk(!$empty['scoreboard']->getScores() && !$empty['xmuStars'], '空榜不显示未报名的账号');
+$conn->insert('xmu_contest_registration', ['cid' => 50, 'teamid' => 101]);
 
 // 1. 资格校验：未报名个人账号允许，已报名拒绝，队伍账号（组别不符）拒绝
 $tOfficial = $makeTeam(101, 'OfficialOne', $catSolo);
@@ -222,44 +215,69 @@ $conn->insert('xmu_virtual_participation', [
     'starttime' => $now + 1800, 'endtime' => $now + 19800,
 ]);
 
-// 3. 验证 CurrVirtualA 在 20 分钟时刻看到的实时模拟榜单
-$sim20 = $virtual->buildScoreboard($contest, elapsedLimit: 1200.0, officialOnly: false, wallNow: $now, myTeamId: 103);
-$order20 = array_column($sim20['rows'], 'teamid');
-assertOk($order20 === [104, 102, 103, 101], '20 分钟模拟榜排序应为 CurrVirtualB(6) > PastVirtual(8) > CurrVirtualA(12) > OfficialOne(30)，实际=' . json_encode($order20));
-assertOk(!in_array(105, $order20, true), '尚未开赛的 FutureVirtual 不应出现在榜单中');
-$byId20 = array_column($sim20['rows'], null, 'teamid');
-assertOk($byId20[101]['virtual'] === false && $byId20[101]['solved'] === 1 && $byId20[101]['penalty'] === 30, '20 分钟时刻 OfficialOne 只应看见 A 题（罚时 30），尚未看见 40m 的 B 题');
-assertOk($byId20[101]['cells'][501]['first'] === true && $byId20[104]['cells'][501]['first'] === false, 'A 题正式首杀标记应保留在正式队伍 OfficialOne 上');
-assertOk($byId20[102]['virtual'] === true && $byId20[102]['solved'] === 1, '20 分钟时刻 PastVirtual 不应剧透 30m 的 B 题');
-assertOk($byId20[103]['virtual'] === true && $byId20[103]['isMe'] === true && $byId20[103]['cells'][502]['pending'] === 1, 'CurrVirtualA 应看到自己 B 题处于 Pending');
-assertOk($byId20[104]['virtual'] === true && $byId20[104]['solved'] === 1 && $byId20[104]['penalty'] === 6, '同时进行中的 CurrVirtualB 应立即出现在模拟榜上');
+// 3. 只回放已发生的事件，打星队不挤占正式名次和首解。
+$sim20 = $boards->getPracticeScoreboard($contest, $virtual, 1200.0, $now);
+$scores = $sim20['scoreboard']->getScores();
+$cells = $sim20['scoreboard']->getMatrix();
+assertOk(array_keys($scores) === [104, 102, 103, 101], '20 分钟榜应按成绩混排并排除未开始的预约');
+assertOk(!isset($sim20['xmuStars'][101]) && count($sim20['xmuStars']) === 3, '仅已开始的虚拟参赛队伍打星');
+assertOk($scores[101]->rank === 1 && $scores[101]->numPoints === 1 && $scores[101]->totalTime === 30, '正式队保留第一名和罚时');
+assertOk($cells[101][501]->isFirst && !$cells[104][501]->isFirst, '更快的打星队不获得正式首解');
+assertOk($scores[102]->numPoints === 1 && $cells[103][502]->numSubmissionsPending === 1, '不提前显示后续通过，保留等待评测的提交');
+assertOk($scores[104]->totalTime === 6 && $scores[103]->rank === 1, '每支打星队单独与正式成绩比较');
 
-// 4. 验证随时间推进至 45 分钟时的模拟榜（PastVirtual 与 OfficialOne 的 B 题均已解锁）
-$sim45 = $virtual->buildScoreboard($contest, elapsedLimit: 2700.0, officialOnly: false, wallNow: $now, myTeamId: 103);
-$order45 = array_column($sim45['rows'], 'teamid');
-assertOk($order45 === [102, 101, 104, 103], '45 分钟模拟榜应为 PastVirtual(2题,38) > OfficialOne(2题,70) > CurrVirtualB(1题,6) > CurrVirtualA(1题,12)，实际=' . json_encode($order45));
+$sim45 = $boards->getPracticeScoreboard($contest, $virtual, 2700.0, $now);
+$scores = $sim45['scoreboard']->getScores();
+assertOk(array_keys($scores) === [102, 101, 104, 103], '45 分钟时应已看到两队的 B 题');
+assertOk([$scores[102]->rank, $scores[101]->rank, $scores[104]->rank, $scores[103]->rank] === [1, 1, 2, 2],
+    '两支打星队排在同一支正式队之后时，参考名次应相同');
 
-// 5. 验证终榜：全部（含虚拟参赛）与「只看赛时队伍」切换
-$finalAll = $virtual->buildScoreboard($contest, elapsedLimit: null, officialOnly: false, wallNow: $now);
-assertOk($finalAll['officialCount'] === 1 && $finalAll['virtualCount'] === 3 && $finalAll['hasVirtualTeams'] === true, '终榜默认应展示全部赛时与已开始虚拟参赛队伍');
+// 4. 终榜从 DOMjudge 缓存读取正式成绩。两支正式队与一支打星队同分，下一支正式队排第三。
+$conn->insert('xmu_contest_registration', ['cid' => 50, 'teamid' => 108]);
+foreach ([101, 108] as $id) {
+    $conn->insert('rankcache', [
+        'cid' => 50, 'teamid' => $id, 'points_restricted' => 1, 'totaltime_restricted' => 6,
+        'sort_key_restricted' => XmuScoreboardService::getICPCScoreKey(1, 6, 6),
+    ]);
+    $conn->insert('scorecache', [
+        'cid' => 50, 'teamid' => $id, 'probid' => 501, 'submissions_restricted' => 1,
+        'solvetime_restricted' => 360, 'is_correct_restricted' => 1, 'is_first_to_solve' => (int)($id === 101),
+    ]);
+}
+$conn->insert('xmu_contest_registration', ['cid' => 50, 'teamid' => 109]);
+$final = $boards->getPracticeScoreboard($contest, $virtual, now: $now);
+$scores = $final['scoreboard']->getScores();
+assertOk(count($scores) === 6 && isset($final['xmuStars'][102], $final['xmuStars'][103], $final['xmuStars'][104]),
+    '终榜同时展示三支正式队和三支打星队');
+assertOk($scores[101]->rank === 1 && $scores[108]->rank === 1 && $scores[109]->rank === 3, '打星队不影响正式并列和跳号');
+assertOk($scores[104]->rank === 1 && $scores[103]->rank === 3, '打星队与正式队同分时共享参考名次');
+assertOk($final['scoreboard']->getMatrix()[101][501]->isFirst, '终榜保留正式缓存中的首解');
+assertOk((int)$conn->fetchOne('SELECT COUNT(*) FROM rankcache') === 2, '回放不写入正式排名缓存');
 
-$finalOff = $virtual->buildScoreboard($contest, elapsedLimit: null, officialOnly: true, wallNow: $now);
-assertOk(array_column($finalOff['rows'], 'teamid') === [101] && $finalOff['rows'][0]['rank'] === 1 && $finalOff['virtualCount'] === 0, '终榜勾选只看赛时队伍后应只保留正式赛时队伍并重算排名');
+// 5. 没有正式队时所有队伍打星，按 DOMjudge 本身的顺序排名。
+$conn->beginTransaction();
+$conn->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 50');
+$conn->executeStatement('UPDATE submission SET valid = 0 WHERE cid = 50 AND teamid = 101');
+$onlyStars = $boards->getPracticeScoreboard($contest, $virtual, now: $now);
+$scores = $onlyStars['scoreboard']->getScores();
+assertOk(array_keys($scores) === [102, 104, 103] && array_column($scores, 'rank') === [1, 2, 3],
+    '只有打星队时不能全部显示为第一名');
+$conn->rollBack();
 
-// 6. 验证虚拟赛结束后全程无提交：自动清除并视为未参加，不上终榜且可再次参加；有提交的结束后仍保留。
+// 6. 结束后仅清除全程无提交的虚拟参赛。
 $vpEmpty = $virtual->create($contest, $uFresh, $now - 30, $now - 60);
 assertOk($virtual->find(50, 106, $now) !== null, '进行中的 0 提交虚拟赛不应提前清除');
-$liveWithEmpty = $virtual->buildScoreboard($contest, elapsedLimit: 1200.0, officialOnly: false, wallNow: $now);
-assertOk(in_array(106, array_column($liveWithEmpty['rows'], 'teamid'), true), '进行中的 0 提交虚拟参赛者仍应显示在实时榜上');
+$liveWithEmpty = $boards->getPracticeScoreboard($contest, $virtual, 1200.0, $now);
+assertOk(isset($liveWithEmpty['xmuStars'][106]), '进行中的 0 提交虚拟参赛者仍应显示在实时榜上');
 
 $afterEmptyEnd = $vpEmpty['endtime'] + 10;
 assertOk($virtual->find(50, 106, $afterEmptyEnd) === null, '虚拟赛结束后若全程无提交，应自动视为未参加');
 assertOk($virtual->eligibilityError($contest, $tFresh, $afterEmptyEnd) === null, '0 提交结束后应允许再次发起虚拟参赛');
-$boardAfterEmpty = $virtual->buildScoreboard($contest, elapsedLimit: null, officialOnly: false, wallNow: $afterEmptyEnd);
-assertOk(!in_array(106, array_column($boardAfterEmpty['rows'], 'teamid'), true), '0 提交结束的虚拟参赛者不应留在终榜中');
-assertOk(in_array(102, array_column($boardAfterEmpty['rows'], 'teamid'), true), '已有提交且已结束的虚拟参赛者 PastVirtual 应继续留在终榜中');
+$boardAfterEmpty = $boards->getPracticeScoreboard($contest, $virtual, now: $afterEmptyEnd);
+assertOk(!isset($boardAfterEmpty['xmuStars'][106]), '0 提交结束的虚拟参赛者不应留在终榜中');
+assertOk(isset($boardAfterEmpty['xmuStars'][102]), '已有提交且已结束的虚拟参赛者 PastVirtual 应继续留在终榜中');
 
 $vpRetry = $virtual->create($contest, $uFresh, $afterEmptyEnd + 60, $afterEmptyEnd);
 assertOk($vpRetry['vpid'] > $vpEmpty['vpid'], '自动视为未参加后应能成功再次创建虚拟参赛');
 
-echo "虚拟参赛资格、预约取消、并发时间模拟榜单、0 提交结束自动重置与终榜筛选检查全部通过。\n";
+echo "虚拟参赛资格、预约取消、并发时间模拟榜单、打星名次和空场重置检查全部通过。\n";

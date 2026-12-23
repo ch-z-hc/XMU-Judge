@@ -3,7 +3,8 @@
 namespace App\Service;
 
 use App\Entity\{Contest, Team};
-use App\Utils\Scoreboard\Filter;
+use App\Utils\{FreezeData, Utils};
+use App\Utils\Scoreboard\{Filter, Scoreboard};
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
@@ -41,5 +42,95 @@ final class XmuScoreboardService extends ScoreboardService
             return [];
         }
         return array_intersect_key($teams, $allowed);
+    }
+
+    /** @return array<string, mixed> */
+    public function getPracticeTwigData(
+        Contest $contest, XmuVirtualService $virtual, ?int $teamId, ?float $elapsedLimit = null, ?float $now = null
+    ): array {
+        $data = $this->getPracticeScoreboard($contest, $virtual, $elapsedLimit, $now);
+        $data += $this->getScoreboardTwigData(null, null, '', false, false, false, $contest, $data['scoreboard']);
+        unset($data['refresh']);
+        // 归档赛只有一个组别，不能使用全站组别筛选。
+        $data['filterValues'] = ['categories' => [], 'affiliations' => [], 'countries' => []];
+        return $data + [
+            'current_contest' => $contest, 'jury' => false, 'public' => false,
+            'xmuArchive' => true, 'myTeamId' => $teamId,
+        ];
+    }
+
+    /**
+     * 赛后与虚拟赛共用原生榜单。正式赛、评委端和积分榜仍走 getScoreboard()。
+     *
+     * @return array{scoreboard: Scoreboard, xmuStars: array<int, true>}
+     */
+    public function getPracticeScoreboard(
+        Contest $contest, XmuVirtualService $virtual, ?float $elapsedLimit = null, ?float $now = null
+    ): array {
+        $now ??= Utils::now();
+        $stars = $virtual->starredTeams($contest->getCid(), $now);
+        if (!$stars && $elapsedLimit === null) {
+            return ['scoreboard' => $this->getScoreboard($contest), 'xmuStars' => []];
+        }
+
+        $teams = $this->getTeamsInOrder($contest, restricted: true);
+        if ($stars) {
+            $participants = $this->em->createQueryBuilder()
+                ->select('t, tc, ta')->from(Team::class, 't', 't.teamid')
+                ->join('t.category', 'tc')->leftJoin('t.affiliation', 'ta')
+                ->where('t.teamid IN (:ids) AND t.enabled = 1 AND tc.visible = 1')
+                ->setParameter('ids', array_keys($stars))->getQuery()->getResult();
+            $teams += $participants;
+            $stars = array_intersect_key($stars, $participants);
+        }
+
+        [$cells, $ranks] = $virtual->replayScores($contest, $teams, $stars, $elapsedLimit, $now);
+        if ($elapsedLimit === null) {
+            foreach ($this->getScorecache($contest) as $cell) {
+                if (!isset($stars[$cell->getTeam()->getTeamid()])) {
+                    $cells[] = $cell;
+                }
+            }
+            foreach ($this->getRankcache($contest) as $rank) {
+                $id = $rank->getTeam()->getTeamid();
+                if (!isset($stars[$id])) {
+                    $ranks[$id] = $rank;
+                }
+            }
+        }
+
+        $keys = [];
+        foreach ($teams as $id => $team) {
+            $keys[$id] = isset($ranks[$id]) ? $ranks[$id]->getSortKeyRestricted() : '.';
+        }
+        uksort($teams, static fn(int $a, int $b) =>
+            strcmp($keys[$b], $keys[$a]) ?: strnatcasecmp($teams[$a]->getEffectiveName(), $teams[$b]->getEffectiveName())
+        );
+        $board = new Scoreboard(
+            $contest, $teams, $this->getCategories(false), $this->getProblems($contest),
+            $cells, $ranks, new FreezeData($contest), false,
+            (int)$this->config->get('penalty_time'), (bool)$this->config->get('score_in_seconds')
+        );
+
+        // 没有正式队时保留 DOMjudge 的自然名次，避免所有打星队都显示为 *1。
+        if (count($stars) === count($teams)) {
+            return ['scoreboard' => $board, 'xmuStars' => $stars];
+        }
+
+        // 同分同名次。每支打星队只与成绩更好的正式队比较。
+        $ahead = 0;
+        $place = 1;
+        $previous = null;
+        foreach ($board->getScores() as $id => $score) {
+            if ($keys[$id] !== $previous) {
+                $place = $ahead + 1;
+                $previous = $keys[$id];
+            }
+            $score->rank = $place;
+            if (!isset($stars[$id])) {
+                ++$ahead;
+            }
+        }
+        return ['scoreboard' => $board, 'xmuStars' => $stars];
     }
 }

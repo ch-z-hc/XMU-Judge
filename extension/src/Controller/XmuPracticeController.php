@@ -4,7 +4,7 @@ namespace App\Controller;
 
 use App\Entity\{Clarification, Contest, User};
 use App\EventListener\XmuSubmissionAccessListener;
-use App\Service\{ConfigurationService, DOMJudgeService, ScoreboardService, XmuContestRegistration, XmuPractice, XmuVirtualService};
+use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -19,7 +19,7 @@ final class XmuPracticeController extends AbstractController
         private readonly XmuPractice $practice,
         private readonly XmuContestRegistration $registration,
         private readonly XmuVirtualService $virtual,
-        private readonly ScoreboardService $boards,
+        private readonly XmuScoreboardService $boards,
         private readonly Connection $db,
         private readonly EntityManagerInterface $em,
         private readonly ConfigurationService $config,
@@ -78,37 +78,17 @@ final class XmuPracticeController extends AbstractController
             'current_contest' => $contest, 'submission_languages' => $this->practice->submissionLanguages($problems),
             'state' => $request->attributes->get('xmu'),
         ];
-        if ($tab === 'board' || ($tab === 'records' && $teamId)) {
+        if ($tab === 'board') {
+            $data += $this->boards->getPracticeTwigData($contest, $this->virtual, $teamId);
+            if ($data['showTeamSubmissions'] && !$data['xmuStars']) {
+                $data['resolution'] = $this->practice->resolution($contest, $data['scoreboard']);
+            }
+        } elseif ($tab === 'records' && $teamId) {
             $data += $this->boards->getScoreboardTwigData(null, null, '', false, false, false, $contest);
             unset($data['refresh']);
             $data += ['jury' => false, 'public' => false, 'xmuArchive' => true, 'myTeamId' => $teamId];
         }
         $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
-        if ($tab === 'board') {
-            $officialOnly = $request->query->getBoolean('official');
-            $data['xmuBoard'] = $this->virtual->buildScoreboard(
-                $contest,
-                elapsedLimit: null,
-                officialOnly: $officialOnly,
-                myTeamId: $teamId
-            );
-            $data['officialOnly'] = $officialOnly;
-            $data['boardToggleUrl'] = $this->generateUrl('xmu_after_view', [
-                'cid' => $cid,
-                'tab' => 'board',
-                'official' => $officialOnly ? null : 1,
-            ]);
-            if (!$isAdmin && $teamId) {
-                $user = $this->getUser();
-                $teamObj = $user instanceof User ? $user->getTeam() : null;
-                $vp = $this->virtual->find($cid, $teamId);
-                $data['myVirtual'] = $vp;
-                $data['canVirtual'] = $teamObj !== null && $this->virtual->eligibilityError($contest, $teamObj) === null;
-            }
-        }
-        if ($tab === 'board' && $data['showTeamSubmissions'] && $data['scoreboard']) {
-            $data['resolution'] = $this->practice->resolution($contest, $data['scoreboard']);
-        }
         if ($tab === 'records' && !$isAdmin && $teamId && $this->registration->hasRegisteredLiveContest($teamId)) {
             throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
         }

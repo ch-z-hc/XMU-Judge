@@ -83,16 +83,8 @@
         </div>
 
     {% elseif tab == 'board' %}
-        <div id="xmu-vp-board-host" data-refresh-url="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'board', official: officialOnly ? 1 : null}) }}">
-            {% include 'xmu/partials/virtual_scoreboard.html.twig' with {
-                contest: contest,
-                board: board,
-                officialOnly: officialOnly,
-                boardToggleUrl: boardToggleUrl,
-                problemRoute: 'xmu_virtual_problem',
-                problemRouteParams: {cid: contest.cid},
-                showToggle: stage == 'finished'
-            } %}
+        <div id="xmu-vp-board-host" data-refresh-url="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'board'}) }}">
+            {% include 'partials/scoreboard.html.twig' %}
         </div>
         {% if stage == 'live' %}
             <script>

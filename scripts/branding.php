@@ -255,6 +255,11 @@ TWIG,
         '>Login</a>.' => '>登录</a>',
     ],
     'partials/scoreboard' => [
+        '{% elseif scoreboard.freezeData.showFinal(jury) %}' => <<<'TWIG'
+{% elseif vp is defined and stage == 'live' %}
+                        {{ vp.starttime | printelapsedminutes(nowTs) }}
+                    {% elseif scoreboard.freezeData.showFinal(jury) %}
+TWIG,
         '>No active contest</p>' => ">{{ jury ? '暂无进行中的比赛' : 'No active contest' }}</p>",
         'preliminary results - not final' => "{{ jury ? '成绩待确认' : 'preliminary results - not final' }}",
         'final standings' => "{{ jury ? '最终成绩' : 'final standings' }}",
@@ -284,6 +289,17 @@ TWIG,
         '    </p>' => '    </p>{% endif %}',
     ],
     'partials/scoreboard_table' => $flagCells + [
+        "{% set medalColor = '' %}" => <<<'TWIG'
+{% set xmuStar = xmuStars[score.team.teamid] is defined %}
+        {% set medalColor = '' %}
+TWIG,
+        'score.team | medalType(contest, scoreboard)' => "xmuStar ? '' : score.team | medalType(contest, scoreboard)",
+        '{% elseif previousTeam is null or scoreboard.scores[previousTeam.teamid].rank != score.rank %}' => <<<'TWIG'
+{% elseif xmuStar %}
+                        *{{ score.rank }}
+                    {% elseif previousTeam is null or scoreboard.scores[previousTeam.teamid].rank != score.rank %}
+TWIG,
+        '{% set previousTeam = score.team %}' => '{% if not xmuStar %}{% set previousTeam = score.team %}{% endif %}',
         '<table class="d-none d-md-table scoreboard' =>
             '<div class="table-responsive-xl"><table class="d-none d-md-table scoreboard',
         "</table>\n\n<table class=\"d-md-none scoreboard" =>
@@ -304,8 +320,8 @@ TWIG,
     {% set showAffiliations = false %}
     {% set showAffiliationLogos = false %}
 {% endif %}
-{% set xmuHome = xmuBoard and not public and limitToTeams is not null and submissions is defined %}
-{% set xmuUpsolves = xmuBoard and showTeamSubmissions ? xmu_upsolves(contest) : {} %}
+{% set xmuHome = xmuBoard and not public and vp is not defined and limitToTeams is not null and submissions is defined %}
+{% set xmuUpsolves = xmuBoard and showTeamSubmissions and (not xmuArchive|default(false) or xmuHome) ? xmu_upsolves(contest) : {} %}
 {% set xmuSolo = xmuBoard and (contest.teamCategories|first).externalid|default('') == 'xmu-solo' %}
 {% set xmuImages = xmu_images(scores|map(score => score.team.teamid)) %}
 {% set showFlags = scores is not empty %}
@@ -314,7 +330,7 @@ TWIG,
         'mobile-scoreboard center' => 'mobile-scoreboard center {{ xmuBoard ? "xmu-board" }}',
         "{% set link = path('team_problem_statement', {probId: problem.probid}) %}" => <<<'TWIG'
 {% set link = xmuArchive|default(false)
-                                ? path('xmu_after_statement', {cid: contest.cid, pid: problem.probid})
+                                ? path(vp is defined ? 'xmu_virtual_problem' : 'xmu_after_statement', {cid: contest.cid, pid: problem.probid})
                                 : path('xmu_team_problem', {cid: contest.cid, pid: problem.probid}) %}
 TWIG,
         "path('team_team', {teamId: score.team.teamid})" =>
@@ -356,7 +372,7 @@ TWIG,
         'title="# solved / penalty time" colspan="1"' => 'title="# solved / penalty time" colspan="1"',
         '<tr style="height: 32px;">' => '<tr {% if xmuBoard %}class="xmu-mobile-results"{% endif %} style="height: 32px;">{% if enable_ranking or not xmuBoard %}',
         "{% set previousTeam = score.team %}\n            </td>" =>
-            "{% set previousTeam = score.team %}\n            </td>{% endif %}",
+            "{% if not xmuStar %}{% set previousTeam = score.team %}{% endif %}\n            </td>{% endif %}",
         '<td colspan="{{ problemSpan }}">' => <<<'TWIG'
             <td colspan="{{ problemSpan }}">
                 {% if xmuBoard and showTeamSubmissions %}
@@ -429,6 +445,9 @@ foreach ($changes as $view => $replacements) {
     foreach ($replacements as $from => $to) {
         $expected = match ($from) {
             'data-delete class="btn btn-danger"', '<div class="form-floating">', '<div class="col">', '<th>Compare script</th>' => 2,
+            "{% set medalColor = '' %}", 'score.team | medalType(contest, scoreboard)',
+            '{% elseif previousTeam is null or scoreboard.scores[previousTeam.teamid].rank != score.rank %}',
+            '{% set previousTeam = score.team %}' => 2,
             ' title="rank"', ' title="{{ score.team.effectiveName }}"' => 2,
             '>rank</th>' => 2,
             '>score</th>' => 3,

@@ -2,7 +2,7 @@
 
 namespace App\Service;
 
-use App\Entity\{Contest, ContestProblem, Team, User};
+use App\Entity\{Contest, RankCache, ScoreCache, Team, User};
 use App\Utils\Utils;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -238,287 +238,111 @@ final class XmuVirtualService
         );
     }
 
-    /**
-     * 构建模拟榜单或终榜：
-     * - $elapsedLimit 为 null 时生成终榜（全时长）；
-     * - $elapsedLimit 为数值时生成截至虚拟赛已进行 $elapsedLimit 秒时的即时模拟排名，
-     *   同步纳入正式选手、历史虚拟参赛者以及同时进行中的其他虚拟参赛者截至此刻的提交；
-     * - $officialOnly 为 true 时仅保留正式赛时队伍并重新排位。
-     *
-     * @return array<string, mixed>
-     */
-    public function buildScoreboard(
-        Contest $contest,
-        ?float $elapsedLimit = null,
-        bool $officialOnly = false,
-        ?float $wallNow = null,
-        ?int $myTeamId = null
-    ): array {
-        $wallNow ??= Utils::now();
-        $cid = $contest->getCid();
-        $duration = max(0.0, (float)$contest->getEndtime() - (float)$contest->getStarttime());
-        $limit = $elapsedLimit === null ? $duration : max(0.0, min($elapsedLimit, $duration));
-
-        /** @var array<int, ContestProblem> $problems */
-        $problems = $this->practice->problems($contest);
-        $problemIds = array_keys($problems);
-
-        $penaltyTime = (int)$this->config->get('penalty_time');
-        $compilePenalty = (bool)$this->config->get('compile_penalty');
-        $scoreInSeconds = (bool)$this->config->get('score_in_seconds');
-
-        $officialTeamIds = $this->registration->scoreboardTeamIds($cid);
-        $virtualTeamIds = [];
-        $allVirtualCount = 0;
-
-        $this->pruneEmptyFinished($cid, null, $wallNow);
-        $vpRows = $this->db->fetchAllAssociative(
-            'SELECT vpid, teamid, starttime, endtime
-               FROM xmu_virtual_participation
-              WHERE cid = ? AND starttime <= ?',
-            [$cid, $wallNow]
+    /** @return array<int, true> 已开赛的打星队，不重复列出正式队。 */
+    public function starredTeams(int $cid, float $now): array
+    {
+        $this->pruneEmptyFinished($cid, null, $now);
+        $ids = $this->db->fetchFirstColumn(
+            'SELECT teamid FROM xmu_virtual_participation WHERE cid = ? AND starttime <= ?',
+            [$cid, $now]
         );
-        foreach ($vpRows as $vpRow) {
-            $tid = (int)$vpRow['teamid'];
-            if (!isset($officialTeamIds[$tid])) {
-                $allVirtualCount++;
-                if (!$officialOnly) {
-                    $virtualTeamIds[$tid] = true;
-                }
-            }
-        }
+        return $ids ? array_diff_key(array_fill_keys($ids, true), $this->registration->scoreboardTeamIds($cid)) : [];
+    }
 
-        $candidateIds = array_keys($officialTeamIds + $virtualTeamIds);
-        $teams = [];
-        if ($candidateIds) {
-            $teamRows = $this->db->fetchAllAssociative(
-                'SELECT t.teamid, t.externalid, COALESCE(t.display_name, t.name) AS name
-                   FROM team t
-                   JOIN team_category tc ON tc.categoryid = t.categoryid
-                  WHERE t.teamid IN (?) AND t.enabled = 1 AND tc.visible = 1',
-                [$candidateIds],
-                [ArrayParameterType::INTEGER]
-            );
-            foreach ($teamRows as $tr) {
-                $tid = (int)$tr['teamid'];
-                $teams[$tid] = [
-                    'teamid' => $tid,
-                    'externalid' => (string)($tr['externalid'] ?? $tid),
-                    'name' => (string)$tr['name'],
-                    'virtual' => !isset($officialTeamIds[$tid]),
-                ];
-            }
-        }
+    /**
+     * 按比赛相对时间回放提交。只构造本次请求的 DOMjudge 缓存对象，不写入正式成绩。
+     * 终榜直接沿用正式缓存，只需要回放打星队。
+     *
+     * @param array<int, Team> $teams
+     * @param array<int, true> $stars
+     * @return array{list<ScoreCache>, array<int, RankCache>}
+     */
+    public function replayScores(
+        Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now
+    ): array {
+        $cid = $contest->getCid();
+        $duration = (float)$contest->getEndtime() - (float)$contest->getStarttime();
+        $limit = min($duration, max(0.0, $elapsedLimit ?? $duration));
+        $problems = $this->practice->problems($contest);
+        $penalty = (int)$this->config->get('penalty_time');
+        $compilePenalty = (bool)$this->config->get('compile_penalty');
+        $seconds = (bool)$this->config->get('score_in_seconds');
 
-        // 读取可见的正式提交与虚拟提交，按相对时间升序聚合。
         $events = [];
-        if ($officialTeamIds && $problemIds) {
-            $offSubs = $this->db->fetchAllAssociative(
-                'SELECT s.submitid, s.teamid, s.probid, (s.submittime - c.starttime) AS rel_time, j.result
+        if ($elapsedLimit !== null) {
+            $events[] = $this->db->iterateAssociative(
+                'SELECT s.teamid, s.probid, s.submittime - c.starttime AS rel_time, j.result, 0 AS starred
                    FROM submission s
                    JOIN contest c ON c.cid = s.cid
                    LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
                    LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
                   WHERE s.cid = ? AND s.valid = 1 AND u.submitid IS NULL
-                    AND s.probid IN (?)
                     AND s.submittime >= c.starttime AND s.submittime < c.endtime
-                    AND (s.submittime - c.starttime) <= ?
-                  ORDER BY rel_time ASC, s.submitid ASC',
-                [$cid, $problemIds, $limit],
-                [1 => ArrayParameterType::INTEGER]
+                    AND s.submittime - c.starttime <= ?
+                  ORDER BY s.submittime, s.submitid',
+                [$cid, $limit]
             );
-            foreach ($offSubs as $s) {
-                $tid = (int)$s['teamid'];
-                if (isset($teams[$tid]) && !$teams[$tid]['virtual']) {
-                    $events[] = [
-                        'submitid' => (int)$s['submitid'],
-                        'teamid' => $tid,
-                        'probid' => (int)$s['probid'],
-                        'rel_time' => max(0.0, (float)$s['rel_time']),
-                        'result' => $s['result'] !== null && $s['result'] !== '' ? (string)$s['result'] : null,
-                    ];
-                }
-            }
         }
-
-        if (!$officialOnly && $virtualTeamIds && $problemIds) {
-            $virtSubs = $this->db->fetchAllAssociative(
-                'SELECT vs.submitid, vs.teamid, s.probid, vs.rel_time, j.result
+        if ($stars) {
+            $events[] = $this->db->iterateAssociative(
+                'SELECT vs.teamid, s.probid, vs.rel_time, j.result, 1 AS starred
                    FROM xmu_virtual_submission vs
                    JOIN xmu_virtual_participation vp ON vp.vpid = vs.vpid
                    JOIN submission s ON s.submitid = vs.submitid
                    LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
-                  WHERE vs.cid = ? AND s.valid = 1
-                    AND s.probid IN (?)
-                    AND vp.starttime <= ? AND s.submittime <= ?
+                  WHERE vs.cid = ? AND s.valid = 1 AND vp.starttime <= ? AND s.submittime <= ?
                     AND vs.rel_time >= 0 AND vs.rel_time < ? AND vs.rel_time <= ?
-                  ORDER BY vs.rel_time ASC, vs.submitid ASC',
-                [$cid, $problemIds, $wallNow, $wallNow, $duration, $limit],
-                [1 => ArrayParameterType::INTEGER]
+                  ORDER BY vs.rel_time, vs.submitid',
+                [$cid, $now, $now, $duration, $limit]
             );
-            foreach ($virtSubs as $s) {
-                $tid = (int)$s['teamid'];
-                if (isset($teams[$tid]) && $teams[$tid]['virtual']) {
-                    $events[] = [
-                        'submitid' => (int)$s['submitid'],
-                        'teamid' => $tid,
-                        'probid' => (int)$s['probid'],
-                        'rel_time' => max(0.0, (float)$s['rel_time']),
-                        'result' => $s['result'] !== null && $s['result'] !== '' ? (string)$s['result'] : null,
-                    ];
-                }
-            }
         }
 
-        // 初始化每支队伍与每道题的状态单元格。
-        $cells = [];
-        $summary = [];
-        foreach ($problemIds as $pid) {
-            $summary[$pid] = ['attempts' => 0, 'solved' => 0, 'pending' => 0];
-        }
-        foreach ($teams as $tid => $_) {
-            foreach ($problemIds as $pid) {
-                $cells[$tid][$pid] = [
-                    'solved' => false,
-                    'first' => false,
-                    'tries' => 0,
-                    'wrong' => 0,
-                    'pending' => 0,
-                    'solveTime' => null,
-                    'displayTime' => null,
-                    'penalty' => 0,
-                ];
-            }
-        }
-
-        foreach ($events as $ev) {
-            $tid = $ev['teamid'];
-            $pid = $ev['probid'];
-            $cell = &$cells[$tid][$pid];
-            if ($cell['solved']) {
-                continue;
-            }
-            $res = $ev['result'];
-            if ($res === null) {
-                $cell['pending']++;
-                $summary[$pid]['pending']++;
-                continue;
-            }
-            if ($res === 'compiler-error' && !$compilePenalty) {
-                continue;
-            }
-            $cell['tries']++;
-            $summary[$pid]['attempts']++;
-            if ($res === 'correct') {
-                $cell['solved'] = true;
-                $cell['solveTime'] = $ev['rel_time'];
-                $timeUnit = $scoreInSeconds ? (int)floor($ev['rel_time']) : (int)floor($ev['rel_time'] / 60);
-                $cell['displayTime'] = $timeUnit;
-                $cell['penalty'] = $timeUnit + $cell['wrong'] * ($scoreInSeconds ? $penaltyTime * 60 : $penaltyTime);
-                $summary[$pid]['solved']++;
-            } else {
-                $cell['wrong']++;
-            }
-            unset($cell);
-        }
-
-        // 首杀（First to solve）：优先按正式队伍的最早通过时间计算，避免虚拟参赛覆盖正式首杀；若正式队伍均未通过，则按全部可见队伍最早通过时间。
-        foreach ($problemIds as $pid) {
-            $bestOfficial = null;
-            $bestAny = null;
-            foreach ($teams as $tid => $info) {
-                $st = $cells[$tid][$pid]['solveTime'];
-                if ($st === null) {
+        $cells = $ranks = $lastSolve = $first = [];
+        foreach ($events as $submissions) {
+            foreach ($submissions as $sub) {
+                $tid = (int)$sub['teamid'];
+                $pid = (int)$sub['probid'];
+                if (!isset($teams[$tid], $problems[$pid]) || isset($stars[$tid]) !== (bool)$sub['starred']) {
                     continue;
                 }
-                if ($bestAny === null || $st < $bestAny) {
-                    $bestAny = $st;
+                $result = $sub['result'];
+                if ($result === 'compiler-error' && !$compilePenalty) {
+                    continue;
                 }
-                if (!$info['virtual'] && ($bestOfficial === null || $st < $bestOfficial)) {
-                    $bestOfficial = $st;
+                $cell = $cells[$tid][$pid] ??= (new ScoreCache())->setContest($contest)
+                    ->setTeam($teams[$tid])->setProblem($problems[$pid]->getProblem());
+                if ($cell->getIsCorrectRestricted()) {
+                    continue;
                 }
-            }
-            $target = $bestOfficial ?? $bestAny;
-            if ($target !== null) {
-                foreach ($teams as $tid => $info) {
-                    if ($bestOfficial !== null && $info['virtual']) {
-                        continue;
-                    }
-                    $st = $cells[$tid][$pid]['solveTime'];
-                    if ($st !== null && abs($st - $target) < 1e-6) {
-                        $cells[$tid][$pid]['first'] = true;
-                    }
+                if (!$result) {
+                    $cell->setPendingRestricted($cell->getPendingRestricted() + 1);
+                    continue;
                 }
+                $cell->setSubmissionsRestricted($cell->getSubmissionsRestricted() + 1);
+                if ($result !== 'correct') {
+                    continue;
+                }
+
+                $time = (float)$sub['rel_time'];
+                $cell->setIsCorrectRestricted(true)->setSolvetimeRestricted($time);
+                if (!isset($stars[$tid]) && !isset($first[$pid])) {
+                    $cell->setIsFirstToSolve(true);
+                    $first[$pid] = true;
+                }
+                $rank = $ranks[$tid] ??= (new RankCache())->setContest($contest)->setTeam($teams[$tid]);
+                $solve = Utils::scoretime($time, $seconds);
+                $wrong = Utils::calcPenaltyTime(true, $cell->getSubmissionsRestricted(), $penalty, $seconds);
+                $rank->setPointsRestricted($rank->getPointsRestricted() + $problems[$pid]->getPoints());
+                $rank->setTotaltimeRestricted($rank->getTotaltimeRestricted() + $solve + $wrong);
+                $lastSolve[$tid] = max($lastSolve[$tid] ?? 0, $solve);
             }
         }
-
-        $rows = [];
-        $officialCount = 0;
-        $virtualShownCount = 0;
-        foreach ($teams as $tid => $info) {
-            $solved = 0;
-            $penalty = 0;
-            $lastSolve = 0;
-            foreach ($problemIds as $pid) {
-                $c = $cells[$tid][$pid];
-                if ($c['solved']) {
-                    $solved++;
-                    $penalty += $c['penalty'];
-                    $lastSolve = max($lastSolve, (int)$c['displayTime']);
-                }
-            }
-            if ($info['virtual']) {
-                $virtualShownCount++;
-            } else {
-                $officialCount++;
-            }
-            $rows[] = [
-                'teamid' => $tid,
-                'externalid' => $info['externalid'],
-                'name' => $info['name'],
-                'virtual' => $info['virtual'],
-                'isMe' => $myTeamId !== null && $myTeamId === $tid,
-                'solved' => $solved,
-                'penalty' => $penalty,
-                'lastSolve' => $lastSolve,
-                'cells' => $cells[$tid],
-                'rank' => 0,
-                'showRank' => true,
-            ];
+        foreach ($ranks as $tid => $rank) {
+            $rank->setSortKeyRestricted(ScoreboardService::getICPCScoreKey(
+                $rank->getPointsRestricted(), $rank->getTotaltimeRestricted() + $teams[$tid]->getPenalty(), $lastSolve[$tid]
+            ));
         }
 
-        usort($rows, static function (array $a, array $b): int {
-            return [$b['solved'], $a['penalty'], $a['lastSolve'], mb_strtolower($a['name']), $a['teamid']]
-                <=> [$a['solved'], $b['penalty'], $b['lastSolve'], mb_strtolower($b['name']), $b['teamid']];
-        });
-
-        $prevKey = null;
-        $currentRank = 0;
-        foreach ($rows as $idx => &$row) {
-            $key = [$row['solved'], $row['penalty'], $row['lastSolve']];
-            if ($prevKey === null || $key !== $prevKey) {
-                $currentRank = $idx + 1;
-                $row['showRank'] = true;
-                $prevKey = $key;
-            } else {
-                $row['showRank'] = false;
-            }
-            $row['rank'] = $currentRank;
-        }
-        unset($row);
-
-        return [
-            'problems' => $problems,
-            'rows' => $rows,
-            'summary' => $summary,
-            'officialCount' => $officialCount,
-            'virtualCount' => $virtualShownCount,
-            'hasVirtualTeams' => $allVirtualCount > 0,
-            'officialOnly' => $officialOnly,
-            'duration' => $duration,
-            'elapsed' => $limit,
-            'scoreInSeconds' => $scoreInSeconds,
-            'isSimulated' => $elapsedLimit !== null,
-        ];
+        return [array_merge(...array_values($cells)), $ranks];
     }
 }

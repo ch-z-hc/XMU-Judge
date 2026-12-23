@@ -45,38 +45,6 @@
     white-space: nowrap;
 }
 
-/* 榜单工具栏与虚拟参赛队伍灰色 * 样式 */
-.xmu-board-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: .5rem 1rem;
-}
-
-.xmu-board-toolbar-left {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: .5rem;
-}
-
-.xmu-virtual-name,
-a .xmu-virtual-name,
-.scoreboard td.scoretn a .xmu-virtual-name {
-    color: #7c8794 !important;
-}
-
-.xmu-virtual-star {
-    font-weight: 700;
-    color: #7c8794;
-}
-
-.xmu-virtual-scoreboard {
-    margin-left: auto;
-    margin-right: auto;
-}
-
 /* 虚拟参赛设置页 */
 .xmu-virtual-setup-card {
     max-width: 680px;
