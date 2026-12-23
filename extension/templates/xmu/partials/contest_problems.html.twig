@@ -48,9 +48,11 @@
                                     Limits: {{ item.timelimit }} second{% if item.timelimit > 1 %}s{% endif %}{% if timeFactorDiffers %}<sup>*</sup>{% endif %} / {{ ((item.memlimit|default(defaultMemoryLimit)) * 1024)|printSize }}
                                 </h4>
                             {% endif %}
-                            <h4 class="card-subtitle mb-2 text-muted">
-                                Type: {{ item.typesAsString }}
-                            </h4>
+                            {% if is_granted('ROLE_JURY') or item.typesAsString != 'pass-fail' %}
+                                <h4 class="card-subtitle mb-2 text-muted">
+                                    Type: {{ item.typesAsString }}
+                                </h4>
+                            {% endif %}
                             {% if stats.problems[id] is defined %}
                                 {% include 'xmu/partials/contest_problem_stats.html.twig' %}
                             {% endif %}

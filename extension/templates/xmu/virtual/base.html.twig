@@ -1,5 +1,5 @@
 {% extends 'base.html.twig' %}
-{% block title %}{{ block('virtual_title') }} · 虚拟参赛{% endblock %}
+{% block title %}{{ block('virtual_title') }}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     <link rel="stylesheet" href="{{ asset('css/custom/xmu-contest-registration.css') }}">
@@ -11,7 +11,7 @@
   <div class="container-fluid">
     <a class="navbar-brand hidden-sm-down" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'problems'}) }}">
         {% include 'xmu/partials/xmu_brand.html.twig' %}
-        <span class="badge text-bg-info ms-2" style="font-size: .72rem; vertical-align: middle;">虚拟赛</span>
+        <span class="xmu-vp-badge">虚拟赛</span>
     </a>
     <button class="navbar-toggler order-1" type="button" data-bs-toggle="collapse" data-bs-target="#menuDefault"
             aria-controls="menuDefault" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,7 +68,7 @@
         </a>
     </div>
 
-    <div class="navbar-text ms-2" style="white-space: nowrap;">
+    <div class="navbar-text ms-2">
         <i class="fas fa-clock"></i>
         <span id="xmu-vp-clock"
               data-start="{{ vp.starttime }}"

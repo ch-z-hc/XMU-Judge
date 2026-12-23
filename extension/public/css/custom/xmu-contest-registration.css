@@ -48,18 +48,9 @@
 }
 
 /* 虚拟参赛设置页 */
-.xmu-virtual-setup-card {
-    max-width: 680px;
-    margin: 1rem auto !important;
-    padding: 1.5rem 1.75rem !important;
-}
-
-.xmu-virtual-setup-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
+.xmu-virtual-setup-page > .padding {
+    max-width: 44rem;
+    margin-inline: auto;
 }
 
 .xmu-virtual-setup-sub {
@@ -67,25 +58,45 @@
     align-items: center;
     gap: .5rem;
     flex-wrap: wrap;
-    color: #344054;
+    margin-bottom: 1rem;
+    color: #1d3550;
+    font-size: 1.05rem;
 }
 
 .xmu-virtual-meta {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .75rem 1rem;
     margin-bottom: 1.25rem;
-    padding: .75rem 1rem;
-    background: #f8fafc;
-    border: 1px solid #e5ebf1;
+    padding: .8rem 1rem;
+    background: #f4f7fa;
+    border: 1px solid #dde5ec;
     border-radius: .28571429rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .xmu-virtual-meta span {
     display: block;
-    font-size: 12px;
-    color: #667085;
+    font-size: .85rem;
+    color: #56687a;
     margin-bottom: .2rem;
+}
+
+.xmu-virtual-meta strong {
+    color: #1d3550;
+    font-weight: 600;
+}
+
+.xmu-virtual-mode {
+    margin-bottom: 1.1rem;
+}
+
+.xmu-virtual-mode > label {
+    display: block;
+    margin-bottom: .45rem;
+    font-size: .93rem;
+    font-weight: 700;
+    color: #243d55;
 }
 
 .xmu-virtual-time-row {
@@ -97,7 +108,8 @@
 
 .xmu-virtual-time-row input[type="datetime-local"] {
     width: auto !important;
-    min-width: 220px;
+    min-width: 13.5rem;
+    max-width: 100%;
 }
 
 .xmu-virtual-presets {
@@ -106,10 +118,92 @@
     flex-wrap: wrap;
 }
 
+.xmu-virtual-presets .ui.button {
+    margin: 0;
+}
+
+.xmu-virtual-notes {
+    margin: 1.15rem 0 0;
+    padding: .85rem 1rem .85rem 2.1rem;
+    background: #f8fafc;
+    border: 1px solid #e1e8ef;
+    border-radius: .28571429rem;
+    color: #4f6275;
+    font-size: .92rem;
+    line-height: 1.65;
+}
+
+.xmu-virtual-notes li + li {
+    margin-top: .3rem;
+}
+
+.xmu-virtual-notes code {
+    color: #1d3550;
+    font-weight: 600;
+    background: #e8eef4;
+    padding: .05em .35em;
+    border-radius: .2rem;
+}
+
 .xmu-virtual-setup-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: .6rem;
-    margin-top: 1.25rem;
+    margin-top: 1.35rem;
+}
+
+.xmu-virtual-setup-actions .ui.button {
+    margin: 0;
+}
+
+/* 虚拟赛内场 */
+.xmu-vp-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: .5rem;
+    padding: .18rem .48rem;
+    border-radius: .25rem;
+    font-size: .72rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #9ed2fa;
+    background: rgba(108, 190, 245, .16);
+    border: 1px solid rgba(108, 190, 245, .32);
+    vertical-align: middle;
+}
+
+.xmu-vp-title {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+.xmu-vp-limits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.xmu-vp-countdown {
+    color: #1678c2;
+    font-variant-numeric: tabular-nums;
+}
+
+.xmu-vp-status-pill {
+    display: inline-block;
+    padding: .24rem .65rem;
+    border-radius: 999px;
+    font-size: .82rem;
+    font-weight: 600;
+    color: #1465a3;
+    background: #e8f3fc;
+}
+
+@media (max-width: 575.98px) {
+    .xmu-virtual-time-row input[type="datetime-local"] {
+        width: 100% !important;
+        min-width: 0;
+    }
 }
 
 /* 不可展开的提交测试点摘要行（与 .xmu-case summary 对齐） */

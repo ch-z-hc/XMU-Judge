@@ -3,11 +3,11 @@
 </div>
 
 <div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header d-flex justify-content-between align-items-center gap-2">
         <strong>本场虚拟参赛提交记录</strong>
         {% if stage == 'live' and state.canSubmit|default(false) %}
-            <a class="btn btn-success btn-sm" href="{{ path('xmu_virtual_submit', {cid: contest.cid}) }}">
-                <i class="fas fa-cloud-upload-alt"></i> Submit
+            <a class="btn btn-success btn-sm text-nowrap flex-shrink-0" href="{{ path('xmu_virtual_submit', {cid: contest.cid}) }}">
+                <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> 提交
             </a>
         {% endif %}
     </div>

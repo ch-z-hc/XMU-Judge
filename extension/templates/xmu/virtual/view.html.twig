@@ -1,5 +1,5 @@
 {% extends 'xmu/virtual/base.html.twig' %}
-{% block virtual_title %}{{ {problems:'题单', board:'榜单', records:'提交记录'}[tab] }} · {{ contest.name|xmu_contest_label }}{% endblock %}
+{% block virtual_title %}{{ {problems:'题单', board:'榜单', records:'提交记录'}[tab] }}{% endblock %}
 
 {% block content %}
 <div class="container-fluid mt-3">
@@ -15,10 +15,10 @@
     {% if stage == 'upcoming' %}
         <div class="card mx-auto my-5 text-center" style="max-width: 560px;">
             <div class="card-body py-5">
-                <span class="badge text-bg-info mb-2">虚拟参赛已预约</span>
-                <h2 class="h4 mb-3">{{ contest.name|xmu_contest_label }}</h2>
+                <span class="xmu-vp-status-pill mb-2">虚拟参赛已预约</span>
+                <h1 class="h4 mb-3 xmu-vp-title">{{ contest.name|xmu_contest_label }}</h1>
                 <p class="text-muted mb-2">开赛时间：{{ vp.starttime|printtime('Y-m-d H:i:s') }}（北京时间）</p>
-                <div id="xmu-vp-big-countdown" class="display-5 fw-bold my-3 text-primary">--:--:--</div>
+                <div id="xmu-vp-big-countdown" class="display-5 fw-bold my-3 xmu-vp-countdown">--:--:--</div>
                 <p class="small text-muted mb-4">倒计时结束后将自动刷新并开放题单与实时榜单。</p>
                 <form method="post" action="{{ path('xmu_virtual_cancel', {cid: contest.cid}) }}" class="d-inline"
                       onsubmit="return confirm('确认取消本场虚拟参赛预约吗？取消后可重新选择时间。')">
@@ -37,8 +37,8 @@
             </div>
         {% endif %}
 
-        <h1 class="h3 text-center mb-4">{{ contest.name|xmu_contest_label }} · 题目列表</h1>
-        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+        <h1 class="h3 text-center mb-4 xmu-vp-title">{{ contest.name|xmu_contest_label }}</h1>
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3 problem-list">
             {% for pid, cp in problems %}
                 {% set st = problemStatus[pid]|default('') %}
                 <div class="col">
@@ -56,23 +56,24 @@
                                     <span class="badge text-bg-danger">未通过</span>
                                 {% endif %}
                             </div>
-                            <p class="small text-muted mb-3">
-                                时限 {{ cp.problem.timelimit }} s · 内存 {{ ((cp.problem.memlimit ?: defaultMemoryLimit) / 1024)|round(0, 'floor') }} MiB
+                            <p class="small text-muted mb-3 xmu-vp-limits">
+                                <span>时限 {{ cp.problem.timelimit }} s</span>
+                                <span>内存 {{ ((cp.problem.memlimit ?: defaultMemoryLimit) / 1024)|round(0, 'floor') }} MiB</span>
                             </p>
                             <div class="mt-auto d-flex flex-wrap gap-2">
                                 {% if cp.problem.problemstatementType %}
                                     <a class="btn btn-outline-primary btn-sm" href="{{ path('xmu_virtual_problem', {cid: contest.cid, pid: pid}) }}">
-                                        <i class="fas fa-file-alt"></i> 查看题面
+                                        <i class="fas fa-file-alt" aria-hidden="true"></i> 题面
                                     </a>
                                 {% endif %}
                                 {% if samples[pid]|default(0) > 0 %}
                                     <a class="btn btn-outline-secondary btn-sm" href="{{ path('xmu_problemset_samples', {pid: pid}) }}">
-                                        <i class="fas fa-download"></i> 样例
+                                        <i class="fas fa-download" aria-hidden="true"></i> 样例
                                     </a>
                                 {% endif %}
                                 {% if stage == 'live' and state.canSubmit|default(false) and cp.allowJudge %}
                                     <a class="btn btn-success btn-sm ms-auto" href="{{ path('xmu_virtual_submit', {cid: contest.cid, pid: pid}) }}">
-                                        <i class="fas fa-cloud-upload-alt"></i> Submit
+                                        <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> 提交
                                     </a>
                                 {% endif %}
                             </div>

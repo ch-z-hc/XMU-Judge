@@ -1,5 +1,5 @@
 {% extends 'team/base.html.twig' %}
-{% block title %}虚拟参赛 · {{ contest.name|xmu_contest_label }}{% endblock %}
+{% block title %}虚拟参赛{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -8,87 +8,78 @@
 {% block content %}
 <main class="ui main container xmu-virtual-setup-page">
   <div class="padding">
-    <div class="ui segment xmu-virtual-setup-card">
-      <div class="xmu-virtual-setup-head">
-        <div>
-          <h1 class="ui medium header" style="margin-bottom: .35rem;">发起虚拟参赛</h1>
-          <div class="xmu-virtual-setup-sub">
-            <strong>{{ contest.name|xmu_contest_label }}</strong>
-            <span class="ui mini label">{{ xmu_divisions[group]|default('个人赛') }}</span>
-          </div>
-        </div>
-        <a class="ui mini button" href="{{ path('xmu_contests') }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛列表</a>
+    <header class="xmu-page-heading">
+      <h1 class="ui small header">发起虚拟参赛</h1>
+      <div class="xmu-page-actions">
+        <a class="ui mini labeled icon button" href="{{ path('xmu_contests') }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛列表</a>
       </div>
+    </header>
 
-      <div class="ui divider"></div>
-
-      <div class="xmu-virtual-meta">
-        <div><span>比赛时长</span><strong>{{ (durationMinutes // 60) }} 小时{% if durationMinutes % 60 %} {{ durationMinutes % 60 }} 分钟{% endif %}</strong></div>
-        <div><span>题目数量</span><strong>{{ problemCount }} 题</strong></div>
-        <div><span>榜单规则</span><strong>按相对时间同步模拟赛时及所有虚拟参赛者</strong></div>
-      </div>
-
-      {% for label, messages in app.flashes %}
-        {% for msg in messages %}
-          <div class="ui {{ label == 'success' ? 'positive' : (label == 'info' ? 'info' : (label == 'warning' ? 'warning' : 'negative')) }} message" role="status">{{ msg }}</div>
-        {% endfor %}
-      {% endfor %}
-
-      {% if needsProfile %}
-        <div class="ui warning message" role="status">
-          当前账号尚未完善个人资料，开始虚拟赛后需先在右上角「完善资料」才能提交代码。
-        </div>
-      {% endif %}
-
-      {% if error %}
-        <div class="ui negative message" role="alert">{{ error }}</div>
-      {% endif %}
-
-      <form method="post" action="{{ path('xmu_virtual_setup', {cid: contest.cid}) }}" class="ui form" id="xmu-virtual-setup-form">
-        <input type="hidden" name="_token" value="{{ csrf_token('virtual-setup-' ~ contest.cid) }}">
-
-        <div class="grouped fields">
-          <label>选择开始时间</label>
-          <div class="field">
-            <div class="ui radio checkbox">
-              <input type="radio" name="start_mode" id="vp_mode_now" value="now" {{ formMode != 'custom' ? 'checked' }}>
-              <label for="vp_mode_now"><strong>立即开始</strong>（提交后立刻进入模拟赛场并开始计时）</label>
-            </div>
-          </div>
-          <div class="field">
-            <div class="ui radio checkbox">
-              <input type="radio" name="start_mode" id="vp_mode_custom" value="custom" {{ formMode == 'custom' ? 'checked' }}>
-              <label for="vp_mode_custom"><strong>自定义开始时间</strong>（北京时间，支持提前预约）</label>
-            </div>
-          </div>
-        </div>
-
-        <div class="field xmu-virtual-time-picker" id="vp_custom_wrap" {{ formMode != 'custom' ? 'hidden' }}>
-          <label for="vp_start_time">开始时间</label>
-          <div class="xmu-virtual-time-row">
-            <input type="datetime-local" id="vp_start_time" name="start_time"
-                   value="{{ formTime }}" min="{{ minTime }}" max="{{ maxTime }}">
-            <div class="xmu-virtual-presets">
-              <button type="button" class="ui mini basic button" data-offset-min="5">+5 分钟</button>
-              <button type="button" class="ui mini basic button" data-offset-min="15">+15 分钟</button>
-              <button type="button" class="ui mini basic button" data-offset-min="30">+30 分钟</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="ui info message" style="font-size: .92em;">
-          <ul class="list" style="margin: 0;">
-            <li>每场已结束比赛仅可虚拟参赛一次；开始前可随时取消预约；若虚拟赛结束时全程没有任何提交记录，系统将自动视为未参加，可再次发起虚拟参赛。</li>
-            <li>虚拟参赛的名次前标有 <code>*</code>，不占正式名次，不计入积分。</li>
-          </ul>
-        </div>
-
-        <div class="xmu-virtual-setup-actions">
-          <button type="submit" class="ui primary button"><i class="play icon" aria-hidden="true"></i>确认开始虚拟参赛</button>
-          <a class="ui button" href="{{ path('xmu_contests') }}">取消</a>
-        </div>
-      </form>
+    <div class="xmu-virtual-setup-sub">
+      <strong>{{ contest.name|xmu_contest_label }}</strong>
+      <span class="ui mini label">{{ xmu_divisions[group]|default('个人赛') }}</span>
     </div>
+
+    <div class="xmu-virtual-meta">
+      <div><span>比赛时长</span><strong>{{ (durationMinutes // 60) }} 小时{% if durationMinutes % 60 %} {{ durationMinutes % 60 }} 分钟{% endif %}</strong></div>
+      <div><span>题目数量</span><strong>{{ problemCount }} 题</strong></div>
+    </div>
+
+    {% for label, messages in app.flashes %}
+      {% for msg in messages %}
+        <div class="ui {{ label == 'success' ? 'positive' : (label == 'info' ? 'info' : (label == 'warning' ? 'warning' : 'negative')) }} message" role="status">{{ msg }}</div>
+      {% endfor %}
+    {% endfor %}
+
+    {% if needsProfile %}
+      <div class="ui warning message" role="status">
+        当前账号尚未完善个人资料，开始虚拟赛后需先完善资料才能提交代码。
+      </div>
+    {% endif %}
+
+    {% if error %}
+      <div class="ui negative message" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="{{ path('xmu_virtual_setup', {cid: contest.cid}) }}" class="ui form" id="xmu-virtual-setup-form">
+      <input type="hidden" name="_token" value="{{ csrf_token('virtual-setup-' ~ contest.cid) }}">
+
+      <div class="xmu-virtual-mode">
+        <label id="vp-mode-label">开始方式</label>
+        <div class="xmu-segmented" role="radiogroup" aria-labelledby="vp-mode-label">
+          <label>
+            <input class="visually-hidden" type="radio" name="start_mode" id="vp_mode_now" value="now" {{ formMode != 'custom' ? 'checked' }}>
+            立即开始
+          </label>
+          <label>
+            <input class="visually-hidden" type="radio" name="start_mode" id="vp_mode_custom" value="custom" {{ formMode == 'custom' ? 'checked' }}>
+            预约开始
+          </label>
+        </div>
+      </div>
+
+      <div class="field xmu-virtual-time-picker" id="vp_custom_wrap" {{ formMode != 'custom' ? 'hidden' }}>
+        <label for="vp_start_time">开始时间（北京时间）</label>
+        <div class="xmu-virtual-time-row">
+          <input type="datetime-local" id="vp_start_time" name="start_time"
+                 value="{{ formTime }}" min="{{ minTime }}" max="{{ maxTime }}">
+          <div class="xmu-virtual-presets">
+            <button type="button" class="ui mini basic button" data-offset-min="5">+5 分钟</button>
+            <button type="button" class="ui mini basic button" data-offset-min="15">+15 分钟</button>
+            <button type="button" class="ui mini basic button" data-offset-min="30">+30 分钟</button>
+          </div>
+        </div>
+      </div>
+
+      <ul class="xmu-virtual-notes">
+        <li>按相对赛时同步模拟原赛及所有虚拟参赛者榜单，名次标有 <code>*</code>，不计入正式名次和赛季积分。</li>
+        <li>每场仅可虚拟参赛一次；开始前可取消预约，结束时全程无提交则自动视为未参加。</li>
+      </ul>
+
+      <div class="xmu-virtual-setup-actions">
+        <button type="submit" class="ui small primary labeled icon button"><i class="play icon" aria-hidden="true"></i>确认开始</button>
+      </div>
+    </form>
   </div>
 </main>
 <script>

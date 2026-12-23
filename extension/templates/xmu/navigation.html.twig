@@ -189,7 +189,8 @@
         <a class="header item" href="{{ path(homeRoute) }}">
             <span style="font-size: 1.5em; font-weight: 600;">XMU Judge</span>
         </a>
-        <a class="item{{ managing or route == 'xmu_contests' ? ' active' }}" href="{{ path('xmu_contests') }}"{% if managing or route == 'xmu_contests' %} aria-current="page"{% endif %}>
+        {% set contestTab = managing or route in ['xmu_contests', 'xmu_virtual_setup'] %}
+        <a class="item{{ contestTab ? ' active' }}" href="{{ path('xmu_contests') }}"{% if contestTab %} aria-current="page"{% endif %}>
             <i class="calendar icon" aria-hidden="true"></i> 比赛
         </a>
         <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>

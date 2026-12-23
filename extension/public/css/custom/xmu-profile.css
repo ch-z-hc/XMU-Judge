@@ -39,7 +39,9 @@
     padding: .85rem var(--profile-pad);
     border-color: #dde5ec;
 }
-#xmu-profile-dialog .modal-footer button { margin: 0; font-size: .95rem; padding: .65rem 1.35rem; line-height: 1.25; }
+#xmu-profile-dialog .modal-footer button { margin: 0; font-size: .95rem; font-weight: 600; padding: .6rem 1.3rem; line-height: 1.25; border-radius: .28571429rem; }
+#xmu-profile-dialog .btn-primary { background: #2185d0; border-color: #2185d0; color: #fff; }
+#xmu-profile-dialog .btn-primary:hover { background: #1678c2; border-color: #1678c2; }
 #xmu-profile-dialog .btn-secondary { background: #fff; color: #475a6d; border-color: #ced8e1; }
 #xmu-profile-dialog .btn-secondary:hover { background: #f4f7fa; border-color: #acbdcc; }
 

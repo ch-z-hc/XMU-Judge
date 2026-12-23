@@ -1,32 +1,52 @@
 .xmu-feedback-entry {
     display: inline-flex;
     align-items: center;
-    gap: .35em;
+    gap: .38em;
     min-height: 2.5rem;
     white-space: nowrap;
     color: #176eac;
     text-decoration: none;
 }
+.xmu-feedback-entry i.icon { width: auto; margin: 0; font-size: .9em; line-height: 1; }
 .xmu-feedback-entry:hover { text-decoration: underline; }
 .xmu-feedback-entry span:not([hidden]) {
     color: white;
     background: #1676b9;
     border-radius: 1em;
-    min-width: 1.6em;
-    line-height: 1.6;
-    padding: 0 .38em;
-    font-size: .77em;
+    min-width: 1.55em;
+    line-height: 1.55;
+    padding: 0 .36em;
+    font-size: .76em;
     text-align: center;
 }
-.xmu-home .home-contact .xmu-feedback-entry { font-size: .95em; }
-.xjury-bar .xmu-feedback-entry { margin-left: auto; }
+.xmu-home .home-contact .xmu-feedback-entry { position: relative; font-size: 1em; }
+@media (min-width: 1200px) {
+    .xmu-home .home-contact .xmu-feedback-entry { margin-left: var(--contact-gap); }
+    .xmu-home .home-contact .xmu-feedback-entry::before {
+        content: "";
+        position: absolute;
+        left: calc(-1 * var(--contact-gap));
+        height: .9em;
+        border-left: var(--home-rule);
+    }
+}
+.xjury-bar .xmu-feedback-entry { margin-left: auto; min-height: 44px; font-size: .95rem; }
 .xjury-bar .xmu-feedback-entry b { font-weight: 400; }
 @media (max-width: 991.98px) {
     .xjury-bar:has(> .xmu-feedback-entry) { flex-wrap: nowrap; gap: .6rem; border-bottom: var(--jury-rule); }
     .xjury-bar:has(> .xmu-feedback-entry) .xjury-bar-links { border: 0; flex: 1; width: auto; }
 }
 @media (max-width: 767.98px) {
-    .xjury-bar .xmu-feedback-entry { justify-content: center; position: relative; min-height: 44px; padding-right: .4rem; }
+    .xjury-bar .xmu-feedback-entry { justify-content: center; position: relative; min-height: 44px; }
+    .xjury-bar .xmu-feedback-entry:has(span:not([hidden])) { padding-right: 1rem; }
     .xjury-bar .xmu-feedback-entry b { display: none; }
-    .xjury-bar .xmu-feedback-entry span { position: absolute; top: 0; right: -.7em; font-size: .7rem; }
+    .xjury-bar .xmu-feedback-entry span {
+        position: absolute;
+        top: .25rem;
+        right: 0;
+        min-width: 1.45em;
+        line-height: 1.45;
+        padding: 0 .32em;
+        font-size: .68rem;
+    }
 }

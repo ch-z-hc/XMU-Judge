@@ -264,7 +264,12 @@
     --jury-surface: #f8fafd;
     --jury-radius: .286rem;
     --jury-rule: 1px solid rgba(34,36,38,.12);
+    --jury-head-bg: #f4f7fa;
     --jury-muted: #606a72;
+    --xmu-control-height: 38px;
+}
+@media (pointer: coarse) {
+    :is(.xjury-shell, body:has(.xjury-shell)) { --xmu-control-height: 44px; }
 }
 /* Semantic UI 把 body 限制在一屏内，DOMjudge 的自动刷新只记录窗口的滚动位置。 */
 body:has(.xjury-page) { height: auto; }
@@ -524,10 +529,11 @@ body:has(.xjury-shell) .modal .btn {
     --bs-table-striped-color: inherit;
 }
 .xjury-content .table:not(.scoreboard, .xmu-contest-table) > thead > tr > th {
-    font-size: 1rem;
+    font-size: .95rem;
+    color: #475a6d;
     vertical-align: middle;
-    border-bottom: 1px solid var(--bs-table-border-color);
-    background: transparent;
+    border-bottom: 1px solid #dde5ec;
+    background: var(--jury-head-bg, #f4f7fa);
 }
 .xjury-content .table:not(.scoreboard, .xmu-contest-table) > :not(caption) > tr > :is(th,td) { padding-block: .78rem; }
 .xjury-content .table.table-full-clickable-cell > thead > tr > th { padding: .7rem .65rem; }
@@ -594,7 +600,33 @@ body:has(.xjury-shell) .modal .btn {
     gap: .45rem;
     margin-inline-start: auto;
 }
-.xjury-list-actions .ui.button, .xjury-statusbar .ui.button { margin: 0; }
+.xjury-list-actions .ui.button,
+.xjury-head-actions .ui.button,
+.xjury-statusbar .ui.button,
+.xjury-shell .xmu-contest-toolbar .ui.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--xmu-control-height, 38px);
+    margin: 0;
+    font-size: .92rem;
+    white-space: nowrap;
+}
+@media (max-width: 359.98px) {
+    .xjury-shell .xmu-contest-toolbar .ui.button { font-size: .82rem; }
+}
+.xjury-shell .ui.very.basic.table.xmu-contest-table thead th {
+    padding-block: .7rem;
+    color: #475a6d;
+    background: var(--jury-head-bg, #f4f7fa);
+    font-weight: 600;
+    border-bottom: 1px solid #dde5ec;
+}
+.xjury-shell .ui.very.basic.table.xmu-contest-table tbody td {
+    border-top: 0;
+    border-bottom-color: #dde5ec;
+}
+.xjury-shell .ui.very.basic.table.xmu-contest-table tbody tr:is(:hover, :focus-within) { background: var(--jury-surface); }
 .xjury-list-filters { gap: 1rem; }
 .xjury-columns.form-switch {
     display: inline-flex;
@@ -1238,7 +1270,7 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
 .xjury-versions ul { padding: 0; margin: 0; list-style: none; }
 .xjury-statusbar { justify-content: space-between; margin-bottom: 1.15rem; }
 .xjury-views a { flex: auto; text-decoration: none; }
-.xjury-statusbar #filter-toggle { min-height: 36px; }
+.xjury-statusbar #filter-toggle { min-height: var(--xmu-control-height, 38px); }
 .xjury-content .mb-3:has(#messagepreview:empty) { display: none; }
 .xjury-statusbar :is(.xjury-views a, #filter-toggle):focus-visible {
     outline: 2px solid var(--jury-blue);
@@ -1756,10 +1788,10 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 }
 .xjury-page .table-wrapper .dt-search input {
     width: 100%;
-    height: 38px;
+    height: var(--xmu-control-height, 38px);
     padding-left: 2.65rem;
     margin-left: 0;
-    border-radius: 2rem;
+    border-radius: var(--jury-radius);
     font-size: 1rem;
 }
 .xjury-page .table-wrapper .data-table td:has(> a > .fas:only-child),

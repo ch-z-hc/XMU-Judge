@@ -46,18 +46,18 @@
     display: inline-flex;
     align-items: stretch;
     padding: 3px;
-    border-radius: .5rem;
+    border-radius: .35rem;
     background: #edf1f5;
 }
 .xmu-segmented > :is(a, button, label) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: calc(2.55rem - 6px);
-    padding: .3rem 1rem;
+    min-height: 32px;
+    padding: .25rem .95rem;
     border: 0;
-    border-radius: .35rem;
-    font: 600 .96rem/1.25 var(--xmu-font);
+    border-radius: .25rem;
+    font: 600 .93rem/1.25 var(--xmu-font);
     color: #526071;
     background: none;
     white-space: nowrap;
@@ -95,13 +95,13 @@
 .xmu-only-option input[type=checkbox] { margin: 0; flex: none; accent-color: #2185d0; }
 .ui.main .xmu-picker {
     max-width: 100%;
-    min-height: 2.55rem;
-    padding: .4rem .75rem;
+    min-height: 38px;
+    padding: .35rem .75rem;
     border: 1px solid #cfd9e2;
-    border-radius: .45rem;
+    border-radius: .28571429rem;
     background: #fff;
     color: #243d55;
-    font: 500 .96rem/1.4 var(--xmu-font);
+    font: 500 .93rem/1.4 var(--xmu-font);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
 }

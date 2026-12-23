@@ -31,6 +31,7 @@
     margin-block: -.65rem;
     white-space: nowrap;
 }
+.xmu-seasons .season-back i { width: auto; margin: 0 .2em 0 0; }
 .xmu-season-summary a:hover, .xmu-seasons .season-back:hover { text-decoration: underline; }
 .xmu-season-summary a:focus-visible, .xmu-seasons .season-back:focus-visible {
     outline: 2px solid #2185d0;

@@ -148,7 +148,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     & :is(.ui.input, .ui.form) input::placeholder { color: #637488; }
     & .ui.button:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
     & :is(.xmu-contest-toolbar, .xmu-problem-tools, .xmu-submission-actions, .xmu-page-actions,
-          .team-toolbar, .xmu-problem-actions, .xmu-detail-links, .xmu-author-actions,
+          .team-toolbar, .sessions-toolbar, .xmu-virtual-setup-actions, .xmu-problem-actions, .xmu-detail-links, .xmu-author-actions,
           .xmu-submit-actions, .xmu-data-settings, .xmu-data-upload) .ui.button {
         display: inline-flex;
         align-items: center;
@@ -182,8 +182,8 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     }
 }
 :is(.xmu-contests, .xmu-problemset-page, .xmu-testdata-page, .xmu-submission-list) .ui.table tbody td { vertical-align: middle; }
-.xmu-problem-tools .ui.search .prompt {
-    min-height: var(--xmu-control-height);
+.ui.search.xmu-list-search .prompt {
+    min-height: var(--xmu-control-height, 38px);
     border-radius: .28571429rem;
 }
 .xmu-contest-toolbar {
