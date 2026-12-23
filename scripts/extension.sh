@@ -7,6 +7,13 @@ cd "${1:?请指定 DOMserver 的 webapp 目录}"
     echo '找不到 DOMjudge 9.0.2 的应用文件，请检查 webapp 目录。' >&2
     exit 1
 }
+feedback_schema="SELECT 'xmu_feedback_ready' AS status FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_name IN ('xmu_feedback', 'xmu_feedback_message', 'xmu_feedback_image')
+    HAVING COUNT(*) = 3"
+if ! php bin/console doctrine:query:sql "$feedback_schema" | grep -q 'xmu_feedback_ready'; then
+    echo '请先按 MIGRATION.md 执行 scripts/feedback.sql。' >&2
+    exit 1
+fi
 session_schema="SELECT 'xmu_sessions_ready' FROM information_schema.columns WHERE table_schema = DATABASE()
     AND table_name = 'sessions' AND column_name IN ('xmu_account','xmu_device','xmu_client','xmu_ip','xmu_login_at')
     HAVING COUNT(*) = 5"

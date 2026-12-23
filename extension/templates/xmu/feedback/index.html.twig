@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    {% include 'xmu/partials/browser_tab.html.twig' with {pageTitle: inbox ? '反馈管理' : 'Bug 反馈'} only %}
+    <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/xmu-feedback.css') }}">
+    <script defer src="{{ asset('js/xmu-feedback.js') }}"></script>
+</head>
+<body data-id="{{ id }}" data-inbox="{{ inbox ? 1 : 0 }}" data-last="{{ thread.last_message|default(0) }}"
+      data-unread="{{ thread.unread|default(0) }}">
+    <header class="top">
+        <a href="{{ path('root') }}" aria-label="XMU Judge 首页">{% include 'xmu/partials/xmu_brand.html.twig' %}</a>
+        <h1>{{ inbox ? '反馈管理' : 'Bug 反馈' }}</h1>
+        <nav>
+            {% if is_granted('ROLE_ADMIN') %}
+                <a href="{{ path(inbox ? 'xmu_feedback' : 'jury_xmu_feedback') }}">{{ inbox ? '我的反馈' : '反馈管理' }}</a>
+            {% endif %}
+            <a href="{{ path(inbox ? 'jury_index' : 'root') }}">{{ inbox ? '返回后台' : '返回首页' }}</a>
+        </nav>
+    </header>
+    <div class="workspace">
+        {% if list or page > 1 %}
+            <aside id="history">
+                <div class="history-head">
+                    <h2>{{ inbox ? '全部反馈' : '我的反馈' }}</h2>
+                    {% if not inbox %}<a class="new" href="{{ path(route, {new: 1}) }}"><span aria-hidden="true">+</span> 新反馈</a>{% endif %}
+                    <button class="mobile close" type="button" aria-label="收起列表">×</button>
+                </div>
+                <nav id="threads" aria-label="反馈列表">{% include 'xmu/feedback/list.html.twig' %}</nav>
+            </aside>
+            <button class="shade" aria-label="收起列表" type="button" tabindex="-1"></button>
+        {% endif %}
+        <main class="{{ not thread ? 'start' }}">
+            {% if list or page > 1 %}
+                <div class="bar">
+                    <button type="button" class="mobile list-toggle" aria-controls="history" aria-expanded="false" aria-label="反馈列表">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+                        {% if not thread %}我的反馈{% endif %}
+                    </button>
+                    {% if thread %}
+                        <h2>{% if inbox %}{{ thread.username }}{% else %}反馈详情{% endif %}</h2>
+                        <span>#{{ id }}</span>
+                    {% endif %}
+                    {% if not inbox and thread %}<a class="mobile new" href="{{ path(route, {new: 1}) }}">新反馈</a>{% endif %}
+                </div>
+            {% endif %}
+            {% if thread %}
+                <div id="stream" tabindex="0" aria-label="反馈对话">
+                    <div class="column" id="messages" role="log" aria-live="polite">{% include 'xmu/feedback/messages.html.twig' %}</div>
+                </div>
+            {% endif %}
+            <div class="column write">
+                {% if not thread %}
+                    <h2>{{ inbox ? '暂无反馈' : '遇到了什么问题？' }}</h2>
+                {% endif %}
+                {% if thread or not inbox %}
+                    <form method="post" action="{{ path(route, id ? {id: id} : {}) }}" enctype="multipart/form-data"
+                          data-limit="{{ maxCount }}" data-bytes="{{ maxBytes }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token(csrf) }}">
+                        <input type="hidden" name="key" value="{{ key }}">
+                        <div id="previews"></div>
+                        <textarea name="body" aria-label="{{ inbox ? '回复内容' : '反馈内容' }}" rows="{{ thread ? 1 : 2 }}"
+                                  maxlength="{{ maxLength }}" placeholder="{{ inbox ? '回复这条反馈' : (thread ? '补充信息' : '描述问题') }}，可直接粘贴截图"></textarea>
+                        <div class="tools">
+                            <label title="添加图片">
+                                <input type="file" name="images[]" accept="image/png,image/jpeg,image/webp" multiple>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>
+                                添加图片
+                            </label>
+                            <span class="keys">Shift + Enter 换行</span>
+                            <button class="send" aria-label="发送" title="发送 (Enter)" type="submit">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+                            </button>
+                        </div>
+                    </form>
+                {% endif %}
+                <div id="feedback-error" role="alert"></div>
+            </div>
+        </main>
+    </div>
+    <dialog id="viewer" aria-label="查看图片">
+        <button type="button" aria-label="关闭图片" autofocus>×</button>
+        <img alt="反馈图片">
+    </dialog>
+</body>
+</html>

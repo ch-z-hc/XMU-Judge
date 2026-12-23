@@ -1,0 +1,32 @@
+.xmu-feedback-entry {
+    display: inline-flex;
+    align-items: center;
+    gap: .35em;
+    min-height: 2.5rem;
+    white-space: nowrap;
+    color: #176eac;
+    text-decoration: none;
+}
+.xmu-feedback-entry:hover { text-decoration: underline; }
+.xmu-feedback-entry span:not([hidden]) {
+    color: white;
+    background: #1676b9;
+    border-radius: 1em;
+    min-width: 1.6em;
+    line-height: 1.6;
+    padding: 0 .38em;
+    font-size: .77em;
+    text-align: center;
+}
+.xmu-home .home-contact .xmu-feedback-entry { font-size: .95em; }
+.xjury-bar .xmu-feedback-entry { margin-left: auto; }
+.xjury-bar .xmu-feedback-entry b { font-weight: 400; }
+@media (max-width: 991.98px) {
+    .xjury-bar:has(> .xmu-feedback-entry) { flex-wrap: nowrap; gap: .6rem; border-bottom: var(--jury-rule); }
+    .xjury-bar:has(> .xmu-feedback-entry) .xjury-bar-links { border: 0; flex: 1; width: auto; }
+}
+@media (max-width: 767.98px) {
+    .xjury-bar .xmu-feedback-entry { justify-content: center; position: relative; min-height: 44px; padding-right: .4rem; }
+    .xjury-bar .xmu-feedback-entry b { display: none; }
+    .xjury-bar .xmu-feedback-entry span { position: absolute; top: 0; right: -.7em; font-size: .7rem; }
+}

@@ -1,0 +1,253 @@
+(() => {
+    'use strict';
+    const $ = selector => document.querySelector(selector);
+    const form = $('form');
+    const text = $('textarea');
+    const picker = $('input[type=file]');
+    const send = $('.send');
+    const viewer = $('#viewer');
+    const stream = $('#stream');
+    const state = document.body.dataset;
+    const ajax = {'X-Requested-With': 'XMLHttpRequest'};
+    const files = [];
+    let busy = false, composing = false, polling = false, requested = false, lastRead = 0;
+    const error = message => $('#feedback-error').textContent = message;
+    let following = true;
+    const bottom = () => {
+        following = true;
+        if (stream) stream.scrollTop = stream.scrollHeight;
+    };
+    stream?.addEventListener('load', () => { if (following) bottom(); }, true);
+
+    const listButton = $('.list-toggle');
+    const narrow = window.matchMedia('(max-width: 760px)');
+    function drawer(open) {
+        if (!listButton) return;
+        document.body.classList.toggle('show-list', open);
+        listButton.setAttribute('aria-expanded', String(open));
+        $('#history').inert = narrow.matches && !open;
+        $('main').inert = open;
+        if (open) $('.close').focus();
+    }
+    if (listButton) {
+        drawer(false);
+        narrow.addEventListener('change', () => drawer(false));
+        listButton.onclick = () => drawer(true);
+        $('.close').onclick = $('.shade').onclick = () => {
+            drawer(false);
+            listButton.focus();
+        };
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && document.body.classList.contains('show-list')) $('.close').click();
+        });
+    }
+
+    function view(src) {
+        const image = viewer.querySelector('img');
+        image.src = src;
+        viewer.classList.remove('full');
+        viewer.showModal();
+    }
+    viewer.addEventListener('click', e => {
+        if (e.target.tagName === 'IMG') viewer.classList.toggle('full');
+        else viewer.close();
+    });
+    viewer.addEventListener('close', () => viewer.querySelector('img').removeAttribute('src'));
+    stream?.addEventListener('click', e => {
+        const link = e.target.closest('.attachments a');
+        if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        view(link.href);
+    });
+
+    function update() {
+        send.disabled = busy || (!text.value.trim() && !files.length);
+        picker.disabled = busy;
+        text.readOnly = busy;
+        text.style.height = 'auto';
+        text.style.height = text.scrollHeight + 'px';
+    }
+    function addFiles(items) {
+        if (busy || !items.length) return;
+        error('');
+        for (const file of items) {
+            if (files.length >= Number(form.dataset.limit)) {
+                error('每次最多发送 ' + form.dataset.limit + ' 张图片。');
+                break;
+            }
+            if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+                error('请选择 PNG、JPG 或 WebP 图片。');
+                continue;
+            }
+            if (file.size > Number(form.dataset.bytes)) {
+                error('每张图片不能超过 ' + Math.floor(form.dataset.bytes / 1048576) + ' MB。');
+                continue;
+            }
+            const item = {file};
+            const box = document.createElement('div');
+            const preview = document.createElement('button');
+            preview.type = 'button';
+            preview.setAttribute('aria-label', '预览图片');
+            const img = new Image();
+            img.alt = '';
+            preview.append(img);
+            preview.onclick = () => { if (img.src) view(img.src); };
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'remove';
+            remove.setAttribute('aria-label', '移除图片');
+            remove.textContent = '×';
+            remove.onclick = () => {
+                if (busy) return;
+                files.splice(files.indexOf(item), 1);
+                box.remove();
+                error('');
+                update();
+                text.focus();
+            };
+            box.append(preview, remove);
+            $('#previews').append(box);
+            files.push(item);
+            const reader = new FileReader();
+            reader.onload = () => img.src = reader.result;
+            reader.onerror = img.onerror = () => {
+                if (box.isConnected) error('图片无法预览，请移除后重新选择。');
+            };
+            reader.readAsDataURL(file);
+        }
+        update();
+        text.focus();
+    }
+
+    async function markRead() {
+        if (!form || state.inbox === '1' || state.unread !== '1' || document.hidden || lastRead === state.last) return;
+        if (stream.scrollHeight - stream.scrollTop - stream.clientHeight > 80) return;
+        lastRead = state.last;
+        const data = new FormData();
+        data.set('_token', form.elements._token.value);
+        data.set('read', lastRead);
+        try {
+            const result = await fetch(form.action, {method: 'POST', headers: ajax, body: data});
+            if (result.status !== 204) lastRead = 0;
+        } catch { lastRead = 0; }
+    }
+
+    async function refresh(force = false) {
+        if (polling) {
+            if (force) requested = true;
+            return;
+        }
+        if (document.hidden || (busy && !force)) return;
+        polling = true;
+        try {
+            const url = new URL(location.href);
+            url.searchParams.set('since', state.last);
+            const response = await fetch(url, {headers: ajax, cache: 'no-store'});
+            if (response.redirected && state.inbox === '1' && !stream && response.url.includes('/jury/feedback/')) {
+                location.replace(response.url);
+                return;
+            }
+            if (!response.ok || response.redirected) throw new Error();
+            const data = await response.json();
+            if (Number(state.id) !== data.id) return;
+            const threads = $('#threads');
+            if (threads && threads.innerHTML !== data.list && !threads.contains(document.activeElement)) {
+                threads.innerHTML = data.list;
+            }
+            if (stream && Number(data.last) > Number(state.last)) {
+                const follow = force || following;
+                $('#messages').insertAdjacentHTML('beforeend', data.messages);
+                state.last = data.last;
+                if (follow) bottom();
+            }
+            state.unread = data.unread ? '1' : '0';
+            markRead();
+        } catch {
+            if (force) error('已发送，暂时无法加载新消息，请刷新查看。');
+        } finally {
+            polling = false;
+            if (requested) {
+                requested = false;
+                refresh(true);
+            }
+        }
+    }
+
+    if (form) {
+        picker.addEventListener('change', () => { addFiles(Array.from(picker.files)); picker.value = ''; });
+        document.addEventListener('paste', e => {
+            if (viewer.open || !e.clipboardData?.files.length) return;
+            e.preventDefault();
+            addFiles(Array.from(e.clipboardData.files));
+        });
+        for (const name of ['dragover', 'drop']) document.addEventListener(name, e => {
+            if (!e.dataTransfer.types.includes('Files')) return;
+            e.preventDefault();
+            form.classList.toggle('dragging', name === 'dragover');
+            if (name === 'drop') addFiles(Array.from(e.dataTransfer.files));
+        });
+        document.addEventListener('dragleave', e => {
+            if (!e.relatedTarget) form.classList.remove('dragging');
+        });
+        text.addEventListener('input', () => { error(''); update(); });
+        text.addEventListener('compositionstart', () => composing = true);
+        text.addEventListener('compositionend', () => composing = false);
+        text.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || e.shiftKey || e.isComposing || composing || e.keyCode === 229) return;
+            e.preventDefault();
+            if (!e.repeat && !send.disabled) form.requestSubmit();
+        });
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
+            if (busy || send.disabled || composing) return;
+            const data = new FormData(form);
+            data.delete('images[]');
+            files.forEach(({file}) => data.append('images[]', file, file.name || 'screenshot.png'));
+            busy = true;
+            form.setAttribute('aria-busy', 'true');
+            update();
+            error('');
+            try {
+                const result = await fetch(form.action, {method: 'POST', body: data, headers: ajax});
+                if (result.redirected || result.status === 403) {
+                    error('登录状态已变化，请重新登录后再发送。');
+                    return;
+                }
+                if ([422, 429].includes(result.status)) {
+                    error(await result.text());
+                    return;
+                }
+                if (!result.ok) throw new Error();
+                const sent = await result.json();
+                if (!stream) {
+                    location.assign(sent.url);
+                    return;
+                }
+                form.elements.key.value = sent.key;
+                text.value = '';
+                files.length = 0;
+                $('#previews').replaceChildren();
+                await refresh(true);
+            } catch {
+                error('发送失败，内容已保留，请稍后重试。');
+            } finally {
+                busy = false;
+                form.removeAttribute('aria-busy');
+                update();
+                text.focus({preventScroll: true});
+            }
+        });
+        update();
+        if (!narrow.matches) text.focus({preventScroll: true});
+    }
+    bottom();
+    document.fonts.ready.then(bottom);
+    stream?.addEventListener('scroll', () => {
+        following = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
+        if (following) markRead();
+    }, {passive: true});
+    markRead();
+    window.setInterval(refresh, 12000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+})();

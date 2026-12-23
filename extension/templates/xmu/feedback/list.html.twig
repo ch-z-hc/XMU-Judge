@@ -1,0 +1,19 @@
+{% for item in list %}
+    <a href="{{ path(route, {id: item.id, page: page > 1 ? page : null}) }}" class="entry"
+       {% if item.id == id %}aria-current="page"{% endif %}>
+        <strong>{{ item.subject }}</strong>
+        <span class="row-meta">
+            {% if inbox %}<span class="author">{{ item.username }}</span>{% endif %}
+            <time title="{{ item.created_at|date('Y-m-d H:i', 'Asia/Shanghai') }}">{{ item.created_at|date('m-d H:i', 'Asia/Shanghai') }}</time>
+            {% if inbox and item.pending %}<span class="accent">待回复</span>
+            {% elseif not inbox and item.unread and item.id != id %}<span class="accent">新回复</span>
+            {% else %}<span>{{ item.pending ? '待回复' : '已回复' }}</span>{% endif %}
+        </span>
+    </a>
+{% endfor %}
+{% if page > 1 or more %}
+    <div class="pages">
+        {% if page > 1 %}<a href="{{ path(route, {page: page - 1}) }}">上一页</a>{% endif %}
+        {% if more %}<a href="{{ path(route, {page: page + 1}) }}">下一页</a>{% endif %}
+    </div>
+{% endif %}

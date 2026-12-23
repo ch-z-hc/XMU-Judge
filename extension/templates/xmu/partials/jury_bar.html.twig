@@ -41,6 +41,10 @@
     {% endif %}
   </div>
 
+  {% if route == 'jury_index' and is_granted('ROLE_ADMIN') %}
+    <a class="xmu-feedback-entry" href="{{ path('jury_xmu_feedback') }}"
+       data-feedback-count="{{ path('xmu_feedback_count', {inbox: 1}) }}"><b>Bug </b>反馈<span hidden></span></a>
+  {% endif %}
   {% if needsContestScope %}
     <div class="xjury-bar-right">
       {% include 'xmu/partials/jury_current.html.twig' %}

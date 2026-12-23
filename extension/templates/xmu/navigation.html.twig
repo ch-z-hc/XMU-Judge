@@ -185,7 +185,8 @@
     {% if juryArea and (jury or is_granted('ROLE_BALLOON')) %}data-update-url="{{ path('jury_ajax_updates') }}"
     {% elseif teamView %}data-update-url="{{ path('team_ajax_updates') }}"{% endif %}>
     <div class="ui container">
-        <a class="header item" href="{{ path('xmu_contests') }}">
+        {% set homeRoute = 'xmu_contests' %}
+        <a class="header item" href="{{ path(homeRoute) }}">
             <span style="font-size: 1.5em; font-weight: 600;">XMU Judge</span>
         </a>
         <a class="item{{ managing or route == 'xmu_contests' ? ' active' }}" href="{{ path('xmu_contests') }}"{% if managing or route == 'xmu_contests' %} aria-current="page"{% endif %}>
@@ -210,6 +211,12 @@
         {% endif %}
 
         <div class="right menu xmu-account">
+            {% if route == homeRoute %}
+                <a class="item xmu-feedback-entry" href="{{ path('xmu_feedback') }}"
+                   {% if is_granted('IS_AUTHENTICATED_FULLY') %}data-feedback-count="{{ path('xmu_feedback_count') }}"{% endif %}>
+                    <i class="bug icon" aria-hidden="true"></i>Bug 反馈<span hidden></span>
+                </a>
+            {% endif %}
             {% if is_granted('IS_AUTHENTICATED_FULLY') %}
                 <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_sessions'] ? ' active' }}">
                     <summary>

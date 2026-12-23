@@ -12,11 +12,12 @@
 
 **先备份目标数据库和 DOMserver 目录。** 新实例请按[官方 DOMserver 文档](https://www.domjudge.org/docs/manual/9.0/install-domserver.html)安装并初始化默认角色和语言。已有其他比赛且只需题库时，请直接看[单独导入试题](#单独导入试题)。
 
-解压迁移包，进入 `XMU-Judge` 目录。请确认 Web 端 PHP 的 GD 扩展支持 JPEG、PNG 和 WebP，`upload_max_filesize` 至少为 5 MB，`post_max_size` 和 Web 服务器的请求体上限应大于 5 MB。用有建表和更新配置权限的数据库账号执行以下脚本，请使用实际的数据库用户名和库名。
+解压迁移包，进入 `XMU-Judge` 目录。请确认 Web 端 PHP 的 GD 扩展支持 JPEG、PNG 和 WebP，`upload_max_filesize` 至少为 8 MB，`post_max_size` 和 Web 服务器的请求体上限应大于 32 MB。用有建表和更新配置权限的数据库账号执行以下脚本，请使用实际的数据库用户名和库名。
 
 ```bash
 mariadb -u xmu_admin -p domjudge < scripts/rating.sql
 mariadb -u xmu_admin -p domjudge < scripts/flags.sql
+mariadb -u xmu_admin -p domjudge < scripts/feedback.sql
 mariadb -u xmu_admin -p domjudge < scripts/members.sql
 mariadb -u xmu_admin -p domjudge < scripts/email.sql
 mariadb -u xmu_admin -p domjudge < scripts/sessions.sql
@@ -26,6 +27,8 @@ mariadb -u xmu_admin -p domjudge < scripts/qoj.sql
 mariadb -u xmu_admin -p domjudge < scripts/divisions.sql
 mariadb -u xmu_admin -p domjudge < scripts/display.sql
 ```
+
+`feedback.sql` 新建反馈、消息和图片表。反馈按登录账号保存，只有本人和管理员能查看，删除账号会级联删除该账号发起的反馈。备份中含有反馈内容和截图，请限制访问权限。每条消息最多附 4 张图片，每张不超过 8 MB。升级后用测试账号从首页进入「Bug 反馈」，粘贴截图并按回车发送，再用管理员账号从评委后台进入「Bug 反馈」回复。换一个浏览器登录原账号，检查新回复和图片。
 
 `divisions.sql` 将旧版个人组及系统预设的个人训练赛后缀更新为 Individual。组别 ID `xmu-solo`、个人积分榜地址和 `--type=solo` 参数保持不变。自定义比赛名称不变。
 

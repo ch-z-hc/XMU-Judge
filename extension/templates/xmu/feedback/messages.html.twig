@@ -1,0 +1,18 @@
+{% for message in messages %}
+    <article data-message="{{ message.id }}" class="{{ message.staff == inbox ? 'mine' : 'theirs' }}">
+        <header>
+            <strong>{{ message.staff ? '管理员' : thread.username }}</strong>
+            <time datetime="{{ message.created_at|date('c', 'Asia/Shanghai') }}">{{ message.created_at|date('m-d H:i', 'Asia/Shanghai') }}</time>
+        </header>
+        {% if message.body is not empty %}<div class="text">{{ message.body }}</div>{% endif %}
+        {% if message.image_count %}
+            <div class="attachments">
+                {% for i in 0..(message.image_count - 1) %}
+                    <a href="{{ path('xmu_feedback_image', {message: message.id, position: i}) }}" target="_blank" rel="noopener">
+                        <img loading="lazy" src="{{ path('xmu_feedback_image', {message: message.id, position: i}) }}" alt="截图 {{ i + 1 }}">
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </article>
+{% endfor %}
