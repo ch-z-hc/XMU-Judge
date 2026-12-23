@@ -7,6 +7,13 @@ cd "${1:?请指定 DOMserver 的 webapp 目录}"
     echo '找不到 DOMjudge 9.0.2 的应用文件，请检查 webapp 目录。' >&2
     exit 1
 }
+session_schema="SELECT 'xmu_sessions_ready' FROM information_schema.columns WHERE table_schema = DATABASE()
+    AND table_name = 'sessions' AND column_name IN ('xmu_account','xmu_device','xmu_client','xmu_ip','xmu_login_at')
+    HAVING COUNT(*) = 5"
+if ! php bin/console doctrine:query:sql "$session_schema" | grep -q 'xmu_sessions_ready'; then
+    echo '请先按 MIGRATION.md 执行 scripts/sessions.sql。' >&2
+    exit 1
+fi
 mail_schema="SELECT 'xmu_mail_ready' FROM information_schema.columns WHERE table_schema = DATABASE()
     AND ((table_name = 'xmu_email_code' AND column_name IN ('lookup_key','digest','userid','expires_at','attempts'))
     OR (table_name = 'xmu_email_limit' AND column_name IN ('bucket','started_at','last_sent','sent')))

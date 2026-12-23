@@ -210,11 +210,8 @@
         {% endif %}
 
         <div class="right menu xmu-account">
-            {% if is_granted('IS_AUTHENTICATED_FULLY') and not member and not juryArea %}
-                <span class="item xmu-account-name" title="{{ app.user.username }}">{{ app.user.username }}</span>
-                <a class="item xmu-logout" href="{{ path('logout') }}">注销</a>
-            {% elseif is_granted('IS_AUTHENTICATED_FULLY') %}
-                <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_teams', 'xmu_profile', 'xmu_register_team'] ? ' active' }}">
+            {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+                <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_sessions'] ? ' active' }}">
                     <summary>
                         <span class="visually-hidden">账号菜单，</span>
                         <span class="xmu-account-name">{{ member ? member.effectiveName : app.user.username }}</span>
@@ -224,6 +221,7 @@
                         {% if member %}
                             <a class="item{{ route == 'xmu_profile' ? ' active' }}" href="{{ path('xmu_profile') }}"{% if route == 'xmu_profile' %} aria-current="page"{% endif %} data-ajax-modal aria-haspopup="dialog"><i class="edit icon"></i>修改资料</a>
                         {% endif %}
+                        <a class="item{{ route == 'xmu_sessions' ? ' active' }}" href="{{ path('xmu_sessions') }}"{% if route == 'xmu_sessions' %} aria-current="page"{% endif %}><i class="desktop icon" aria-hidden="true"></i>登录管理</a>
                         {% if juryArea %}
                             {% if member %}<a class="item" href="{{ path('team_index') }}"><i class="user icon"></i>参赛端</a>{% endif %}
                             <button type="button" class="item d-none" id="notify_enable"><i class="bell icon"></i>开启通知</button>

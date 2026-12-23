@@ -21,6 +21,7 @@ FILES = (
     'scripts/qoj/xmu-judge-qoj-seat@.service', 'scripts/qoj/install-desktop.sh',
     'scripts/extension.sh', 'scripts/branding.php', 'scripts/jury.php', 'scripts/jury_views.php', 'scripts/render-rating.cjs',
     'scripts/judgehost-9.0.2.patch', 'scripts/judge-languages.php',
+    'scripts/sessions.sql', 'tests/login_session.py',
     'scripts/email.sql', 'scripts/configure-mail.py', 'tests/email_accounts.py',
     'scripts/rating.sql', 'scripts/flags.sql', 'scripts/display.sql',
     'scripts/members.sql', 'scripts/practice.sql', 'scripts/authors.sql', 'scripts/divisions.sql',

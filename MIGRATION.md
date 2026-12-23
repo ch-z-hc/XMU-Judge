@@ -19,6 +19,7 @@ mariadb -u xmu_admin -p domjudge < scripts/rating.sql
 mariadb -u xmu_admin -p domjudge < scripts/flags.sql
 mariadb -u xmu_admin -p domjudge < scripts/members.sql
 mariadb -u xmu_admin -p domjudge < scripts/email.sql
+mariadb -u xmu_admin -p domjudge < scripts/sessions.sql
 mariadb -u xmu_admin -p domjudge < scripts/practice.sql
 mariadb -u xmu_admin -p domjudge < scripts/authors.sql
 mariadb -u xmu_admin -p domjudge < scripts/qoj.sql
@@ -93,9 +94,13 @@ php fixtures/seed.php --webapp "$WEBAPP" --type=team --start='2027-03-01 13:00:0
 
 ## 保持登录
 
-选手勾选「保持登录」并通过网页表单登录后，浏览器 Cookie 和数据库会话随网页访问续期 90 天。沿用原有 `sessions` 表，已有会话到下次登录才应用新选项。访客、取消勾选的选手和有其他角色的账号沿用原有时限。退出、改密、停用账号或参赛身份、改绑参赛身份和变更角色后，旧的长期登录失效。
+升级前备份数据库与 DOMserver，用具备 ALTER 权限的账号执行 `scripts/sessions.sql`。脚本为 Symfony 的 `sessions` 表增加可空的登录信息列和索引，可重复执行。退出、过期清理时会话和设备信息一同删除。回退扩展时可保留新增列，勿用旧备份恢复已退出的会话。
 
-在独立预览实例上运行 `python3 tests/login_session.py --isolated-url http://127.0.0.1:54982 --username xmu-solo`，按实际端口和测试账号替换参数。脚本用临时浏览器配置检查关闭重开、续期、退出和取消勾选。
+网页表单勾选「保持登录」后，浏览器 Cookie 和服务端会话随访问续期 90 天，评委和管理员账号也适用。取消勾选后沿用浏览器临时 Cookie 和 PHP 默认会话时限。API 认证不签发长期 Cookie。改密、停用账号、变更角色或改绑参赛身份后，旧登录失效。
+
+右上角账号菜单中的「登录管理」对应 `/account/sessions`。一行代表一个有效的浏览器会话，关闭窗口后记录可能保留至服务端过期。升级前的登录保留原有期限，在下次访问时登记设备，原登录时间未知时显示「—」。
+
+在隔离实例上运行 `python3 tests/login_session.py --isolated-url http://127.0.0.1:54982 --username xmu-solo`，按实际端口和测试账号替换参数。测试会退出该账号在其他浏览器上的登录。分别用选手、队伍和管理测试账号检查浏览器重启、多端登录、续期和远程退出。
 
 ## 邮箱验证和密码找回
 
