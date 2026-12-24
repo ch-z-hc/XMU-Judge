@@ -55,7 +55,7 @@
         <tr>
           <td data-label="编号"><b>#{{ submission.submitid }}</b></td>
           <td data-label="题目"><a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a></td>
-          <td data-label="状态"><span class="status {{ st.cls }}"><i class="{{ st.icon }} icon"></i> {{ st.label }}</span></td>
+          <td data-label="状态"><span class="status {{ st.cls }}"><i class="{{ st.icon }} icon"></i> {{ st.label }}</span>{% if submission.score is defined %} <span>{{ submission.score }} 分</span>{% endif %}</td>
           <td data-label="总时间">{{ totalMs is null ? '—' : totalMs ~ ' ms' }}</td>
           {% if peakMemory is not null %}<td data-label="内存">{{ peakMemory }} KiB</td>{% endif %}
           <td data-label="代码">{{ sourceSize|printSize }} / {{ submission.lang_name }}</td>

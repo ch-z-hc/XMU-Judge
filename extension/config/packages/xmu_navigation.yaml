@@ -8,6 +8,7 @@ twig:
             correct: {cls: 'accepted', label: 'Accepted', icon: 'checkmark'}
             wrong-answer: {cls: 'wrong_answer', label: 'Wrong Answer', icon: 'remove'}
             timelimit: {cls: 'time_limit_exceeded', label: 'Time Limit Exceeded', icon: 'clock'}
+            memory-limit: {cls: 'memory_limit_exceeded', label: 'Memory Limit Exceeded', icon: 'microchip'}
             run-error: {cls: 'runtime_error', label: 'Runtime Error', icon: 'bomb'}
             compiler-error: {cls: 'compile_error', label: 'Compile Error', icon: 'code'}
             output-limit: {cls: 'output_limit_exceeded', label: 'Output Limit Exceeded', icon: 'print'}

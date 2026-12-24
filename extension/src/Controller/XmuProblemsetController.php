@@ -5,7 +5,7 @@ namespace App\Controller;
 use App\Entity\{Contest, Problem, ProblemStatementContent, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
-use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuProblemArchive};
+use App\Service\{DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemArchive};
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,6 +25,7 @@ final class XmuProblemsetController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly Connection $db,
         private readonly XmuPractice $practice,
+        private readonly XmuHistory $history,
         private readonly XmuContestRegistration $registration,
         private readonly DOMJudgeService $dj,
     ) {}
@@ -106,7 +107,7 @@ final class XmuProblemsetController extends AbstractController
             }
             $pids = array_values(array_unique($pids));
         }
-        return [$pids, $publicMeta, $authored];
+        return [$pids, $publicMeta, $authored, $archive];
     }
 
     /**
@@ -132,7 +133,7 @@ final class XmuProblemsetController extends AbstractController
      */
     private function visibleProblems(Request $request, ?int $onlyPid = null): array
     {
-        [$pids, $publicMeta, $authored] = $this->problemAccess($request, $onlyPid);
+        [$pids, $publicMeta, $authored, $archive] = $this->problemAccess($request, $onlyPid);
         $teamId = $request->attributes->get('xmu') ? $this->dj->getUser()?->getTeam()?->getTeamid() : null;
         if (!$pids) {
             return [];
@@ -150,32 +151,28 @@ final class XmuProblemsetController extends AbstractController
             $pids
         );
 
-        $subStats = [];
-        foreach ($this->db->fetchAllAssociative(
-            "SELECT s.probid, COUNT(*) AS sub_cnt,
-                    SUM(CASE WHEN j.result = 'correct' THEN 1 ELSE 0 END) AS ac_cnt
-               FROM submission s
-               LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
-              WHERE s.probid IN ($ph) AND s.valid = 1
-              GROUP BY s.probid",
-            $pids
-        ) as $s) {
-            $subStats[(int)$s['probid']] = [(int)$s['ac_cnt'], (int)$s['sub_cnt']];
+        $records = "SELECT s.probid, s.teamid, j.result FROM submission s
+                      LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
+                     WHERE s.probid IN ($ph) AND s.valid = 1";
+        $history = $this->history->recordsSql($archive);
+        if ($history !== null) {
+            $records .= " UNION ALL SELECT probid, teamid, result FROM ($history) h";
+            if ($onlyPid !== null) {
+                $records .= ' WHERE h.probid = ' . $onlyPid;
+            }
         }
-
-        $myStatus = [];
-        if ($teamId !== null) {
-            foreach ($this->db->fetchAllAssociative(
-                "SELECT s.probid,
-                        MAX(CASE WHEN j.result = 'correct' THEN 1 ELSE 0 END) AS solved,
-                        MAX(CASE WHEN j.result IS NULL OR j.result = '' THEN 1 ELSE 0 END) AS pending
-                   FROM submission s
-                   LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
-                  WHERE s.probid IN ($ph) AND s.teamid = ? AND s.valid = 1
-                  GROUP BY s.probid",
-                array_merge($pids, [$teamId])
-            ) as $ms) {
-                $myStatus[(int)$ms['probid']] = $ms['solved'] ? 'ac' : ($ms['pending'] ? 'pending' : 'tried');
+        $subStats = $myStatus = [];
+        foreach ($this->db->fetchAllAssociative(
+            "SELECT probid, COUNT(*) AS sub_cnt, SUM(result = 'correct') AS ac_cnt,
+                    MAX(teamid = ?) AS mine, MAX(teamid = ? AND result = 'correct') AS solved,
+                    MAX(teamid = ? AND (result IS NULL OR result = '')) AS pending
+               FROM ($records) r GROUP BY probid",
+            [$teamId, $teamId, $teamId, ...$pids]
+        ) as $s) {
+            $pid = (int)$s['probid'];
+            $subStats[$pid] = [(int)$s['ac_cnt'], (int)$s['sub_cnt']];
+            if ($s['mine']) {
+                $myStatus[$pid] = $s['solved'] ? 'ac' : ($s['pending'] ? 'pending' : 'tried');
             }
         }
 
@@ -340,7 +337,7 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/submissions', name: 'xmu_submissions', methods: ['GET'])]
     public function submissions(Request $request): Response
     {
-        [$visiblePids] = $this->problemAccess($request);
+        [$visiblePids, , , $archive] = $this->problemAccess($request);
         $state = $request->attributes->get('xmu');
         $user = $this->getUser();
         $isAdmin = $this->isAdmin();
@@ -360,9 +357,16 @@ final class XmuProblemsetController extends AbstractController
         $filterLang = trim((string)$request->query->get('language', ''));
         $filterStatus = trim((string)$request->query->get('status', ''));
 
-        $languages = $this->db->fetchAllAssociative(
-            'SELECT langid, name FROM language WHERE allow_submit = 1 AND allow_judge = 1 ORDER BY name ASC'
-        );
+        $history = $liveRestricted || $practiceId ? null : $this->history->recordsSql($archive);
+        $languageSql = 'SELECT langid, name FROM language WHERE allow_submit = 1 AND allow_judge = 1';
+        if ($history !== null) {
+            // 历史语言（如 Python 2）只加入评测筛选，不开放新提交。
+            $languageSql .= " UNION ALL SELECT h.langid, MIN(h.lang_name) FROM ($history) h
+                              WHERE NOT EXISTS (SELECT 1 FROM language l WHERE l.langid = h.langid
+                                                 AND l.allow_submit = 1 AND l.allow_judge = 1)
+                              GROUP BY h.langid";
+        }
+        $languages = $this->db->fetchAllAssociative($languageSql . ' ORDER BY name ASC');
 
         $items = [];
         if (($visiblePids || $inRegisteredLiveContest) && !$invalidPid && (!$effectiveMine || $team)) {
@@ -373,61 +377,66 @@ final class XmuProblemsetController extends AbstractController
             } else {
                 $where[] = 's.probid IN (' . implode(',', array_map('intval', $visiblePids)) . ')';
             }
-            if ($filterPid !== '') {
-                $where[] = 's.probid = ?';
-                $params[] = (int)ltrim($filterPid, '#');
-            }
             if ($practiceId > 0) {
                 $where[] = 's.cid = ? AND EXISTS (SELECT 1 FROM xmu_upsolve u WHERE u.submitid = s.submitid)';
                 $params[] = $practiceId;
             }
+            if (!$effectiveMine && !$isAdmin) {
+                $now = Utils::now();
+                $public = 'c.enabled = 1 AND c.public = 1 AND c.endtime <= ? AND (c.freezetime IS NULL OR c.unfreezetime <= ?)';
+                if ($team) {
+                    $where[] = "(s.teamid = ? OR ($public))";
+                    $params[] = $team->getTeamid();
+                } else {
+                    $where[] = $public;
+                }
+                $params[] = $now;
+                $params[] = $now;
+            }
+            $records = 'SELECT s.submitid, s.probid, s.langid, l.name AS lang_name,
+                               s.submittime, s.teamid, COALESCE(t.display_name, t.name) AS team_name,
+                               j.result, NULL AS history_cid, t.name AS login_name
+                          FROM submission s
+                          JOIN contest c ON c.cid = s.cid
+                          JOIN language l ON l.langid = s.langid
+                          JOIN team t ON t.teamid = s.teamid
+                          LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
+                         WHERE ' . implode(' AND ', $where);
+            if ($history !== null) {
+                $records .= " UNION ALL $history";
+            }
+
+            // 两种来源先按各自权限取数，再统一筛选、排序和分页。
+            $filters = [];
             if ($effectiveMine) {
-                $where[] = 's.teamid = ?';
+                $filters[] = 'r.teamid = ?';
                 $params[] = $team->getTeamid();
-            } else {
-                if (!$isAdmin) {
-                    $now = Utils::now();
-                    if ($team) {
-                        $where[] = '(s.teamid = ? OR (c.enabled = 1 AND c.public = 1 AND c.endtime <= ? AND (c.freezetime IS NULL OR c.unfreezetime <= ?)))';
-                        $params[] = $team->getTeamid();
-                        $params[] = $now;
-                        $params[] = $now;
-                    } else {
-                        $where[] = '(c.enabled = 1 AND c.public = 1 AND c.endtime <= ? AND (c.freezetime IS NULL OR c.unfreezetime <= ?))';
-                        $params[] = $now;
-                        $params[] = $now;
-                    }
-                }
-                if ($filterSubmitter !== '') {
-                    $where[] = '(t.name LIKE ? OR t.display_name LIKE ?)';
-                    $like = '%' . $filterSubmitter . '%';
-                    $params[] = $like;
-                    $params[] = $like;
-                }
+            } elseif ($filterSubmitter !== '') {
+                $filters[] = '(r.team_name LIKE ? OR r.login_name LIKE ?)';
+                $like = '%' . $filterSubmitter . '%';
+                $params[] = $like;
+                $params[] = $like;
+            }
+            if ($filterPid !== '') {
+                $filters[] = 'r.probid = ?';
+                $params[] = (int)ltrim($filterPid, '#');
             }
             if ($filterLang !== '') {
-                $where[] = 's.langid = ?';
+                $filters[] = 'r.langid = ?';
                 $params[] = $filterLang;
             }
             if ($filterStatus === 'pending') {
-                $where[] = '(j.result IS NULL OR j.result = \'\')';
+                $filters[] = "(r.result IS NULL OR r.result = '')";
             } elseif ($filterStatus === 'wrong-answer') {
-                $where[] = 'j.result IN (\'wrong-answer\', \'no-output\')';
+                $filters[] = "r.result IN ('wrong-answer', 'no-output')";
             } elseif ($filterStatus !== '') {
-                $where[] = 'j.result = ?';
+                $filters[] = 'r.result = ?';
                 $params[] = $filterStatus;
             }
-            $sql = 'SELECT s.submitid, s.probid, p.name AS prob_name, s.langid, l.name AS lang_name,
-                           s.submittime, s.teamid, COALESCE(t.display_name, t.name) AS team_name, j.result
-                      FROM submission s
-                      JOIN contest c ON c.cid = s.cid
-                      JOIN problem p ON p.probid = s.probid
-                      JOIN language l ON l.langid = s.langid
-                      JOIN team t ON t.teamid = s.teamid
-                      LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
-                     WHERE ' . implode(' AND ', $where) . '
-                     ORDER BY s.submittime DESC, s.submitid DESC
-                     LIMIT ' . ($pageSize + 1) . ' OFFSET ' . (($page - 1) * $pageSize);
+            $sql = "SELECT r.*, p.name AS prob_name FROM ($records) r JOIN problem p ON p.probid = r.probid"
+                 . ($filters ? ' WHERE ' . implode(' AND ', $filters) : '')
+                 . ' ORDER BY r.submittime DESC, r.submitid DESC, r.history_cid DESC'
+                 . ' LIMIT ' . ($pageSize + 1) . ' OFFSET ' . (($page - 1) * $pageSize);
             $items = $this->db->fetchAllAssociative($sql, $params);
         }
 
@@ -516,10 +525,55 @@ final class XmuProblemsetController extends AbstractController
         }
     }
 
+    private function historyDetail(int $cid, int $pid, int $submitId, bool $poll): Response
+    {
+        $contest = $this->practice->contest($cid);
+        $cp = $this->practice->problems($contest)[$pid] ?? throw $this->createNotFoundException();
+        $data = $this->history->submission($contest, $pid, $submitId);
+        $row = $data['selected'];
+        if ($poll) {
+            return $this->json(['result' => $row['result']])->setPrivate()->setMaxAge(0);
+        }
+        $cases = [];
+        foreach ($row['tests'] as $i => $test) {
+            $cases[] = [
+                'ranknumber' => $i + 1,
+                'runresult' => match ($test['verdict']) {
+                    'AC' => 'correct', 'WA' => 'wrong-answer', 'TLE' => 'timelimit',
+                    'RE' => 'run-error', 'MLE' => 'memory-limit', 'OLE' => 'output-limit',
+                    default => $test['verdict'],
+                },
+                'runtime' => $test['time'] === null ? null : $test['time'] / 1000,
+                'memory' => $test['memory'],
+            ];
+        }
+        $response = $this->render('xmu/problemset/submission.html.twig', [
+            'cases' => $cases,
+            'totalMs' => $row['time_ms'],
+            'peakMemory' => $row['memory_kib'],
+            'sourceSize' => strlen($row['sourcecode']),
+            'teamView' => $this->getUser()?->getTeam() !== null,
+            'submission' => [
+                'submitid' => "$cid-$submitId", 'probid' => $pid, 'practice_id' => $cid,
+                'name' => $cp->getProblem()->getName(), 'team_name' => $data['name'],
+                'langid' => $row['language'], 'lang_name' => $row['language'],
+                'result' => $row['result'], 'score' => $row['score'],
+                'output_compile' => $row['diagnostics'],
+                'submittime' => $contest->getStarttime() + $row['rel_time'],
+            ],
+            'files' => [['filename' => '源代码', 'sourcecode' => $row['sourcecode']]],
+        ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
+    }
+
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/team/p/{pid<\d+>}/submission/{submitId<\d+>}', name: 'xmu_problemset_submission', methods: ['GET'])]
     public function submissionDetail(Request $request, int $pid, int $submitId): Response
     {
+        if ($request->query->has('history')) {
+            return $this->historyDetail($request->query->getInt('history'), $pid, $submitId, $request->query->getBoolean('status_only'));
+        }
         $state = $request->attributes->get('xmu');
         $user = $this->getUser();
         $isAdmin = $this->isAdmin();

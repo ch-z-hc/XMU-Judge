@@ -341,7 +341,7 @@ $blocked = static function () use ($history, $contest): bool {
     try {
         $history->submission($contest, 501, 2);
     } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
-        return $history->links($contest) === [];
+        return $history->links($contest) === [] && $history->recordsSql([$contest]) === null;
     }
     return false;
 };
@@ -350,6 +350,21 @@ $security->user = $makeUser(203, $makeTeam(103, 'CurrVirtualA', $catSolo));
 assertOk($blocked(), '同场虚拟参赛期间不能从赛后页面或直链查看源码');
 $security->user = $makeUser(202, $makeTeam(102, 'PastVirtual', $catSolo));
 assertOk($history->links($contest) === [-1 => [501 => 2, 502 => 4]], '跳转至首次通过或最后一次有详情的尝试');
+$conn->update('user', ['teamid' => 102], ['userid' => 207]);
+$records = $history->recordsSql([$contest]);
+assertOk($records !== null && $history->recordsSql([]) === null, '只能列出开放场次的历史评测');
+$rows = $conn->fetchAllAssociative("SELECT * FROM ($records) r WHERE teamid = 102 ORDER BY submittime DESC, submitid DESC");
+assertOk(array_map('intval', array_column($rows, 'submitid')) === [4, 3, 2, 1]
+    && (int)$rows[2]['history_cid'] === 50 && (int)$rows[2]['probid'] === 501
+    && abs((float)$rows[2]['submittime'] - $cStart - 461) < 0.01
+    && $rows[2]['result'] === 'correct' && $rows[2]['langid'] === 'cpp' && $rows[2]['lang_name'] === 'C++'
+    && $rows[2]['team_name'] === 'registered' && !array_key_exists('student_number', $rows[2])
+    && !array_key_exists('sourcecode', $rows[2]), '我的提交按原时间列出每次评测，保留语言、判定和用户名');
+$conn->update('user', ['enabled' => 0], ['userid' => 207]);
+$masked = $conn->fetchAssociative("SELECT * FROM ($records) r WHERE submitid = 2");
+assertOk($masked['team_name'] === '0071' && $masked['teamid'] === null && $masked['login_name'] === null,
+    '无匹配账号时仅展示末 4 位，不能通过末 4 位认领记录');
+$conn->update('user', ['enabled' => 1], ['userid' => 207]);
 $detail = $history->submission($contest, 501, 2);
 assertOk($detail['name'] === 'registered' && $detail['selected']['sourcecode'] === '<demo> 2'
     && $detail['selected']['tests'][0]['verdict'] === 'AC'

@@ -71,14 +71,16 @@
         </thead>
         <tbody>
           {% for item in items %}
+            {% set displayId = item.history_cid ? item.history_cid ~ '-' ~ item.submitid : item.submitid %}
+            {% set detailUrl = path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid, history: item.history_cid}) %}
             {% set st = item.result ? (xmu_verdicts[item.result]|default({cls: 'unknown', label: item.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
             {% set canView = isAdmin|default(false) or not liveRestricted|default(false) or (myTeamId and myTeamId == item.teamid) %}
             <tr>
               <td data-label="编号">
                 {% if canView %}
-                  <a aria-label="提交 #{{ item.submitid }}" href="{{ path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid}) }}"><b>#{{ item.submitid }}</b></a>
+                  <a aria-label="提交 #{{ displayId }}" href="{{ detailUrl }}"><b>#{{ displayId }}</b></a>
                 {% else %}
-                  <b>#{{ item.submitid }}</b>
+                  <b>#{{ displayId }}</b>
                 {% endif %}
               </td>
               <td data-label="题目">
@@ -86,7 +88,7 @@
               </td>
               <td data-label="状态">
                 {% if canView %}
-                  <a tabindex="-1" href="{{ path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid}) }}">
+                  <a tabindex="-1" href="{{ detailUrl }}">
                     {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
                   </a>
                 {% else %}

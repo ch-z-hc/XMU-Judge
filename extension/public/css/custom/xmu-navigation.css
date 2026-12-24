@@ -348,7 +348,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 :is(.xmu-problemset-page, .xmu-submission-list) .status.accepted { color: #167449; }
 :is(.xmu-problemset-page, .xmu-submission-list) .status.wrong_answer { color: #bf2836; }
 :is(.xmu-problemset-page, .xmu-submission-list) .status:is(.waiting, .skipped) { color: #586a7e; }
-.xmu-submission-list .status:is(.time_limit_exceeded, .output_limit_exceeded) { color: #96520d; }
+.xmu-submission-list .status:is(.time_limit_exceeded, .memory_limit_exceeded, .output_limit_exceeded) { color: #96520d; }
 .xmu-submission-list pre { overflow: auto; }
 .xmu-submission-list .xmu-detail-links { display: flex; flex-wrap: wrap; gap: .45rem; }
 .xmu-submission-list .xmu-pagination {

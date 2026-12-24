@@ -20,20 +20,63 @@ final class XmuHistory
 
     private function canRead(Contest $contest): bool
     {
+        return $this->readableIds([$contest]) !== [];
+    }
+
+    /** @param Contest[] $contests */
+    private function readableIds(array $contests): array
+    {
         $user = $this->security->getUser();
-        if (!$user instanceof User || !$user->getEnabled() || !$this->security->isGranted('IS_AUTHENTICATED_FULLY')
-            || !$this->practice->available($contest)) {
-            return false;
+        if (!$contests || !$user instanceof User || !$user->getEnabled() || !$this->security->isGranted('IS_AUTHENTICATED_FULLY')) {
+            return [];
         }
         $staff = $this->security->isGranted('ROLE_ADMIN') || $this->security->isGranted('ROLE_JURY');
         if (!$staff && (!$user->getTeam()?->getEnabled() || $this->practice->hasLiveContest())) {
-            return false;
+            return [];
         }
         $now = Utils::now();
-        return !$this->db->fetchOne(
-            'SELECT 1 FROM xmu_virtual_participation WHERE cid = ? AND teamid = ? AND starttime <= ? AND endtime > ?',
-            [$contest->getCid(), $user->getTeamId(), $now, $now]
+        $ids = $this->db->fetchFirstColumn(
+            'SELECT DISTINCT h.cid FROM xmu_history_player h
+              WHERE NOT EXISTS (SELECT 1 FROM xmu_virtual_participation v
+                                 WHERE v.cid = h.cid AND v.teamid = ? AND v.starttime <= ? AND v.endtime > ?)',
+            [$user->getTeamId(), $now, $now]
         );
+        $historical = array_fill_keys($ids, true);
+        $allowed = [];
+        foreach ($contests as $contest) {
+            if (isset($historical[$contest->getCid()]) && $this->practice->available($contest)) {
+                $allowed[] = (int)$contest->getCid();
+            }
+        }
+        return $allowed;
+    }
+
+    /** 评测列表和题库统计共用可见范围。列表不返回学号、源码和测试点。 */
+    public function recordsSql(array $archive): ?string
+    {
+        $ids = $this->readableIds($archive);
+        if (!$ids) {
+            return null;
+        }
+        $cids = implode(',', $ids);
+        return "SELECT s.source_id AS submitid, s.probid,
+                       CASE SUBSTRING_INDEX(d.language, ' ', 1)
+                           WHEN 'C++' THEN 'cpp' WHEN 'C' THEN 'c'
+                           WHEN 'Python' THEN IF(d.language = 'Python 2', 'py2', 'py3')
+                           ELSE LOWER(d.language)
+                       END COLLATE utf8mb4_unicode_ci AS langid,
+                       d.language COLLATE utf8mb4_unicode_ci AS lang_name,
+                       c.starttime + s.rel_time AS submittime, u.teamid,
+                       COALESCE(u.username, RIGHT(h.student_number, 4)) COLLATE utf8mb4_bin AS team_name,
+                       s.result, s.cid AS history_cid, NULL AS login_name
+                  FROM xmu_history_submission s
+                  JOIN xmu_history_detail d ON d.cid = s.cid AND d.source_id = s.source_id
+                  JOIN xmu_history_player h ON h.cid = s.cid AND h.slot = s.slot
+                  JOIN contest c ON c.cid = s.cid
+                  JOIN contestproblem cp ON cp.cid = s.cid AND cp.probid = s.probid AND cp.allow_submit = 1
+                  LEFT JOIN xmu_person p ON p.student_number = h.student_number
+                  LEFT JOIN user u ON u.userid = p.userid AND u.enabled = 1
+                 WHERE s.cid IN ($cids)";
     }
 
     /** 每格默认打开首次通过的提交，未通过时打开最后一次尝试。榜单查询不读源码。 */
