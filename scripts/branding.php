@@ -322,9 +322,16 @@ TWIG,
         '<p><br/><br/></p>' => '<div class="d-flex flex-wrap justify-content-center gap-3 mt-4">',
         "    {% endif %}\n{% endif %}\n\n<script>" =>
             "    {% endif %}\n    </div>\n{% endif %}\n\n<script>",
+        '{% if matrixItem.isCorrect %}{{ time }}{% else %}&nbsp;{% endif %}' => <<<'TWIG'
+{% if matrixItem.isCorrect %}
+                                            {{ time }}
+                                        {% elseif xmuBoard and scoreCssClass == 'score_pending' %}
+                                            {{ matrixItem.numSubmissions ? numSubmissions : matrixItem.numSubmissionsPending }}
+                                        {% else %}&nbsp;{% endif %}
+TWIG,
         '{% if numSubmissions is same as(1) %}' => <<<'TWIG'
-{% if xmuBoard and showPending and not matrixItem.isCorrect and matrixItem.numSubmissionsPending > 0 %}
-                                            {% if matrixItem.numSubmissions %}{{ matrixItem.numSubmissions }} + {% endif %}{{ matrixItem.numSubmissionsPending }} pending
+{% if xmuBoard and scoreCssClass == 'score_pending' %}
+                                            pending
                                         {% elseif numSubmissions is same as(1) %}
 TWIG,
         '{% set problems = scoreboard.problems %}' => <<<'TWIG'

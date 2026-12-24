@@ -18,7 +18,11 @@
     height: 100%;
     min-height: 40px;
 }
-.xmu-board td.score_cell > a > div { transition: filter .12s ease; }
+.xmu-board td.score_cell > a > div {
+    padding-inline: .2em;
+    white-space: nowrap;
+    transition: filter .12s ease;
+}
 .xmu-board td.score_cell > a:hover > div { filter: brightness(.95); }
 .xmu-board td.score_cell > a:focus-visible { display: block; outline: 2px solid #0d6efd; outline-offset: -2px; }
 .xmu-grid {
