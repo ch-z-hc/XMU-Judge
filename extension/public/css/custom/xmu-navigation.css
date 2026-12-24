@@ -469,17 +469,6 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     border-radius: .28571429rem .28571429rem 0 0;
 }
 .xmu-case-tools strong { font-weight: 600; }
-.xmu-case-download {
-    display: flex;
-    align-items: center;
-    width: max-content;
-    max-width: 100%;
-    min-height: 2.5rem;
-    margin: .5rem 0 0 auto;
-    color: #1769aa;
-}
-.xmu-case-download:hover { text-decoration: underline; }
-.xmu-case-download:focus-visible { outline: 2px solid #2185d0; }
 .xmu-case { border-top: 1px solid rgba(34,36,38,.12); }
 .xmu-case:last-of-type { border-bottom: 1px solid rgba(34,36,38,.12); }
 .xmu-case summary { cursor: pointer; list-style: none; }

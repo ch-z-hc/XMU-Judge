@@ -121,7 +121,7 @@
                 {% set filename = tc[part ~ '_name'] %}
                 <strong>{{ label }}（{{ filename }}）</strong>
                 <a download title="下载 {{ filename }}" aria-label="下载 {{ filename }}"
-                   href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part, submitId:canDownloadAll ? null : submission.submitid}) }}">
+                   href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part, submitId:downloadSubmitId ?? null}) }}">
                   <i class="download icon" aria-hidden="true"></i>
                 </a>
                 <div class="ui existing segment"><pre><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
@@ -140,11 +140,6 @@
           </div>
         {% endif %}
       {% endfor %}
-      {% if canDownloadAll|default(false) %}
-        <a class="xmu-case-download" href="{{ path('xmu_problemset_testdata_download_zip', {pid:submission.probid}) }}" download>
-          <i class="download icon" aria-hidden="true"></i>下载全部数据
-        </a>
-      {% endif %}
     {% endif %}
 
     <div class="xmu-detail-links" style="margin-top: 15px;">

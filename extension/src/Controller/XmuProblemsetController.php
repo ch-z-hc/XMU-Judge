@@ -561,7 +561,6 @@ final class XmuProblemsetController extends AbstractController
         }
         $response = $this->render('xmu/problemset/submission.html.twig', [
             'cases' => $cases,
-            'canDownloadAll' => $files !== [],
             'totalMs' => $row['time_ms'],
             'peakMemory' => $row['memory_kib'],
             'sourceSize' => strlen($row['sourcecode']),
@@ -698,7 +697,7 @@ final class XmuProblemsetController extends AbstractController
         $memory = array_filter(array_column($cases, 'memory'), 'is_numeric');
         $response = $this->render('xmu/problemset/submission.html.twig', [
             'cases' => $cases,
-            'canDownloadAll' => $isAdmin,
+            'downloadSubmitId' => $isAdmin ? null : $submitId,
             'totalMs' => $times ? (int)round(array_sum($times) * 1000) : null,
             'peakMemory' => $memory ? max($memory) : null,
             'sourceSize' => array_sum(array_map(static fn($f) => strlen((string)$f['sourcecode']), $files)),
