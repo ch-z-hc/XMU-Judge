@@ -7,11 +7,16 @@ use Doctrine\DBAL\Connection;
 
 final class XmuContestCheck
 {
+    private readonly XmuStatementLint $lint;
+
     public function __construct(
         private readonly Connection $db,
         private readonly ConfigurationService $config,
         private readonly XmuJudgeStatus $judge,
-    ) {}
+        ?XmuStatementLint $lint = null,
+    ) {
+        $this->lint = $lint ?? new XmuStatementLint();
+    }
 
     // 两个发布入口在同一事务内重新读取最终题单。选题、换序后 ORM 集合可能仍是旧值。
     public function inspect(Contest $contest): array
@@ -22,6 +27,7 @@ final class XmuContestCheck
             'SELECT cp.probid, cp.shortname, cp.allow_submit, cp.allow_judge, p.name,
                     p.timelimit, p.memlimit, p.outputlimit, p.special_compare, p.special_compare_args,
                     p.special_run, p.problemstatement_type, OCTET_LENGTH(ps.content) AS statement_size,
+                    MD5(ps.content) AS statement_hash, ps.content AS statement_content,
                     EXISTS (SELECT 1 FROM contestproblem other JOIN contest c ON c.cid = other.cid
                             WHERE other.probid = cp.probid AND other.cid <> cp.cid AND other.allow_submit = 1
                               AND c.public = 1 AND c.enabled = 1 AND c.endtime <= UNIX_TIMESTAMP()) AS reused
@@ -46,6 +52,10 @@ final class XmuContestCheck
             }
             if (!$item['problemstatement_type'] || !$item['statement_size']) {
                 $issues[] = '缺少题面';
+            } else {
+                foreach ($this->lint->lint((string)$item['problemstatement_type'], (string)$item['statement_content']) as $lintIssue) {
+                    $issues[] = '题面规范：' . $lintIssue;
+                }
             }
             if (!$langs) {
                 $issues[] = '没有可用的评测语言';
@@ -121,10 +131,14 @@ final class XmuContestCheck
                 'errors' => $issues, 'notes' => $notes,
             ];
         }
-        // 确认只对应已查看的这一版，换题、换数据、改时限或改变试判结论后需重看。
+        // 确认只对应已查看的这一版，换题、换数据、改题面、改时限或改变试判结论后需重看。
         $review = $review && $rows && !$errors;
+        $tokenItems = array_map(static function (array $row): array {
+            unset($row['statement_content']);
+            return $row;
+        }, $items);
         $token = $review && !$this->db->fetchOne('SELECT 1 FROM xmu_rated_contest WHERE cid = ?', [$cid])
-            ? hash('sha256', serialize([$cid, $notice, $items, $languages, $cases, $trials])) : null;
+            ? hash('sha256', serialize([$cid, $notice, $tokenItems, $languages, $cases, $trials])) : null;
         return compact('rows', 'errors', 'notice', 'review', 'token');
     }
 

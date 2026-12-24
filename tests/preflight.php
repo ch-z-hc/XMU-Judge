@@ -38,9 +38,10 @@ foreach (['contestproblem', 'problem', 'problem_statement_content', 'language', 
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
+$goodStmt = "## 题目描述\n\n给定一个正整数 \$n\$，输出 \$n\$。\n\n## 输入格式\n\n一行一个正整数 \$n\$。\n\n## 输出格式\n\n一行一个整数。\n\n## 数据范围\n\n\$1 \\leq n \\leq 10^{5}\$。\n";
 $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (1, 1, 'A', 0)");
 $db->executeStatement("INSERT INTO problem (probid, name, timelimit, problemstatement_type, types) VALUES (1, 'A', 1, 'txt', 0)");
-$db->executeStatement("INSERT INTO problem_statement_content (probid, content) VALUES (1, 'A')");
+$db->executeStatement("INSERT INTO problem_statement_content (probid, content) VALUES (1, ?)", [$goodStmt]);
 $db->executeStatement("INSERT INTO language (langid, name, compile_script, compiler_version_command)
                        VALUES ('cpp', 'C++', 'test-cpp', 'g++ --version')");
 $db->executeStatement("INSERT INTO executable (execid, type, immutable_execid) VALUES
@@ -121,4 +122,10 @@ expect((bool)$check()['errors'], '时限改变后应重判');
 $db->executeStatement("UPDATE problem SET timelimit = 1");
 $db->executeStatement("UPDATE judgetask SET testcase_hash = 'old' WHERE testcase_id = 2");
 expect((bool)$check()['errors'], '旧数据的判定不能用于新数据');
+$db->executeStatement("UPDATE judgetask j JOIN testcase t ON t.testcaseid = j.testcase_id SET j.testcase_hash = CONCAT(t.md5sum_input, '_', t.md5sum_output) WHERE j.testcase_id = 2");
+$db->executeStatement("UPDATE problem_statement_content SET content = '给定正整数$n$，要求 1 <= n <= 10^5，子任务 1 占 30% 分数' WHERE probid = 1");
+$badStmt = $check();
+expect($badStmt['errors'] && str_contains($badStmt['errors'][0], '题面规范') && !$badStmt['token'], '不合规范的题面必须拦截发布');
+$db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1", [$goodStmt]);
+expect(!$check()['errors'], '修复题面后赛前检查应恢复通过');
 echo "赛前检查和版本显示测试通过。\n";

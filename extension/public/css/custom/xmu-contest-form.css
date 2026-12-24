@@ -131,6 +131,8 @@
 .xmu-contest-check .ui.table thead th { color: #495461; font-weight: 600; }
 .xmu-contest-check .ui.table tbody tr:hover { background: #f7f9fb; }
 .xmu-contest-check .xmu-check-error { color: #b22727; }
+.xmu-check-errors { margin: 0; padding-left: 1.15rem; font-weight: 600; }
+.xmu-check-errors li + li { margin-top: .2rem; }
 .xmu-contest-check > label { display: inline-flex; align-items: center; gap: .4rem; margin-top: .85rem; cursor: pointer; }
 .xmu-contest-check > label:has(input:focus-visible) { outline: 2px solid #2185d0; outline-offset: 2px; border-radius: 2px; }
 @media (max-width: 767.98px) {

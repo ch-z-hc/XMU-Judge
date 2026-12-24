@@ -43,8 +43,14 @@
               {% endif %}
             </td>
             <td>
-              {% if row.errors %}
-                <strong class="{{ jury ? 'text-danger' : 'xmu-check-error' }}">{{ row.errors|join('，') }}</strong>
+              {% if row.errors|length == 1 %}
+                <strong class="{{ jury ? 'text-danger' : 'xmu-check-error' }}">{{ row.errors|first }}</strong>
+              {% elseif row.errors|length > 1 %}
+                <ul class="xmu-check-errors {{ jury ? 'text-danger' : 'xmu-check-error' }}">
+                  {% for err in row.errors %}
+                    <li>{{ err }}</li>
+                  {% endfor %}
+                </ul>
               {% else %}
                 {% set missing = [row.ac ? '' : '标程', row.wa ? '' : '错解']|filter(v => v) %}
                 {% set notes = missing ? row.notes|merge(['待验' ~ missing|join('、')]) : row.notes %}
