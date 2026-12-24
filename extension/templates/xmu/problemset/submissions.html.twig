@@ -11,44 +11,36 @@
       {% if form.practice %}
         <input type="hidden" name="practice" value="{{ form.practice }}">
       {% endif %}
-      <label>题目
-        <input name="problem_id" type="text" placeholder="题号" value="{{ form.problem_id }}"
-               aria-invalid="{{ invalidPid ? 'true' : 'false' }}"{% if invalidPid %} aria-describedby="xmu-problem-id-error"{% endif %}>
-      </label>
+      <input name="problem_id" type="text" placeholder="题号" aria-label="题号" value="{{ form.problem_id }}"
+             aria-invalid="{{ invalidPid ? 'true' : 'false' }}"{% if invalidPid %} aria-describedby="xmu-problem-id-error"{% endif %}>
       {% if form.mine %}
         <input type="hidden" name="mine" value="1">
       {% elseif not liveRestricted|default(false) %}
-        <label>提交者
-          <input name="submitter" type="text" placeholder="选手 / 队伍" value="{{ form.submitter }}">
-        </label>
+        <input name="submitter" type="text" placeholder="提交者" aria-label="提交者" title="选手或队伍" value="{{ form.submitter }}">
       {% endif %}
       {% if languages is not empty %}
-        <label>语言
-          <select name="language">
-            <option value="">不限</option>
-            {% for lang in languages %}
-              <option value="{{ lang.langid }}" {{ form.language == lang.langid ? 'selected' }}>{{ lang.name }}</option>
-            {% endfor %}
-          </select>
-        </label>
-      {% endif %}
-      <label>状态
-        <select name="status">
-          <option value="">不限</option>
-          {% for key, status in xmu_verdicts|merge({pending: {label: 'Pending'}}) %}
-            {% if key != 'no-output' %}
-              <option value="{{ key }}" {{ form.status == key ? 'selected' }}>{{ status.label }}</option>
-            {% endif %}
+        <select name="language" aria-label="语言">
+          <option value="">全部语言</option>
+          {% for lang in languages %}
+            <option value="{{ lang.langid }}" {{ form.language == lang.langid ? 'selected' }}>{{ lang.name }}</option>
           {% endfor %}
         </select>
-      </label>
+      {% endif %}
+      <select name="status" aria-label="状态">
+        <option value="">全部状态</option>
+        {% for key, status in xmu_verdicts|merge({pending: {label: 'Pending'}}) %}
+          {% if key != 'no-output' %}
+            <option value="{{ key }}" {{ form.status == key ? 'selected' }}>{{ status.label }}</option>
+          {% endif %}
+        {% endfor %}
+      </select>
       <div class="xmu-submission-actions">
-        <button class="ui small button" type="submit">查询</button>
+        <button class="ui small blue button" type="submit"><i class="search icon" aria-hidden="true"></i>查询</button>
+        {% if isFiltered %}<a href="{{ path('xmu_submissions') }}">重置</a>{% endif %}
         {% if myTeamId and not liveRestricted|default(false) %}
-          <a class="ui small blue button" href="{{ path('xmu_submissions', form|merge({mine: form.mine ? null : 1, submitter: null, practice: null})) }}">{{ form.mine ? '全部提交' : '我的提交' }}</a>
+          <a class="ui small basic button" href="{{ path('xmu_submissions', form|merge({mine: form.mine ? null : 1, submitter: null, practice: null})) }}">{{ form.mine ? '全部提交' : '我的提交' }}</a>
         {% endif %}
         {% if form.practice %}<a href="{{ path('xmu_after_view', {cid:form.practice}) }}">本场补题</a>{% endif %}
-        {% if isFiltered %}<a href="{{ path('xmu_submissions') }}">重置</a>{% endif %}
       </div>
     </form>
     {% if invalidPid %}<p id="xmu-problem-id-error" class="xmu-submission-alert" role="alert">题号格式不正确，请输入数字，例如 12 或 #12。</p>{% endif %}

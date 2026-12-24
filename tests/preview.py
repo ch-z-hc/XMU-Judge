@@ -520,6 +520,8 @@ def check(page, root):
             results.append(records)
     assert results[0] == results[1], '带 # 的题号和数字题号查询不一致'
     filters = page.locator('.xmu-submission-filters')
+    for label in ['题号', '语言', '状态']:
+        assert filters.get_by_label(label, exact=True).count() == 1
     problem = filters.locator('[name=problem_id]')
     assert problem.get_attribute('aria-invalid') == 'true'
     assert problem.get_attribute('aria-describedby') == page.locator('[role=alert]').get_attribute('id')
@@ -536,8 +538,11 @@ def check(page, root):
         page.set_viewport_size({'width': width, 'height': 844})
         assert filters.evaluate("""form => {
             const actions = [...form.querySelectorAll('.xmu-submission-actions > *')];
+            const controls = [...form.querySelectorAll('input:not([type=hidden]), select, button')];
             return document.documentElement.scrollWidth <= innerWidth && form.scrollWidth <= form.clientWidth + 1
                 && actions.every(e => e.offsetTop === actions[0].offsetTop)
+                && controls.every(e => e.offsetHeight === actions[0].offsetHeight)
+                && (innerWidth < 768 || controls.every(e => e.offsetTop === actions[0].offsetTop))
                 && [...form.querySelectorAll('select')].every(e => e.scrollWidth <= e.clientWidth + 1);
         }"""), width
     filters.get_by_role('link', name='重置').click()
