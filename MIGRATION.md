@@ -228,3 +228,18 @@ python3 gnat gawk mono-mcs libmono-system-core4.0-cil gfortran ghc libgmp-dev no
 - R 需要可写的临时目录。本站在 9.0.2 的评测机目录应用了 [补丁](scripts/judgehost-9.0.2.patch)，并在工作进程配置中设置 `DOMJUDGE_CREATE_WRITABLE_TEMP_DIR=1`。仅 R 启用该目录，每次运行后撤回访问权限。
 - [语言配置脚本](scripts/judge-languages.php)为 GNU Awk 新建编译脚本版本并调整部分版本查询命令。仅在目标实例具备上述运行环境、且需要全部开放时执行 `php scripts/judge-languages.php /path/to/domserver/webapp --enable-all`。脚本不修改已有比赛的语言白名单。
 - 更新后在独立测试实例逐种试判，确认全部测试点、编译记录和版本信息，再恢复线上任务分配。本站 2026 年 12 月的验证使用「鼓浪屿渡轮」，23 种语言各跑 10 个测试点。
+
+### 新增 GNU C++23
+
+现有 `cpp` 保持原样，G++ 13.3 默认使用 GNU++17。新选项 `cpp23` 运行独立编译脚本，在原有的 `-Wall -O2 -static -pipe` 参数上增加 `-std=gnu++23`。两种语言均接受 `.cpp`、`.cc`、`.cxx`、`.c++`，仍受比赛和题目白名单约束。选手可以在网页手动选择 GNU C++23，或用 `submit --lang cpp23 13 a.cpp` 提交。
+
+先在隔离环境验证各评测机的编译器和静态库，再部署网页扩展，最后为目标数据库安装语言。新实例或仅迁移扩展时执行以下命令。按完整数据库备份恢复时，只需执行第二条核对配置。
+
+```bash
+/etc/xmu-judge/cli php scripts/judge-cpp23.php /var/lib/xmu-judge/domserver/webapp --enable
+/etc/xmu-judge/cli php scripts/judge-cpp23.php /var/lib/xmu-judge/domserver/webapp --check
+```
+
+安装脚本保留原来的语言、编译脚本和历史判定，重复执行会检查已有配置。若需要暂停新提交，在评委端关闭 `cpp23` 的允许提交选项，保留已有任务使用的可执行文件。
+
+本站 G++ 13.3 和 libstdc++ 13 支持 `if consteval`、`std::expected` 和 `std::byteswap`，尚未提供 `std::print`。可查阅 [GCC 语言特性表](https://gcc.gnu.org/projects/cxx-status.html#cxx23) 和 [libstdc++ 支持情况](https://gcc.gnu.org/onlinedocs/libstdc++/manual/status.html) 确认所需特性。
