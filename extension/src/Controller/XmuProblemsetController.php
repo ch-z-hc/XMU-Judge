@@ -2,7 +2,7 @@
 
 namespace App\Controller;
 
-use App\Entity\{Contest, Problem, ProblemStatementContent, Team, User};
+use App\Entity\{Contest, Problem, ProblemAttachment, ProblemStatementContent, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemArchive};
@@ -744,6 +744,31 @@ final class XmuProblemsetController extends AbstractController
             'Content-Type' => 'application/zip',
             'Content-Disposition' => "attachment; filename=\"problem-$pid-samples.zip\"",
         ]);
+    }
+
+    #[Route('/public/p/{pid<\d+>}/attachment/{attachmentId<\d+>}', name: 'xmu_problemset_attachment', methods: ['GET'])]
+    public function attachment(Request $request, int $pid, int $attachmentId): StreamedResponse
+    {
+        [$visible] = $this->problemAccess($request, $pid);
+        if (!$visible) {
+            throw $this->createNotFoundException();
+        }
+        $attachment = $this->em->createQueryBuilder()
+            ->from(ProblemAttachment::class, 'a')
+            ->join('a.content', 'ac')
+            ->select('a', 'ac')
+            ->andWhere('a.problem = :probid')
+            ->andWhere('a.attachmentid = :attachmentid')
+            ->setParameter('probid', $pid)
+            ->setParameter('attachmentid', $attachmentId)
+            ->getQuery()
+            ->getOneOrNullResult();
+        if (!$attachment instanceof ProblemAttachment) {
+            throw $this->createNotFoundException();
+        }
+        $response = $attachment->getStreamedResponse();
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     private function historyTestFiles(int $pid, array $tests): array

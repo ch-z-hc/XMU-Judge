@@ -55,6 +55,20 @@
         {% if canEdit or publicData %}
           <a class="ui small button" href="{{ path(canEdit ? 'xmu_problemset_testdata' : 'xmu_problemset_public_testdata', {pid:problem.probid}) }}"><i class="database icon" aria-hidden="true"></i>{{ canEdit and missingData ? '上传测试数据' : '测试数据' }}</a>
         {% endif %}
+        {% set attachmentCount = problem.attachments|length %}
+        {% if attachmentCount == 1 %}
+          {% set file = problem.attachments|first %}
+          <a class="ui small button" href="{{ path('xmu_problemset_attachment', {pid: problem.probid, attachmentId: file.attachmentid}) }}" title="{{ file.name }}" download><i class="download icon" aria-hidden="true"></i>附加文件</a>
+        {% elseif attachmentCount > 1 %}
+          <details class="ui dropdown xmu-action-menu xmu-problem-attachments">
+            <summary class="ui small button"><i class="download icon" aria-hidden="true"></i>附加文件<i class="dropdown icon" aria-hidden="true"></i></summary>
+            <div class="menu">
+              {% for file in problem.attachments %}
+                <a class="item" href="{{ path('xmu_problemset_attachment', {pid: problem.probid, attachmentId: file.attachmentid}) }}" download><i class="download icon" aria-hidden="true"></i>{{ file.name }}</a>
+              {% endfor %}
+            </div>
+          </details>
+        {% endif %}
       </div>
       {% if canEdit %}
         <div>

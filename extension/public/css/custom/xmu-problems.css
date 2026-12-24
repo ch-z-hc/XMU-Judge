@@ -284,8 +284,8 @@
     .xmu-problem-actions > div:has(> :nth-child(2)) {
         flex-basis: 100%;
         & > * { flex: 1 0 auto; }
-        & .ui.button > i.icon { display: none; }
-        & form button { width: 100%; }
+        & .ui.button > i.icon:not(.dropdown) { display: none; }
+        & :is(form button, details.xmu-problem-attachments > summary) { width: 100%; justify-content: center; }
         @media (max-width: 359.98px) {
             & .ui.button { padding-inline: .45em; }
         }
