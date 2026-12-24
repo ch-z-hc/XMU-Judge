@@ -357,3 +357,57 @@ document.addEventListener('shown.bs.modal', event => {
         formatPublicLanguages(event.target.querySelector('.modal-body'));
     }
 });
+
+// 只在一屏放不下时缩短每页，页码、筛选及总页数仍由服务端计算。
+function fitSubmissionPage() {
+    const table = document.querySelector('.xmu-submission-records');
+    if (!table) return;
+    let timer, pending;
+    const fit = async (resizing = false) => {
+        const rows = table.tBodies[0].rows;
+        const size = Number(table.dataset.rows);
+        const pager = table.parentElement.querySelector('.xmu-pagination');
+        // 沿用已能放下的分页大小，避免末页或较短的语言名称改变相邻页的分界。
+        if (!resizing && rows.length === size && Math.max(document.body.scrollHeight, document.documentElement.scrollHeight) <= innerHeight) return;
+        const height = table.tBodies[0].getBoundingClientRect().height / rows.length;
+        const top = rows[0].getBoundingClientRect().top + window.scrollY + document.body.scrollTop;
+        const room = innerHeight - top - (pager?.offsetHeight || 42) - 36;
+        const capacity = Math.max(1, Math.min(10, Math.floor(room / height)));
+        if (size === capacity || (!resizing && capacity > size) || (!pager && rows.length <= capacity)) return;
+
+        // 窗口大小变化后，原先第一条记录仍在当前页。
+        const first = (Number(table.dataset.page) - 1) * size;
+        const url = new URL(location.href);
+        if (capacity < 10) url.searchParams.set('rows', capacity);
+        else url.searchParams.delete('rows');
+        const page = Math.floor(first / capacity) + 1;
+        if (page > 1) url.searchParams.set('page', page);
+        else url.searchParams.delete('page');
+
+        pending?.abort();
+        const controller = pending = new AbortController();
+        try {
+            const response = await fetch(url, {signal: controller.signal});
+            if (!response.ok || response.redirected) return;
+            const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const next = doc.querySelector('.xmu-submission-records');
+            if (!next || controller.signal.aborted) return;
+            table.tBodies[0].replaceWith(next.tBodies[0]);
+            table.dataset.rows = next.dataset.rows;
+            table.dataset.page = next.dataset.page;
+            pager?.remove();
+            const nav = doc.querySelector('.xmu-pagination');
+            if (nav) table.after(nav);
+            history.replaceState(history.state, '', url);
+        } catch {
+            // 网络暂时不可用时原分页仍可使用。
+        }
+    };
+    document.fonts.ready.then(() => fit());
+    window.addEventListener('resize', () => {
+        pending?.abort();
+        clearTimeout(timer);
+        timer = setTimeout(() => fit(true), 220);
+    });
+}
+document.addEventListener('DOMContentLoaded', fitSubmissionPage);

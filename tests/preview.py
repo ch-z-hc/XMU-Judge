@@ -540,6 +540,9 @@ def check(page, root):
     assert not any(control.input_value() for control in [status, language, problem])
     pager = page.get_by_role('navigation', name='提交记录分页')
     if pager.count():
+        records = page.locator('.xmu-submission-records tbody tr')
+        assert 1 <= records.count() <= 10
+        assert all(x.startswith('#') and x[1:].isdigit() for x in records.locator('td:first-child').all_inner_texts())
         assert pager.locator('[aria-current=page]').inner_text() == '1'
         assert not pager.locator('[rel=prev]').count()
         last = pager.locator('a.item:not(.icon)').last

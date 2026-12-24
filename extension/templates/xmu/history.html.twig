@@ -12,7 +12,7 @@
         <div class="d-flex align-items-center flex-wrap gap-2 column-gap-3 mb-2">
             <strong class="text-break">{{ name }}</strong>
             <a href="{{ path('xmu_problemset_submission', {pid:cp.probid, submitId:selected.source_id, history:event.cid}) }}"
-               target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ event.cid }}-{{ selected.source_id }}">#{{ selected.source_id }}</a>
+               target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ selected.source_id }}">#{{ selected.source_id }}</a>
             <strong class="{{ selected.result == 'correct' ? 'text-success' : 'text-danger' }}">{{ verdicts[selected.result]|default(selected.result) }}</strong>
             <span>{{ selected.language }}</span>
             <span class="text-secondary">{{ selected.rel_time // 60 }} min</span>

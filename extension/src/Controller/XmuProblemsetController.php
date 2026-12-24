@@ -352,7 +352,7 @@ final class XmuProblemsetController extends AbstractController
         $mine = $request->query->getBoolean('mine') || $practiceId > 0;
         $effectiveMine = $mine || $liveRestricted;
         $page = $pageCount = 1;
-        $pageSize = 50;
+        $pageSize = max(1, min(10, $request->query->getInt('rows', 10)));
         $filterSubmitter = $liveRestricted ? '' : trim((string)$request->query->get('submitter', ''));
         $filterLang = trim((string)$request->query->get('language', ''));
         $filterStatus = trim((string)$request->query->get('status', ''));
@@ -455,6 +455,7 @@ final class XmuProblemsetController extends AbstractController
             'myTeamId' => $team?->getTeamid(),
             'page' => $page,
             'pageCount' => $pageCount,
+            'pageSize' => $pageSize,
             'invalidPid' => $invalidPid,
             'items' => $items,
             'languages' => $languages,
@@ -542,7 +543,7 @@ final class XmuProblemsetController extends AbstractController
             return $this->json(['result' => $row['result']])->setPrivate()->setMaxAge(0);
         }
         // 历史选手的学号只用于展示匹配，不作为读取私有测试数据的凭据。
-        $files = $this->isAdmin() && $row['tests'] ? $this->historyTestFiles($pid, count($row['tests'])) : [];
+        $files = $this->isAdmin() && $row['tests'] ? $this->historyTestFiles($pid, $row['tests']) : [];
         $cases = [];
         foreach ($row['tests'] as $i => $test) {
             $cases[] = [
@@ -565,7 +566,7 @@ final class XmuProblemsetController extends AbstractController
             'sourceSize' => strlen($row['sourcecode']),
             'teamView' => $this->getUser()?->getTeam() !== null,
             'submission' => [
-                'submitid' => "$cid-$submitId", 'probid' => $pid, 'practice_id' => $cid,
+                'submitid' => $submitId, 'probid' => $pid, 'practice_id' => $cid,
                 'name' => $cp->getProblem()->getName(), 'team_name' => $data['name'],
                 'langid' => $row['language'], 'lang_name' => $row['language'],
                 'result' => $row['result'],
@@ -743,10 +744,15 @@ final class XmuProblemsetController extends AbstractController
         ]);
     }
 
-    /** 原站按数字文件名评测。导入时样例被移到最前，另补的题面样例没有对应的评测记录。 */
-    private function historyTestFiles(int $pid, int $count): array
+    private function historyTestFiles(int $pid, array $tests): array
     {
         [$rows] = $this->loadTestcases($pid, withFiles: true);
+        // 本站重评按题库顺序保存，包含导入时补齐的样例。题包发生变化时不展示错位的预览。
+        if (isset($tests[0]['input'])) {
+            return array_column($rows, 'orig_input_filename') === array_column($tests, 'input')
+                && count($rows) === count($tests) ? $rows : [];
+        }
+        // 原站记录按数字文件名排序，没有额外样例。
         $files = [];
         foreach ($rows as $file) {
             $name = (string)$file['orig_input_filename'];
@@ -759,7 +765,7 @@ final class XmuProblemsetController extends AbstractController
             $file['download_rank'] = $file['ranknumber'];
             $files[(int)$match[1]] = $file;
         }
-        if (count($files) !== $count) {
+        if (count($files) !== count($tests)) {
             return [];
         }
         ksort($files, SORT_NUMERIC);

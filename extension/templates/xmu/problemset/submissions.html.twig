@@ -58,7 +58,7 @@
     {% include 'xmu/partials/judge_notice.html.twig' %}
 
     {% if items is not empty %}
-      <table class="ui very basic center aligned table xmu-submission-records">
+      <table class="ui very basic center aligned table xmu-submission-records" data-page="{{ page }}" data-rows="{{ pageSize }}">
         <thead>
           <tr>
             <th>编号</th>
@@ -71,16 +71,15 @@
         </thead>
         <tbody>
           {% for item in items %}
-            {% set displayId = item.history_cid ? item.history_cid ~ '-' ~ item.submitid : item.submitid %}
             {% set detailUrl = path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid, history: item.history_cid}) %}
             {% set st = item.result ? (xmu_verdicts[item.result]|default({cls: 'unknown', label: item.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
             {% set canView = isAdmin|default(false) or not liveRestricted|default(false) or (myTeamId and myTeamId == item.teamid) %}
             <tr>
               <td data-label="编号">
                 {% if canView %}
-                  <a aria-label="提交 #{{ displayId }}" href="{{ detailUrl }}"><b>#{{ displayId }}</b></a>
+                  <a aria-label="提交 #{{ item.submitid }}" href="{{ detailUrl }}"><b>#{{ item.submitid }}</b></a>
                 {% else %}
-                  <b>#{{ displayId }}</b>
+                  <b>#{{ item.submitid }}</b>
                 {% endif %}
               </td>
               <td data-label="题目">
@@ -111,7 +110,7 @@
       </div>
     {% endif %}
     {% if pageCount > 1 %}
-      {% set params = form|filter(value => value is not null and value != '') %}
+      {% set params = form|merge({rows: pageSize < 10 ? pageSize : null})|filter(value => value is not null and value != '') %}
       {# 首尾页始终可达。宽屏中间保留 14 个页码，窄屏保留 3 个。 #}
       {% set start = pageCount > 17 ? max(2, min(page - 7, pageCount - 14)) : 2 %}
       {% set end = pageCount > 17 ? start + 13 : pageCount - 1 %}
