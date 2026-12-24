@@ -38,28 +38,30 @@
         })();
       </script>
     {% endif %}
-    <table class="ui very basic center aligned table">
+    <header class="xmu-submission-heading">
+      <h1><a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a></h1>
+      <strong class="status {{ st.cls }}"><i class="{{ st.icon }} icon" aria-hidden="true"></i>{{ st.label }}</strong>
+    </header>
+    <table class="ui very basic center aligned table xmu-submission-meta">
       <thead>
         <tr>
-          <th>编号</th>
-          <th>题目</th>
-          <th>状态</th>
-          <th>总时间</th>
-          {% if peakMemory is not null %}<th>内存</th>{% endif %}
-          <th>代码 / 语言</th>
-          <th>提交者</th>
-          <th>提交时间</th>
+          <th scope="col">编号</th>
+          <th scope="col">提交者</th>
+          <th scope="col">语言</th>
+          <th scope="col">代码大小</th>
+          <th scope="col">总用时</th>
+          {% if peakMemory is not null %}<th scope="col">内存</th>{% endif %}
+          <th scope="col">提交时间</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td data-label="编号"><b>#{{ submission.submitid }}</b></td>
-          <td data-label="题目"><a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a></td>
-          <td data-label="状态"><span class="status {{ st.cls }}"><i class="{{ st.icon }} icon"></i> {{ st.label }}</span>{% if submission.score is defined %} <span>{{ submission.score }} 分</span>{% endif %}</td>
-          <td data-label="总时间">{{ totalMs is null ? '—' : totalMs ~ ' ms' }}</td>
-          {% if peakMemory is not null %}<td data-label="内存">{{ peakMemory }} KiB</td>{% endif %}
-          <td data-label="代码">{{ sourceSize|printSize }} / {{ submission.lang_name }}</td>
           <td data-label="提交者">{{ submission.team_name }}</td>
+          <td data-label="语言">{{ submission.lang_name }}</td>
+          <td data-label="代码大小">{{ sourceSize|printSize }}</td>
+          <td data-label="总用时">{{ totalMs is null ? '—' : totalMs ~ ' ms' }}</td>
+          {% if peakMemory is not null %}<td data-label="内存">{{ peakMemory }} KiB</td>{% endif %}
           <td data-label="提交时间">{{ submission.submittime|printtime('Y-m-d H:i:s') }}</td>
         </tr>
       </tbody>
@@ -104,13 +106,13 @@
                 {% set filename = tc[part ~ '_name'] %}
                 <strong>{{ label }}（{{ filename }}）</strong>
                 <a download title="下载 {{ filename }}" aria-label="下载 {{ filename }}"
-                   href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.ranknumber, part:part, submitId:submission.submitid}) }}">
+                   href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part, submitId:canDownloadAll ? null : submission.submitid}) }}">
                   <i class="download icon" aria-hidden="true"></i>
                 </a>
                 <div class="ui existing segment"><pre><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
               {% endfor %}
               {% for key, label in {user_output:'用户输出', stderr:'标准错误流', message:'评测信息'} %}
-                {% if tc[key] is not null and (tc[key] != '' or key == 'user_output') %}
+                {% if tc[key] is defined and tc[key] is not null and (tc[key] != '' or key == 'user_output') %}
                   <strong>{{ label }}</strong>
                   <div class="ui existing segment"><pre><code>{{ tc[key] }}</code></pre></div>
                 {% endif %}

@@ -359,6 +359,34 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     font-variant-numeric: tabular-nums;
 }
 .xmu-submission-list .xmu-pagination > span { color: #56616b; font-size: .92rem; }
+.xmu-submission-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    margin-bottom: 1rem;
+}
+.xmu-submission-heading h1 {
+    margin: 0;
+    font: inherit;
+    font-size: 1.3rem;
+    font-weight: 600;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.xmu-submission-heading h1 a { color: inherit; }
+.xmu-submission-heading h1 a:hover { color: #1678c2; }
+.xmu-submission-heading .status { font-size: 1.1rem; }
+.xmu-submission-detail .xmu-submission-meta { font-variant-numeric: tabular-nums; }
+.xmu-submission-detail .ui.table.xmu-submission-meta td { overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+    .xmu-submission-detail .ui.table.xmu-submission-meta td:not([data-label="提交者"], [data-label="语言"]) {
+        white-space: nowrap;
+        width: auto;
+    }
+    .xmu-submission-detail .ui.table.xmu-submission-meta td[data-label="提交者"] { max-width: 12rem; }
+}
 .xmu-submission-detail pre {
     margin: 0;
     tab-size: 4;

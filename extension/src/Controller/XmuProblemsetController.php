@@ -534,6 +534,8 @@ final class XmuProblemsetController extends AbstractController
         if ($poll) {
             return $this->json(['result' => $row['result']])->setPrivate()->setMaxAge(0);
         }
+        // 历史选手的学号只用于展示匹配，不作为读取私有测试数据的凭据。
+        $files = $this->isAdmin() && $row['tests'] ? $this->historyTestFiles($pid, count($row['tests'])) : [];
         $cases = [];
         foreach ($row['tests'] as $i => $test) {
             $cases[] = [
@@ -545,10 +547,12 @@ final class XmuProblemsetController extends AbstractController
                 },
                 'runtime' => $test['time'] === null ? null : $test['time'] / 1000,
                 'memory' => $test['memory'],
-            ];
+                'can_view_data' => isset($files[$i]),
+            ] + ($files[$i] ?? []);
         }
         $response = $this->render('xmu/problemset/submission.html.twig', [
             'cases' => $cases,
+            'canDownloadAll' => $files !== [],
             'totalMs' => $row['time_ms'],
             'peakMemory' => $row['memory_kib'],
             'sourceSize' => strlen($row['sourcecode']),
@@ -557,7 +561,7 @@ final class XmuProblemsetController extends AbstractController
                 'submitid' => "$cid-$submitId", 'probid' => $pid, 'practice_id' => $cid,
                 'name' => $cp->getProblem()->getName(), 'team_name' => $data['name'],
                 'langid' => $row['language'], 'lang_name' => $row['language'],
-                'result' => $row['result'], 'score' => $row['score'],
+                'result' => $row['result'],
                 'output_compile' => $row['diagnostics'],
                 'submittime' => $contest->getStarttime() + $row['rel_time'],
             ],
@@ -732,28 +736,55 @@ final class XmuProblemsetController extends AbstractController
         ]);
     }
 
+    /** 原站按数字文件名评测。导入时样例被移到最前，另补的题面样例没有对应的评测记录。 */
+    private function historyTestFiles(int $pid, int $count): array
+    {
+        [$rows] = $this->loadTestcases($pid, withFiles: true);
+        $files = [];
+        foreach ($rows as $file) {
+            $name = (string)$file['orig_input_filename'];
+            if ($file['sample'] && preg_match('/^sample-\d+\.in$/D', $name)) {
+                continue;
+            }
+            if (!preg_match('/^(\d+)\.in$/D', $name, $match) || isset($files[(int)$match[1]])) {
+                return [];
+            }
+            $file['download_rank'] = $file['ranknumber'];
+            $files[(int)$match[1]] = $file;
+        }
+        if (count($files) !== $count) {
+            return [];
+        }
+        ksort($files, SORT_NUMERIC);
+        return array_values($files);
+    }
+
     /**
      * 读取测试点列表并生成 YbtOJ 风格的输入/输出文件名和总大小。
      *
      * @return array{0: list<array<string, mixed>>, 1: int}
      */
-    private function loadTestcases(int $pid, ?int $judgingId = null): array
+    private function loadTestcases(int $pid, ?int $judgingId = null, bool $withFiles = false): array
     {
-        // 只有已授权的提交详情需要逐点输出。单个预览最多读取 4 KiB，下载保留原始字节。
-        $preview = $judgingId !== null;
-        $fields = $preview ? ', r.runresult, r.runtime, LEFT(o.metadata, 4096) AS metadata,
-                    LEFT(tc.input, 4097) AS input_data, LEFT(tc.output, 4097) AS answer_data,
-                    LEFT(o.output_run, 4097) AS user_output, LEFT(o.output_error, 4097) AS stderr,
-                    LEFT(o.team_message, 4097) AS message' : '';
-        $joins = $preview ? 'LEFT JOIN judging_run r ON r.testcaseid = t.testcaseid AND r.judgingid = ?
-                            LEFT JOIN judging_run_output o ON o.runid = r.runid' : '';
+        // 单个预览最多读取 4 KiB，下载保留原始字节。
+        $preview = $withFiles || $judgingId !== null;
+        $fields = $preview ? ', LEFT(tc.input, 4097) AS input_data, LEFT(tc.output, 4097) AS answer_data' : '';
+        $joins = '';
+        if ($judgingId !== null) {
+            $fields .= ', r.runresult, r.runtime, LEFT(o.metadata, 4096) AS metadata,
+                         LEFT(o.output_run, 4097) AS user_output, LEFT(o.output_error, 4097) AS stderr,
+                         LEFT(o.team_message, 4097) AS message';
+            $joins = 'LEFT JOIN judging_run r ON r.testcaseid = t.testcaseid AND r.judgingid = ?
+                      LEFT JOIN judging_run_output o ON o.runid = r.runid';
+        }
         $rows = $this->db->fetchAllAssociative(
-            "SELECT t.ranknumber, t.sample, OCTET_LENGTH(tc.input) AS in_size, OCTET_LENGTH(tc.output) AS out_size
+            "SELECT t.ranknumber, t.sample, t.orig_input_filename,
+                    OCTET_LENGTH(tc.input) AS in_size, OCTET_LENGTH(tc.output) AS out_size
                     $fields
                FROM testcase t JOIN testcase_content tc ON tc.testcaseid = t.testcaseid
                $joins
               WHERE t.probid = ? AND t.deleted = 0 ORDER BY t.ranknumber ASC",
-            $preview ? [$judgingId, $pid] : [$pid]
+            $judgingId !== null ? [$judgingId, $pid] : [$pid]
         );
         $sampleIdx = 0;
         $secretIdx = 0;
@@ -763,10 +794,12 @@ final class XmuProblemsetController extends AbstractController
             $base = $isSample ? 'sample' . (++$sampleIdx) : (string)(++$secretIdx);
             $r['in_name'] = $base . '.in';
             $r['out_name'] = $base . '.ans';
-            if ($preview) {
+            if ($judgingId !== null) {
                 $r['memory'] = preg_match('/^memory-bytes:\s*(\d+)/m', (string)$r['metadata'], $match)
                     ? (int)ceil((int)$match[1] / 1024) : null;
                 unset($r['metadata']);
+            }
+            if ($preview) {
                 foreach (['input_data', 'answer_data', 'user_output', 'stderr', 'message'] as $key) {
                     if (isset($r[$key]) && strlen($r[$key]) > 4096) {
                         $r[$key] = mb_strcut($r[$key], 0, 4096, 'UTF-8') . "\n…（仅预览前 4 KiB）";

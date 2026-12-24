@@ -356,6 +356,20 @@ expect($firstFailedRef->invoke($psCtrl, 11, 101, 10) === null, '全 AC 提交没
 expect($firstFailedRef->invoke($psCtrl, 11, 102, 20) === 2, 'team 20 自己的提交 102 首个未通过测试点应为 #2');
 expect($firstFailedRef->invoke($psCtrl, 11, 102, 10) === null, 'team 10 查询他人提交 102 的首个未通过测试点必须返回 null');
 
+// 历史测试点只对应原数字文件。题面样例可能夹在中间，原文件名也不一定从 1 开始。
+$db->executeStatement("UPDATE testcase SET orig_input_filename = CASE ranknumber
+    WHEN 1 THEN '10.in' WHEN 2 THEN 'sample-02.in' WHEN 3 THEN '09.in' WHEN 4 THEN '11.in' END,
+    sample = ranknumber IN (1, 2) WHERE probid = 11");
+$historyFiles = $psRef->getMethod('historyTestFiles');
+$mapped = $historyFiles->invoke($psCtrl, 11, 3);
+expect(array_map('intval', array_column($mapped, 'download_rank')) === [3, 1, 4]
+    && array_column($mapped, 'input_data') === ['in3', 'in1', 'in4']
+    && array_column($mapped, 'answer_data') === ['out3', 'out1', 'out4']
+    && !isset($mapped[0]['user_output']), '历史记录按原文件顺序展示，下载使用本站实际序号');
+expect($historyFiles->invoke($psCtrl, 11, 4) === [], '历史测试点数不符时不能展示错位数据');
+$db->executeStatement("UPDATE testcase SET orig_input_filename = '9.in' WHERE testcaseid = 4");
+expect($historyFiles->invoke($psCtrl, 11, 3) === [], '数字文件名重复时不猜测对应关系');
+
 // 普通用户访问 publicTestdata / testdataDownloadZip 均返回 403
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered));
 $caught = false;
