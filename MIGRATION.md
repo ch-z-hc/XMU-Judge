@@ -199,12 +199,20 @@ python3 tests/email_accounts.py --isolated-url http://127.0.0.1:54982 --maildir 
 
 ## 评测机维护
 
-`xmuoj` 使用 DOMjudge 9.0.2，工作进程为 `xmuoj-3`，绑定逻辑 CPU 3。程序安装在 `/opt/domjudge/judgehost`，由 `djjudge` 运行，提交程序使用独立的 `domjudge-run-3` 账号和 `/chroot/domjudge`。评测机通过本机 `http://127.0.0.1:3188/api/v4` 回传结果。凭据在评测机的 `etc/restapi.secret`，不要写入仓库。
+`xmuoj` 使用 DOMjudge 9.0.2。`xmuoj-1`、`xmuoj-2`、`xmuoj-3` 的编译和运行任务分别绑定逻辑 CPU 1、2、3，位于 3 个不同的物理核上。评测任务不绑定 CPU 0，给网站、数据库和系统服务留出调度空间。系统未强制隔离这些核，其他进程仍可在其上运行。
+
+`xmu-judge-worker@.service` 模板以 `djjudge` 运行 `/opt/domjudge/judgehost` 中的守护进程。3 个实例分别使用 `domjudge-run-1`、`domjudge-run-2`、`domjudge-run-3` 运行提交程序，共用 `/chroot/domjudge`。评测机通过本机 `http://127.0.0.1:3188/api/v4` 回传结果。凭据在评测机的 `etc/restapi.secret`，不要写入仓库。
 
 ```bash
-systemctl status xmu-judge-worker@3 xmu-judge-cgroups
-sudo journalctl -u xmu-judge-worker@3 -t php -n 30
+systemctl is-enabled xmu-judge-worker@{1,2,3}.service
+systemctl status xmu-judge-worker@{1,2,3}.service xmu-judge-cgroups.service
+for i in 1 2 3
+do
+    sudo journalctl -u "xmu-judge-worker@$i.service" -t php -n 30 --no-pager
+done
 ```
+
+在 [Jury 评测机列表](http://127.0.0.1:3188/jury/judgehosts) 逐个确认 3 个实例已启用且心跳正常。各实例实际评测对应语言后才会上报版本，可在 [编译器与运行环境](http://127.0.0.1:3188/jury/versions) 核对。在线实例的版本缺失或不一致时，提交表单显示语言原名。
 
 [官方语言配置](https://github.com/DOMjudge/domjudge/blob/9.0.2/webapp/src/DataFixtures/DefaultData/LanguageFixture.php)默认允许提交 C、C++、Java 和 Python 3。本站开放了全部 23 种预置语言。新建训练赛默认跟随全站设置，Jury 指定的比赛和题目语言限制仍然生效。在线编辑 Kotlin 顶层 `main` 时，默认文件名为 `Main.kt`，入口填 `MainKt`。
 

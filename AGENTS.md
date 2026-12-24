@@ -17,3 +17,4 @@ XMU Judge 只部署在校内服务器。首页、登录、比赛、题库、提�
 - 访问 `80` 或 `8080` 端口时，Nginx 应返回 `308`，跳转到同一域名的 HTTPS 地址并保留路径和查询参数。
 - 证书只覆盖 `xmuxcpc.cn`。续签时按 Certbot 提示手动更新 `_acme-challenge` 的 TXT 记录，签发后核对线上证书的域名和有效期。
 - 管理端口只监听 `127.0.0.1:3188`，远程管理使用 SSH 隧道。数据库和评测机不对公网开放。
+- `xmu-judge-worker@1.service`、`xmu-judge-worker@2.service`、`xmu-judge-worker@3.service` 随整站启动。逐个核对评测机心跳、日志和编译器版本，详见[评测机维护](MIGRATION.md#评测机维护)。
