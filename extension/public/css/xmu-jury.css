@@ -1069,9 +1069,16 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
 @media (max-width: 575.98px) {
     .xjury-contest-problems :is(thead th, tbody td) { padding: .6rem .2rem; }
     .xjury-contest-problems .xjury-col-code { width: 2.5rem; }
-    .xjury-contest-problems .xjury-col-switch { width: 3.85rem; }
+    .xjury-contest-problems .xjury-col-switch { width: 5.2rem; }
     .xjury-contest-problems .xjury-cell-ops a { min-height: 36px; padding-inline: .24rem; }
     .xjury-contest-problems .xjury-cell-ops a + a { margin-left: 0; }
+}
+@media (max-width: 399.98px) {
+    .xjury-contest-problems .xjury-col-switch {
+        width: 3.1rem;
+        white-space: normal;
+        text-wrap: balance;
+    }
 }
 .xjury-page .table-wrapper { overflow-x: auto; }
 .xjury-page .table-wrapper .data-table:not(.table-full-clickable-cell) > :is(thead, tbody) > tr > :is(td, th) {
@@ -1238,6 +1245,18 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
 .xjury-languages .dt-layout-table { margin-block: 0 !important; }
 .xjury-languages .data-table td.xjury-name { white-space: normal; overflow-wrap: anywhere; min-width: 5rem; }
 .xjury-languages .data-table td:has(.xjury-switch) { text-align: center; }
+/* 允许评测列在窄屏与桌面上的可见序号不同。 */
+.xjury-languages .data-table th[data-dt-column="4"] { text-align: center; }
+.xjury-languages .data-table th[data-dt-column="4"] .dt-column-header {
+    position: relative;
+    padding-inline: 1.1rem;
+    justify-content: center;
+}
+.xjury-languages .data-table th[data-dt-column="4"] .dt-column-header .dt-column-order {
+    position: absolute;
+    left: auto;
+    right: 0;
+}
 .xjury-languages .data-table th:has(.dt-column-title:empty) { width: 1%; }
 @media (max-width: 767.98px) {
     .xjury-languages .table-wrapper { --jury-cell-padding: .6rem .25rem; }
@@ -1288,6 +1307,10 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
     margin: 0;
     padding: 1.25rem .75rem;
     text-align: center;
+}
+.xjury-content .xjury-attachments > p.xjury-empty {
+    padding: .5rem 0 .9rem;
+    text-align: left;
 }
 .xjury-page #filter-card .card {
     background: #f8fafb;
@@ -1545,9 +1568,27 @@ html:has(.xjury-config) { scroll-behavior: auto; }
     .xjury-config-check { min-height: 2.5rem; }
 }
 @media (max-width: 540px) {
-    .xjury-content #configtablist { display: grid; grid-template-columns: repeat(3, 1fr); flex: 1; gap: 0 .25rem; }
-    .xjury-content #configtablist .nav-link { padding: .65rem 0; font-size: .93rem; }
-    .xjury-config-bar { gap: .4rem; }
+    .xjury-config-bar {
+        display: grid;
+        justify-content: stretch;
+        gap: .4rem;
+        padding-block: .4rem .6rem;
+    }
+    .xjury-content #configtablist { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; }
+    .xjury-content #configtablist .nav-link {
+        min-height: 38px;
+        padding: .65rem 0;
+        margin-bottom: 0;
+        font-size: .93rem;
+        border: 0;
+        border-radius: var(--jury-radius);
+    }
+    .xjury-content #configtablist .nav-link.active {
+        color: var(--jury-blue-ink);
+        background: var(--jury-blue-soft);
+    }
+    .xjury-config-bar #save { min-height: 38px; }
+    .xjury-config #configtab :is(input, select, button) { scroll-margin-top: 17rem; }
     .xjury-setting [data-collection-item]:has(input + input) {
         grid-template-columns: minmax(0, 1fr) 2.6rem;
         gap: .35rem .6rem;
