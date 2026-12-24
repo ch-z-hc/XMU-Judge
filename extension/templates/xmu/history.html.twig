@@ -9,17 +9,13 @@
         {% if not modal %}
             <h1 class="h5 mb-3">{{ cp.shortname }}. {{ cp.problem.name }}</h1>
         {% endif %}
-        <div class="d-flex align-items-center flex-wrap gap-2 column-gap-3">
+        <div class="d-flex align-items-center flex-wrap gap-2 column-gap-3 mb-2">
             <strong class="text-break">{{ name }}</strong>
-            <span aria-current="true" tabindex="-1">#{{ selected.source_id }}</span>
+            <a href="{{ path('xmu_problemset_submission', {pid:cp.probid, submitId:selected.source_id, history:event.cid}) }}"
+               target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ event.cid }}-{{ selected.source_id }}">#{{ selected.source_id }}</a>
+            <strong class="{{ selected.result == 'correct' ? 'text-success' : 'text-danger' }}">{{ verdicts[selected.result]|default(selected.result) }}</strong>
             <span>{{ selected.language }}</span>
             <span class="text-secondary">{{ selected.rel_time // 60 }} min</span>
-        </div>
-        <div class="d-flex align-items-center flex-wrap gap-2 column-gap-3 my-2">
-            <strong class="{{ selected.result == 'correct' ? 'text-success' : 'text-danger' }}">{{ verdicts[selected.result]|default(selected.result) }}</strong>
-            <span>{{ selected.score }} 分</span>
-            {% if selected.time_ms is not null %}<span>{{ selected.time_ms }} ms</span>{% endif %}
-            {% if selected.memory_kib is not null %}<span>{{ selected.memory_kib }} KiB</span>{% endif %}
         </div>
         {% if versions|length > 1 %}
             <details class="border-top py-2">
@@ -42,29 +38,6 @@
             <details class="border-top py-2 xmu-source" open>
                 <summary>编译信息</summary>
                 <pre class="small" tabindex="0" style="max-height: 25vh">{{ selected.diagnostics }}</pre>
-            </details>
-        {% endif %}
-        {% if selected.tests %}
-            <details class="border-top py-2">
-                <summary>测试点（{{ selected.tests|length }}）</summary>
-                <div class="table-responsive mt-2" style="max-height: 32vh">
-                    <table class="table table-sm mb-0 text-nowrap small">
-                        <thead class="sticky-top table-light"><tr>
-                            <th scope="col">#</th><th scope="col">结果</th>
-                            <th scope="col" class="text-end">耗时</th><th scope="col" class="text-end">内存</th>
-                        </tr></thead>
-                        <tbody>
-                        {% for test in selected.tests %}
-                            <tr>
-                                <th scope="row">{{ loop.index }}</th>
-                                <td class="{{ test.verdict == 'AC' ? 'text-success' : 'text-danger' }}">{{ test.verdict }}</td>
-                                <td class="text-end">{{ test.time is null ? '—' : test.time ~ ' ms' }}</td>
-                                <td class="text-end">{{ test.memory is null ? '—' : test.memory ~ ' KiB' }}</td>
-                            </tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
             </details>
         {% endif %}
         {% include 'xmu/partials/source_files.html.twig' with {language:selected.language, files:[{filename:'源代码', sourcecode:selected.sourcecode}]} only %}
