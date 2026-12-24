@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>命令行提交</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #20374c; font: 16px/1.65 system-ui, sans-serif; }
+  main { width: min(48rem, 100% - 2.5rem); margin: 2rem auto; }
+  a { color: #1769aa; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible { outline: 2px solid #2185d0; outline-offset: 3px; }
+  h1 { font-size: 1.55rem; margin: 1.6rem 0 .6rem; }
+  p { margin: .5rem 0; }
+  h2 { margin: 0; font-size: 1.1rem; }
+  code, pre, .brand { font-family: ui-monospace, Consolas, monospace; }
+  .brand { color: #1e3b56; font-size: 1.25rem; font-weight: 700; }
+  .brand span { color: #2185d0; }
+  section { border-bottom: 1px solid #dde5ec; padding: 1.15rem 0; }
+  section:first-of-type { border-top: 1px solid #dde5ec; margin-top: 1.5rem; }
+  .platform { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
+  .download { padding: .48rem .95rem; background: #1769aa; color: white; border-radius: 4px; font-size: .92rem; white-space: nowrap; }
+  .download:hover { background: #125889; text-decoration: none; }
+  pre { padding: .75rem 1rem; font-size: .93rem; line-height: 1.65; background: #f4f7fa; margin: .7rem 0; overflow-x: auto; }
+  footer { display: flex; gap: 1rem; flex-wrap: wrap; padding-block: 1.25rem; color: #53677b; font-size: .92rem; }
+  @media (max-width: 420px) { main { margin-block: 1rem; } pre { font-size: .82rem; padding-inline: .55rem; } }
+</style>
+<main>
+  <a href="/" class="brand" aria-label="XMUOJ 首页">XMU<span>_</span></a>
+  <h1>命令行提交</h1>
+  <p>在代码目录运行 <code>submit 13 a.cpp</code>，把 <code>a.cpp</code> 提交到题库第 13 题。首次使用时按提示登录。</p>
+  <p>选择 GNU C++23 时用 <code>submit 13 a.cpp --lang cpp23</code>。省略 <code>--lang</code> 时沿用默认 C++。</p>
+  <section>
+    <div class="platform">
+      <h2>Windows x64</h2>
+      <a class="download" href="xmu-submit-windows-x64.zip" download aria-label="下载 Windows x64 安装包">下载 ZIP</a>
+    </div>
+    <p>解压后双击 <code>install.cmd</code>，重新打开终端即可使用。无需安装 Python。</p>
+  </section>
+  <section>
+    <div class="platform">
+      <h2>Linux</h2>
+      <a class="download" href="xmu-submit-linux.tar.gz" download aria-label="下载 Linux 安装包">下载 tar.gz</a>
+    </div>
+    <p>需要 Python 3.9 或更高版本。在下载目录执行以下命令，并在同一终端使用。</p>
+    <pre><code>tar -xzf xmu-submit-linux.tar.gz
+python3 xmu-submit-linux/install.py
+export PATH="$HOME/.local/bin:$PATH"</code></pre>
+  </section>
+  <section>
+    <h2>比赛与 VP</h2>
+    <p>用 <code>submit bind contest 18</code> 绑定已报名的进行中比赛，或用 <code>submit bind vp 17</code> 绑定已在网页开始的 VP。请将 <code>18</code> 或 <code>17</code> 换成实际比赛编号。绑定后用 <code>submit a.cpp</code> 提交 A 题。</p>
+    <p>离开机房前请执行 <code>submit logout</code>。更多用法和卸载步骤见压缩包中的 README。</p>
+  </section>
+  <footer>
+    <span>submit {{version}}</span>
+    <a href="SHA256SUMS.txt">SHA-256 校验值</a>
+    <a href="/submissions">评测记录</a>
+  </footer>
+</main>
+</html>

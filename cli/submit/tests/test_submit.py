@@ -1,0 +1,352 @@
+"""Exercise the CLI over loopback. No requests or credentials leave this test process."""
+
+import contextlib
+import copy
+import io
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from email import message_from_bytes
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
+from urllib.parse import parse_qs
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import submit
+
+
+class MemoryStore:
+    def __init__(self):
+        self.state = None
+
+    def load(self):
+        return copy.deepcopy(self.state)
+
+    def save(self, state):
+        self.state = copy.deepcopy(state)
+        return True
+
+    def clear(self):
+        self.state = None
+
+
+def card(vp):
+    link = "/team/virtual/17/submit/13" if vp else "/team/submit/13?cid=18&amp;teamId=42"
+    return f"""<div class="card"><h2><span class="badge problem-badge"><span>A</span></span>
+        示例题</h2><a href="{link}">Submit</a></div>"""
+
+
+HEADER = """<header class="xmu-navigation xmu-dj-header" data-current-contest="18">
+    <a href="/team/submit?cid=18&amp;teamId=42">Submit</a></header>"""
+FORM = """<form id="submit_code" method="post" action="/team/p/13/submit" data-limit="16">
+    <input type="hidden" name="_token" value="practice-csrf">
+    <select name="language"><option value="cpp">C++</option>
+    <option value="java" data-require-entry="1">Java</option></select>
+    <input type="text" name="entry_point" disabled><textarea name="code"></textarea>
+    <input type="file" name="answer" disabled></form>"""
+VP_FORM = """<form method="post" action="/team/virtual/17/submit/13">
+    <input type="hidden" name="_token" value="vp-csrf">
+    <select name="problem_id"><option value="13" selected>A. 示例题</option></select>
+    <select name="language"><option value="cpp">C++</option></select>
+    <input type="file" name="file" disabled></form>"""
+LIVE_FORM = """<form method="post" action="/team/submit">
+    <input type="hidden" name="submit_problem[_token]" value="live-csrf">
+    <select name="submit_problem[problem]"><option value="13" selected>A - 示例题</option></select>
+    <select name="submit_problem[language]"><option value="cpp">C++</option></select>
+    <input type="file" name="submit_problem[code][]" multiple></form>"""
+ROW = """<tr data-problem="13" id="s25"><td>time</td><td>A</td><td><a>cpp</a></td>
+        <td><a><span>correct</span></a></td></tr>"""
+CODE = "// 中文\r\nint main(){return 0;}\r\n".encode()
+
+
+class Website(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, html="", status=200, dest=None, cookie=None):
+        self.send_response(status)
+        if dest:
+            self.send_header("Location", dest)
+        if cookie:
+            self.send_header("Set-Cookie", f"id={cookie}; HttpOnly; Path=/")
+        self.end_headers()
+        self.wfile.write(html.encode())
+
+    def do_GET(self):
+        s = self.server
+        s.calls.append(("GET", self.path))
+        if self.path in s.responses:
+            return self.reply(*s.responses[self.path])
+        if self.path == "/login":
+            return self.reply("""<form method="post" action="/login"><input name="_csrf_token" value="abc">
+                <input name="_username"><input name="_password" type="password"></form>""", cookie="anonymous")
+        if self.headers.get("cookie") != "id=authorized" or not s.active:
+            return self.reply("", 302, "/login")
+        if self.path == "/logout":
+            s.active = False
+            return self.reply("", 302, "/public", "anonymous")
+        if self.path == "/contests":
+            return self.reply('<a href="/logout">退出</a>')
+        if self.path == "/p/13":
+            return self.reply(FORM)
+        if self.path == "/team/p/13/submission/23?status_only=1":
+            return self.reply(json.dumps({"result": s.results.pop(0) if s.results else "correct"}))
+        if self.path == "/team/virtual/17":
+            return self.reply(card(True))
+        if self.path == "/team/virtual/17/submit/13":
+            return self.reply(VP_FORM)
+        if self.path == "/team/virtual/17/records":
+            return self.reply('<div class="alert alert-success">已提交（#24），正在评测。</div>')
+        if self.path == "/team/virtual/17/submission/24":
+            return self.reply('<span class="badge text-bg-danger">Wrong Answer</span>')
+        if self.path == "/team/problems?cid=18":
+            return self.reply(HEADER + card(False))
+        if self.path == "/team/submit/13?cid=18&teamId=42":
+            return self.reply(LIVE_FORM)
+        if self.path == "/team?cid=18":
+            if not s.uploads:
+                return self.reply(HEADER + '<div class="alert alert-warning">No submissions</div>')
+            return self.reply(HEADER + '<div class="alert alert-success">Submission done!</div><table>'
+                              + ROW + (ROW.replace("s25", "s26") if s.ambiguous else "") + "</table>")
+        return self.reply("", 404)
+
+    def do_POST(self):
+        s = self.server
+        s.calls.append(("POST", self.path))
+        body = self.rfile.read(int(self.headers["content-length"]))
+        if self.path == "/login":
+            expected = {"_username": ["student"], "_password": ["test-only"], "_csrf_token": ["abc"]}
+            if parse_qs(body.decode()) == expected and self.headers.get("cookie") == "id=anonymous":
+                s.active = True
+                return self.reply("", 302, "/contests", "authorized")
+            return self.reply("", 302, "/login")
+        if self.headers.get("cookie") != "id=authorized" or not s.active:
+            return self.reply("", 403)
+        parts = message_from_bytes(b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + body)
+        fields = {p.get_param("name", header="Content-Disposition"): p.get_payload(decode=True)
+                  for p in parts.get_payload()}
+        s.uploads.append(fields)
+        if self.path in s.responses:
+            answer = s.responses[self.path]
+            if answer is None:
+                self.close_connection = True
+                return
+            return self.reply(*answer)
+        if self.path == "/team/p/13/submit" and self.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return self.reply('{"url":"/team/p/13/submission/23"}')
+        if self.path == "/team/virtual/17/submit/13":
+            return self.reply("", 303, "/team/virtual/17/records")
+        if self.path == "/team/submit":
+            return self.reply("", 302, "/team")
+        return self.reply("", 400)
+
+
+class CliTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Website)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.temp.name) / "本机 练习"
+        cls.root.mkdir()
+        for filename in ("a.cpp", "13.cpp", "A.java", "aa.cpp", "bad.exe"):
+            (cls.root / filename).write_bytes(CODE)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join()
+        cls.temp.cleanup()
+
+    def setUp(self):
+        self.server.active = self.server.ambiguous = False
+        self.server.calls = []
+        self.server.results = []
+        self.server.uploads = []
+        self.server.responses = {}
+        self.store = MemoryStore()
+        self.ctx = contextlib.ExitStack()
+        self.addCleanup(self.ctx.close)
+        self.ctx.enter_context(patch.object(submit, "SITE", f"http://127.0.0.1:{self.server.server_port}"))
+        self.ctx.enter_context(patch("urllib.request.getproxies", return_value={}))
+        self.ctx.enter_context(patch("builtins.input", return_value="student"))
+        self.prompt = self.ctx.enter_context(patch("getpass.getpass", return_value="test-only"))
+
+    def cli(self, *args, code=0):
+        out = io.StringIO()
+        args = [str(self.root / a) if "." in a else a for a in args]
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            rc = submit.main(args, self.store)
+        log = out.getvalue()
+        self.assertEqual(rc, code, log)
+        for private in ("test-only", "authorized", "csrf", "int main"):
+            self.assertNotIn(private, log)
+        return log
+
+    def test_implicit_login_upload_poll_status_logout(self):
+        self.server.results = [None, "correct"]
+        with patch("time.sleep"):
+            self.assertIn("Accepted", self.cli("13", "a.cpp"))
+        self.assertEqual(self.server.uploads, [{"answer": CODE, "language": b"cpp", "_token": b"practice-csrf",
+                                                 "entry_point": b""}])
+        self.assertNotIn("test-only", json.dumps(self.store.state))
+        self.assertIn("#23", self.cli("status"))
+        self.prompt.assert_called_once()
+        self.cli("logout")
+        self.assertFalse(self.server.active)
+        self.assertIsNone(self.store.state)
+
+    def test_login_failure(self):
+        self.prompt.return_value = "incorrect"
+        self.cli("login", "student", code=1)
+        self.assertIsNone(self.store.state)
+
+    def test_idle_expiry(self):
+        self.cli("login")
+        self.store.state["seen"] = time.time() - submit.IDLE - 1
+        self.cli("status", code=1)
+        self.assertIsNone(self.store.state)
+
+    def test_server_expiry(self):
+        self.cli("login")
+        self.server.active = False
+        self.cli("13.cpp", code=1)
+        self.assertIsNone(self.store.state)
+        self.assertFalse(self.server.uploads)
+
+    def test_offline_checks_and_inference(self):
+        self.assertIn("题库  13", self.cli("--dry-run", "13.cpp"))
+        self.assertIn("VP #17  A", self.cli("--vp", "17", "--dry-run", "a.cpp"))
+        for args in [("a.cpp",), ("--vp", "17", "aa.cpp"), ("--contest", "18", "13.cpp"),
+                     ("01", "a.cpp"), ("13", "bad.exe"), ("13", "absent.cpp")]:
+            self.cli(*args, code=1)
+        self.assertFalse(self.server.calls)
+        self.prompt.assert_not_called()
+
+    def test_binding_vp_overrides_and_unbind(self):
+        self.cli("bind", "vp", "17")
+        self.assertIn("Wrong Answer", self.cli("a.cpp"))
+        self.assertEqual(self.server.uploads[0]["file"], CODE)
+        self.assertEqual(self.server.uploads[0]["problem_id"], b"13")
+        self.cli("13.cpp", code=1)
+        self.cli("--practice", "--no-wait", "13.cpp")
+        self.assertEqual(self.store.state["binding"], ["vp", "17"])
+        self.cli("unbind")
+        self.cli("a.cpp", code=1)
+        self.assertNotIn("binding", self.store.state)
+
+    def test_live_contest(self):
+        self.assertIn("Accepted", self.cli("--contest", "18", "A", "a.cpp"))
+        self.assertEqual(self.server.uploads, [{"submit_problem[code][]": CODE,
+                                                "submit_problem[_token]": b"live-csrf",
+                                                "submit_problem[language]": b"cpp",
+                                                "submit_problem[entry_point]": b"",
+                                                "submit_problem[problem]": b"13"}])
+
+    def test_dont_infer_ambiguous_contest_id(self):
+        self.server.ambiguous = True
+        self.assertIn("避免重复提交", self.cli("--contest", "18", "A", "a.cpp", code=1))
+        self.assertNotIn("last", self.store.state)
+        self.assertEqual(len(self.server.uploads), 1)
+
+    def test_vp_not_started_or_archived(self):
+        self.server.responses = {"/team/virtual/17": ("", 302, "/team/virtual/17/setup"),
+                                 "/team/problems?cid=17": ("", 302, "/practice/17")}
+        self.cli("bind", "vp", "17", code=1)
+        self.cli("bind", "contest", "17", code=1)
+        self.assertFalse(self.server.uploads)
+        self.assertNotIn(("GET", "/team/virtual/17/setup"), self.server.calls)
+
+    def test_form_mismatch_never_uploads(self):
+        for wrong in [VP_FORM.replace("selected", ""), VP_FORM.replace("A. ", "B. "),
+                      VP_FORM.replace("13/submit", "14/submit").replace("/submit/13", "/submit/14"),
+                      VP_FORM.replace("vp-csrf", "")]:
+            self.server.responses["/team/virtual/17/submit/13"] = (wrong,)
+            self.cli("--vp", "17", "a.cpp", code=1)
+        self.server.responses["/team/virtual/17"] = (card(True) * 2,)
+        self.cli("--vp", "17", "a.cpp", code=1)
+        self.server.responses["/team/problems?cid=18"] = (HEADER.replace('"18"', '"19"') + card(False),)
+        self.cli("--contest", "18", "a.cpp", code=1)
+        self.assertFalse(self.server.uploads)
+
+    def test_language_and_java_entry(self):
+        self.cli("--lang", "py3", "13.cpp", code=1)
+        self.assertFalse(self.server.uploads)
+        self.cli("13", "A.java", "--no-wait")
+        self.assertEqual(self.server.uploads[0]["entry_point"], b"A")
+        self.assertNotIn(("GET", "/team/p/13/submission/23?status_only=1"), self.server.calls)
+
+    def test_unsafe_redirects_never_followed(self):
+        for location in ("//example.invalid", "https://xmuxcpc.cn.invalid", "/\\example.invalid", "/\r\nx"):
+            with self.assertRaises(submit.Error):
+                submit.local(location)
+
+    def test_no_retry_after_unconfirmed_upload(self):
+        for i, reply in enumerate([None, ("", 307, "/retry"), ("", 302, "https://example.invalid"),
+                                  ("", 503), ('{"url":"/team/p/14/submission/23"}',)], start=1):
+            self.server.responses["/team/p/13/submit"] = reply
+            self.assertIn("避免重复提交", self.cli("13.cpp", code=1))
+            self.assertEqual(len(self.server.uploads), i)
+        self.assertNotIn(("POST", "/retry"), self.server.calls)
+
+    def test_no_persistent_storage(self):
+        self.store.save = lambda state: False
+        self.cli("13.cpp")
+        self.assertIsNone(self.store.state)
+        self.assertFalse(self.server.active)
+
+
+class StorageTest(unittest.TestCase):
+    def test_separate_commands(self):
+        # Simulate login, submission and logout run as separate OS processes.
+        label = "test-" + secrets.token_hex(12)
+        setup = ("import sys;sys.path.insert(0, sys.argv[1]);import submit;"
+                 f"submit.SESSION_KEY=b'{label}';s=submit.Store();")
+        with tempfile.TemporaryDirectory() as root:
+            def invoke(code):
+                cmd = [sys.executable, "-B", "-c", setup + code, str(Path(submit.__file__).parent)]
+                return subprocess.check_output(cmd, env=dict(os.environ, LOCALAPPDATA=root)).strip()
+            if invoke("print(s.save({'fixture': 1234}))") != b"True":
+                self.skipTest("No writable session store")
+            try:
+                self.assertEqual(invoke("print(s.load()=={'fixture':1234})"), b"True")
+            finally:
+                invoke("s.clear()")
+            self.assertEqual(invoke("print(s.load())"), b"None")
+
+    @unittest.skipUnless(os.name == "nt", "Windows DPAPI")
+    def test_dpapi(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"LOCALAPPDATA": folder}):
+            store = submit.Store()
+            data = {"cookies": ["fixture-session"], "seen": 123}
+            self.assertTrue(store.save(data))
+            self.assertNotIn(b"fixture-session", store.path.read_bytes())
+            self.assertEqual(store.load(), data)
+            store.clear()
+            self.assertFalse(store.path.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux session keyring")
+    def test_session_keyring(self):
+        with patch.object(submit, "SESSION_KEY", ("submit-qa-" + secrets.token_hex(16)).encode()):
+            store = submit.Store()
+            data = {"cookies": ["fixture-session"], "seen": 123}
+            if not store.save(data):
+                self.skipTest("No writable session keyring")
+            try:
+                self.assertEqual(store.load(), data)
+            finally:
+                store.clear()
+            self.assertIsNone(store.load())
+
+
+if __name__ == "__main__":
+    unittest.main()
