@@ -5,24 +5,34 @@
 @media (min-width: 768px) and (max-width: 1199.98px) {
     .table-responsive-xl .xmu-board .scoreheader th { top: 0 !important; }
 }
-.scoreboard td:has(.submcorrect) { white-space: nowrap; padding-left: .35rem; padding-right: .35rem; }
+.scoreboard:not(.xmu-board) td:has(.submcorrect) { white-space: nowrap; padding-left: .35rem; padding-right: .35rem; }
+/* 色块沿用 DOMjudge 的 4em。空列也给 120% 字号的色块和链接留出同样的宽度。 */
+.xmu-board td.score_cell { min-width: 5em; }
+/* 汇总图标与数值对齐，三位数的首解时间不撑宽题列。 */
+.xmu-board td:has(.submcorrect) > a {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    align-items: center;
+    column-gap: .15em;
+}
+.xmu-board td:has(.submcorrect) > a > br { display: none; }
 .score_upsolved { background: #e4dcff; color: #3b0764; }
 .xmu-board td.score_cell > a > div,
 .xmu-board td.score_cell > .score_upsolved,
 .xmu-board td.score_cell > .score_pending {
-    display: flex;
+    display: inline-flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 100%;
     height: 100%;
     min-height: 40px;
 }
 .xmu-board td.score_cell > a > div {
-    padding-inline: .2em;
     white-space: nowrap;
     transition: filter .12s ease;
 }
+/* 封榜时给两位数的已判和待判次数（如 10 + 19）留足空间。 */
+.xmu-board td.score_cell .score_pending { word-spacing: -.25em; }
 .xmu-board td.score_cell > a:hover > div { filter: brightness(.95); }
 .xmu-board td.score_cell > a:focus-visible { display: block; outline: 2px solid #0d6efd; outline-offset: -2px; }
 .xmu-grid {
