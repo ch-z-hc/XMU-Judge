@@ -42,6 +42,11 @@ html:has(body > .xmu-loj-header) { scrollbar-gutter: stable; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+    /* 手机菜单展开时只淡出，防止整块菜单被压缩到顶栏高度。 */
+    .xmu-dj-header > .navbar:not(:has(.navbar-collapse.show, .collapsing)) {
+        view-transition-name: xmu-contest-menu;
+    }
     #menuDefault.xmu-loj-menu { view-transition-name: xmu-menu; }
     #menuDefault.xmu-loj-menu > .ui.container > a.item.active:not(.header)::after {
         view-transition-name: xmu-indicator;
@@ -50,6 +55,7 @@ html:has(body > .xmu-loj-header) { scrollbar-gutter: stable; }
         view-transition-name: xmu-account-indicator;
     }
     ::view-transition-group(root) { animation-duration: .15s; }
+    ::view-transition-group(xmu-contest-menu),
     ::view-transition-group(xmu-menu) { animation-duration: .12s; }
     ::view-transition-old(xmu-auth-panel),
     ::view-transition-old(xmu-auth-links),

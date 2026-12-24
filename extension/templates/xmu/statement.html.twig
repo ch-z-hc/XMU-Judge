@@ -28,6 +28,10 @@
         math[display="block"] { overflow: auto hidden; padding-block: .25em; margin-block: -.25em; }
         iframe { display: block; width: 100%; height: 80vh; border: 0; }
         @media (max-width: 32rem) { body { margin: 1rem auto; } h1 { font-size: 1.35em; } }
+        @media (prefers-reduced-motion: no-preference) {
+            @view-transition { navigation: auto; }
+            ::view-transition-group(root) { animation-duration: .15s; }
+        }
         @media print { .back { display: none; } body { margin: 0; padding: 0; } h1, h2 { break-after: avoid; } }
     </style>
 </head>

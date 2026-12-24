@@ -138,6 +138,7 @@
 .xmu-current-format { display: inline-block; }
 .xmu-data-settings { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 2rem; }
 .xmu-data-settings > section { min-width: 0; }
+.xmu-data-settings > section > h2.ui.header { margin-top: 0; }
 .xmu-data-upload summary {
     display: inline-flex;
     align-items: center;
@@ -293,13 +294,15 @@
     .xmu-problem-actions .ui.button { padding-inline: .95em; }
 }
 @media (max-width: 420px) {
-    .xmu-problem-actions .ui.button > i.icon { display: none; }
-    .xmu-problem-actions > div { flex-basis: 100%; }
-    .xmu-problem-actions > div > * { flex: 1 0 auto; }
-    .xmu-problem-actions form button { width: 100%; }
-}
-@media (max-width: 359.98px) {
-    .xmu-problem-actions .ui.button { padding-inline: .45em; }
+    .xmu-problem-actions > div:has(> :nth-child(2)) {
+        flex-basis: 100%;
+        & > * { flex: 1 0 auto; }
+        & .ui.button > i.icon { display: none; }
+        & form button { width: 100%; }
+        @media (max-width: 359.98px) {
+            & .ui.button { padding-inline: .45em; }
+        }
+    }
 }
 
 /* 题面编辑器未就绪时，文本框与增强编辑器占用相同的空间。 */

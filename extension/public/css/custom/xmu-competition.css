@@ -36,6 +36,9 @@
     .xmu-dj-header .navbar-collapse.show .btn { padding-block: .55rem; }
     .xmu-dj-header .navbar-text { flex: 1 1 0; justify-content: flex-end; }
 }
+@media (max-width: 767.98px) {
+    #teamscoresummary ~ .row > .col { flex: 0 0 100%; }
+}
 @media (max-width: 419.98px) {
     .xmu-dj-header .navbar-text { font-size: .75rem; }
     .xmu-dj-header .navbar-text > :first-child { display: none; }
