@@ -43,17 +43,27 @@
 .xmu-history-source .xmu-source-tools {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: .75rem;
 }
-.xmu-history-source .xmu-source-tools button { flex: none; }
 .xmu-history-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: .625rem;
     min-width: 0;
-    gap: .25rem 1rem;
+    margin: 0;
     font-size: .9375rem;
+}
+.xmu-history-meta dt {
+    color: #5e6d7b;
+    font-size: .75rem;
+    font-weight: 400;
+    line-height: 1.25;
+}
+.xmu-history-meta dd {
+    margin: .125rem 0 0;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
 }
 .xmu-history-source details {
     margin-top: .625rem;
@@ -85,7 +95,7 @@
     top: 0;
     z-index: 1;
     background: var(--bs-modal-bg);
-    padding: .625rem var(--history-pad);
+    padding: .5rem var(--history-pad);
     border-bottom: 1px solid #dee2e6;
 }
 #xmu-history-dialog details {
@@ -101,8 +111,20 @@
     border-radius: 0;
     outline-offset: -2px;
 }
-@media (max-width: 575.98px) {
-    .xmu-history-meta { font-size: .875rem; column-gap: .7rem; }
+@media (max-width: 639.98px) {
+    .xmu-history-source .xmu-source-tools {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: start;
+        gap: .5rem;
+    }
+    .xmu-history-meta { display: contents; font-size: .875rem; }
+    .xmu-history-source .xmu-source-tools button {
+        grid-area: 1 / 3;
+        place-self: center end;
+        max-width: 100%;
+    }
+    #xmu-history-dialog .modal-body { scroll-padding-top: 7rem; }
 }
 @media (max-height: 420px) {
     #xmu-history-dialog .xmu-source-tools { position: static; }
@@ -131,3 +153,28 @@
 .problem-list .card { transition: border-color .15s ease, box-shadow .15s ease; }
 .problem-list .card:hover { border-color: #adb5bd; box-shadow: 0 2px 8px rgba(0, 0, 0, .05); }
 .problem-list .card-subtitle { font-variant-numeric: tabular-nums; }
+.xmu-problem-files {
+    container-type: inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .5rem;
+    margin-top: 10px;
+}
+.xmu-problem-files .btn:has(.fa-paperclip) { min-width: 2.375rem; }
+.xmu-problem-files .dropdown-menu {
+    width: max-content;
+    max-width: min(20rem, 100vw - 4rem);
+    max-height: 50vh;
+    overflow-y: auto;
+}
+.xmu-problem-files .dropdown-item { white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 20rem) {
+    .xmu-problem-files .btn { padding-inline: .375rem; }
+}
+@container (max-width: 18rem) {
+    .xmu-problem-files .btn i:not(.fa-paperclip) { display: none; }
+}
+@container (max-width: 16rem) {
+    .xmu-problem-files .btn { font-size: .875rem; line-height: 1.5rem; }
+}

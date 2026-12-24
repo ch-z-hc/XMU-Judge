@@ -1,4 +1,4 @@
-{# 100% Native DOMjudge 9.0.2 partials/problem_list.html.twig Structure (Zero Custom UI) #}
+{# 赛中与赛后共用题卡，下载链接沿用各自的比赛路由。 #}
 {% set archived = xmuArchive|default(false) %}
 <h1 class="mt-4 text-center">
     {% if contest %}{% include 'xmu/partials/contest_name.html.twig' with {contest:contest} only %}{% else %}Contest{% endif %} problems
@@ -74,35 +74,42 @@
                                     </a>
                                 {% endif %}
 
-                                <div style="margin-top: 10px;"></div>
-
-                                {% if viewUrl %}
-                                    {% set stmtIcon = item.problemstatementType == 'pdf' ? 'fa-file-pdf' : (item.problemstatementType == 'html' ? 'fa-file-code' : 'fa-file-alt') %}
-                                    <a class="btn btn-secondary" role="button" href="{{ viewUrl }}">
-                                        <i class="fas {{ stmtIcon }}"></i>
-                                        statement
-                                    </a>
-                                {% endif %}
-                                {% if numsamples > 0 %}
-                                    <a class="btn btn-secondary" role="button" href="{{ path(problem_sample_zip_path, params) }}">
-                                        <i class="fas fa-file-archive"></i> samples
-                                    </a>
-                                {% endif %}
+                                <div class="xmu-problem-files">
+                                    {% if viewUrl %}
+                                        {% set stmtIcon = item.problemstatementType == 'pdf' ? 'fa-file-pdf' : (item.problemstatementType == 'html' ? 'fa-file-code' : 'fa-file-alt') %}
+                                        <a class="btn btn-secondary" role="button" href="{{ viewUrl }}">
+                                            <i class="fas {{ stmtIcon }}"></i>
+                                            statement
+                                        </a>
+                                    {% endif %}
+                                    {% if numsamples > 0 %}
+                                        <a class="btn btn-secondary" role="button" href="{{ path(problem_sample_zip_path, params) }}">
+                                            <i class="fas fa-file-archive"></i> samples
+                                        </a>
+                                    {% endif %}
+                                    {% set fileCount = item.attachments|length %}
+                                    {% if fileCount == 1 %}
+                                        {% set file = item.attachments|first %}
+                                        <a class="btn btn-secondary" href="{{ path(problem_attachment_path, params|merge({attachmentId:file.attachmentid})) }}"
+                                           title="{{ file.name }}" aria-label="Download {{ file.name }}">
+                                            <i class="fas fa-paperclip" aria-hidden="true"></i>
+                                        </a>
+                                    {% elseif fileCount > 1 %}
+                                        <div class="dropdown">
+                                            <button type="button" class="btn btn-secondary dropdown-toggle d-inline-flex align-items-center" data-bs-toggle="dropdown" aria-expanded="false"
+                                                    title="Attachments ({{ fileCount }})" aria-label="Attachments ({{ fileCount }})">
+                                                <i class="fas fa-paperclip" aria-hidden="true"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end">
+                                                {% for file in item.attachments %}
+                                                    <li><a class="dropdown-item"
+                                                           href="{{ path(problem_attachment_path, params|merge({attachmentId:file.attachmentid})) }}">{{ file.name }}</a></li>
+                                                {% endfor %}
+                                            </ul>
+                                        </div>
+                                    {% endif %}
+                                </div>
                             </div>
-
-                            {% if item.attachments|length > 0 %}
-                                <hr/>
-                                <ol class="text-center list-group list-group-flush">
-                                    {% for attachment in item.attachments %}
-                                        <li class="list-group-item">
-                                            <a class="btn btn-outline-secondary" role="button"
-                                               href="{{ path(problem_attachment_path, params|merge({attachmentId:attachment.attachmentid})) }}">
-                                                <i class="{{ attachment.type | fileTypeIcon }}"></i> {{ attachment.name }}
-                                            </a>
-                                        </li>
-                                    {% endfor %}
-                                </ol>
-                            {% endif %}
                         </div>
                     </div>
                 </div>

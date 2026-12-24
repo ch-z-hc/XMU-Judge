@@ -11,20 +11,39 @@
             <h1 class="h5 mb-3">{{ cp.shortname }}. {{ cp.problem.name }}</h1>
         {% endif %}
         <div class="xmu-source-tools">
-            <div class="xmu-history-meta">
-                <strong class="text-break">
-                    {% if selected.teamid in profileIds %}
-                        <a href="{{ path('public_team', {teamId:selected.teamid}) }}">{{ name }}</a>
-                    {% else %}
-                        {{ name }}
-                    {% endif %}
-                </strong>
-                <a href="{{ path('xmu_problemset_submission', {pid:cp.probid, submitId:selected.source_id, history:event.cid}) }}"
-                   target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ selected.source_id }}">#{{ selected.source_id }}</a>
-                <strong class="{{ selected.result == 'correct' ? 'text-success' : 'text-danger' }}">{{ verdicts[selected.result]|default(selected.result) }}</strong>
-                <span>{{ selected.language }}</span>
-                <span class="text-secondary text-nowrap">{{ selected.rel_time // 60 }} min</span>
-            </div>
+            <dl class="xmu-history-meta">
+                <div>
+                    <dt>选手</dt>
+                    <dd>
+                        <strong>
+                            {% if selected.teamid in profileIds %}
+                                <a href="{{ path('public_team', {teamId:selected.teamid}) }}">{{ name }}</a>
+                            {% else %}
+                                {{ name }}
+                            {% endif %}
+                        </strong>
+                    </dd>
+                </div>
+                <div>
+                    <dt>提交号</dt>
+                    <dd>
+                        <a href="{{ path('xmu_problemset_submission', {pid:cp.probid, submitId:selected.source_id, history:event.cid}) }}"
+                           target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ selected.source_id }}">#{{ selected.source_id }}</a>
+                    </dd>
+                </div>
+                <div>
+                    <dt>判定</dt>
+                    <dd><strong class="{{ selected.result == 'correct' ? 'text-success' : 'text-danger' }}">{{ verdicts[selected.result]|default(selected.result) }}</strong></dd>
+                </div>
+                <div>
+                    <dt>语言</dt>
+                    <dd>{{ selected.language }}</dd>
+                </div>
+                <div>
+                    <dt>赛时</dt>
+                    <dd>{{ selected.rel_time // 60 }} <span class="text-secondary">min</span></dd>
+                </div>
+            </dl>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-copy-source aria-label="复制源代码">
                 <i class="far fa-copy" aria-hidden="true"></i> <span aria-live="polite">复制</span>
             </button>
