@@ -822,16 +822,27 @@ def check(page, root, username, password):
         page.set_viewport_size({'width': width, 'height': 820})
         assert nav.evaluate('el => el.scrollWidth <= el.clientWidth'), width
         assert nav.locator('.xjury-bar-links > a, .xjury-bar-links > details > summary').evaluate_all(
-            'items => items.map(item => item.innerText.trim())') == ['比赛', '提交', '答疑', '榜单', '人员', '更多'], width
+            'items => items.map(item => item.innerText.trim())') == ['比赛', '答疑', '人员', '更多'], width
         assert nav.locator('.xjury-bar-links > *').evaluate_all('items => new Set(items.map(el => el.getBoundingClientRect().top)).size === 1'), width
     page.set_viewport_size({'width': 1920, 'height': 1080})
+    more_menu = nav.locator('.xjury-more-menu')
+    assert more_menu.locator('a.item').evaluate_all("links => links.slice(0,2).map(a => a.pathname)") == [
+        '/jury/submissions', '/jury/scoreboard']
     for label in ['提交', '答疑', '榜单']:
+        nested = label != '答疑'
+        if nested:
+            more_menu.locator('summary').press('Enter')
         link = nav.get_by_role('link', name=label, exact=True)
         target = link.get_attribute('href')
         link.press('Enter')
         page.wait_for_url(root + target)
-        assert nav.locator('.xjury-bar-links > a[aria-current="page"]').count() == 1
+        assert more_menu.evaluate("el => el.classList.contains('is-current')") == nested
+        if nested:
+            more_menu.locator('summary').press('Enter')
+            assert link.evaluate("el => el.classList.contains('active')")
         assert link.get_attribute('aria-current') == 'page'
+        if nested:
+            link.press('Escape')
         assert not page.locator('.xjury-title-tabs').count()
         assert page.locator('.xjury-content h1').first.inner_text() == label
         assert page.title() == label

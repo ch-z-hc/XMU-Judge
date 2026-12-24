@@ -5,20 +5,16 @@
 {% set onPeople = (route starts with 'jury_team' and route not in ['jury_team_categories','jury_team_category','jury_team_category_add','jury_team_category_edit','jury_team_affiliations','jury_team_affiliation','jury_team_affiliation_add','jury_team_affiliation_edit'])
     or (route starts with 'jury_user' and route != 'jury_generate_passwords')
     or route in ['xmu_members', 'jury_xmu_awards'] %}
-{% set onMore = jury and not (onContests or onLive or onPeople) %}
+{% set onMore = route == 'jury_scoreboard' or (jury and not (onContests or onQuestions or onPeople)) %}
 {% set needsContestScope = onLive or route in ['jury_balloons', 'jury_problemset', 'jury_judging_verifier'] or route starts with 'analysis_' %}
 
 <nav class="xjury-bar" aria-label="评委后台">
   <div class="xjury-bar-links">
     {% if jury %}
       <a href="{{ path('jury_index') }}"{% if onContests %} aria-current="{{ route == 'jury_index' ? 'page' : 'location' }}"{% endif %}>比赛</a>
-      <a href="{{ path('jury_submissions') }}"{% if onSubmissions %} aria-current="{{ route == 'jury_submissions' ? 'page' : 'location' }}"{% endif %}>提交</a>
     {% endif %}
     {% if answers %}
       <a href="{{ path('jury_clarifications') }}"{% if onQuestions %} aria-current="{{ route == 'jury_clarifications' ? 'page' : 'location' }}"{% endif %}>答疑</a>
-    {% endif %}
-    {% if jury or balloon %}
-      <a href="{{ path('jury_scoreboard') }}"{% if route == 'jury_scoreboard' %} aria-current="page"{% endif %}>榜单</a>
     {% endif %}
     {% if jury %}
       <details class="ui dropdown xmu-action-menu xjury-people-menu{{ onPeople ? ' is-current' }}">
@@ -27,17 +23,26 @@
           {{ peopleItems }}
         </div>
       </details>
+    {% elseif balloon %}
+      <a href="{{ path('jury_balloons') }}"{% if route == 'jury_balloons' %} aria-current="page"{% endif %}>气球发放</a>
+    {% endif %}
+    {% if jury or balloon %}
       <details class="ui dropdown xmu-action-menu xjury-more-menu{{ onMore ? ' is-current' }}">
         <summary>
           更多
           <i class="dropdown icon" aria-hidden="true"></i>
         </summary>
         <div class="menu xjury-more-panel">
-          {{ moreItems }}
+          {% if jury %}
+            <a class="item{{ onSubmissions ? ' active' }}" href="{{ path('jury_submissions') }}"{% if onSubmissions %} aria-current="{{ route == 'jury_submissions' ? 'page' : 'location' }}"{% endif %}>提交</a>
+          {% endif %}
+          <a class="item{{ route == 'jury_scoreboard' ? ' active' }}" href="{{ path('jury_scoreboard') }}"{% if route == 'jury_scoreboard' %} aria-current="page"{% endif %}>榜单</a>
+          {% if jury %}
+            <div class="divider"></div>
+            {{ moreItems }}
+          {% endif %}
         </div>
       </details>
-    {% elseif balloon %}
-      <a href="{{ path('jury_balloons') }}"{% if route == 'jury_balloons' %} aria-current="page"{% endif %}>气球发放</a>
     {% endif %}
   </div>
 

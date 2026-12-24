@@ -382,15 +382,20 @@ def check(page, root):
     assert search.get_attribute('placeholder') == '题号或题目名称'
     my_rows = page.locator('[data-xmu-prob-row][data-xmu-mine="1"]')
     if 0 < my_rows.count() < rows.count():
-        all_filter = page.locator('[data-xmu-prob-filter=all]')
+        assert not page.locator('[data-xmu-prob-filter=all]').count()
         mine_filter = page.locator('[data-xmu-prob-filter=mine]')
-        assert all_filter.locator('span').inner_text() == str(rows.count())
+        assert mine_filter.get_attribute('aria-pressed') == 'false'
         assert mine_filter.locator('span').inner_text() == str(my_rows.count())
         mine_filter.press('Space')
         assert mine_filter.get_attribute('aria-pressed') == 'true'
         assert page.locator('[data-xmu-prob-row]:visible').count() == my_rows.count()
-        all_filter.press('Enter')
-        assert all_filter.get_attribute('aria-pressed') == 'true'
+        owned = '#' + my_rows.first.get_attribute('data-xmu-prob-row')
+        search.fill(owned)
+        mine_filter.press('Enter')
+        assert mine_filter.get_attribute('aria-pressed') == 'false'
+        assert search.input_value() == owned
+        assert page.locator('[data-xmu-prob-row]:visible').count() == 1
+        search.fill('')
         assert page.locator('[data-xmu-prob-row]:visible').count() == rows.count()
     for width in [320, 360, 390, 430, 767, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})

@@ -600,7 +600,7 @@
             if (zipTab) zipTab.click();
         }
 
-        // 题库列表（YbtOJ/SYZOJ 模式）：显示/隐藏分类标签开关、全部/我的筛选与实时搜索。
+        // 题库标签、我的题目与实时搜索。
         const probRoot = document.querySelector('.xmu-problemset-page');
         if (probRoot) {
             const tagToggle = probRoot.querySelector('[data-xmu-show-tags]');
@@ -615,7 +615,7 @@
                     probRoot.classList.toggle('xmu-tags-hidden', !checked);
                 });
             }
-            const fBtns = [...probRoot.querySelectorAll('[data-xmu-prob-filter]')];
+            const mine = probRoot.querySelector('[data-xmu-prob-filter="mine"]');
             const search = probRoot.querySelector('[data-xmu-prob-search]');
             const rows = [...probRoot.querySelectorAll('[data-xmu-prob-row]')];
             const empty = probRoot.querySelector('[data-xmu-prob-empty]');
@@ -639,18 +639,14 @@
             };
 
             const selectMode = value => {
-                mode = fBtns.some(btn => btn.dataset.xmuProbFilter === value) ? value : 'all';
-                fBtns.forEach(btn => {
-                    const active = btn.dataset.xmuProbFilter === mode;
-                    btn.classList.toggle('active', active);
-                    btn.classList.toggle('is-active', active);
-                    btn.setAttribute('aria-pressed', String(active));
-                });
+                mode = mine && value === 'mine' ? 'mine' : 'all';
+                mine?.classList.toggle('primary', mode === 'mine');
+                mine?.setAttribute('aria-pressed', String(mode === 'mine'));
             };
-            fBtns.forEach(btn => btn.addEventListener('click', () => {
-                selectMode(btn.dataset.xmuProbFilter);
+            mine?.addEventListener('click', () => {
+                selectMode(mode === 'mine' ? 'all' : 'mine');
                 apply();
-            }));
+            });
 
             probRoot.querySelector('[data-xmu-clear-problems]')?.addEventListener('click', () => {
                 selectMode('all');

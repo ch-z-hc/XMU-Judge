@@ -1,46 +1,33 @@
 .xmu-problemset-page .ui.table[hidden] { display: none; }
-.xmu-problem-filters {
-    display: flex;
-    gap: 1.25rem;
-    margin-inline-start: .5rem;
-}
-.xmu-problem-filters button {
-    min-height: var(--xmu-control-height);
-    padding: 2px .25rem;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    color: #3e5164;
-    font: 500 1rem/1.4 var(--xmu-font);
-    white-space: nowrap;
-    cursor: pointer;
-}
-.xmu-problem-filters span {
-    font-size: .88em;
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-    color: #62748a;
-}
-.xmu-problem-filters button:hover { color: #11588f; }
-.xmu-problem-filters button[aria-pressed="true"] {
-    color: #1678c2;
-    font-weight: 700;
-    padding-bottom: 0;
-    border-bottom: 2px solid #2185d0;
-}
-.xmu-problem-filters [aria-pressed="true"] span { color: inherit; }
-.xmu-problem-filters button:focus-visible { outline: 2px solid #1769aa; outline-offset: 2px; }
-.xmu-problem-tools:not(:has(.xmu-problem-filters)) .ui.search.xmu-list-search {
+.xmu-problem-tools .ui.search.xmu-list-search {
     flex: 0 1 20rem;
     min-width: 0;
 }
-@media (max-width: 767.98px) {
-    .xmu-problem-filters { margin-inline-start: 0; gap: 1rem; }
-    .xmu-problem-tools:not(:has(.xmu-problem-filters)) .ui.search.xmu-list-search { flex: 1 1 10rem; }
+.xmu-problem-tools .ui.button[data-xmu-prob-filter] {
+    gap: .45rem;
+    padding-inline: 1rem;
 }
-@media (max-width: 379.98px) {
+.xmu-problem-tools [data-xmu-prob-filter] span {
+    font-size: .92em;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+@media (max-width: 767.98px) {
+    .xmu-problem-tools .ui.search.xmu-list-search { flex: 1 1 11rem; }
+}
+@media (max-width: 419.98px) {
+    .xmu-problem-tools { gap: .5rem; }
+    .xmu-problem-tools .ui.button[data-xmu-prob-filter] { padding-inline: .75rem; }
     .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button { padding-inline: .8rem !important; }
     .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button > i.icon { display: none; }
+}
+@media (max-width: 359.98px) {
+    .xmu-problem-tools .ui.button[data-xmu-prob-filter] { padding-inline: .5rem; }
+    .xmu-problem-tools:has([data-xmu-prob-filter]) .ui.search.xmu-list-search {
+        flex-basis: 8rem;
+        & .prompt { padding-inline: .45rem !important; }
+        & i.icon { display: none; }
+    }
 }
 .xmu-statement-body :not(.katex-mathml) > math {
     font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', math, serif;

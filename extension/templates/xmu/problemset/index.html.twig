@@ -13,10 +13,9 @@
         {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目'} only %}
       {% endif %}
       {% if mineCount > 0 and mineCount < totalCount %}
-        <div class="xmu-problem-filters" role="group" aria-label="筛选题目">
-          <button type="button" data-xmu-prob-filter="all" aria-pressed="true">全部 <span>{{ totalCount }}</span></button>
-          <button type="button" data-xmu-prob-filter="mine" aria-pressed="false">我的 <span>{{ mineCount }}</span></button>
-        </div>
+        <button type="button" class="ui small button" data-xmu-prob-filter="mine" aria-pressed="false">
+          我的 <span>{{ mineCount }}</span>
+        </button>
       {% endif %}
       {% if canAdd %}
         <div class="xmu-new-problem">

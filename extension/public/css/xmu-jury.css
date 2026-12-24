@@ -812,6 +812,9 @@ body:has(.xjury-shell) .modal .btn {
     padding: .35rem !important;
     background: #fff !important;
 }
+.xjury-bar-links .ui.dropdown.xjury-more-menu[open] > .menu {
+    max-height: min(24rem, var(--menu-space, 45vh));
+}
 .xjury-more-panel {
     min-width: 12.5rem !important;
     z-index: 40 !important;
@@ -917,7 +920,8 @@ body:has(.xjury-shell) .modal .btn {
     .xjury-bar-links { gap: 1rem; }
     .xjury-bar-links:has(.xjury-more-menu) {
         display: grid;
-        grid-template-columns: repeat(4, 1fr) repeat(2, 1.15fr);
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
         gap: 0;
     }
     .xjury-bar-links > a,
