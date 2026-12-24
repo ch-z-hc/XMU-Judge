@@ -206,37 +206,7 @@
     }
 }
 
-/* 不可展开的提交测试点摘要行（与 .xmu-case summary 对齐） */
-.xmu-case-locked .xmu-case-summary {
-    box-sizing: border-box;
-    display: grid;
-    grid-template-columns: 1fr 1.4fr 1fr 1fr;
-    gap: .5rem;
-    align-items: center;
-    min-height: 44px;
-    padding: .8rem .4rem;
-    font-variant-numeric: tabular-nums;
-    cursor: default;
-}
-
-.xmu-case-locked .xmu-case-summary > :first-child {
-    font-weight: 600;
-}
-
-@media (min-width: 768px) {
-    .xmu-case-locked .xmu-case-summary:has(> :nth-child(3):last-child) {
-        grid-template-columns: 1fr 1.4fr 1fr;
-    }
-}
-
 @media (max-width: 767.98px) {
-    .xmu-case-locked .xmu-case-summary {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-    }
-    .xmu-case-locked .xmu-case-summary span:nth-child(n+3) {
-        color: #596572;
-        font-size: .9rem;
-    }
     .xmu-contests [data-xmu-contest-row] .xmu-contest-locked {
         justify-content: flex-start;
     }

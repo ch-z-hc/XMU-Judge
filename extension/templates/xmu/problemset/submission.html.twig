@@ -3,7 +3,6 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/custom/xmu-contest-registration.css') }}">
 {% endblock %}
 {% block content %}
 {% set st = submission.result ? (xmu_verdicts[submission.result]|default({cls: 'unknown', label: submission.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
@@ -87,26 +86,44 @@
     {% endif %}
 
     {% if cases %}
-      <div class="xmu-case-tools">
-        <strong>测试点（{{ cases|length }}）</strong>
-        {% if canDownloadAll|default(false) %}
-          <a href="{{ path('xmu_problemset_testdata_download_zip', {pid:submission.probid}) }}" download>
-            <i class="download icon" aria-hidden="true"></i>下载全部数据
-          </a>
-        {% endif %}
+      <div class="xmu-case-grid xmu-case-tools">
+        <strong>测试点 ({{ cases|length }})</strong>
+        <strong>状态</strong>
+        <strong>用时</strong>
+        <div>
+          <strong>内存</strong>
+          {% if canDownloadAll|default(false) %}
+            <a href="{{ path('xmu_problemset_testdata_download_zip', {pid:submission.probid}) }}"
+               download title="下载全部数据" aria-label="下载全部数据">
+              <i class="download icon" aria-hidden="true"></i><span>下载全部数据</span>
+            </a>
+          {% endif %}
+        </div>
       </div>
+      {% set abbreviations = {correct:'AC', 'wrong-answer':'WA', 'no-output':'WA', 'run-error':'RE', timelimit:'TLE',
+          'memory-limit':'MLE', 'output-limit':'OLE', 'compiler-error':'CE'} %}
       {% for tc in cases %}
         {% set result = tc.runresult
           ? xmu_verdicts[tc.runresult]|default({cls:'unknown', label:tc.runresult, icon:'question'})
           : (submission.result ? {cls:'skipped', label:'未执行', icon:'ban'} : {cls:'waiting', label:'Pending', icon:'hourglass half'}) %}
-        {% if tc.can_view_data|default(false) %}
+        {% set canExpand = tc.can_view_data|default(false) %}
+        {% set short = tc.runresult ? abbreviations[tc.runresult]|default(result.label) : (submission.result ? '未执行' : '待判') %}
+        {% set summary %}
+          <span class="xmu-case-number">
+            {% if canExpand %}<i class="dropdown icon" aria-hidden="true"></i>{% endif %}
+            <span class="visually-hidden">测试点 </span>#{{ tc.ranknumber }}
+          </span>
+          <span class="status {{ result.cls }}" title="{{ result.label }}">
+            <i class="{{ result.icon }} icon" aria-hidden="true"></i>
+            <span class="xmu-case-label">{{ result.label }}</span>
+            <span class="xmu-case-short" aria-hidden="true">{{ short }}</span>
+          </span>
+          <span><span class="visually-hidden">用时 </span>{{ tc.runtime is null ? '—' : (tc.runtime * 1000)|round ~ ' ms' }}</span>
+          <span><span class="visually-hidden">内存 </span>{{ tc.memory is null ? '—' : tc.memory ~ ' KiB' }}</span>
+        {% endset %}
+        {% if canExpand %}
           <details class="xmu-case">
-            <summary>
-              <span><i class="dropdown icon" aria-hidden="true"></i>测试点 #{{ tc.ranknumber }}</span>
-              <span class="status {{ result.cls }}"><i class="{{ result.icon }} icon" aria-hidden="true"></i>{{ result.label }}</span>
-              {% if tc.runtime is not null %}<span>用时 {{ (tc.runtime * 1000)|round }} ms</span>{% endif %}
-              {% if tc.memory is not null %}<span>内存 {{ tc.memory }} KiB</span>{% endif %}
-            </summary>
+            <summary class="xmu-case-grid">{{ summary }}</summary>
             <div class="xmu-case-body">
               {% for part, label in {in:'输入文件', out:'答案文件'} %}
                 {% set filename = tc[part ~ '_name'] %}
@@ -127,12 +144,7 @@
           </details>
         {% else %}
           <div class="xmu-case xmu-case-locked">
-            <div class="xmu-case-summary">
-              <span>测试点 #{{ tc.ranknumber }}</span>
-              <span class="status {{ result.cls }}"><i class="{{ result.icon }} icon" aria-hidden="true"></i>{{ result.label }}</span>
-              {% if tc.runtime is not null %}<span>用时 {{ (tc.runtime * 1000)|round }} ms</span>{% endif %}
-              {% if tc.memory is not null %}<span>内存 {{ tc.memory }} KiB</span>{% endif %}
-            </div>
+            <div class="xmu-case-grid xmu-case-summary">{{ summary }}</div>
           </div>
         {% endif %}
       {% endfor %}
