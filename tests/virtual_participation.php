@@ -35,6 +35,7 @@ foreach ([
     'contestteam', 'contestteamcategory', 'rankcache', 'scorecache',
     'submission', 'judging', 'xmu_upsolve', 'xmu_contest_registration',
     'xmu_virtual_participation', 'xmu_virtual_submission',
+    'xmu_history_player', 'xmu_history_submission', 'xmu_person', 'user',
 ] as $table) {
     $conn->executeStatement("CREATE TEMPORARY TABLE tmp_schema_$table LIKE $table");
     $conn->executeStatement("CREATE TEMPORARY TABLE $table LIKE tmp_schema_$table");
@@ -280,4 +281,43 @@ assertOk(isset($boardAfterEmpty['xmuStars'][102]), '已有提交且已结束的�
 $vpRetry = $virtual->create($contest, $uFresh, $afterEmptyEnd + 60, $afterEmptyEnd);
 assertOk($vpRetry['vpid'] > $vpEmpty['vpid'], '自动视为未参加后应能成功再次创建虚拟参赛');
 
-echo "虚拟参赛资格、预约取消、并发时间模拟榜单、打星名次和空场重置检查全部通过。\n";
+// 7. 历史赛果来自独立的时间轴，学号匹配只影响显示名。
+$conn->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 50');
+$conn->executeStatement('UPDATE submission SET valid = 0 WHERE cid = 50 AND teamid = 101');
+$contest->setFreezetime((string)($cStart + 14400))->setUnfreezetime((string)$cEnd);
+$conn->insert('xmu_history_player', ['cid' => 50, 'slot' => 1, 'student_number' => 'test0071', 'display_order' => 1]);
+foreach ([
+    [501, 301, 'compiler-error'], [501, 461, 'correct'], [501, 462, 'wrong-answer'],
+    [502, 14400, 'wrong-answer'], [502, 14450, 'correct'],
+] as $index => [$pid, $t, $res]) {
+    $conn->insert('xmu_history_submission', [
+        'cid' => 50, 'slot' => 1, 'source_id' => $index + 1,
+        'probid' => $pid, 'rel_time' => $t, 'result' => $res,
+    ]);
+}
+$replay = static fn(?float $limit) =>
+    $boards->getPracticeScoreboard($contest, $virtual, $limit, $now, 103)['scoreboard'];
+$early = $replay(300.99);
+assertOk($early->getScores()[-1]->team->getName() === '0071' &&
+    !$early->getMatrix()[-1][501]->numSubmissions, '未注册的选手只显示学号末 4 位，禁止显示未来提交');
+$conn->insert('user', ['userid' => 207, 'username' => 'registered', 'name' => 'Alias']);
+$conn->insert('xmu_person', ['userid' => 207, 'student_number' => 'test0071',
+    'college' => '测试学院', 'full_name' => '测试选手', 'gender' => '其他']);
+$wrong = $replay(301)->getMatrix()[-1][501];
+assertOk($wrong->numSubmissions === 1 && !$wrong->isCorrect, '历史赛的编译错误计入尝试');
+$ac = $replay(461);
+assertOk($ac->getScores()[-1]->team->getName() === 'registered' &&
+    $ac->getScores()[-1]->totalTime === 1661 && $ac->getMatrix()[-1][501]->isFirst,
+    '动态匹配用户名，精确到秒计分，打星队不抢首解');
+assertOk($ac->getScores()[104]->totalTime === 360 && $ac->getScores()[-1]->rank === 1,
+    '同场打星选手按秒计分且不影响原排名');
+$frozen = $replay(14450);
+assertOk($frozen->getMatrix()[-1][502]->numSubmissionsPending === 2 &&
+    $frozen->getScores()[-1]->numPoints === 1, '封榜后对他人只显示待定次数');
+$end = $replay(null);
+assertOk($end->getScores()[-1]->numPoints === 2 && $end->getScores()[-1]->totalTime === 17311 &&
+    $end->getMatrix()[-1][501]->numSubmissions === 2 && $end->getMatrix()[-1][502]->isFirst,
+    '终榜解冻，忽略通过后的重复提交');
+assertOk((int)$conn->fetchOne('SELECT COUNT(*) FROM rankcache') === 2, '历史回放不写正式排名缓存');
+
+echo "虚拟参赛、报名、时间轴、打星、封榜、终榜及空场重置检查全部通过。\n";

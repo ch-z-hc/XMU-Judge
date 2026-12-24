@@ -25,7 +25,7 @@ FILES = (
     'scripts/email.sql', 'scripts/configure-mail.py', 'tests/email_accounts.py',
     'scripts/rating.sql', 'scripts/flags.sql', 'scripts/display.sql',
     'scripts/feedback.sql', 'tests/feedback.py',
-    'scripts/members.sql', 'scripts/practice.sql', 'scripts/authors.sql', 'scripts/divisions.sql',
+    'scripts/members.sql', 'scripts/practice.sql', 'scripts/virtual_participation.sql', 'tests/virtual_participation.php', 'scripts/authors.sql', 'scripts/divisions.sql',
     'tests/rating.php', 'tests/images.php', 'tests/preview.py', 'tests/preflight.php', 'tests/problems.py', 'tests/jury.py',
     'extension/src/Controller/XmuProblemsetController.php',
     'extension/templates/xmu/problemset/show.html.twig',

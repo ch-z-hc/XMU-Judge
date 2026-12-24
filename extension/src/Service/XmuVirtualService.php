@@ -11,6 +11,8 @@ use DomainException;
 
 final class XmuVirtualService
 {
+    public const HISTORY_PENALTY = 20;
+
     public function __construct(
         private readonly Connection $db,
         private readonly XmuPractice $practice,
@@ -250,38 +252,69 @@ final class XmuVirtualService
     }
 
     /**
-     * 按比赛相对时间回放提交。只构造本次请求的 DOMjudge 缓存对象，不写入正式成绩。
-     * 终榜直接沿用正式缓存，只需要回放打星队。
-     *
+     * 旧站账号只用于匹配显示名。负数是请求内的榜单行号，不关联真实队伍或参赛资格。
+     * @return array<int, Team>
+     */
+    public function historicalTeams(Contest $contest): array
+    {
+        $rows = $this->db->fetchAllAssociative(
+            'SELECT h.slot, COALESCE(u.username, RIGHT(h.student_number, 4)) AS name
+               FROM xmu_history_player h
+               LEFT JOIN xmu_person p ON p.student_number = h.student_number
+               LEFT JOIN user u ON u.userid = p.userid AND u.enabled = 1
+              WHERE h.cid = ? ORDER BY h.display_order', [$contest->getCid()]
+        );
+        $teams = [];
+        foreach ($rows as $row) {
+            $id = -(int)$row['slot'];
+            $teams[$id] = (new Team())->setTeamid($id)->setName($row['name'])
+                ->setCategory($contest->getTeamCategories()->first());
+        }
+        return $teams;
+    }
+
+    /**
+     * 按相对时间重建榜单，结果只在本次请求内有效。历史赛的正式队与打星队采用同一计分规则。
      * @param array<int, Team> $teams
      * @param array<int, true> $stars
      * @return array{list<ScoreCache>, array<int, RankCache>}
      */
     public function replayScores(
-        Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now
+        Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now,
+        bool $history = false, ?int $viewer = null
     ): array {
         $cid = $contest->getCid();
         $duration = (float)$contest->getEndtime() - (float)$contest->getStarttime();
         $limit = min($duration, max(0.0, $elapsedLimit ?? $duration));
         $problems = $this->practice->problems($contest);
-        $penalty = (int)$this->config->get('penalty_time');
-        $compilePenalty = (bool)$this->config->get('compile_penalty');
-        $seconds = (bool)$this->config->get('score_in_seconds');
+        $penalty = $history ? self::HISTORY_PENALTY : (int)$this->config->get('penalty_time');
+        $compilePenalty = $history || (bool)$this->config->get('compile_penalty');
+        $seconds = $history || (bool)$this->config->get('score_in_seconds');
+        $freeze = null;
+        if ($history && $limit < $duration && $contest->getFreezetime() !== null) {
+            $freeze = $contest->getFreezetime() - $contest->getStarttime();
+        }
 
         $events = [];
-        if ($elapsedLimit !== null) {
-            $events[] = $this->db->iterateAssociative(
-                'SELECT s.teamid, s.probid, s.submittime - c.starttime AS rel_time, j.result, 0 AS starred
-                   FROM submission s
-                   JOIN contest c ON c.cid = s.cid
-                   LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
-                   LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
-                  WHERE s.cid = ? AND s.valid = 1 AND u.submitid IS NULL
-                    AND s.submittime >= c.starttime AND s.submittime < c.endtime
-                    AND s.submittime - c.starttime <= ?
-                  ORDER BY s.submittime, s.submitid',
-                [$cid, $limit]
-            );
+        if ($elapsedLimit !== null || $history) {
+            $sql = 'SELECT s.teamid, s.probid, s.submittime - c.starttime AS rel_time, j.result,
+                           0 AS starred, s.submitid AS event_id
+                      FROM submission s
+                      JOIN contest c ON c.cid = s.cid
+                      LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
+                      LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
+                     WHERE s.cid = ? AND s.valid = 1 AND u.submitid IS NULL
+                       AND s.submittime >= c.starttime AND s.submittime < c.endtime
+                       AND s.submittime - c.starttime <= ?';
+            $params = [$cid, $limit];
+            if ($history) {
+                $sql .= ' UNION ALL
+                    SELECT -CAST(slot AS SIGNED), probid, rel_time, result, 0, source_id
+                      FROM xmu_history_submission
+                     WHERE cid = ? AND rel_time < ? AND rel_time <= ?';
+                array_push($params, $cid, $duration, $limit);
+            }
+            $events[] = $this->db->iterateAssociative($sql . ' ORDER BY rel_time, event_id', $params);
         }
         if ($stars) {
             $events[] = $this->db->iterateAssociative(
@@ -314,7 +347,8 @@ final class XmuVirtualService
                 if ($cell->getIsCorrectRestricted()) {
                     continue;
                 }
-                if (!$result) {
+                // 封榜期间看得到别人的提交次数，看不到判定。自己的打星成绩照常更新。
+                if (!$result || ($freeze !== null && $tid !== $viewer && $sub['rel_time'] >= $freeze)) {
                     $cell->setPendingRestricted($cell->getPendingRestricted() + 1);
                     continue;
                 }

@@ -48,9 +48,12 @@ final class XmuScoreboardService extends ScoreboardService
     public function getPracticeTwigData(
         Contest $contest, XmuVirtualService $virtual, ?int $teamId, ?float $elapsedLimit = null, ?float $now = null
     ): array {
-        $data = $this->getPracticeScoreboard($contest, $virtual, $elapsedLimit, $now);
+        $data = $this->getPracticeScoreboard($contest, $virtual, $elapsedLimit, $now, $teamId);
         $data += $this->getScoreboardTwigData(null, null, '', false, false, false, $contest, $data['scoreboard']);
         unset($data['refresh']);
+        if (!empty($data['xmuHistory'])) {
+            $data['showPending'] = true;
+        }
         // 归档赛只有一个组别，不能使用全站组别筛选。
         $data['filterValues'] = ['categories' => [], 'affiliations' => [], 'countries' => []];
         return $data + [
@@ -62,18 +65,21 @@ final class XmuScoreboardService extends ScoreboardService
     /**
      * 赛后与虚拟赛共用原生榜单。正式赛、评委端和积分榜仍走 getScoreboard()。
      *
-     * @return array{scoreboard: Scoreboard, xmuStars: array<int, true>}
+     * @return array{scoreboard: Scoreboard, xmuStars: array<int, true>, xmuHistory?: bool}
      */
     public function getPracticeScoreboard(
-        Contest $contest, XmuVirtualService $virtual, ?float $elapsedLimit = null, ?float $now = null
+        Contest $contest, XmuVirtualService $virtual, ?float $elapsedLimit = null, ?float $now = null,
+        ?int $viewer = null
     ): array {
         $now ??= Utils::now();
         $stars = $virtual->starredTeams($contest->getCid(), $now);
-        if (!$stars && $elapsedLimit === null) {
+        $historicalTeams = $virtual->historicalTeams($contest);
+        $history = (bool)$historicalTeams;
+        if (!$stars && !$history && $elapsedLimit === null) {
             return ['scoreboard' => $this->getScoreboard($contest), 'xmuStars' => []];
         }
 
-        $teams = $this->getTeamsInOrder($contest, restricted: true);
+        $teams = $historicalTeams + $this->getTeamsInOrder($contest, restricted: true);
         if ($stars) {
             $participants = $this->em->createQueryBuilder()
                 ->select('t, tc, ta')->from(Team::class, 't', 't.teamid')
@@ -84,8 +90,8 @@ final class XmuScoreboardService extends ScoreboardService
             $stars = array_intersect_key($stars, $participants);
         }
 
-        [$cells, $ranks] = $virtual->replayScores($contest, $teams, $stars, $elapsedLimit, $now);
-        if ($elapsedLimit === null) {
+        [$cells, $ranks] = $virtual->replayScores($contest, $teams, $stars, $elapsedLimit, $now, $history, $viewer);
+        if (!$history && $elapsedLimit === null) {
             foreach ($this->getScorecache($contest) as $cell) {
                 if (!isset($stars[$cell->getTeam()->getTeamid()])) {
                     $cells[] = $cell;
@@ -103,13 +109,22 @@ final class XmuScoreboardService extends ScoreboardService
         foreach ($teams as $id => $team) {
             $keys[$id] = isset($ranks[$id]) ? $ranks[$id]->getSortKeyRestricted() : '.';
         }
-        uksort($teams, static fn(int $a, int $b) =>
-            strcmp($keys[$b], $keys[$a]) ?: strnatcasecmp($teams[$a]->getEffectiveName(), $teams[$b]->getEffectiveName())
-        );
+        uksort($teams, static function (int $a, int $b) use ($keys, $teams, $elapsedLimit): int {
+            $order = strcmp($keys[$b], $keys[$a]);
+            if ($order !== 0) {
+                return $order;
+            }
+            // 终榜并列的历史选手保留原榜顺序。回放时按当前名字排序，避免透露最终顺序。
+            if ($elapsedLimit === null && ($a < 0 || $b < 0)) {
+                return ($b < 0) <=> ($a < 0);
+            }
+            return strnatcasecmp($teams[$a]->getEffectiveName(), $teams[$b]->getEffectiveName());
+        });
         $board = new Scoreboard(
             $contest, $teams, $this->getCategories(false), $this->getProblems($contest),
             $cells, $ranks, new FreezeData($contest), false,
-            (int)$this->config->get('penalty_time'), (bool)$this->config->get('score_in_seconds')
+            $history ? XmuVirtualService::HISTORY_PENALTY : (int)$this->config->get('penalty_time'),
+            $history || (bool)$this->config->get('score_in_seconds')
         );
 
         // 没有正式队时保留 DOMjudge 的自然名次，避免所有打星队都显示为 *1。
@@ -131,6 +146,6 @@ final class XmuScoreboardService extends ScoreboardService
                 ++$ahead;
             }
         }
-        return ['scoreboard' => $board, 'xmuStars' => $stars];
+        return ['scoreboard' => $board, 'xmuStars' => $stars, 'xmuHistory' => $history];
     }
 }

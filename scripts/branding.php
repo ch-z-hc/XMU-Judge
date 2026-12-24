@@ -29,7 +29,7 @@ foreach ([12, 8] as $spaces) {
 {% if showFlags %}
     <td class="scoreaf cl{{ colorClass }}">
         {% include 'xmu/partials/board_image.html.twig' with {
-            id: score.team.teamid, name: score.team.effectiveName, linked: xmuBoard and not static
+            id: score.team.teamid, name: score.team.effectiveName, linked: xmuBoard and not static and score.team.teamid > 0
         } %}
     </td>
 {% endif %}
@@ -265,6 +265,8 @@ TWIG,
         '>Login</a>.' => '>登录</a>',
     ],
     'partials/scoreboard' => [
+        '{% if current_contest.finalizetime is empty %}' =>
+            '{% if current_contest.finalizetime is empty and not xmuHistory|default(false) %}',
         '{% elseif scoreboard.freezeData.showFinal(jury) %}' => <<<'TWIG'
 {% elseif vp is defined and stage == 'live' %}
                         {{ vp.starttime | printelapsedminutes(nowTs) }}
@@ -299,6 +301,9 @@ TWIG,
         '    </p>' => '    </p>{% endif %}',
     ],
     'partials/scoreboard_table' => $flagCells + [
+        '{% set totalTime = score.totalTime %}' =>
+            '{% set totalTime = xmuHistory|default(false) ? (score.totalTime | scoreTime) : score.totalTime %}',
+        '{% if extra is not null %}' => '{% if extra is not null and score.team.teamid > 0 %}',
         "{% set medalColor = '' %}" => <<<'TWIG'
 {% set xmuStar = xmuStars[score.team.teamid] is defined %}
         {% set medalColor = '' %}
@@ -337,14 +342,14 @@ TWIG,
 {% set showFlags = scores is not empty %}
 TWIG,
         'desktop-scoreboard center' => 'desktop-scoreboard center {{ xmuBoard ? "xmu-board" }}',
-        'mobile-scoreboard center' => 'mobile-scoreboard center {{ xmuBoard ? "xmu-board" }}',
+        'mobile-scoreboard center' => 'mobile-scoreboard center {{ xmuBoard ? "xmu-board" }}{{ xmuHistory|default(false) ? " xmu-history" }}',
         "{% set link = path('team_problem_statement', {probId: problem.probid}) %}" => <<<'TWIG'
 {% set link = xmuArchive|default(false)
                                 ? path(vp is defined ? 'xmu_virtual_problem' : 'xmu_after_statement', {cid: contest.cid, pid: problem.probid})
                                 : path('xmu_team_problem', {cid: contest.cid, pid: problem.probid}) %}
 TWIG,
         "path('team_team', {teamId: score.team.teamid})" =>
-            "path(xmuArchive|default(false) ? 'public_team' : 'team_team', {teamId: score.team.teamid})",
+            "score.team.teamid < 0 ? null : path(xmuArchive|default(false) ? 'public_team' : 'team_team', {teamId: score.team.teamid})",
         "{% if numSubmissions != '0' %}" => <<<'TWIG'
 {% set upsolvedAt = matrixItem.isCorrect ? null : xmuUpsolves[score.team.teamid][problem.probid]|default(null) %}
                         {% set codeId = matrixItem.isCorrect or upsolvedAt is not null
@@ -473,7 +478,7 @@ foreach ($changes as $view => $replacements) {
             'data-delete class="btn btn-danger"', '<div class="form-floating">', '<div class="col">', '<th>Compare script</th>' => 2,
             "{% set medalColor = '' %}", 'score.team | medalType(contest, scoreboard)',
             '{% elseif previousTeam is null or scoreboard.scores[previousTeam.teamid].rank != score.rank %}',
-            '{% set previousTeam = score.team %}' => 2,
+            '{% set previousTeam = score.team %}', '{% if extra is not null %}', '{% set totalTime = score.totalTime %}' => 2,
             ' title="rank"', ' title="{{ score.team.effectiveName }}"' => 2,
             '>rank</th>' => 2,
             '>score</th>' => 3,

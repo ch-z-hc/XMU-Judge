@@ -27,3 +27,29 @@ CREATE TABLE IF NOT EXISTS xmu_virtual_submission (
     CONSTRAINT fk_xmu_vs_submission FOREIGN KEY (submitid) REFERENCES submission (submitid) ON DELETE CASCADE,
     CONSTRAINT fk_xmu_vs_vp FOREIGN KEY (vpid) REFERENCES xmu_virtual_participation (vpid) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- 外站个人赛的回放只记录相对时间和判定，不创建可登录的队伍或待评测任务。
+CREATE TABLE IF NOT EXISTS xmu_history_player (
+    cid INT UNSIGNED NOT NULL,
+    slot INT UNSIGNED NOT NULL,
+    student_number VARCHAR(32) CHARACTER SET ascii NOT NULL,
+    display_order INT UNSIGNED NOT NULL,
+    PRIMARY KEY (cid, slot),
+    UNIQUE KEY history_number (cid, student_number),
+    UNIQUE KEY history_order (cid, display_order),
+    CONSTRAINT history_contest FOREIGN KEY (cid) REFERENCES contest (cid) ON DELETE CASCADE,
+    CHECK (slot > 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS xmu_history_submission (
+    cid INT UNSIGNED NOT NULL,
+    source_id INT UNSIGNED NOT NULL,
+    slot INT UNSIGNED NOT NULL,
+    probid INT UNSIGNED NOT NULL,
+    rel_time INT UNSIGNED NOT NULL,
+    result VARCHAR(32) CHARACTER SET ascii NOT NULL,
+    PRIMARY KEY (cid, source_id),
+    KEY history_time (cid, rel_time, source_id),
+    CONSTRAINT history_participant FOREIGN KEY (cid, slot) REFERENCES xmu_history_player (cid, slot) ON DELETE CASCADE,
+    CONSTRAINT history_problem FOREIGN KEY (cid, probid) REFERENCES contestproblem (cid, probid) ON DELETE CASCADE
+) ENGINE=InnoDB;

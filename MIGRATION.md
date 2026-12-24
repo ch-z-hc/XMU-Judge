@@ -22,6 +22,7 @@ mariadb -u xmu_admin -p domjudge < scripts/members.sql
 mariadb -u xmu_admin -p domjudge < scripts/email.sql
 mariadb -u xmu_admin -p domjudge < scripts/sessions.sql
 mariadb -u xmu_admin -p domjudge < scripts/practice.sql
+mariadb -u xmu_admin -p domjudge < scripts/virtual_participation.sql
 mariadb -u xmu_admin -p domjudge < scripts/authors.sql
 mariadb -u xmu_admin -p domjudge < scripts/qoj.sql
 mariadb -u xmu_admin -p domjudge < scripts/divisions.sql
@@ -31,6 +32,10 @@ mariadb -u xmu_admin -p domjudge < scripts/virtual_participation.sql
 ```
 
 `contest_registration.sql` 建立比赛报名表 `xmu_contest_registration`；`virtual_participation.sql` 建立虚拟参赛记录表 `xmu_virtual_participation` 和虚拟提交表 `xmu_virtual_submission`。
+
+`virtual_participation.sql` 同时创建虚拟参赛与历史赛果表。已有实例也需执行。迁移带外站回放的个人赛时，一起备份 `xmu_history_player` 和 `xmu_history_submission`，按目标比赛和题目映射 `cid`、`probid`。保留原站提交编号、相对秒数、判定及通过后的提交。学号仅用来匹配个人资料，未匹配时榜单只展示末 4 位。备份和导入文件不得放入仓库或公开目录。
+
+历史回放按原始秒数计分和排序，榜单沿用站内分钟显示。错一次加 20 分钟，编译错误也计入尝试。虚拟参赛按已过时间显示，封榜后其他人的新提交显示为待定，比赛结束解冻。校验时对照原榜的通过数、罚时、首解、逐题尝试数，以及封榜前后和结束时的榜单。回放数据独立于评测队列、正式提交和积分。
 
 `feedback.sql` 新建反馈、消息和图片表。反馈按登录账号保存，只有本人和管理员能查看，删除账号会级联删除该账号发起的反馈。备份中含有反馈内容和截图，请限制访问权限。每条消息最多附 4 张图片，每张不超过 8 MB。升级后用测试账号从首页进入「Bug 反馈」，粘贴截图并按回车发送，再用管理员账号从评委后台进入「Bug 反馈」回复。换一个浏览器登录原账号，检查新回复和图片。
 

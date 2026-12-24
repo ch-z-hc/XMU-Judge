@@ -50,3 +50,8 @@
     border-radius: 3px;
     font-variant-numeric: tabular-nums;
 }
+/* 历史选手可能只显示四位尾号，给手机题格保留足够的点击宽度。 */
+.mobile-scoreboard.xmu-history { width: 100%; max-width: 36rem; }
+.mobile-scoreboard.xmu-history .xmu-grid {
+    grid-template-columns: repeat(clamp(1, var(--problem-count), 6), minmax(0, 1fr));
+}
