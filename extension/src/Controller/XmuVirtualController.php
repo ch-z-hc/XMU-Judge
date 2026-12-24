@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, User};
-use App\Service\{ConfigurationService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
+use App\Service\{ConfigurationService, XmuContestRegistration, XmuHistory, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use App\Utils\Utils;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -22,6 +22,7 @@ final class XmuVirtualController extends AbstractController
     public function __construct(
         private readonly XmuPractice $practice,
         private readonly XmuVirtualService $virtual,
+        private readonly XmuHistory $history,
         private readonly XmuScoreboardService $boards,
         private readonly XmuContestRegistration $registration,
         private readonly ConfigurationService $config,
@@ -183,6 +184,9 @@ final class XmuVirtualController extends AbstractController
                 $data += $this->boards->getPracticeTwigData(
                     $contest, $this->virtual, $teamId, $stage === 'finished' ? null : $elapsed, $now
                 );
+                if ($tab === 'board' && $stage === 'finished' && !empty($data['xmuHistory'])) {
+                    $data['historyLinks'] = $this->history->links($contest);
+                }
                 if ($tab === 'records') {
                     $data['submissions'] = $this->virtual->submissionsForVirtual($vp['vpid']);
                 }

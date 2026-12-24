@@ -29,8 +29,9 @@
         {% set label = upsolvedAt is not null
             ? problem.shortname ~ ' 题' ~ description
             : 'Problem ' ~ problem.shortname ~ ', ' ~ description %}
-        {% set codeId = item.isCorrect or upsolvedAt is not null
-            ? xmuCodes[score.team.teamid][problem.probid][item.isCorrect ? 0 : 1]|default(null) : null %}
+        {% set historyId = historyLinks[score.team.teamid][problem.probid]|default(null) %}
+        {% set codeId = historyId ?? (item.isCorrect or upsolvedAt is not null
+            ? xmuCodes[score.team.teamid][problem.probid][item.isCorrect ? 0 : 1]|default(null) : null) %}
         {% if status == 'score_neutral' %}
             <span class="{{ status }}" aria-label="{{ label }}">{{ problem.shortname }}</span>
         {% elseif xmuHome %}
@@ -38,7 +39,7 @@
                     data-xmu-attempts="{{ problem.probid }}">{{ problem.shortname }}</button>
         {% elseif codeId %}
             <a class="{{ status }}" data-ajax-modal data-xmu-code title="{{ label }}" aria-label="查看提交 #{{ codeId }} 的代码（{{ label }}）"
-               href="{{ path('xmu_after_code', {cid:contest.cid, pid:problem.probid, submitId:codeId}) }}">{{ problem.shortname }}</a>
+               href="{{ path(historyId ? 'xmu_after_history' : 'xmu_after_code', {cid:contest.cid, pid:problem.probid, submitId:codeId}) }}">{{ problem.shortname }}</a>
         {% elseif public and upsolvedAt is null %}
             <button class="{{ status }}" type="button" title="{{ label }}" aria-label="{{ label }}"
                     data-submissions-url="{{ static ? path('public_submissions_data') : path('public_submissions_data_cell', {teamId: score.team.externalid, problemId: problem.externalId}) }}"

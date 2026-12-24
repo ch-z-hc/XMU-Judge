@@ -1,6 +1,10 @@
 /* Native DOMjudge style_domjudge.css handles all scoreboard styling. Only XMU-specific upsolve & mobile grid helpers live here. */
 .scoreboard { font-variant-numeric: tabular-nums; }
 .scoreboard .scoreheader th { padding-left: .45rem; padding-right: .45rem; }
+/* 横向滚动容器内的表头相对表格定位，沿用导航栏偏移量会盖住首行。 */
+@media (min-width: 768px) and (max-width: 1199.98px) {
+    .table-responsive-xl .xmu-board .scoreheader th { top: 0 !important; }
+}
 .scoreboard td:has(.submcorrect) { white-space: nowrap; padding-left: .35rem; padding-right: .35rem; }
 .score_upsolved { background: #e4dcff; color: #3b0764; }
 .xmu-board td.score_cell > a > div,

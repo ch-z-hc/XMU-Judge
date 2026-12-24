@@ -8,8 +8,8 @@ cd "${1:?请指定 DOMserver 的 webapp 目录}"
     exit 1
 }
 history_schema="SELECT 'xmu_history_ready' AS status FROM information_schema.tables
-    WHERE table_schema = DATABASE() AND table_name IN ('xmu_history_player', 'xmu_history_submission')
-    HAVING COUNT(*) = 2"
+    WHERE table_schema = DATABASE() AND table_name IN ('xmu_history_player', 'xmu_history_submission', 'xmu_history_detail')
+    HAVING COUNT(*) = 3"
 if ! php bin/console doctrine:query:sql "$history_schema" | grep -q 'xmu_history_ready'; then
     echo '请先按 MIGRATION.md 执行 scripts/virtual_participation.sql。' >&2
     exit 1

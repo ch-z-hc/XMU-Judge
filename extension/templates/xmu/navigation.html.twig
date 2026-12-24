@@ -3,7 +3,7 @@
 {% set member = is_granted('ROLE_TEAM') ? app.user.team : null %}
 {% set jury = is_granted('ROLE_JURY') %}
 {% set juryArea = juryArea|default(false) %}
-{% set training = route in ['xmu_after_view','xmu_after_statement','xmu_after_form','xmu_after_submission','xmu_after_code','xmu_team_source'] and event is defined %}
+{% set training = route in ['xmu_after_view','xmu_after_statement','xmu_after_form','xmu_after_submission','xmu_after_code','xmu_after_history','xmu_team_source'] and event is defined %}
 {% if training %}{% set activeContest = event %}{% endif %}
 {% set managing = route starts with 'xmu_manage_' %}
 {% set managingContest = managing and contest is defined and contest and contest.cid %}

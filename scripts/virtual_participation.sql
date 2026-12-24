@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS xmu_virtual_submission (
     CONSTRAINT fk_xmu_vs_vp FOREIGN KEY (vpid) REFERENCES xmu_virtual_participation (vpid) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 外站个人赛的回放只记录相对时间和判定，不创建可登录的队伍或待评测任务。
+-- 外站个人赛按相对时间和判定回放，不创建可登录的队伍或待评测任务。
 CREATE TABLE IF NOT EXISTS xmu_history_player (
     cid INT UNSIGNED NOT NULL,
     slot INT UNSIGNED NOT NULL,
@@ -53,3 +53,19 @@ CREATE TABLE IF NOT EXISTS xmu_history_submission (
     CONSTRAINT history_participant FOREIGN KEY (cid, slot) REFERENCES xmu_history_player (cid, slot) ON DELETE CASCADE,
     CONSTRAINT history_problem FOREIGN KEY (cid, probid) REFERENCES contestproblem (cid, probid) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- 源码只在赛后按提交读取，不参与榜单回放或评测。
+CREATE TABLE IF NOT EXISTS xmu_history_detail (
+    cid INT UNSIGNED NOT NULL,
+    source_id INT UNSIGNED NOT NULL,
+    language VARCHAR(64) NOT NULL,
+    sourcecode MEDIUMBLOB NOT NULL,
+    score TINYINT UNSIGNED NOT NULL,
+    time_ms INT UNSIGNED DEFAULT NULL,
+    memory_kib INT UNSIGNED DEFAULT NULL,
+    diagnostics MEDIUMTEXT DEFAULT NULL,
+    tests JSON NOT NULL,
+    PRIMARY KEY (cid, source_id),
+    CONSTRAINT history_detail_submission FOREIGN KEY (cid, source_id)
+        REFERENCES xmu_history_submission (cid, source_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

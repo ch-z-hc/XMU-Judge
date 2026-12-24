@@ -4,7 +4,7 @@ namespace App\Controller;
 
 use App\Entity\{Clarification, Contest, User};
 use App\EventListener\XmuSubmissionAccessListener;
-use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
+use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -19,6 +19,7 @@ final class XmuPracticeController extends AbstractController
         private readonly XmuPractice $practice,
         private readonly XmuContestRegistration $registration,
         private readonly XmuVirtualService $virtual,
+        private readonly XmuHistory $history,
         private readonly XmuScoreboardService $boards,
         private readonly Connection $db,
         private readonly EntityManagerInterface $em,
@@ -80,6 +81,9 @@ final class XmuPracticeController extends AbstractController
         ];
         if ($tab === 'board') {
             $data += $this->boards->getPracticeTwigData($contest, $this->virtual, $teamId);
+            if (!empty($data['xmuHistory'])) {
+                $data['historyLinks'] = $this->history->links($contest);
+            }
             if ($data['showTeamSubmissions'] && !$data['xmuStars']) {
                 $data['resolution'] = $this->practice->resolution($contest, $data['scoreboard']);
             }
@@ -146,6 +150,20 @@ final class XmuPracticeController extends AbstractController
             $data += $this->practice->problemData($contest);
         }
         return $this->render('xmu/practice.html.twig', $data);
+    }
+
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    #[Route('/team/practice/{cid<\d+>}/{pid<\d+>}/history/{submitId<\d+>}', name: 'xmu_after_history', methods: ['GET'])]
+    public function history(int $cid, int $pid, int $submitId): Response
+    {
+        $contest = $this->practice->contest($cid);
+        $cp = $this->practice->problems($contest)[$pid] ?? throw $this->createNotFoundException();
+        $data = $this->history->submission($contest, $pid, $submitId);
+        $response = $this->render('xmu/history.html.twig', $data + [
+            'event' => $contest, 'tab' => 'board', 'cp' => $cp,
+        ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     #[IsGranted('IS_AUTHENTICATED_FULLY')]

@@ -35,7 +35,7 @@ foreach ([
     'contestteam', 'contestteamcategory', 'rankcache', 'scorecache',
     'submission', 'judging', 'xmu_upsolve', 'xmu_contest_registration',
     'xmu_virtual_participation', 'xmu_virtual_submission',
-    'xmu_history_player', 'xmu_history_submission', 'xmu_person', 'user',
+    'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person', 'user',
 ] as $table) {
     $conn->executeStatement("CREATE TEMPORARY TABLE tmp_schema_$table LIKE $table");
     $conn->executeStatement("CREATE TEMPORARY TABLE $table LIKE tmp_schema_$table");
@@ -320,4 +320,47 @@ assertOk($end->getScores()[-1]->numPoints === 2 && $end->getScores()[-1]->totalT
     '终榜解冻，忽略通过后的重复提交');
 assertOk((int)$conn->fetchOne('SELECT COUNT(*) FROM rankcache') === 2, '历史回放不写正式排名缓存');
 
-echo "虚拟参赛、报名、时间轴、打星、封榜、终榜及空场重置检查全部通过。\n";
+// 8. 历史源码与本地提交编号隔离。仅对已开放赛后训练的场次提供逐次记录。
+$security = new class extends \Symfony\Bundle\SecurityBundle\Security {
+    public ?User $user = null;
+    public function __construct() {}
+    public function getUser(): ?User { return $this->user; }
+    public function isGranted(mixed $attributes, mixed $subject = null): bool
+    {
+        return $this->user !== null && $attributes === 'IS_AUTHENTICATED_FULLY';
+    }
+};
+$history = new \App\Service\XmuHistory($conn, $security, $practice, $virtual);
+foreach ([1, 2, 3, 4] as $id) {
+    $conn->insert('xmu_history_detail', [
+        'cid' => 50, 'source_id' => $id, 'language' => 'C++', 'sourcecode' => "<demo> $id",
+        'score' => $id === 2 ? 100 : 0, 'tests' => $id === 2 ? '[{"verdict":"AC","time":1,"memory":320}]' : '[]',
+    ]);
+}
+$blocked = static function () use ($history, $contest): bool {
+    try {
+        $history->submission($contest, 501, 2);
+    } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+        return $history->links($contest) === [];
+    }
+    return false;
+};
+assertOk($blocked(), '访客不能查看历史源码');
+$security->user = $makeUser(203, $makeTeam(103, 'CurrVirtualA', $catSolo));
+assertOk($blocked(), '同场虚拟参赛期间不能从赛后页面或直链查看源码');
+$security->user = $makeUser(202, $makeTeam(102, 'PastVirtual', $catSolo));
+assertOk($history->links($contest) === [-1 => [501 => 2, 502 => 4]], '跳转至首次通过或最后一次有详情的尝试');
+$detail = $history->submission($contest, 501, 2);
+assertOk($detail['name'] === 'registered' && $detail['selected']['sourcecode'] === '<demo> 2'
+    && $detail['selected']['tests'][0]['verdict'] === 'AC'
+    && array_map('intval', array_column($detail['versions'], 'source_id')) === [1, 2, 3],
+    '按同一选手和题目返回版本，保留通过后的提交');
+try {
+    $history->submission($contest, 502, 2);
+    assertOk(false, '不能从其他题目读取提交');
+} catch (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException) {
+}
+$conn->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 50', [$now + 60]);
+assertOk($blocked(), '存在进行中的正式比赛时，普通用户不能查看历史源码');
+
+echo "虚拟参赛、报名、时间轴、打星、封榜、终榜、历史源码及空场重置检查全部通过。\n";

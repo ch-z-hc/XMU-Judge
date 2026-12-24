@@ -352,13 +352,14 @@ TWIG,
             "score.team.teamid < 0 ? null : path(xmuArchive|default(false) ? 'public_team' : 'team_team', {teamId: score.team.teamid})",
         "{% if numSubmissions != '0' %}" => <<<'TWIG'
 {% set upsolvedAt = matrixItem.isCorrect ? null : xmuUpsolves[score.team.teamid][problem.probid]|default(null) %}
-                        {% set codeId = matrixItem.isCorrect or upsolvedAt is not null
-                            ? xmuCodes[score.team.teamid][problem.probid][matrixItem.isCorrect ? 0 : 1]|default(null) : null %}
+                        {% set historyId = historyLinks[score.team.teamid][problem.probid]|default(null) %}
+                        {% set codeId = historyId ?? (matrixItem.isCorrect or upsolvedAt is not null
+                            ? xmuCodes[score.team.teamid][problem.probid][matrixItem.isCorrect ? 0 : 1]|default(null) : null) %}
                         {% if xmuHome %}
                             {% set link = '#xmu-submissions' %}
                             {% set extra = 'data-xmu-attempts="' ~ problem.probid ~ '"' %}
                         {% elseif codeId %}
-                            {% set link = path('xmu_after_code', {cid:contest.cid, pid:problem.probid, submitId:codeId}) %}
+                            {% set link = path(historyId ? 'xmu_after_history' : 'xmu_after_code', {cid:contest.cid, pid:problem.probid, submitId:codeId}) %}
                             {% set extra = 'data-ajax-modal data-xmu-code aria-label="查看提交 #' ~ codeId ~ ' 的代码"' %}
                         {% endif %}
                         {% if upsolvedAt is not null %}
