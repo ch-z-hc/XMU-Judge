@@ -1,26 +1,38 @@
 {% set modal = app.request.xmlHttpRequest %}
+{% set modalId = 'xmu-history-dialog' %}
 {% extends modal ? 'partials/modal.html.twig' : (is_granted('ROLE_TEAM') and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig') %}
 {% block title %}{{ cp.shortname }}. {{ cp.problem.name }}{% endblock %}
 {% block content %}
     {% set verdicts = {'correct':'AC', 'wrong-answer':'WA', 'timelimit':'TLE', 'run-error':'RE',
         'compiler-error':'CE', 'memory-limit':'MLE', 'output-limit':'OLE'} %}
     {% set params = {cid:event.cid, pid:cp.probid} %}
-    <div class="xmu-code{{ not modal ? ' container-md my-4' }}">
+    <div class="xmu-code xmu-source xmu-history-source{{ not modal ? ' container-md my-4' }}">
         {% if not modal %}
             <h1 class="h5 mb-3">{{ cp.shortname }}. {{ cp.problem.name }}</h1>
         {% endif %}
-        <div class="d-flex align-items-center flex-wrap gap-2 column-gap-3 mb-2">
-            <strong class="text-break">{{ name }}</strong>
-            <a href="{{ path('xmu_problemset_submission', {pid:cp.probid, submitId:selected.source_id, history:event.cid}) }}"
-               target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ selected.source_id }}">#{{ selected.source_id }}</a>
-            <strong class="{{ selected.result == 'correct' ? 'text-success' : 'text-danger' }}">{{ verdicts[selected.result]|default(selected.result) }}</strong>
-            <span>{{ selected.language }}</span>
-            <span class="text-secondary">{{ selected.rel_time // 60 }} min</span>
+        <div class="xmu-source-tools">
+            <div class="xmu-history-meta">
+                <strong class="text-break">
+                    {% if selected.teamid in profileIds %}
+                        <a href="{{ path('public_team', {teamId:selected.teamid}) }}">{{ name }}</a>
+                    {% else %}
+                        {{ name }}
+                    {% endif %}
+                </strong>
+                <a href="{{ path('xmu_problemset_submission', {pid:cp.probid, submitId:selected.source_id, history:event.cid}) }}"
+                   target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ selected.source_id }}">#{{ selected.source_id }}</a>
+                <strong class="{{ selected.result == 'correct' ? 'text-success' : 'text-danger' }}">{{ verdicts[selected.result]|default(selected.result) }}</strong>
+                <span>{{ selected.language }}</span>
+                <span class="text-secondary text-nowrap">{{ selected.rel_time // 60 }} min</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-copy-source aria-label="复制源代码">
+                <i class="far fa-copy" aria-hidden="true"></i> <span aria-live="polite">复制</span>
+            </button>
         </div>
         {% if versions|length > 1 %}
-            <details class="border-top py-2">
+            <details>
                 <summary>提交记录（{{ versions|length }}）</summary>
-                <nav class="mt-2 overflow-auto" style="max-height: 32vh" aria-label="提交记录">
+                <nav class="mt-2" aria-label="提交记录">
                     {% for v in versions %}
                         {% set chosen = v.source_id == selected.source_id %}
                         <a class="d-flex flex-wrap gap-2 px-2 py-1{{ chosen ? ' bg-light text-body fw-bold' }}"
@@ -35,11 +47,11 @@
             </details>
         {% endif %}
         {% if selected.diagnostics %}
-            <details class="border-top py-2 xmu-source" open>
+            <details{{ not modal ? ' open' }}>
                 <summary>编译信息</summary>
-                <pre class="small" tabindex="0" style="max-height: 25vh">{{ selected.diagnostics }}</pre>
+                <pre class="small" tabindex="0" aria-label="编译信息">{{ selected.diagnostics }}</pre>
             </details>
         {% endif %}
-        {% include 'xmu/partials/source_files.html.twig' with {language:selected.language, files:[{filename:'源代码', sourcecode:selected.sourcecode}]} only %}
+        <pre tabindex="0" aria-label="源代码"><code class="hl-code" data-highlight="{{ selected.language }}">{{ selected.sourcecode }}</code></pre>
     </div>
 {% endblock %}

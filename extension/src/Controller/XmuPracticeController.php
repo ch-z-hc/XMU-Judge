@@ -160,6 +160,7 @@ final class XmuPracticeController extends AbstractController
         $cp = $this->practice->problems($contest)[$pid] ?? throw $this->createNotFoundException();
         $data = $this->history->submission($contest, $pid, $submitId);
         $response = $this->render('xmu/history.html.twig', $data + [
+            'profileIds' => $this->practice->submitterProfiles([$data['selected']['teamid']]),
             'event' => $contest, 'tab' => 'board', 'cp' => $cp,
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');

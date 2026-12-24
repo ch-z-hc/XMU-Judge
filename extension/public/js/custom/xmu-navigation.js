@@ -61,6 +61,7 @@ document.addEventListener('click', async event => {
         const code = doc.querySelector('.modal-body .xmu-code');
         if (!response.ok || !code) throw new Error();
         body.replaceChildren(code);
+        body.scrollTop = 0;
         xmuHighlightSources(code);
         code.querySelector('[aria-current="true"]')?.focus();
     } catch {

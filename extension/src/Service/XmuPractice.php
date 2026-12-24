@@ -55,6 +55,22 @@ final class XmuPractice
         return $row === false ? null : ['teamid' => (int)$row['teamid'], 'cid' => (int)$row['cid']];
     }
 
+    /** 只为本页可见的提交者查找主页，保留原 teamid 供归属和权限判断。 */
+    public function submitterProfiles(array $teamIds): array
+    {
+        $ids = array_values(array_unique(array_filter($teamIds)));
+        if (!$ids) {
+            return [];
+        }
+        return $this->em->getConnection()->fetchFirstColumn(
+            'SELECT t.teamid FROM team t
+               JOIN team_category c ON c.categoryid = t.categoryid AND c.visible = 1
+              WHERE t.enabled = 1 AND t.teamid IN (?)
+                AND EXISTS (SELECT 1 FROM user u WHERE u.teamid = t.teamid AND u.enabled = 1)',
+            [$ids], [ArrayParameterType::INTEGER]
+        );
+    }
+
     public function submissionTeamId(int $submitId): ?int
     {
         return $this->submissionMeta($submitId)['teamid'] ?? null;

@@ -40,6 +40,74 @@
 .xmu-code { font-variant-numeric: tabular-nums; }
 .xmu-code nav a { text-decoration: none; border-radius: .25rem; }
 .xmu-code nav a:hover { text-decoration: underline; }
+.xmu-history-source .xmu-source-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+}
+.xmu-history-source .xmu-source-tools button { flex: none; }
+.xmu-history-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    min-width: 0;
+    gap: .25rem 1rem;
+    font-size: .9375rem;
+}
+.xmu-history-source details {
+    margin-top: .625rem;
+    padding-top: .625rem;
+    border-top: 1px solid #dee2e6;
+}
+.xmu-history-source summary { color: #495868; font-size: .9rem; }
+.xmu-history-source.xmu-source:not(.ui.segment) pre { max-height: none; }
+.xmu-history-source.xmu-source:not(.ui.segment) details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#xmu-history-dialog { --history-pad: clamp(.75rem, 2vw, 1.25rem); }
+#xmu-history-dialog .modal-dialog { max-width: min(68rem, 100% - 2 * var(--bs-modal-margin)); }
+#xmu-history-dialog .modal-content {
+    max-height: calc(100vh - 2 * var(--bs-modal-margin));
+    max-height: calc(100dvh - 2 * var(--bs-modal-margin));
+    overflow: hidden;
+}
+#xmu-history-dialog .modal-header { padding: .75rem var(--history-pad); }
+#xmu-history-dialog .modal-title { overflow-wrap: anywhere; font-size: 1.125rem; }
+#xmu-history-dialog .modal-footer { display: none; }
+#xmu-history-dialog .modal-body {
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 5rem;
+}
+#xmu-history-dialog .xmu-source-tools {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bs-modal-bg);
+    padding: .625rem var(--history-pad);
+    border-bottom: 1px solid #dee2e6;
+}
+#xmu-history-dialog details {
+    margin: 0;
+    padding: .5rem var(--history-pad);
+    border-top: 0;
+    border-bottom: 1px solid #dee2e6;
+}
+#xmu-history-dialog .xmu-history-source > pre {
+    margin: 0;
+    padding: 1rem var(--history-pad);
+    border: 0;
+    border-radius: 0;
+    outline-offset: -2px;
+}
+@media (max-width: 575.98px) {
+    .xmu-history-meta { font-size: .875rem; column-gap: .7rem; }
+}
+@media (max-height: 420px) {
+    #xmu-history-dialog .xmu-source-tools { position: static; }
+}
+
 .xmu-after-time { display: inline-flex; align-items: baseline; gap: .4rem; font-variant-numeric: tabular-nums; }
 .xmu-after-time small { font-size: .8em; color: #6c757d; }
 .xmu-submissions .xmu-subject { margin-left: .4rem; }

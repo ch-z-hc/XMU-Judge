@@ -374,6 +374,14 @@ assertOk($detail['name'] === 'registered' && (int)$detail['selected']['teamid'] 
     && $detail['selected']['tests'][0]['verdict'] === 'AC'
     && array_map('intval', array_column($detail['versions'], 'source_id')) === [1, 2, 3],
     '按同一选手和题目返回版本，保留通过后的提交');
+$profile = static fn() => $practice->submitterProfiles([$hidden['selected']['teamid'], $detail['selected']['teamid']]);
+assertOk(array_map('intval', $profile()) === [102], '只为已匹配的参赛者提供主页链接');
+$conn->update('team_category', ['visible' => 0], ['categoryid' => 6]);
+assertOk(!$profile(), '隐藏组别的提交者不链接主页');
+$conn->update('team_category', ['visible' => 1], ['categoryid' => 6]);
+$conn->update('team', ['enabled' => 0], ['teamid' => 102]);
+assertOk(!$profile(), '停用队伍的提交者不链接主页');
+$conn->update('team', ['enabled' => 1], ['teamid' => 102]);
 try {
     $history->submission($contest, 502, 2);
     assertOk(false, '不能从其他题目读取提交');
