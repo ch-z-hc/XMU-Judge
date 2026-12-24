@@ -67,6 +67,6 @@
                 </div>
             </details>
         {% endif %}
-        {% include 'xmu/partials/source_files.html.twig' with {files:[{filename:'源代码', sourcecode:selected.sourcecode}]} only %}
+        {% include 'xmu/partials/source_files.html.twig' with {language:selected.language, files:[{filename:'源代码', sourcecode:selected.sourcecode}]} only %}
     </div>
 {% endblock %}

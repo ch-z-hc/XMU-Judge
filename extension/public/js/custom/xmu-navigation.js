@@ -36,6 +36,18 @@ window.addEventListener('pagehide', event => {
     }
 });
 
+// 异步弹窗、切换版本和独立详情页共用同一份源码预览。
+const xmuSourceModule = '../xmu-submission.js' + new URL(document.currentScript.src).search;
+function xmuHighlightSources(root) {
+    for (const code of root.querySelectorAll('.xmu-source code[data-highlight]')) {
+        import(xmuSourceModule).then(module => module.highlight(code)).catch(() => {
+            // 资源不可用时保留可复制的纯文本。
+        });
+    }
+}
+document.addEventListener('DOMContentLoaded', () => xmuHighlightSources(document));
+document.addEventListener('show.bs.modal', event => xmuHighlightSources(event.target));
+
 document.addEventListener('click', async event => {
     const link = event.target.closest('.modal [data-xmu-version]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -49,6 +61,7 @@ document.addEventListener('click', async event => {
         const code = doc.querySelector('.modal-body .xmu-code');
         if (!response.ok || !code) throw new Error();
         body.replaceChildren(code);
+        xmuHighlightSources(code);
         code.querySelector('[aria-current="true"]')?.focus();
     } catch {
         location.assign(link.href);

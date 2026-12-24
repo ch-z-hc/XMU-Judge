@@ -4,12 +4,6 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('css/custom/xmu-contest-registration.css') }}">
-    {% set syntax = {c:'c_cpp', cpp:'c_cpp', java:'java', py3:'python', python:'python', cs:'csharp', csharp:'csharp', js:'javascript', pas:'pascal', hs:'haskell', rb:'ruby'}[submission.langid]|default(null) %}
-    {% if syntax and files %}
-      <script defer src="{{ asset('js/loj/self/vendor/tokenizer/monaco-tokenizer.js') }}"></script>
-      <script defer src="{{ asset('js/loj/self/vendor/tokenizer/definitions/' ~ syntax ~ '.js') }}"></script>
-      <script defer data-syntax="{{ syntax }}" src="{{ asset('js/xmu-submission.js') }}"></script>
-    {% endif %}
 {% endblock %}
 {% block content %}
 {% set st = submission.result ? (xmu_verdicts[submission.result]|default({cls: 'unknown', label: submission.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
@@ -75,7 +69,7 @@
       {% if files|length > 1 %}<strong class="text-break">{{ f.filename }}</strong>{% endif %}
       <section class="ui existing segment xmu-source" aria-label="{{ f.filename }}">
         <button class="ui primary button" type="button" data-copy-source><span aria-live="polite">复制代码</span></button>
-        <pre tabindex="0"><code class="hl-code" data-highlight>{{ f.sourcecode }}</code></pre>
+        <pre tabindex="0"><code class="hl-code" data-highlight="{{ submission.langid }}">{{ f.sourcecode }}</code></pre>
       </section>
     {% endfor %}
 

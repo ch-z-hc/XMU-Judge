@@ -1,29 +1,38 @@
-// 复用在线编辑器的词法规则。先保留服务端转义的原文，高亮成功后再替换。
-(() => {
+// 历史记录用语言名称，站内提交用语言 ID。只加载站内已有的词法规则。
+const languages = {
+    c: 'c_cpp', cpp: 'c_cpp', 'c++': 'c_cpp', java: 'java', py3: 'python', python: 'python',
+    cs: 'csharp', csharp: 'csharp', 'c#': 'csharp', js: 'javascript', javascript: 'javascript',
+    pas: 'pascal', pascal: 'pascal', hs: 'haskell', haskell: 'haskell', rb: 'ruby', ruby: 'ruby',
+};
+
+export async function highlight(code) {
+    const language = code.dataset.highlight.toLowerCase().split(' ')[0];
+    if (!Object.hasOwn(languages, language)) return;
+    const syntax = languages[language];
+    await import('./loj/self/vendor/tokenizer/monaco-tokenizer.js');
+    await import(`./loj/self/vendor/tokenizer/definitions/${syntax}.js`);
+    if (!code.isConnected) return;
     const ace = window.MonacoAceTokenizer;
-    const syntax = document.currentScript.dataset.syntax;
     const Definition = ace?.[syntax + 'Definition']?.default;
     if (!Definition) return;
     const tokenizer = new ace.Tokenizer(new Definition().getRules());
-    for (const code of document.querySelectorAll('code[data-highlight]')) {
-        const source = code.textContent;
-        const output = document.createDocumentFragment();
-        let state = 'start';
-        for (const [index, line] of source.split('\n').entries()) {
-            if (index) output.append('\n');
-            const parsed = tokenizer.getLineTokens(line, state);
-            state = parsed.state;
-            for (const token of parsed.tokens) {
-                if (token.type === 'text' || token.type === 'identifier') {
-                    output.append(token.value);
-                    continue;
-                }
-                const span = document.createElement('span');
-                span.className = token.type.split('.').map(part => 'hl-' + part).join(' ');
-                span.textContent = token.value;
-                output.append(span);
+    const source = code.textContent;
+    const output = document.createDocumentFragment();
+    let state = 'start';
+    for (const [index, line] of source.split('\n').entries()) {
+        if (index) output.append('\n');
+        const parsed = tokenizer.getLineTokens(line, state);
+        state = parsed.state;
+        for (const token of parsed.tokens) {
+            if (token.type === 'text' || token.type === 'identifier') {
+                output.append(token.value);
+                continue;
             }
+            const span = document.createElement('span');
+            span.className = token.type.split('.').map(part => 'hl-' + part).join(' ');
+            span.textContent = token.value;
+            output.append(span);
         }
-        if (output.textContent === source) code.replaceChildren(output);
     }
-})();
+    if (output.textContent === source) code.replaceChildren(output);
+}

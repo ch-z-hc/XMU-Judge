@@ -26,6 +26,6 @@
             <span>{{ selected.language }}</span>
             <span class="text-secondary small">{% include 'xmu/partials/submission_time.html.twig' with {contest:event, submittedAt:selected.submittime} only %}</span>
         </div>
-        {% include 'xmu/partials/source_files.html.twig' with {files:files} only %}
+        {% include 'xmu/partials/source_files.html.twig' with {files:files, language:selected.language} only %}
     </div>
 {% endblock %}

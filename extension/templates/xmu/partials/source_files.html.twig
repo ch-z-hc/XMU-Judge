@@ -21,6 +21,6 @@
         {% endif %}
     </div>
     {% for file in files %}
-        <pre tabindex="0" aria-label="{{ file.filename }}" {% if not loop.first %}hidden{% endif %}><code>{{ file.sourcecode }}</code></pre>
+        <pre tabindex="0" aria-label="{{ file.filename }}" {% if not loop.first %}hidden{% endif %}><code class="hl-code" data-highlight="{{ language }}">{{ file.sourcecode }}</code></pre>
     {% endfor %}
 </section>

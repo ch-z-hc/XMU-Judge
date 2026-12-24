@@ -1,7 +1,7 @@
 {% if allowDownload and app.user and app.user.team and submission.teamId == app.user.team.teamid %}
     {% set files = submission.files|sort((a,b) => a.rank <=> b.rank) %}
     {% if files is not empty %}
-        {% include 'xmu/partials/source_files.html.twig' with {files:files, downloadId:submission.submitid} only %}
+        {% include 'xmu/partials/source_files.html.twig' with {files:files, language:submission.language.langid, downloadId:submission.submitid} only %}
     {% else %}
         <p class="text-secondary p-2">这次提交未保存源文件。</p>
     {% endif %}
