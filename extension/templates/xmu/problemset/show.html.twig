@@ -40,7 +40,7 @@
             <span>{{ problem.compareExecutable ? '自定义评测' : '文本比较' }}</span>
           {% endif %}
           {% if canEdit and statementLint|default([]) is not empty %}
-            <span class="xmu-missing-data">题面规范未通过（{{ statementLint|length }}）</span>
+            <span class="xmu-missing-data">题面规范未通过</span>
           {% endif %}
         </div>
       </div>
@@ -96,7 +96,7 @@
       <div class="row">
         <div class="column">
           <div class="ui warning message xmu-statement-lint" role="status">
-            <div class="header">题面规范检查未通过（{{ statementLint|length }} 项）<a class="xmu-lint-action" href="{{ path('xmu_problemset_edit', {pid: problem.probid}) }}">编辑题面</a></div>
+            <div class="header">题面规范检查未通过</div>
             <ul class="list">
               {% for issue in statementLint %}
                 <li>{{ issue }}</li>

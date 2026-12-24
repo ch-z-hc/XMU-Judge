@@ -18,7 +18,7 @@
     {% include 'xmu/problemset/_heading.html.twig' %}
     {% if statementLint|default([]) is not empty %}
       <div class="ui warning message xmu-statement-lint" role="status">
-        <div class="header">题面规范检查未通过（{{ statementLint|length }} 项）<a class="xmu-lint-action" href="{{ path('xmu_problemset_edit', {pid: problem.probid}) }}">编辑题面</a></div>
+        <div class="header">题面规范检查未通过</div>
         <ul class="list">
           {% for issue in statementLint %}
             <li>{{ issue }}</li>

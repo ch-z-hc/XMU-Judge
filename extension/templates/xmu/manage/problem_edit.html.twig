@@ -23,7 +23,7 @@
         {% set statementLint = xmu_statement_lint(problem) %}
         {% if statementLint is not empty %}
           <div class="ui warning message xmu-statement-lint" role="status" style="margin-top: 15px;">
-            <div class="header">题面规范检查未通过（{{ statementLint|length }} 项）</div>
+            <div class="header">题面规范检查未通过</div>
             <ul class="list">
               {% for issue in statementLint %}
                 <li>{{ issue }}</li>

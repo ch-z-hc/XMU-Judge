@@ -117,7 +117,7 @@
                 box.append(header);
             } else {
                 box.className = 'ui warning message xmu-statement-lint';
-                header.textContent = '题面规范检查未通过（' + errors.length + ' 项）';
+                header.textContent = '题面规范检查未通过';
                 const list = document.createElement('ul');
                 list.className = 'list';
                 for (const err of errors) {
