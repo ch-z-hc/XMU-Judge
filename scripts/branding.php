@@ -107,6 +107,14 @@ TWIG,
         '<link rel="icon" href="{{ asset(\'favicon.ico\') }}">' =>
             "{% include 'xmu/partials/browser_tab.html.twig' with {pageTitle:pageTitle} only %}",
     ],
+    // C++ 两个版本共用文件扩展名。原生 switch 取首个匹配项，文件自动识别优先沿用 cpp。
+    'partials/javascript_language_detect' => [
+        'switch (ext) {' => <<<'TWIG'
+{% set submission_languages = submission_languages|filter(lang => lang.langid != 'cpp23')
+            |merge(submission_languages|filter(lang => lang.langid == 'cpp23')) %}
+        switch (ext) {
+TWIG,
+    ],
     'partials/problem_list' => [
         "{{ contest.name | default('Contest') }}" => "{{ contest.name|default('Contest')|xmu_contest_label }}",
         <<<'TWIG'
@@ -477,6 +485,11 @@ umask(0022);
 foreach (require __DIR__ . '/jury.php' as $view => $replacements) {
     $changes[$view] = ($changes[$view] ?? []) + $replacements;
 }
+// DOMjudge 将新语言 ID 直接传给 Monaco。源码、编辑和对比共用 C++ 语法。
+foreach (['jury/submission_source', 'jury/submission_edit_source', 'jury/partials/submission_diff'] as $view) {
+    $changes[$view]['submission.language.editorLanguage'] =
+        "(submission.language.editorLanguage == 'cpp23' ? 'cpp' : submission.language.editorLanguage)";
+}
 $overrides = [];
 foreach ($changes as $view => $replacements) {
     $file = $view === 'jury/jury_macros' ? "$view.twig" : "$view.html.twig";
@@ -487,6 +500,7 @@ foreach ($changes as $view => $replacements) {
             "{% set medalColor = '' %}", 'score.team | medalType(contest, scoreboard)',
             '{% elseif previousTeam is null or scoreboard.scores[previousTeam.teamid].rank != score.rank %}',
             '{% set previousTeam = score.team %}', '{% if extra is not null %}', '{% set totalTime = score.totalTime %}' => 2,
+            'submission.language.editorLanguage' => $view === 'jury/partials/submission_diff' ? 2 : 1,
             ' title="rank"', ' title="{{ score.team.effectiveName }}"' => 2,
             '>rank</th>' => 2,
             '>score</th>' => 3,

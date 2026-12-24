@@ -11,7 +11,7 @@
 {% set memMb = ((problem.memlimit|default(262144)) / 1024)|round %}
 {% set missingData = meta.testCount <= meta.sampleCount %}
 {% set modes = {
-    cpp: 'cpp', c: 'c', py3: 'python', python3: 'python', java: 'java',
+    cpp: 'cpp', cpp23: 'cpp', c: 'c', py3: 'python', python3: 'python', java: 'java',
     pas: 'pascal', js: 'js', csharp: 'csharp', rb: 'ruby', hs: 'haskell',
     kt: 'kotlin', lua: 'lua', pl: 'perl', r: 'r', rs: 'rust', swift: 'swift', bash: 'shell', sh: 'shell'
 } %}

@@ -1,6 +1,6 @@
 // 历史记录用语言名称，站内提交用语言 ID。只加载站内已有的词法规则。
 const languages = {
-    c: 'c_cpp', cpp: 'c_cpp', 'c++': 'c_cpp', java: 'java', py3: 'python', python: 'python',
+    c: 'c_cpp', cpp: 'c_cpp', cpp23: 'c_cpp', 'c++': 'c_cpp', java: 'java', py3: 'python', python: 'python',
     cs: 'csharp', csharp: 'csharp', 'c#': 'csharp', js: 'javascript', javascript: 'javascript',
     pas: 'pascal', pascal: 'pascal', hs: 'haskell', haskell: 'haskell', rb: 'ruby', ruby: 'ruby',
 };

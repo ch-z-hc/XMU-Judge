@@ -113,7 +113,7 @@ document.addEventListener('click', async event => {
 // 公开榜的提交记录由 DOMjudge 异步插入，接口使用语言 ID。
 function formatPublicLanguages(container) {
     if (!container) return;
-    const names = new Map([['py3', 'Python 3'], ['python3', 'Python 3'], ['cpp', 'C++']]);
+    const names = new Map([['py3', 'Python 3'], ['python3', 'Python 3'], ['cpp', 'C++'], ['cpp23', 'GNU C++23']]);
     const format = () => {
         container.querySelectorAll('[data-language-id]').forEach(cell => {
             const name = names.get(cell.textContent.trim());

@@ -43,7 +43,7 @@
                 <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap flex-shrink-0" data-copy-source><span>复制</span></button>
             </div>
             <div class="card-body p-0">
-                <pre class="m-0 border-0 rounded-0" tabindex="0"><code>{{ file.sourcecode }}</code></pre>
+                <pre class="m-0 border-0 rounded-0" tabindex="0"><code class="hl-code" data-highlight="{{ submission.langid }}">{{ file.sourcecode }}</code></pre>
             </div>
         </div>
     {% endfor %}

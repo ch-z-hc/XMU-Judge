@@ -241,7 +241,7 @@ final class XmuPractice
             }
         }
         $common = [];
-        foreach (['cpp', 'py3', 'c', 'java'] as $id) {
+        foreach (['cpp', 'cpp23', 'py3', 'c', 'java'] as $id) {
             if (isset($result[$id])) {
                 $common[$id] = $result[$id];
             }
