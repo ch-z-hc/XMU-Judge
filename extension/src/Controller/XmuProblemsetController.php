@@ -351,7 +351,7 @@ final class XmuProblemsetController extends AbstractController
         $practiceId = $inRegisteredLiveContest ? 0 : max(0, $request->query->getInt('practice'));
         $mine = $request->query->getBoolean('mine') || $practiceId > 0;
         $effectiveMine = $mine || $liveRestricted;
-        $page = max(1, min(100000000, $request->query->getInt('page', 1)));
+        $page = $pageCount = 1;
         $pageSize = 50;
         $filterSubmitter = $liveRestricted ? '' : trim((string)$request->query->get('submitter', ''));
         $filterLang = trim((string)$request->query->get('language', ''));
@@ -433,11 +433,18 @@ final class XmuProblemsetController extends AbstractController
                 $filters[] = 'r.result = ?';
                 $params[] = $filterStatus;
             }
-            $sql = "SELECT r.*, p.name AS prob_name FROM ($records) r JOIN problem p ON p.probid = r.probid"
-                 . ($filters ? ' WHERE ' . implode(' AND ', $filters) : '')
-                 . ' ORDER BY r.submittime DESC, r.submitid DESC, r.history_cid DESC'
-                 . ' LIMIT ' . ($pageSize + 1) . ' OFFSET ' . (($page - 1) * $pageSize);
-            $items = $this->db->fetchAllAssociative($sql, $params);
+            // 总页数和列表共用同一份可见记录与筛选条件。
+            $from = " FROM ($records) r JOIN problem p ON p.probid = r.probid"
+                  . ($filters ? ' WHERE ' . implode(' AND ', $filters) : '');
+            $count = (int)$this->db->fetchOne('SELECT COUNT(*)' . $from, $params);
+            if ($count > 0) {
+                $pageCount = (int)ceil($count / $pageSize);
+                $page = max(1, min($pageCount, $request->query->getInt('page', 1)));
+                $sql = 'SELECT r.*, p.name AS prob_name' . $from
+                     . ' ORDER BY r.submittime DESC, r.submitid DESC, r.history_cid DESC'
+                     . ' LIMIT ' . $pageSize . ' OFFSET ' . (($page - 1) * $pageSize);
+                $items = $this->db->fetchAllAssociative($sql, $params);
+            }
         }
 
         $response = $this->render('xmu/problemset/submissions.html.twig', [
@@ -447,9 +454,9 @@ final class XmuProblemsetController extends AbstractController
             'inRegisteredLiveContest' => $inRegisteredLiveContest,
             'myTeamId' => $team?->getTeamid(),
             'page' => $page,
-            'hasNext' => count($items) > $pageSize,
+            'pageCount' => $pageCount,
             'invalidPid' => $invalidPid,
-            'items' => array_slice($items, 0, $pageSize),
+            'items' => $items,
             'languages' => $languages,
             'form' => [
                 'mine' => (!$liveRestricted && $mine) ? 1 : null,

@@ -110,11 +110,36 @@
         </div>
       </div>
     {% endif %}
-    {% if page > 1 or hasNext %}
-      <nav class="ui center aligned basic segment xmu-pagination" aria-label="提交记录分页">
-        {% if page > 1 %}<a class="ui small button" rel="prev" href="{{ path('xmu_submissions', form|merge({page: page - 1})) }}">上一页</a>{% endif %}
-        <span>第 {{ page }} 页</span>
-        {% if hasNext %}<a class="ui small button" rel="next" href="{{ path('xmu_submissions', form|merge({page: page + 1})) }}">下一页</a>{% endif %}
+    {% if pageCount > 1 %}
+      {% set params = form|filter(value => value is not null and value != '') %}
+      {# 首尾页始终可达。宽屏中间保留 14 个页码，窄屏保留 3 个。 #}
+      {% set start = pageCount > 17 ? max(2, min(page - 7, pageCount - 14)) : 2 %}
+      {% set end = pageCount > 17 ? start + 13 : pageCount - 1 %}
+      {% set nearStart = pageCount > 6 ? max(2, min(page - 1, pageCount - 3)) : 2 %}
+      {% set nearEnd = pageCount > 6 ? nearStart + 2 : pageCount - 1 %}
+      <nav class="xmu-pagination" aria-label="提交记录分页">
+        <div class="ui pagination menu">
+          <a class="icon item{{ page == 1 ? ' disabled' }}" aria-label="上一页"
+             {% if page > 1 %}rel="prev" href="{{ path('xmu_submissions', params|merge({page:page - 1})) }}"{% else %}aria-disabled="true"{% endif %}>
+            <i class="left chevron icon" aria-hidden="true"></i>
+          </a>
+          {% for n in [1]|merge(start <= end ? range(start, end) : [])|merge([pageCount]) %}
+            {% if n == pageCount and nearEnd < pageCount - 1 %}
+              <span class="disabled item{{ end == pageCount - 1 ? ' compact-only' }}" aria-hidden="true">…</span>
+            {% endif %}
+            {% set distant = n != 1 and n != pageCount and (n < nearStart or n > nearEnd) %}
+            <a class="item{{ n == page ? ' active' }}{{ distant ? ' wide-only' }}"
+               {% if n == page %}aria-current="page"{% endif %}
+               href="{{ path('xmu_submissions', params|merge({page:n})) }}">{{ n }}</a>
+            {% if n == 1 and nearStart > 2 %}
+              <span class="disabled item{{ start == 2 ? ' compact-only' }}" aria-hidden="true">…</span>
+            {% endif %}
+          {% endfor %}
+          <a class="icon item{{ page == pageCount ? ' disabled' }}" aria-label="下一页"
+             {% if page < pageCount %}rel="next" href="{{ path('xmu_submissions', params|merge({page:page + 1})) }}"{% else %}aria-disabled="true"{% endif %}>
+            <i class="right chevron icon" aria-hidden="true"></i>
+          </a>
+        </div>
       </nav>
     {% endif %}
   </div>

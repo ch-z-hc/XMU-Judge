@@ -538,6 +538,22 @@ def check(page, root):
     filters.get_by_role('link', name='重置').click()
     page.wait_for_url(root + '/submissions')
     assert not any(control.input_value() for control in [status, language, problem])
+    pager = page.get_by_role('navigation', name='提交记录分页')
+    if pager.count():
+        assert pager.locator('[aria-current=page]').inner_text() == '1'
+        assert not pager.locator('[rel=prev]').count()
+        last = pager.locator('a.item:not(.icon)').last
+        last_number = last.inner_text()
+        last.click()
+        page.wait_for_url(root + '/submissions?page=' + last_number)
+        assert pager.locator('[aria-current=page]').inner_text() == last_number
+        assert not pager.locator('[rel=next]').count()
+        for width in [320, 390, 768, 992, 1440]:
+            page.set_viewport_size({'width': width, 'height': 844})
+            assert pager.locator('.menu').evaluate("""menu => menu.scrollWidth <= menu.clientWidth + 1
+                && menu.querySelector('[aria-current=page]').offsetWidth > 0"""), width
+        pager.get_by_role('link', name='1', exact=True).click()
+        page.wait_for_url(root + '/submissions?page=1')
     records = page.locator('.xmu-submission-records tbody tr')
     if records.count():
         for width in [320, 390, 767, 768, 1280]:
