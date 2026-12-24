@@ -19,23 +19,32 @@
   section { border-bottom: 1px solid #dde5ec; padding: 1.15rem 0; }
   section:first-of-type { border-top: 1px solid #dde5ec; margin-top: 1.5rem; }
   .platform { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
-  .download { padding: .48rem .95rem; background: #1769aa; color: white; border-radius: 4px; font-size: .92rem; white-space: nowrap; }
+  .download { padding: .48rem .95rem; background: #1769aa; color: white; border-radius: 4px; font-size: .92rem; white-space: nowrap; border: 0; cursor: pointer; }
   .download:hover { background: #125889; text-decoration: none; }
   pre { padding: .75rem 1rem; font-size: .93rem; line-height: 1.65; background: #f4f7fa; margin: .7rem 0; overflow-x: auto; }
+  .command { display: flex; gap: .8rem; align-items: center; margin-block: .7rem; }
+  .command code { flex: 1; padding: .75rem 1rem; background: #f4f7fa; overflow-wrap: anywhere; user-select: all; }
+  button:focus-visible { outline: 2px solid #1769aa; outline-offset: 3px; }
+  @media (max-width: 680px) { .command { align-items: stretch; flex-direction: column; } }
   footer { display: flex; gap: 1rem; flex-wrap: wrap; padding-block: 1.25rem; color: #53677b; font-size: .92rem; }
   @media (max-width: 420px) { main { margin-block: 1rem; } pre { font-size: .82rem; padding-inline: .55rem; } }
 </style>
 <main>
   <a href="/" class="brand" aria-label="XMUOJ 首页">XMU<span>_</span></a>
   <h1>命令行提交</h1>
-  <p>在代码目录运行 <code>submit 13 a.cpp</code>，把 <code>a.cpp</code> 提交到题库第 13 题。首次使用时按提示登录。</p>
-  <p>选择 GNU C++23 时用 <code>submit 13 a.cpp --lang cpp23</code>。省略 <code>--lang</code> 时沿用默认 C++。</p>
   <section>
-    <div class="platform">
-      <h2>Windows x64</h2>
-      <a class="download" href="xmu-submit-windows-x64.zip" download aria-label="下载 Windows x64 安装包">下载 ZIP</a>
+    <h2>Windows 一行安装</h2>
+    <p>在 PowerShell 中粘贴并回车。</p>
+    <div class="command">
+      <code id="install">irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex</code>
+      <button type="button" class="download" id="copy" aria-live="polite">复制命令</button>
     </div>
-    <p>解压后双击 <code>install.cmd</code>，重新打开终端即可使用。无需安装 Python。</p>
+    <p>安装后可在当前窗口直接使用。也可<a href="xmu-submit-windows-x64.zip" download>下载 Windows x64 安装包</a>，解压后双击 <code>install.cmd</code>。卸载时先执行 <code>submit logout</code>，再双击 <code>uninstall.cmd</code>。</p>
+  </section>
+  <section>
+    <h2>提交代码</h2>
+    <p>在代码目录运行 <code>submit 13 a.cpp</code>，把 <code>a.cpp</code> 提交到题库第 13 题。首次使用时按提示登录。</p>
+    <p>选择 GNU C++23 时用 <code>submit 13 a.cpp --lang cpp23</code>。省略 <code>--lang</code> 时沿用默认 C++。</p>
   </section>
   <section>
     <div class="platform">
@@ -58,4 +67,18 @@ export PATH="$HOME/.local/bin:$PATH"</code></pre>
     <a href="/submissions">评测记录</a>
   </footer>
 </main>
+<script>
+  const copy = document.getElementById('copy');
+  copy.addEventListener('click', async () => {
+    const code = document.getElementById('install');
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      copy.textContent = '已复制';
+    } catch {
+      window.getSelection().selectAllChildren(code);
+      copy.textContent = '请按 Ctrl+C';
+    }
+    setTimeout(() => { copy.textContent = '复制命令'; }, 2000);
+  });
+</script>
 </html>

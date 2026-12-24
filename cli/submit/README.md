@@ -1,10 +1,16 @@
 # XMUOJ 命令行提交
 
-从[校内下载页](https://xmuxcpc.cn/tools/submit/index.html)获取安装包。解压后只为当前用户安装，无需管理员权限。如果已有同名命令，安装程序会停止。也可以直接运行解压目录中的程序。
+在 Windows x64 的 PowerShell 5.1 或 7 中执行以下命令。
+
+```powershell
+irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex
+```
+
+安装后在当前窗口的代码目录中执行 `submit 13 a.cpp`。脚本会校验 ZIP 和程序的 SHA-256，只为当前用户安装，无需管理员权限。如果已有其他同名命令，安装程序会停止。
 
 ## Windows x64
 
-双击 `install.cmd`，重新打开终端，在代码目录中执行以下命令。
+也可从[校内下载页](https://xmuxcpc.cn/tools/submit/index.html)手动下载 ZIP，解压后双击 `install.cmd`。手动安装后重新打开终端，在代码目录中执行以下命令。
 
 ```shell
 submit 13 a.cpp
@@ -60,4 +66,4 @@ py -3.13 -m venv ..\..\runtime\submit-build
 ..\..\runtime\submit-build\Scripts\python.exe packaging\build.py ..\..\runtime\submit-dist
 ```
 
-只发布生成的 `index.html`、`SHA256SUMS.txt` 和两个压缩包。Windows 可用 `Get-FileHash`，Linux 可用 `sha256sum` 核对下载页提供的 SHA-256。
+只发布生成的 `index.html`、`install.ps1`、`SHA256SUMS.txt` 和两个压缩包。安装脚本中的校验值来自同一批 Windows 发行包。Windows 可用 `Get-FileHash`，Linux 可用 `sha256sum` 核对下载页提供的 SHA-256。
