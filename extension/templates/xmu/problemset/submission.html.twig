@@ -90,15 +90,7 @@
         <strong>测试点 ({{ cases|length }})</strong>
         <strong>状态</strong>
         <strong>用时</strong>
-        <div>
-          <strong>内存</strong>
-          {% if canDownloadAll|default(false) %}
-            <a href="{{ path('xmu_problemset_testdata_download_zip', {pid:submission.probid}) }}"
-               download title="下载全部数据" aria-label="下载全部数据">
-              <i class="download icon" aria-hidden="true"></i><span>下载全部数据</span>
-            </a>
-          {% endif %}
-        </div>
+        <strong>内存</strong>
       </div>
       {% set abbreviations = {correct:'AC', 'wrong-answer':'WA', 'no-output':'WA', 'run-error':'RE', timelimit:'TLE',
           'memory-limit':'MLE', 'output-limit':'OLE', 'compiler-error':'CE'} %}
@@ -148,6 +140,11 @@
           </div>
         {% endif %}
       {% endfor %}
+      {% if canDownloadAll|default(false) %}
+        <a class="xmu-case-download" href="{{ path('xmu_problemset_testdata_download_zip', {pid:submission.probid}) }}" download>
+          <i class="download icon" aria-hidden="true"></i>下载全部数据
+        </a>
+      {% endif %}
     {% endif %}
 
     <div class="xmu-detail-links" style="margin-top: 15px;">
