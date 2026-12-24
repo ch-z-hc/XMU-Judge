@@ -11,11 +11,15 @@ use Symfony\Component\HttpKernel\Exception\{AccessDeniedHttpException, NotFoundH
 
 final class XmuHistory
 {
+    // 详情和列表按同一学号关联启用的账号，未匹配时只展示末 4 位。
+    private const PLAYER = 'JOIN xmu_history_player h ON h.cid = s.cid AND h.slot = s.slot
+                  LEFT JOIN xmu_person p ON p.student_number = h.student_number
+                  LEFT JOIN user u ON u.userid = p.userid AND u.enabled = 1';
+
     public function __construct(
         private readonly Connection $db,
         private readonly Security $security,
         private readonly XmuPractice $practice,
-        private readonly XmuVirtualService $virtual,
     ) {}
 
     private function canRead(Contest $contest): bool
@@ -71,11 +75,9 @@ final class XmuHistory
                        s.result, s.cid AS history_cid, NULL AS login_name
                   FROM xmu_history_submission s
                   JOIN xmu_history_detail d ON d.cid = s.cid AND d.source_id = s.source_id
-                  JOIN xmu_history_player h ON h.cid = s.cid AND h.slot = s.slot
                   JOIN contest c ON c.cid = s.cid
                   JOIN contestproblem cp ON cp.cid = s.cid AND cp.probid = s.probid AND cp.allow_submit = 1
-                  LEFT JOIN xmu_person p ON p.student_number = h.student_number
-                  LEFT JOIN user u ON u.userid = p.userid AND u.enabled = 1
+                  " . self::PLAYER . "
                  WHERE s.cid IN ($cids)";
     }
 
@@ -110,8 +112,10 @@ final class XmuHistory
         $cid = $contest->getCid();
         $selected = $this->db->fetchAssociative(
             'SELECT s.slot, s.source_id, s.rel_time, s.result, d.language, d.sourcecode,
-                    d.score, d.time_ms, d.memory_kib, d.diagnostics, d.tests
+                    d.score, d.time_ms, d.memory_kib, d.diagnostics, d.tests,
+                    u.teamid, COALESCE(u.username, RIGHT(h.student_number, 4)) AS team_name
                FROM xmu_history_submission s JOIN xmu_history_detail d USING (cid, source_id)
+               ' . self::PLAYER . '
               WHERE s.cid = ? AND s.probid = ? AND s.source_id = ?', [$cid, $pid, $submitId]
         );
         if (!$selected) {
@@ -123,8 +127,7 @@ final class XmuHistory
               WHERE s.cid = ? AND s.probid = ? AND s.slot = ?
               ORDER BY s.rel_time, s.source_id', [$cid, $pid, $selected['slot']]
         );
-        $name = $this->virtual->historicalTeams($contest)[-(int)$selected['slot']]->getName();
         $selected['tests'] = json_decode($selected['tests'], true, flags: JSON_THROW_ON_ERROR);
-        return ['selected' => $selected, 'versions' => $versions, 'name' => $name];
+        return ['selected' => $selected, 'versions' => $versions, 'name' => $selected['team_name']];
     }
 }

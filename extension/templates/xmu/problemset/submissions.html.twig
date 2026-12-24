@@ -95,7 +95,13 @@
                 {% endif %}
               </td>
               <td data-label="语言">{{ item.lang_name }}</td>
-              <td data-label="提交者">{{ item.team_name }}</td>
+              <td data-label="提交者">
+                {% if canView and item.teamid in profileIds %}
+                  <a href="{{ path('public_team', {teamId: item.teamid}) }}">{{ item.team_name }}</a>
+                {% else %}
+                  {{ item.team_name }}
+                {% endif %}
+              </td>
               <td data-label="提交时间">{{ item.submittime|printtime('Y-m-d H:i:s') }}</td>
             </tr>
           {% endfor %}

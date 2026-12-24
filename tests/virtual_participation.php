@@ -330,7 +330,7 @@ $security = new class extends \Symfony\Bundle\SecurityBundle\Security {
         return $this->user !== null && $attributes === 'IS_AUTHENTICATED_FULLY';
     }
 };
-$history = new \App\Service\XmuHistory($conn, $security, $practice, $virtual);
+$history = new \App\Service\XmuHistory($conn, $security, $practice);
 foreach ([1, 2, 3, 4] as $id) {
     $conn->insert('xmu_history_detail', [
         'cid' => 50, 'source_id' => $id, 'language' => 'C++', 'sourcecode' => "<demo> $id",
@@ -364,9 +364,13 @@ $conn->update('user', ['enabled' => 0], ['userid' => 207]);
 $masked = $conn->fetchAssociative("SELECT * FROM ($records) r WHERE submitid = 2");
 assertOk($masked['team_name'] === '0071' && $masked['teamid'] === null && $masked['login_name'] === null,
     '无匹配账号时仅展示末 4 位，不能通过末 4 位认领记录');
+$hidden = $history->submission($contest, 501, 2);
+assertOk($hidden['name'] === '0071' && $hidden['selected']['teamid'] === null
+    && !array_key_exists('student_number', $hidden['selected']), '历史详情不能为未匹配选手生成主页链接');
 $conn->update('user', ['enabled' => 1], ['userid' => 207]);
 $detail = $history->submission($contest, 501, 2);
-assertOk($detail['name'] === 'registered' && $detail['selected']['sourcecode'] === '<demo> 2'
+assertOk($detail['name'] === 'registered' && (int)$detail['selected']['teamid'] === 102
+    && $detail['selected']['sourcecode'] === '<demo> 2'
     && $detail['selected']['tests'][0]['verdict'] === 'AC'
     && array_map('intval', array_column($detail['versions'], 'source_id')) === [1, 2, 3],
     '按同一选手和题目返回版本，保留通过后的提交');

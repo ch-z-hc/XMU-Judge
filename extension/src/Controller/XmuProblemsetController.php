@@ -7,7 +7,7 @@ use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemArchive};
 use App\Utils\Utils;
-use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -334,6 +334,22 @@ final class XmuProblemsetController extends AbstractController
         return $response;
     }
 
+    /** 只为本页可见的提交者查找主页，保留原 teamid 供归属和权限判断。 */
+    private function submitterProfiles(array $teamIds): array
+    {
+        $ids = array_values(array_unique(array_filter($teamIds)));
+        if (!$ids) {
+            return [];
+        }
+        return $this->db->fetchFirstColumn(
+            'SELECT t.teamid FROM team t
+               JOIN team_category c ON c.categoryid = t.categoryid AND c.visible = 1
+              WHERE t.enabled = 1 AND t.teamid IN (?)
+                AND EXISTS (SELECT 1 FROM user u WHERE u.teamid = t.teamid AND u.enabled = 1)',
+            [$ids], [ArrayParameterType::INTEGER]
+        );
+    }
+
     #[Route('/public/submissions', name: 'xmu_submissions', methods: ['GET'])]
     public function submissions(Request $request): Response
     {
@@ -458,6 +474,7 @@ final class XmuProblemsetController extends AbstractController
             'pageSize' => $pageSize,
             'invalidPid' => $invalidPid,
             'items' => $items,
+            'profileIds' => $this->submitterProfiles(array_column($items, 'teamid')),
             'languages' => $languages,
             'form' => [
                 'mine' => (!$liveRestricted && $mine) ? 1 : null,
@@ -564,10 +581,11 @@ final class XmuProblemsetController extends AbstractController
             'totalMs' => $row['time_ms'],
             'peakMemory' => $row['memory_kib'],
             'sourceSize' => strlen($row['sourcecode']),
+            'profileIds' => $this->submitterProfiles([$row['teamid']]),
             'teamView' => $this->getUser()?->getTeam() !== null,
             'submission' => [
                 'submitid' => $submitId, 'probid' => $pid, 'practice_id' => $cid,
-                'name' => $cp->getProblem()->getName(), 'team_name' => $data['name'],
+                'name' => $cp->getProblem()->getName(), 'team_name' => $data['name'], 'teamid' => $row['teamid'],
                 'langid' => $row['language'], 'lang_name' => $row['language'],
                 'result' => $row['result'],
                 'output_compile' => $row['diagnostics'],
@@ -702,6 +720,7 @@ final class XmuProblemsetController extends AbstractController
             'sourceSize' => array_sum(array_map(static fn($f) => strlen((string)$f['sourcecode']), $files)),
             'teamView' => $team !== null,
             'submission' => $row,
+            'profileIds' => $this->submitterProfiles([$row['teamid']]),
             'files' => $files,
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');

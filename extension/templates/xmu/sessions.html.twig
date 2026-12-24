@@ -4,11 +4,19 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/xmu-sessions.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/xmu-sessions.css') }}{{ '?' in asset('css/xmu-sessions.css') ? '&amp;' : '?' }}sessions=2">
 {% endblock %}
 {% block menu %}
     {% include 'xmu/navigation.html.twig' with {activeContest: null, teamView: false} %}
 {% endblock %}
+
+{% macro timestamp(value) %}
+  {% if value %}
+    <time datetime="{{ value|date('c', 'Asia/Shanghai') }}"><span>{{ value|date('Y-m-d', 'Asia/Shanghai') }}</span> <span>{{ value|date('H:i:s', 'Asia/Shanghai') }}</span></time>
+  {% else %}
+    —
+  {% endif %}
+{% endmacro %}
 
 {% block body %}
 <main class="ui main container xmu-sessions">
@@ -16,9 +24,9 @@
     <form method="post" action="{{ path('xmu_sessions') }}">
       <input type="hidden" name="_token" value="{{ csrf_token('xmu_sessions') }}">
       <div class="sessions-toolbar">
-        <h1 class="ui small header"><i class="desktop icon" aria-hidden="true"></i>登录管理</h1>
+        <h1 class="ui small header">登录管理</h1>
         {% if devices|length > 1 %}
-          <button class="ui mini basic red button" name="device" value="others"
+          <button type="submit" class="ui small basic button" name="device" value="others"
                   onclick="return confirm('退出此账号在其他设备上的所有登录？当前设备将保持登录。')">退出其他设备</button>
         {% endif %}
       </div>
@@ -26,27 +34,30 @@
         <thead>
           <tr>
             <th scope="col">设备与浏览器</th>
+            <th scope="col">登录状态</th>
             <th scope="col">登录 IP</th>
             <th scope="col">登录时间</th>
             <th scope="col">最近活动</th>
-            <th scope="col" class="right aligned">操作</th>
+            <th scope="col" class="center aligned">操作</th>
           </tr>
         </thead>
         <tbody>
           {% for device in devices %}
+            {% set os = device.client|split(' / ')|first %}
+            {% set icon = os == 'iPad' ? 'tablet alternate' : (os in ['iPhone', 'Android'] ? 'mobile alternate' : 'desktop') %}
             <tr>
               <td class="session-client">
-                <strong>{{ device.client }}</strong>
-                <div>{{ device.persistent ? '保持登录' : '临时登录' }}</div>
+                <strong><i class="{{ icon }} icon" aria-hidden="true"></i>{{ device.client }}</strong>
               </td>
-              <td class="session-info" data-label="登录 IP"><span>{{ device.ip|default('—') }}</span></td>
-              <td class="session-info" data-label="登录时间"><span>{{ device.started ? device.started|date('Y-m-d H:i:s', 'Asia/Shanghai') : '—' }}</span></td>
-              <td class="session-info" data-label="最近活动"><span>{{ device.last_used|date('Y-m-d H:i:s', 'Asia/Shanghai') }}</span></td>
-              <td class="session-action right aligned">
+              <td class="session-info session-mode" data-label="登录状态">{{ device.persistent ? '保持登录' : '临时登录' }}</td>
+              <td class="session-info session-ip" data-label="登录 IP">{{ device.ip|default('—') }}</td>
+              <td class="session-info" data-label="登录时间">{{ _self.timestamp(device.started) }}</td>
+              <td class="session-info" data-label="最近活动">{{ _self.timestamp(device.last_used) }}</td>
+              <td class="session-action center aligned">
                 {% if device.is_current %}
-                  <span class="ui tiny blue basic label">当前设备</span>
+                  <span class="session-current">当前设备</span>
                 {% else %}
-                  <button class="ui mini basic red button" name="device" value="{{ device.device }}"
+                  <button type="submit" class="session-revoke" name="device" value="{{ device.device }}"
                           aria-label="退出 {{ device.client }} 上的登录"
                           onclick="return confirm('确定退出这台设备上的登录？')">退出登录</button>
                 {% endif %}

@@ -57,7 +57,13 @@
       <tbody>
         <tr>
           <td data-label="编号"><b>#{{ submission.submitid }}</b></td>
-          <td data-label="提交者">{{ submission.team_name }}</td>
+          <td data-label="提交者">
+            {% if submission.teamid in profileIds %}
+              <a href="{{ path('public_team', {teamId: submission.teamid}) }}">{{ submission.team_name }}</a>
+            {% else %}
+              {{ submission.team_name }}
+            {% endif %}
+          </td>
           <td data-label="语言">{{ submission.lang_name }}</td>
           <td data-label="代码大小">{{ sourceSize|printSize }}</td>
           <td data-label="总用时">{{ totalMs is null ? '—' : totalMs ~ ' ms' }}</td>
