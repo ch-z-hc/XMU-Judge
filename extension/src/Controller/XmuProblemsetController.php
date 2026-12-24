@@ -818,7 +818,7 @@ final class XmuProblemsetController extends AbstractController
             if ($preview) {
                 foreach (['input_data', 'answer_data', 'user_output', 'stderr', 'message'] as $key) {
                     if (isset($r[$key]) && strlen($r[$key]) > 4096) {
-                        $r[$key] = mb_strcut($r[$key], 0, 4096, 'UTF-8') . "\n…（仅预览前 4 KiB）";
+                        $r[$key] = mb_strcut($r[$key], 0, 4096, 'UTF-8');
                     }
                 }
             }
