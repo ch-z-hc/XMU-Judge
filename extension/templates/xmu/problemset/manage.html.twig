@@ -16,6 +16,16 @@
     {% endfor %}
 
     {% include 'xmu/problemset/_heading.html.twig' %}
+    {% if statementLint|default([]) is not empty %}
+      <div class="ui warning message xmu-statement-lint" role="status">
+        <div class="header">题面规范检查未通过（{{ statementLint|length }} 项）<a class="xmu-lint-action" href="{{ path('xmu_problemset_edit', {pid: problem.probid}) }}">编辑题面</a></div>
+        <ul class="list">
+          {% for issue in statementLint %}
+            <li>{{ issue }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
     <div class="xmu-data-settings">
       <section>
         <h2 class="ui small dividing header">题目设置</h2>
@@ -36,11 +46,6 @@
           <div class="field">
             <label for="testdata">替换测试数据（ZIP，最大 8 MB）</label>
             <input type="file" id="testdata" name="testdata" accept=".zip,application/zip">
-          </div>
-
-          <div class="field">
-            <label for="statement_file">替换题面（PDF、HTML 或 TXT）{% if rawType %} <span class="xmu-current-format">当前为 {{ rawType|upper }}</span>{% endif %}</label>
-            <input type="file" id="statement_file" name="statement_file" accept=".pdf,.html,.txt">
           </div>
 
           <button type="submit" class="ui small primary button">保存修改</button>

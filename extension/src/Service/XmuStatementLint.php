@@ -2,6 +2,8 @@
 
 namespace App\Service;
 
+use App\Entity\Problem;
+
 /**
  * 依据 XMU Judge 题面规范（AGENTS.md / LibreOJ / 洛谷规范）对题面做静态 Lint 审查。
  * 返回空数组表示通过；非空数组表示阻塞性规范问题，用于赛前检查拦截发布。
@@ -18,6 +20,17 @@ final class XmuStatementLint
         . '|(?:数据|测试点|测试用例)\s*(?:各|分别)?占|(?:测试点|数据组)\s*[\d$]'
         . '|对于\s*部分(?:测试)?数据|(?:对于|另有)\s*\$?\d+\s*(?:分|个测试点)'
         . '|\b(?:sub[\s-]?tasks?|partial (?:credit|scores?|scoring)|test groups?)\b/imu';
+
+    /** @return list<string> */
+    public function lintProblem(Problem $problem): array
+    {
+        $type = (string)($problem->getProblemstatementType() ?? '');
+        $content = (string)($problem->getProblemstatement() ?? '');
+        if ($type === '' || trim($content) === '') {
+            return ['缺少题面'];
+        }
+        return $this->lint($type, $content);
+    }
 
     /** @return list<string> */
     public function lint(string $type, string $content): array
@@ -47,10 +60,10 @@ final class XmuStatementLint
             $parsed = $this->parseMarkdown($content);
         }
 
-        $isChinese = preg_match('/[' . self::CJK . ']/u', $parsed['plainText']) === 1;
+        $isChinese = preg_match('/[' . self::CJK . ']/u', $parsed['plainText'] . ' ' . implode(' ', $parsed['headings'])) === 1;
 
         if ($isChinese) {
-            $this->checkHeadings($parsed['headings'], $issues);
+            $this->checkHeadings($parsed['headings'], $parsed['hasIntro'], $issues);
         }
         if ($parsed['unclosedMath']) {
             $issues[] = '题面存在未闭合的 $ 数学公式';
@@ -97,9 +110,13 @@ final class XmuStatementLint
             }
         }
 
-        // 移除样例节中的样例表格（保留题面其余内容）。
+        // 在线编辑器保存的题面正文位于首个 <h2> 之前，等效于「题目描述」。
+        $beforeFirstH2 = preg_split('/<h2\b/i', $body, 2)[0] ?? '';
+        $hasIntro = trim(html_entity_decode(strip_tags($beforeFirstH2), ENT_QUOTES | ENT_HTML5, 'UTF-8')) !== '';
+
+        // 移除样例节（直到下一个 <h2> 或文末），保留题面其余内容。
         $bodyNoSamples = preg_replace(
-            '/<h2\b[^>]*>\s*样例\s*<\/h2>\s*(?:<table\b[^>]*>.*?<\/table>\s*)+/is',
+            '/<h2\b[^>]*>\s*样例\s*<\/h2>.*?(?=<h2\b|$)/is',
             '',
             $body
         ) ?? $body;
@@ -148,7 +165,7 @@ final class XmuStatementLint
 
         $plainText = trim(str_replace(["\x01M\x02", "\x01C\x02"], [' ', ' '], implode("\n", $proseLines)));
 
-        return compact('headings', 'formulas', 'proseLines', 'blocks', 'plainText', 'unclosedMath');
+        return compact('headings', 'hasIntro', 'formulas', 'proseLines', 'blocks', 'plainText', 'unclosedMath');
     }
 
     /**
@@ -166,6 +183,7 @@ final class XmuStatementLint
         $raw = str_replace(["\r\n", "\r"], "\n", $raw);
         $lines = explode("\n", $raw);
         $headings = [];
+        $hasIntro = false;
         $formulas = [];
         $proseLines = [];
         $blocks = [];
@@ -245,6 +263,9 @@ final class XmuStatementLint
                 }
                 continue;
             }
+            if (!$headings && !$inSampleSection) {
+                $hasIntro = true;
+            }
             $paraBuf[] = $trimmed;
         }
         if ($inDisplayMath) {
@@ -253,7 +274,7 @@ final class XmuStatementLint
         $flushPara();
 
         $plainText = trim(str_replace(["\x01M\x02", "\x01C\x02"], [' ', ' '], implode("\n", $proseLines)));
-        return compact('headings', 'formulas', 'proseLines', 'blocks', 'plainText', 'unclosedMath');
+        return compact('headings', 'hasIntro', 'formulas', 'proseLines', 'blocks', 'plainText', 'unclosedMath');
     }
 
     /** @param list<string> $formulas */
@@ -290,13 +311,13 @@ final class XmuStatementLint
      * @param list<string> $headings
      * @param list<string> $issues
      */
-    private function checkHeadings(array $headings, array &$issues): void
+    private function checkHeadings(array $headings, bool $hasIntro, array &$issues): void
     {
         if (in_array('问题描述', $headings, true)) {
             $issues[] = '章节标题请使用「题目描述」而非「问题描述」';
         }
         $missing = [];
-        if (!array_intersect($headings, ['题目描述', '描述', '问题描述'])) {
+        if (!$hasIntro && !array_intersect($headings, ['题目描述', '描述', '问题描述'])) {
             $missing[] = '题目描述';
         }
         if (!array_intersect($headings, ['输入格式', '输入'])) {
@@ -435,7 +456,8 @@ final class XmuStatementLint
 
         if ($isChinese) {
             foreach ($blocks as $blk) {
-                if (preg_match('/[' . self::CJK . ']/u', $blk) !== 1) {
+                $stripped = trim(str_replace(["\x01M\x02", "\x01C\x02"], '', $blk));
+                if ($stripped === '' && preg_match('/^(?:\x01[MC]\x02\s*)+$/', $blk)) {
                     continue;
                 }
                 $last = mb_substr($blk, -1, 1, 'UTF-8');

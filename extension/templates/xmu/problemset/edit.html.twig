@@ -16,11 +16,24 @@
       {% endfor %}
     {% endfor %}
 
+    {% if not isNew and statementLint|default([]) is not empty %}
+      <div class="ui warning message xmu-statement-lint" role="status" style="margin-bottom: 1rem;">
+        <div class="header">当前题面规范检查未通过（{{ statementLint|length }} 项）</div>
+        <ul class="list">
+          {% for issue in statementLint %}
+            <li>{{ issue }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
     {% set parts = {
       description:'题目描述', input_format:'输入格式', output_format:'输出格式', example:'样例', limit_and_hint:'数据范围与提示'
     } %}
     <form method="post" action="{{ formAction }}" id="problem_edit_form" data-xmu-tabs-root
-          data-preview-url="{{ path('xmu_problemset_preview') }}" data-preview-token="{{ csrf_token('problemset-preview') }}"
+          data-preview-url="{{ path('xmu_problemset_preview') }}"
+          data-lint-url="{{ path('xmu_problemset_lint') }}"
+          data-preview-token="{{ csrf_token('problemset-preview') }}"
           data-lib="{{ asset('js/loj/')|split('?')|first }}"
           data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
           data-editor="{{ asset('js/loj/self/monaco-editor.js') }}">
@@ -56,6 +69,7 @@
       </div>
 
       <div class="ui bottom attached tab segment" role="tabpanel" id="preview" aria-labelledby="preview_tab" data-xmu-panel="preview" hidden>
+        <div id="pv-lint" class="ui message xmu-statement-lint" role="status" hidden></div>
         <h1 class="ui medium center aligned header" id="pv-title" hidden></h1>
         <div class="ui placeholder segment" id="pv-empty" hidden>
           <div class="ui icon header"><i class="file outline icon" aria-hidden="true"></i>暂无题面内容</div>

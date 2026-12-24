@@ -20,10 +20,17 @@
           seconds:problem.timelimit + 0, memory:memLimitMb
         } only %}
 
-        <div class="field" style="margin-top: 15px;">
-          <label for="ep-file">替换题面（PDF、HTML 或 TXT）{% if rawType %} <span class="xmu-current-format">当前为 {{ rawType|upper }}</span>{% endif %}</label>
-          <input id="ep-file" name="statement_file" type="file" accept=".pdf,.html,.txt">
-        </div>
+        {% set statementLint = xmu_statement_lint(problem) %}
+        {% if statementLint is not empty %}
+          <div class="ui warning message xmu-statement-lint" role="status" style="margin-top: 15px;">
+            <div class="header">题面规范检查未通过（{{ statementLint|length }} 项）</div>
+            <ul class="list">
+              {% for issue in statementLint %}
+                <li>{{ issue }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
 
         <details class="field" style="margin-top: 15px;"{% if editableText is not null %} open{% endif %}>
           <summary>在线重写题面正文（Markdown / 纯文本）</summary>

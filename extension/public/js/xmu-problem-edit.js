@@ -90,6 +90,50 @@
         }
     }
 
+    async function runLint(signal) {
+        const box = form.querySelector('#pv-lint');
+        if (!box || !form.dataset.lintUrl) return;
+        box.hidden = false;
+        box.className = 'ui message xmu-statement-lint';
+        box.textContent = '正在检查题面规范…';
+        const body = new URLSearchParams({_token: form.dataset.previewToken});
+        for (const field of fields) {
+            body.set(field.input.name, value(field));
+        }
+        try {
+            const response = await fetch(form.dataset.lintUrl, {
+                method: 'POST', redirect: 'error', signal, body,
+            });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (signal.aborted) return;
+            const errors = Array.isArray(data.errors) ? data.errors : [];
+            box.replaceChildren();
+            const header = document.createElement('div');
+            header.className = 'header';
+            if (errors.length === 0) {
+                box.className = 'ui positive message xmu-statement-lint';
+                header.textContent = '题面规范检查通过';
+                box.append(header);
+            } else {
+                box.className = 'ui warning message xmu-statement-lint';
+                header.textContent = '题面规范检查未通过（' + errors.length + ' 项）';
+                const list = document.createElement('ul');
+                list.className = 'list';
+                for (const err of errors) {
+                    const li = document.createElement('li');
+                    li.textContent = err;
+                    list.append(li);
+                }
+                box.append(header, list);
+            }
+        } catch {
+            if (signal.aborted) return;
+            box.className = 'ui warning message xmu-statement-lint';
+            box.textContent = '题面规范检查加载失败';
+        }
+    }
+
     // 切回编辑时中止旧请求，晚到的响应不能覆盖下一版预览。
     let current;
     preview.addEventListener('click', () => {
@@ -109,6 +153,7 @@
             }
         }
         form.querySelector('#pv-empty').hidden = !empty;
+        runLint(current.signal);
     });
     edit.addEventListener('click', () => {
         current?.abort();

@@ -634,35 +634,8 @@ final class XmuManageContestController extends AbstractController
                         ->setTimelimit((float)$timelimit)
                         ->setMemlimit((int)$memlimitMb * 1024);
 
-                    // 可选更新题面：上传新题面文件，或直接编辑文本/Markdown 题面
-                    $file = $request->files->get('statement_file');
-                    if ($file instanceof UploadedFile) {
-                        if ($file->getSize() > 8 * 1024 * 1024) {
-                            throw new DomainException('题面文件不能超过 8 MB。');
-                        }
-                        $ext = strtolower($file->getClientOriginalExtension());
-                        if (!in_array($ext, ['pdf', 'html', 'txt'], true)) {
-                            throw new DomainException('题面文件仅支持 .pdf、.html 或 .txt。');
-                        }
-                        $bytes = file_get_contents($file->getPathname());
-                        if ($bytes === false || trim($bytes) === '') {
-                            throw new DomainException('题面文件内容为空。');
-                        }
-                        if ($ext === 'pdf' ? !str_starts_with($bytes, '%PDF-') : !mb_check_encoding($bytes, 'UTF-8')) {
-                            throw new DomainException('请上传有效的 PDF 或 UTF-8 文本/HTML 题面。');
-                        }
-                        if ($ext === 'html') {
-                            $policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
-                            $doc = '<meta http-equiv="Content-Security-Policy" content="' . $policy . '">' . $bytes;
-                            $bytes = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-                                . '<iframe sandbox title="Problem statement" style="position:fixed;inset:0;width:100%;height:100%;border:0" srcdoc="'
-                                . htmlspecialchars($doc, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
-                        }
-                        $content = $problem->getProblemStatementContent() ?? (new ProblemStatementContent())->setProblem($problem);
-                        $content->setContent($bytes);
-                        $problem->setProblemstatementType($ext)->setProblemStatementContent($content);
-                        $this->em->persist($content);
-                    } elseif ($request->request->getBoolean('update_statement')) {
+                    // 可选更新题面：在线编辑文本/Markdown 题面
+                    if ($request->request->getBoolean('update_statement')) {
                         $text = trim((string)$request->request->get('statement_text', ''));
                         if ($text === '' || !mb_check_encoding($text, 'UTF-8') || strlen($text) > 2 * 1024 * 1024) {
                             throw new DomainException('题面内容不能为空且须为有效的 UTF-8 文本。');

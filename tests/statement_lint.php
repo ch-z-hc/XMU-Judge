@@ -57,11 +57,20 @@ assertLint($res === [], '规范 HTML 题面应通过：' . implode('；', $res))
 $sandboxed = '<!doctype html><iframe sandbox srcdoc="' . htmlspecialchars($goodHtml, ENT_QUOTES | ENT_HTML5, 'UTF-8') . '"></iframe>';
 assertLint($lint->lint('html', $sandboxed) === [], '沙箱包装的规范 HTML 应通过');
 
-// 3. 合法 PDF 与纯英文题面应通过。
+// 3. 合法 PDF、纯英文题面与在线编辑器（无「题目描述」前缀标题）格式应通过。
 assertLint($lint->lint('pdf', "%PDF-1.7\n...") === [], '合法 PDF 应通过');
 assertLint($lint->lint('pdf', 'not-a-pdf') !== [], '损坏 PDF 应拦截');
 $goodEn = "## Description\n\nGiven an integer \$n\$, output \$n + 1\$.\n\n## Constraints\n\n\$1 \\leq n \\leq 10^{5}\$.\n";
 assertLint($lint->lint('txt', $goodEn) === [], '规范英文题面应通过');
+$goodEditorHtml = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head><body><main>'
+    . '<p>给定一个正整数 $n$，输出 $n$。</p><h2>输入格式</h2><p>一行一个正整数 $n$。</p>'
+    . '<h2>输出格式</h2><p>一行一个整数。</p><h2>样例</h2><pre>1</pre>'
+    . '<h2>数据范围与提示</h2><p>$1 \leq n \leq 10^{5}$。</p></main></body></html>';
+$res = $lint->lint('html', $goodEditorHtml);
+assertLint($res === [], '在线编辑器格式规范题面应通过：' . implode('；', $res));
+$stubHtml = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head><body><main>'
+    . '<p>11</p><h2>输入格式</h2><p>111</p><h2>输出格式</h2><p>11</p><h2>样例</h2><p>11</p><h2>数据范围与提示</h2><p>1</p></main></body></html>';
+assertLint($lint->lint('html', $stubHtml) !== [], '占位数字草稿题面应被拦截');
 
 // 4. 逐项验证各类违规均会被精准拦截。
 $cases = [

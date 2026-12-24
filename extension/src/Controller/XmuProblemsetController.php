@@ -5,7 +5,7 @@ namespace App\Controller;
 use App\Entity\{Contest, Problem, ProblemAttachment, ProblemStatementContent, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
-use App\Service\{DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemArchive};
+use App\Service\{DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemArchive, XmuStatementLint};
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +28,7 @@ final class XmuProblemsetController extends AbstractController
         private readonly XmuHistory $history,
         private readonly XmuContestRegistration $registration,
         private readonly DOMJudgeService $dj,
+        private readonly XmuStatementLint $lint,
     ) {}
 
     private function isAdmin(): bool
@@ -327,6 +328,7 @@ final class XmuProblemsetController extends AbstractController
             'publicData' => $isAdmin && $this->dataReleased($pid, $meta['public']),
             'canEdit' => $canEdit,
             'canDelete' => $canDelete,
+            'statementLint' => $canEdit ? $this->lint->lintProblem($problem) : [],
             'needsProfile' => !$isAdmin && $team !== null && !empty($state['needsProfile']),
             'loggedIn' => $user instanceof User,
         ]);
@@ -867,6 +869,25 @@ final class XmuProblemsetController extends AbstractController
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
+    #[Route('/team/p/lint-markdown', name: 'xmu_problemset_lint', methods: ['POST'])]
+    public function lintMarkdown(Request $request): Response
+    {
+        $this->requireSoloUid($request);
+        if (!$this->isCsrfTokenValid('problemset-preview', (string)$request->request->get('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        $markdown = XmuProblemArchive::composeYbtOjMarkdown(
+            (string)$request->request->get('description', ''),
+            (string)$request->request->get('input_format', ''),
+            (string)$request->request->get('output_format', ''),
+            (string)$request->request->get('example', ''),
+            (string)$request->request->get('limit_and_hint', ''),
+        );
+        $errors = $markdown === '' ? ['请填写题面内容'] : $this->lint->lint('txt', $markdown);
+        return $this->json(['errors' => $errors]);
+    }
+
+    #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
     #[Route('/team/p/new', name: 'xmu_problemset_new', methods: ['GET', 'POST'])]
     public function create(Request $request, XmuProblemArchive $archive): Response
     {
@@ -1027,6 +1048,7 @@ final class XmuProblemsetController extends AbstractController
             'formAction' => $this->generateUrl('xmu_problemset_edit', ['pid' => $pid]),
             'csrfIntent' => "problemset-edit-$pid",
             'fields' => $fields,
+            'statementLint' => $this->lint->lintProblem($problem),
         ]);
     }
 
@@ -1052,35 +1074,6 @@ final class XmuProblemsetController extends AbstractController
                     }
                     $problem->setTimelimit(round(((float)$timeLimitMs) / 1000.0, 3))
                         ->setMemlimit((int)$memLimitMb * 1024);
-
-                    $file = $request->files->get('statement_file');
-                    if ($file instanceof UploadedFile) {
-                        if ($file->getSize() > 8 * 1024 * 1024) {
-                            throw new DomainException('题面文件不能超过 8 MB。');
-                        }
-                        $ext = strtolower($file->getClientOriginalExtension());
-                        if (!in_array($ext, ['pdf', 'html', 'txt'], true)) {
-                            throw new DomainException('题面文件仅支持 .pdf、.html 或 .txt。');
-                        }
-                        $bytes = file_get_contents($file->getPathname());
-                        if ($bytes === false || trim($bytes) === '') {
-                            throw new DomainException('题面文件内容为空。');
-                        }
-                        if ($ext === 'pdf' ? !str_starts_with($bytes, '%PDF-') : !mb_check_encoding($bytes, 'UTF-8')) {
-                            throw new DomainException('请上传有效的 PDF 或 UTF-8 文本/HTML 题面。');
-                        }
-                        if ($ext === 'html') {
-                            $policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
-                            $doc = '<meta http-equiv="Content-Security-Policy" content="' . $policy . '">' . $bytes;
-                            $bytes = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-                                . '<iframe sandbox title="Problem statement" style="position:fixed;inset:0;width:100%;height:100%;border:0" srcdoc="'
-                                . htmlspecialchars($doc, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
-                        }
-                        $content = $problem->getProblemStatementContent() ?? (new ProblemStatementContent())->setProblem($problem);
-                        $content->setContent($bytes);
-                        $problem->setProblemstatementType($ext)->setProblemStatementContent($content);
-                        $this->em->persist($content);
-                    }
                     $this->em->flush();
 
                     $testdataZip = $request->files->get('testdata');
@@ -1100,7 +1093,7 @@ final class XmuProblemsetController extends AbstractController
             'teamView' => true,
             'problem' => $problem,
             'memLimitMb' => (int)round(($problem->getMemlimit() ?? 262144) / 1024),
-            'rawType' => strtolower((string)$problem->getProblemstatementType()),
+            'statementLint' => $this->lint->lintProblem($problem),
             'tcRows' => $tcRows,
         ]);
     }

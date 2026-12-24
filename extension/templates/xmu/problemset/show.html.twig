@@ -39,6 +39,9 @@
           {% elseif not problem.isInteractiveProblem %}
             <span>{{ problem.compareExecutable ? '自定义评测' : '文本比较' }}</span>
           {% endif %}
+          {% if canEdit and statementLint|default([]) is not empty %}
+            <span class="xmu-missing-data">题面规范未通过（{{ statementLint|length }}）</span>
+          {% endif %}
         </div>
       </div>
     </header>
@@ -88,6 +91,20 @@
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">你已报名正在进行的比赛，比赛过程中不能在题库提交代码。</div></div></div>
     {% elseif not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and meta.sourceContest %}
       <div class="row"><div class="column">当前账号不能提交本题，请检查账号组别和比赛的提交设置。</div></div>
+    {% endif %}
+    {% if canEdit and statementLint|default([]) is not empty %}
+      <div class="row">
+        <div class="column">
+          <div class="ui warning message xmu-statement-lint" role="status">
+            <div class="header">题面规范检查未通过（{{ statementLint|length }} 项）<a class="xmu-lint-action" href="{{ path('xmu_problemset_edit', {pid: problem.probid}) }}">编辑题面</a></div>
+            <ul class="list">
+              {% for issue in statementLint %}
+                <li>{{ issue }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+      </div>
     {% endif %}
     <div class="row" data-xmu-ybtoj-section-host>
       <div class="column">

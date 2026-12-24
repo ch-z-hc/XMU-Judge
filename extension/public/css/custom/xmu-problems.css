@@ -195,6 +195,9 @@
 }
 .xmu-problem-meta span { white-space: nowrap; }
 .xmu-problem-meta .xmu-missing-data { color: #9b5200; }
+.xmu-statement-lint .header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .85rem; }
+.xmu-statement-lint .xmu-lint-action { font-size: .92em; font-weight: 500; text-decoration: underline; }
+.xmu-statement-lint .list { margin-top: .4rem; }
 .xmu-problem-actions, .xmu-problem-actions > div {
     display: flex;
     align-items: center;
