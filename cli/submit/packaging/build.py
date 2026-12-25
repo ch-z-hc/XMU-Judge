@@ -75,10 +75,8 @@ def render_windows_script(folder, version):
     (folder / 'install.ps1').write_bytes(script.encode('ascii'))
 
 
-def write_page_and_sums(folder, version):
-    page = (HERE / 'index.html').read_text(encoding='utf-8').replace('\r\n', '\n').replace('{{version}}', version)
-    (folder / 'index.html').write_bytes(page.encode('utf-8'))
-    artifacts = ['index.html', 'install.ps1', 'install.sh', WINDOWS + '.zip', UNIX + '.tar.gz']
+def write_sums(folder):
+    artifacts = ['install.ps1', 'install.sh', WINDOWS + '.zip', UNIX + '.tar.gz']
     present = {name: (folder / name).read_bytes() for name in artifacts if (folder / name).is_file()}
     (folder / 'SHA256SUMS.txt').write_bytes(checksums(present))
 
@@ -98,7 +96,7 @@ def build_unix_only(folder):
     _, core, readme, version = read_core()
     unix_archive(folder, core, readme)
     render_unix_script(folder, core, version)
-    write_page_and_sums(folder, version)
+    write_sums(folder)
 
 
 def build(folder):
@@ -124,14 +122,14 @@ def build(folder):
         unix_archive(folder, core, readme)
     render_windows_script(folder, version)
     render_unix_script(folder, core, version)
-    write_page_and_sums(folder, version)
+    write_sums(folder)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('directory', type=Path)
     parser.add_argument('--unix-only', action='store_true',
-                        help='仅构建 Linux/macOS 安装包、install.sh 与页面，并保留目录中已有的 Windows 发行包')
+                        help='仅构建 Linux/macOS 安装包与 install.sh，并保留目录中已有的 Windows 发行包')
     opts = parser.parse_args()
     target = opts.directory.resolve()
     if opts.unix_only:

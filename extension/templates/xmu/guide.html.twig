@@ -3,15 +3,14 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <meta name="description" content="XMU Judge 命令行提交（submit）安装与常用命令。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=2">
+    <meta name="description" content="XMU Judge 命令行提交（submit）一行安装命令。">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=3">
 {% endblock %}
 {% block content %}
 <main class="ui main container xmu-guide">
   <div class="padding">
     <header class="xmu-page-heading">
-      <h1 class="ui header">命令行提交</h1>
-      <a class="guide-download-link" href="/tools/submit/index.html" target="_blank" rel="noopener">离线包与 SHA-256 校验<i class="external alternate icon" aria-hidden="true"></i></a>
+      <h1 class="ui small header">命令行提交</h1>
     </header>
 
     <section class="guide-install" aria-label="安装命令">
@@ -30,7 +29,7 @@
             <span aria-live="polite">复制</span>
           </button>
         </div>
-        <p class="guide-cmd-note">PowerShell 运行，无需管理员权限，自动配置 <code>PATH</code>，当前窗口立即可用。</p>
+        <p class="guide-cmd-note">在 PowerShell 中运行，无需管理员权限，自动配置 <code>PATH</code>；安装后可执行 <code>submit --help</code> 查看用法。</p>
       </div>
 
       <div class="guide-cmd-panel" data-guide-os-panel="unix" hidden>
@@ -41,46 +40,9 @@
             <span aria-live="polite">复制</span>
           </button>
         </div>
-        <p class="guide-cmd-note">终端运行，需 Python 3.9+，自动安装到 <code>~/.local/bin/submit</code> 并配置 <code>PATH</code>。</p>
+        <p class="guide-cmd-note">在终端中运行（需 Python 3.9+），自动配置 <code>PATH</code>；安装后可执行 <code>submit --help</code> 查看用法。</p>
       </div>
     </section>
-
-    <table class="ui very basic unstackable table guide-cmd-table" aria-label="常用命令">
-      <thead>
-        <tr>
-          <th scope="col">命令</th>
-          <th scope="col">说明</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="guide-cmd-code"><code>submit a.cpp</code></td>
-          <td class="guide-cmd-detail">自动识别当前进行中的正式赛或虚拟参赛并提交 A 题，无需比赛编号。</td>
-        </tr>
-        <tr>
-          <td class="guide-cmd-code"><code>submit -p A sol.cpp</code></td>
-          <td class="guide-cmd-detail">文件名不是题号字母时，手动指定题目字母。</td>
-        </tr>
-        <tr>
-          <td class="guide-cmd-code"><code>submit a.cpp -l cpp23</code></td>
-          <td class="guide-cmd-detail">指定语言为 GNU C++23（<code>.cpp</code> 默认为 <code>cpp</code>，题库同样适用）。</td>
-        </tr>
-        <tr>
-          <td class="guide-cmd-code"><code>submit 13 a.cpp</code> / <code>submit 13.cpp</code></td>
-          <td class="guide-cmd-detail">提交到公开题库对应题号。</td>
-        </tr>
-        <tr>
-          <td class="guide-cmd-code"><code>submit status</code></td>
-          <td class="guide-cmd-detail">查看当前登录账号与最近一次提交的评测结果。</td>
-        </tr>
-        <tr>
-          <td class="guide-cmd-code"><code>submit logout</code></td>
-          <td class="guide-cmd-detail">退出登录并清除本机保存的会话。</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <p class="guide-footer">公用机房离开前请执行 <code>submit logout</code>；卸载方式和离线包见 <a href="/tools/submit/index.html" target="_blank" rel="noopener">完整下载页</a>。</p>
   </div>
 </main>
 <script>

@@ -12,7 +12,7 @@ irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex
 
 无需管理员权限。脚本自动校验压缩包与可执行文件的 SHA-256，安装到 `%LOCALAPPDATA%\XMU-Submit\bin`，并加入当前用户的 `PATH`，当前窗口立即可用。
 
-也可从[下载页](https://xmuxcpc.cn/tools/submit/index.html)手动下载 `xmu-submit-windows-x64.zip`，解压后双击 `install.cmd`。卸载时先执行 `submit logout`，再双击解压目录中的 `uninstall.cmd`（或执行 `submit --uninstall-user`）。
+也可在[使用指南](https://xmuxcpc.cn/guide)查看下载链接，或手动下载 `xmu-submit-windows-x64.zip`，解压后双击 `install.cmd`。卸载时先执行 `submit logout`，再双击解压目录中的 `uninstall.cmd`（或执行 `submit --uninstall-user`）。
 
 ### macOS 与 Linux（终端）
 
@@ -66,4 +66,4 @@ py -3.13 -m venv ..\..\runtime\submit-build
 ..\..\runtime\submit-build\Scripts\python.exe packaging\build.py ..\..\runtime\submit-dist
 ```
 
-只发布生成的 `index.html`、`install.ps1`、`install.sh`、`SHA256SUMS.txt` 和两个压缩包。在 Linux/macOS 上也可运行 `python3 packaging/build.py --unix-only <输出目录>` 单独更新 `xmu-submit-unix.tar.gz`、`install.sh`、`index.html` 和 `SHA256SUMS.txt`（保留目录内已有的 Windows 发行包）。
+只发布生成的 `install.ps1`、`install.sh`、`SHA256SUMS.txt` 和两个压缩包。在 Linux/macOS 上也可运行 `python3 packaging/build.py --unix-only <输出目录>` 单独更新 `xmu-submit-unix.tar.gz`、`install.sh` 和 `SHA256SUMS.txt`（保留目录内已有的 Windows 发行包）。

@@ -7,13 +7,7 @@
     --guide-line: #dde5ec;
     color: var(--guide-text);
 }
-.xmu-guide a {
-    color: var(--guide-blue);
-}
-.xmu-guide a:hover {
-    text-decoration: underline;
-}
-.xmu-guide :is(a, button):focus-visible {
+.xmu-guide button:focus-visible {
     outline: 2px solid #2185d0;
     outline-offset: 2px;
 }
@@ -28,21 +22,8 @@
     vertical-align: baseline;
 }
 
-.xmu-guide .guide-download-link {
-    display: inline-flex;
-    align-items: center;
-    gap: .3em;
-    font-size: .94rem;
-    white-space: nowrap;
-}
-.xmu-guide .guide-download-link i.icon {
-    margin: 0;
-    width: auto;
-    font-size: .88em;
-}
-
 .xmu-guide .guide-install {
-    margin-bottom: 1.4rem;
+    margin-bottom: 1.5rem;
 }
 .xmu-guide .guide-install-bar {
     margin-bottom: .75rem;
@@ -102,39 +83,12 @@
     color: #167449;
 }
 .xmu-guide .guide-cmd-note {
-    margin: .5rem 0 0;
+    margin: .55rem 0 0;
     color: var(--guide-muted);
     font-size: .9rem;
     line-height: 1.65;
 }
 
-.xmu-guide .guide-cmd-table {
-    margin: 0 !important;
-}
-.xmu-guide .guide-cmd-table td {
-    padding-block: .65rem !important;
-    line-height: 1.6;
-    vertical-align: middle;
-}
-.xmu-guide .guide-cmd-code {
-    width: 21rem;
-    white-space: nowrap;
-}
-.xmu-guide .guide-cmd-detail {
-    color: var(--guide-text);
-    overflow-wrap: anywhere;
-}
-
-.xmu-guide .guide-footer {
-    margin: 1.15rem 0 1.5rem;
-    color: var(--guide-muted);
-    font-size: .92rem;
-    line-height: 1.65;
-}
-
-@media (max-width: 991.98px) {
-    .xmu-guide .guide-cmd-code { width: auto; white-space: normal; }
-}
 @media (max-width: 767.98px) {
     .xmu-guide .guide-cmd-line {
         flex-direction: column;
@@ -143,24 +97,6 @@
         padding: .75rem .85rem;
     }
     .xmu-guide .guide-copy { align-self: flex-end; }
-    .xmu-guide .guide-cmd-table thead { display: none; }
-    .xmu-guide .guide-cmd-table tbody { display: block; }
-    .xmu-guide .guide-cmd-table tr {
-        display: flex;
-        flex-direction: column;
-        gap: .3rem;
-        padding: .75rem 0;
-        border-top: 1px solid var(--guide-line);
-    }
-    .xmu-guide .guide-cmd-table tr:last-child {
-        border-bottom: 1px solid var(--guide-line);
-    }
-    .xmu-guide .guide-cmd-table td {
-        width: auto !important;
-        padding: 0 !important;
-        border: 0 !important;
-        white-space: normal;
-    }
 }
 @media (pointer: coarse) {
     .xmu-guide .guide-copy { min-height: 44px; padding-inline: 1rem; }
