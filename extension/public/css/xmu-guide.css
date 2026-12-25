@@ -1,60 +1,86 @@
 .xmu-guide {
-    --guide-ink: #162f4a;
-    --guide-text: #485b6b;
-    --guide-blue: #1674b8;
-    --guide-surface: #f4f7fa;
-    --guide-line: #dde5ec;
-    color: var(--guide-text);
+    color: #4a5d70;
 }
-.xmu-guide button:focus-visible {
+.xmu-guide :is(button, a):focus-visible {
     outline: 2px solid #2185d0;
-    outline-offset: 2px;
+    outline-offset: -2px;
 }
 
-.xmu-guide .guide-install {
-    margin-bottom: 1.5rem;
-}
-.xmu-guide .guide-install-bar {
-    margin-bottom: .75rem;
-}
-.xmu-guide .guide-cmd-line {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-    padding: .5rem .55rem .5rem 1rem;
-    border: 1px solid var(--guide-line);
-    border-radius: .35rem;
-    background: var(--guide-surface);
-}
-.xmu-guide .guide-cmd-line code {
-    display: block;
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    background: transparent;
-    color: var(--guide-ink);
+.xmu-guide .guide-intro {
+    margin: 0 0 1rem;
+    color: #4a5d70;
     font-size: .95rem;
-    font-weight: 400;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-    user-select: all;
+    line-height: 1.6;
 }
+.xmu-guide .guide-intro code {
+    display: inline;
+    vertical-align: baseline;
+    font-family: var(--xmu-font);
+    font-size: .94em;
+    font-weight: 400;
+    color: #243d55;
+    background: #f2f5f8;
+    padding: .08em .38em;
+    border-radius: .2rem;
+}
+
+.xmu-guide .guide-box {
+    border: 1px solid #dde5ec;
+    border-radius: .28571429rem;
+    background: #fff;
+    overflow: hidden;
+}
+.xmu-guide .guide-box-head {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: 0 .6rem 0 .25rem;
+    background: #f4f7fa;
+    border-bottom: 1px solid #dde5ec;
+}
+.xmu-guide .guide-tabs {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+}
+.xmu-guide .guide-tabs > button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 .9rem;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: transparent;
+    color: #526477;
+    font: 500 .9rem/1.2 var(--xmu-font);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color .15s ease, border-color .15s ease;
+}
+.xmu-guide .guide-tabs > button:hover {
+    color: #1d3550;
+}
+.xmu-guide .guide-tabs > button[aria-selected="true"] {
+    color: #1678c2;
+    border-bottom-color: #2185d0;
+    font-weight: 600;
+}
+
 .xmu-guide .guide-copy {
     display: inline-flex;
     flex: none;
     align-items: center;
-    justify-content: center;
-    gap: .35em;
-    min-height: 36px;
-    padding: .35rem .8rem;
-    border: 1px solid #cdd9e5;
-    border-radius: .28571429rem;
-    background: #fff;
-    color: var(--guide-blue);
-    font: 600 .9rem/1.2 var(--xmu-font);
+    gap: .3rem;
+    padding: 0 .65rem;
+    border: 0;
+    background: transparent;
+    color: #526477;
+    font: 500 .88rem/1.2 var(--xmu-font);
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    transition: color .15s ease;
 }
 .xmu-guide .guide-copy i.icon {
     margin: 0;
@@ -63,37 +89,42 @@
     line-height: 1;
 }
 .xmu-guide .guide-copy:hover {
-    border-color: #85b7d9;
-    background: #f0f7fd;
+    color: #1678c2;
 }
 .xmu-guide .guide-copy.is-copied {
-    border-color: #9dd1b5;
-    background: #edf8f0;
-    color: #167449;
-}
-.xmu-guide .guide-note {
-    margin: .75rem 0 0;
-    color: #5b6d80;
-    font-size: .88rem;
-    line-height: 1.65;
-}
-.xmu-guide .guide-note code {
-    font-family: var(--xmu-font);
-    color: #1d3550;
-    font-weight: 500;
-    background: none;
-    padding: 0;
+    color: #1a7a42;
 }
 
-@media (max-width: 767.98px) {
-    .xmu-guide .guide-cmd-line {
-        flex-direction: column;
-        align-items: stretch;
-        gap: .55rem;
-        padding: .75rem .85rem;
-    }
-    .xmu-guide .guide-copy { align-self: flex-end; }
+.xmu-guide .guide-box-body {
+    padding: 1rem 1.15rem;
+    background: #fff;
+    overflow-x: auto;
+}
+.xmu-guide .guide-panel[hidden] {
+    display: none;
+}
+.xmu-guide .guide-panel code {
+    display: block;
+    padding: 0;
+    background: transparent;
+    vertical-align: baseline;
+    font: 400 .95rem/1.6 var(--xmu-font);
+    color: #1d3550;
+    user-select: all;
+    white-space: nowrap;
+}
+
+@media (max-width: 479.98px) {
+    .xmu-guide .guide-box-head { padding-inline: .15rem .35rem; }
+    .xmu-guide .guide-tabs > button { padding-inline: .7rem; font-size: .88rem; }
+    .xmu-guide .guide-copy { padding-inline: .45rem; font-size: .85rem; }
+    .xmu-guide .guide-box-body { padding: .85rem .9rem; }
 }
 @media (pointer: coarse) {
-    .xmu-guide .guide-copy { min-height: 44px; padding-inline: 1rem; }
+    .xmu-guide .guide-tabs > button,
+    .xmu-guide .guide-copy { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .xmu-guide .guide-tabs > button,
+    .xmu-guide .guide-copy { transition: none; }
 }

@@ -4,7 +4,7 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <meta name="description" content="XMU Judge 命令行提交（submit）一行安装命令。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=5">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=6">
 {% endblock %}
 {% block content %}
 <main class="ui main container xmu-guide">
@@ -13,68 +13,98 @@
       <h1 class="ui small header">命令行提交</h1>
     </header>
 
-    <section class="guide-install" aria-label="安装命令">
-      <div class="guide-install-bar">
-        <div class="xmu-segmented" role="group" aria-label="选择操作系统" data-guide-os-tabs>
-          <button type="button" data-guide-os="win" aria-pressed="true">Windows</button>
-          <button type="button" data-guide-os="unix" aria-pressed="false">macOS / Linux</button>
+    <p class="guide-intro">安装 <code>submit</code> 后可在终端直接提交代码，如 <code>submit a.cpp</code>。</p>
+
+    <section class="guide-box" aria-label="安装命令">
+      <div class="guide-box-head">
+        <div class="guide-tabs" role="tablist" aria-label="选择操作系统" data-guide-os-tabs>
+          <button type="button" role="tab" id="guide-tab-win" aria-controls="guide-panel-win" aria-selected="true" data-guide-os="win">Windows</button>
+          <button type="button" role="tab" id="guide-tab-unix" aria-controls="guide-panel-unix" aria-selected="false" tabindex="-1" data-guide-os="unix">macOS / Linux</button>
         </div>
+        <button type="button" class="guide-copy" data-guide-copy aria-label="复制安装命令">
+          <i class="copy outline icon" aria-hidden="true"></i>
+          <span aria-live="polite">复制</span>
+        </button>
       </div>
 
-      <div class="guide-cmd-panel" data-guide-os-panel="win">
-        <div class="guide-cmd-line">
+      <div class="guide-box-body">
+        <div id="guide-panel-win" class="guide-panel" role="tabpanel" aria-labelledby="guide-tab-win" data-guide-os-panel="win">
           <code id="guide-cli-win">irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex</code>
-          <button type="button" class="guide-copy" data-guide-copy="guide-cli-win" aria-label="复制 Windows 安装命令">
-            <i class="copy outline icon" aria-hidden="true"></i>
-            <span aria-live="polite">复制</span>
-          </button>
         </div>
-      </div>
-
-      <div class="guide-cmd-panel" data-guide-os-panel="unix" hidden>
-        <div class="guide-cmd-line">
+        <div id="guide-panel-unix" class="guide-panel" role="tabpanel" aria-labelledby="guide-tab-unix" data-guide-os-panel="unix" hidden>
           <code id="guide-cli-unix">curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh</code>
-          <button type="button" class="guide-copy" data-guide-copy="guide-cli-unix" aria-label="复制 macOS 与 Linux 安装命令">
-            <i class="copy outline icon" aria-hidden="true"></i>
-            <span aria-live="polite">复制</span>
-          </button>
         </div>
       </div>
-
-      <p class="guide-note">安装 <code>submit</code>，可在终端直接提交代码（如 <code>submit a.cpp</code>）。</p>
     </section>
   </div>
 </main>
 <script>
 (() => {
-  const root = document.querySelector('.xmu-guide [data-guide-os-tabs]');
-  if (!root) return;
-  const buttons = Array.from(root.querySelectorAll('button[data-guide-os]'));
-  const panels = Array.from(document.querySelectorAll('.xmu-guide [data-guide-os-panel]'));
-  const select = os => {
-    for (const btn of buttons) {
-      btn.setAttribute('aria-pressed', btn.dataset.guideOs === os ? 'true' : 'false');
+  const box = document.querySelector('.xmu-guide .guide-box');
+  const tablist = box?.querySelector('[data-guide-os-tabs]');
+  if (!box || !tablist) return;
+
+  const tabs = Array.from(tablist.querySelectorAll('[role="tab"][data-guide-os]'));
+  const panels = Array.from(box.querySelectorAll('[role="tabpanel"][data-guide-os-panel]'));
+  const copyBtn = box.querySelector('button[data-guide-copy]');
+  const copyIcon = copyBtn?.querySelector('i.icon');
+  const copyLabel = copyBtn?.querySelector('span');
+  const defaultLabel = copyLabel?.textContent || '复制';
+  let currentOs = 'win';
+  let copyTimer = null;
+
+  const resetCopy = () => {
+    clearTimeout(copyTimer);
+    copyTimer = null;
+    if (!copyBtn || !copyLabel) return;
+    copyBtn.classList.remove('is-copied');
+    if (copyIcon) copyIcon.className = 'copy outline icon';
+    copyLabel.textContent = defaultLabel;
+  };
+
+  const select = (os, moveFocus = false) => {
+    currentOs = os;
+    for (const tab of tabs) {
+      const active = tab.dataset.guideOs === os;
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      tab.tabIndex = active ? 0 : -1;
+      if (active && moveFocus) tab.focus();
     }
     for (const panel of panels) {
       panel.hidden = panel.dataset.guideOsPanel !== os;
     }
+    resetCopy();
   };
-  root.addEventListener('click', event => {
-    const btn = event.target.closest('button[data-guide-os]');
-    if (btn) select(btn.dataset.guideOs);
+
+  tablist.addEventListener('click', event => {
+    const tab = event.target.closest('[role="tab"][data-guide-os]');
+    if (tab) select(tab.dataset.guideOs);
   });
+
+  tablist.addEventListener('keydown', event => {
+    const index = tabs.indexOf(event.target.closest('[role="tab"][data-guide-os]'));
+    if (index < 0) return;
+    let next = -1;
+    if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    if (next >= 0) {
+      event.preventDefault();
+      select(tabs[next].dataset.guideOs, true);
+    }
+  });
+
   const platform = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '').toLowerCase();
   if (/(mac|darwin|linux|x11|ubuntu|fedora|arch|freebsd)/.test(platform) && !/(win|android|iphone|ipad)/.test(platform)) {
     select('unix');
   }
-  document.querySelector('.xmu-guide')?.addEventListener('click', async event => {
-    const btn = event.target.closest('button[data-guide-copy]');
-    if (!btn) return;
-    const target = document.getElementById(btn.dataset.guideCopy);
-    const label = btn.querySelector('span');
+
+  copyBtn?.addEventListener('click', async () => {
+    const panel = panels.find(p => p.dataset.guideOsPanel === currentOs) || panels[0];
+    const target = panel?.querySelector('code');
     const text = target?.textContent?.trim();
-    if (!target || !label || !text) return;
-    btn._copyLabel ??= label.textContent;
+    if (!target || !copyLabel || !text) return;
     let copied = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -84,13 +114,11 @@
       try { copied = document.execCommand('copy'); } catch {}
       if (copied) window.getSelection()?.removeAllRanges();
     }
-    clearTimeout(btn._copyTimer);
-    btn.classList.toggle('is-copied', copied);
-    label.textContent = copied ? '已复制' : '已选中，请复制';
-    btn._copyTimer = window.setTimeout(() => {
-      btn.classList.remove('is-copied');
-      label.textContent = btn._copyLabel;
-    }, 1800);
+    clearTimeout(copyTimer);
+    copyBtn.classList.toggle('is-copied', copied);
+    if (copyIcon) copyIcon.className = copied ? 'check icon' : 'copy outline icon';
+    copyLabel.textContent = copied ? '已复制' : '已选中，请复制';
+    copyTimer = window.setTimeout(resetCopy, 1800);
   });
 })();
 </script>
