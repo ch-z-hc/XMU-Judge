@@ -22,8 +22,8 @@ if ! php bin/console doctrine:query:sql "$feedback_schema" | grep -q 'xmu_feedba
     exit 1
 fi
 session_schema="SELECT 'xmu_sessions_ready' FROM information_schema.columns WHERE table_schema = DATABASE()
-    AND table_name = 'sessions' AND column_name IN ('xmu_account','xmu_device','xmu_client','xmu_ip','xmu_login_at')
-    HAVING COUNT(*) = 5"
+    AND table_name = 'sessions' AND column_name IN ('xmu_account','xmu_device','xmu_browser','xmu_client','xmu_ip','xmu_login_at')
+    HAVING COUNT(*) = 6"
 if ! php bin/console doctrine:query:sql "$session_schema" | grep -q 'xmu_sessions_ready'; then
     echo '请先按 MIGRATION.md 执行 scripts/sessions.sql。' >&2
     exit 1

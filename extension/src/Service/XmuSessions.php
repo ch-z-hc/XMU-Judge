@@ -10,6 +10,8 @@ use Symfony\Component\HttpFoundation\Request;
 final class XmuSessions
 {
     public const LIFETIME = 90 * 86400;
+    public const BROWSER_COOKIE = 'xmu_did';
+    public const BROWSER_LIFETIME = 365 * 86400;
 
     public function __construct(
         private readonly Connection $db,
@@ -26,6 +28,12 @@ final class XmuSessions
             'web-login', $user->getUserid(), $user->getUsername(), $user->getPassword(),
             $user->getEnabled(), $roles, $team?->getTeamid(), $team?->getEnabled(),
         ]), $this->secret);
+    }
+
+    // 浏览器实例标识只保存摘要，用于替换同一浏览器下同一账号的旧会话，不影响其他设备或同 IP 队友。
+    public function browser(string $did): string
+    {
+        return hash_hmac('sha256', serialize(['web-browser', $did]), $this->secret);
     }
 
     // 只保存识别出的设备信息，不存原始 User-Agent。
@@ -54,14 +62,21 @@ final class XmuSessions
         return "$os / $browser";
     }
 
-    public function record(Request $request, string $account, bool $newLogin): void
+    public function record(Request $request, string $account, bool $newLogin, ?string $browser = null): void
     {
+        $sessionId = $request->getSession()->getId();
         $this->db->executeStatement(
-            'UPDATE sessions SET xmu_account = UNHEX(?), xmu_device = ?, xmu_client = ?,
+            'UPDATE sessions SET xmu_account = UNHEX(?), xmu_device = ?, xmu_browser = UNHEX(?), xmu_client = ?,
                     xmu_ip = INET6_ATON(?), xmu_login_at = ? WHERE sess_id = ?',
-            [$account, random_bytes(16), self::client($request), $request->getClientIp(),
-             $newLogin ? time() : null, $request->getSession()->getId()]
+            [$account, random_bytes(16), $browser, self::client($request), $request->getClientIp(),
+             $newLogin ? time() : null, $sessionId]
         );
+        if ($newLogin && $browser !== null) {
+            $this->db->executeStatement(
+                'DELETE FROM sessions WHERE xmu_account = UNHEX(?) AND xmu_browser = UNHEX(?) AND sess_id <> ?',
+                [$account, $browser, $sessionId]
+            );
+        }
     }
 
     public function active(Request $request, User $user): array

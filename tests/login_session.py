@@ -13,6 +13,10 @@ def session(context):
     return next(cookie for cookie in context.cookies() if cookie['name'] == 'PHPSESSID')
 
 
+def browser_id(context):
+    return next(cookie for cookie in context.cookies() if cookie['name'] == 'xmu_did')
+
+
 def check(pw, root, username, password, profile):
     manage = root + '/account/sessions'
 
@@ -29,12 +33,12 @@ def check(pw, root, username, password, profile):
         before = session(context)
         assert before['expires'] == -1
         option = page.locator('#keep-login')
-        assert option.is_checked()
+        assert not option.is_checked()
         assert page.locator('label[for=keep-login]').inner_text() == '保持登录'
         page.fill('#username', username)
-        if not keep:
+        if keep:
             option.press('Space')
-            assert not option.is_checked()
+            assert option.is_checked()
         if retry:
             page.fill('#inputPassword', token_urlsafe(18))
             with page.expect_navigation() as result:
@@ -44,9 +48,13 @@ def check(pw, root, username, password, profile):
         page.click('#login')
         page.wait_for_url(manage)
         cookie = session(context)
+        did = browser_id(context)
         assert cookie['value'] != before['value']
         assert cookie['httpOnly'] and cookie['sameSite'] == 'Lax'
         assert cookie['secure'] == root.startswith('https://')
+        assert did['httpOnly'] and did['sameSite'] == 'Lax'
+        assert did['secure'] == root.startswith('https://')
+        assert len(did['value']) == 32
         if keep:
             assert abs(cookie['expires'] - time() - 90 * 86400) < 60
         else:
@@ -61,7 +69,14 @@ def check(pw, root, username, password, profile):
 
     with open_browser() as context:
         login(context, True)
+        first_cookie = session(context)
+        first_did = browser_id(context)['value']
+        # 仅清除 PHPSESSID 保留 xmu_did 重新登录时，应替换同一浏览器的旧会话。
+        context.clear_cookies(name='PHPSESSID')
+        page = login(context, True)
+        assert browser_id(context)['value'] == first_did
         cookie = session(context)
+        assert cookie['value'] != first_cookie['value']
         context.add_cookies([cookie | {'expires': time() + 300}])
 
     with open_browser() as context, pw.chromium.launch() as browser:
@@ -88,6 +103,8 @@ def check(pw, root, username, password, profile):
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         for c in [context, phone.context, other.context]:
             assert session(c)['value'] not in page.content()
+            assert browser_id(c)['value'] not in page.content()
+        signed_out(browser.new_context().new_page(), first_cookie)
         target = rows.filter(has_text='iPhone / Safari').first.locator('button')
         rejected = page.request.post(manage, form={'device': target.get_attribute('value')})
         assert rejected.status == 403

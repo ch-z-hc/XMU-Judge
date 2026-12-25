@@ -41,6 +41,7 @@ final class XmuLoginSession
             && $user->getEnabled();
         $token->setAttribute(self::ACCOUNT, $this->sessions->account($user));
         $token->setAttribute(self::KEEP, $keep);
+        $request->getSession()->remove(self::KEEP);
         $request->attributes->set('_xmu_record_login', true);
     }
 
@@ -116,7 +117,16 @@ final class XmuLoginSession
         $session = $request->getSession();
         $account = $token->getAttribute(self::ACCOUNT);
         if ($request->attributes->has('_xmu_record_login')) {
-            $this->sessions->record($request, $account, $request->attributes->get('_xmu_record_login'));
+            $did = $request->cookies->all()[XmuSessions::BROWSER_COOKIE] ?? null;
+            if (!is_string($did) || preg_match('/^[0-9a-f]{32}$/D', $did) !== 1) {
+                $did = bin2hex(random_bytes(16));
+            }
+            $this->sessions->record(
+                $request, $account, $request->attributes->get('_xmu_record_login'), $this->sessions->browser($did)
+            );
+            $event->getResponse()->headers->setCookie(Cookie::create(
+                XmuSessions::BROWSER_COOKIE, $did, time() + XmuSessions::BROWSER_LIFETIME, secure: $request->isSecure()
+            ));
         }
         if ($event->getResponse()->getStatusCode() === Response::HTTP_SEE_OTHER
             && $request->attributes->has('_xmu_revoke_device')) {
