@@ -36,8 +36,33 @@ final class XmuQojJobs
 
     public function authorized(int $uid): bool
     {
-        return (bool)$this->db->fetchOne("SELECT 1 FROM user u JOIN userrole ur USING(userid)
-            JOIN role r USING(roleid) WHERE u.userid = ? AND u.enabled = 1 AND r.role IN ('admin','jury')", [$uid]);
+        return (bool)$this->db->fetchOne(
+            "SELECT 1
+               FROM user u
+               LEFT JOIN team t ON t.teamid = u.teamid
+               LEFT JOIN team_category tc ON tc.categoryid = t.categoryid
+              WHERE u.userid = ?
+                AND u.enabled = 1
+                AND (u.teamid IS NULL OR t.enabled = 1)
+                AND (
+                    EXISTS (
+                        SELECT 1 FROM userrole ur JOIN role r USING(roleid)
+                         WHERE ur.userid = u.userid AND r.role IN ('admin', 'jury')
+                    )
+                    OR (
+                        tc.externalid = 'xmu-solo'
+                        AND EXISTS (
+                            SELECT 1 FROM userrole ur JOIN role r USING(roleid)
+                             WHERE ur.userid = u.userid AND r.role = 'team'
+                        )
+                        AND NOT EXISTS (
+                            SELECT 1 FROM userrole ur JOIN role r USING(roleid)
+                             WHERE ur.userid = u.userid AND r.role = 'judgehost'
+                        )
+                    )
+                )",
+            [$uid]
+        );
     }
 
     public function enqueue(int $uid, array $sources, ?string $payload = null, ?int $parent = null, ?string $version = null): int
@@ -48,6 +73,9 @@ final class XmuQojJobs
         $version = $payload === null ? $version : null;
         return $this->db->transactional(function () use ($uid, $sources, $payload, $parent, $version) {
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
+            if (!$this->authorized($uid)) {
+                throw new DomainException('当前账号没有导入权限。');
+            }
             if ($version !== null) {
                 $this->desktop->requireReady($uid, $version);
             }
@@ -69,12 +97,18 @@ final class XmuQojJobs
     public function change(int $uid, int $id, bool $cancel, ?string $version = null): void
     {
         if ($cancel) {
-            $this->db->executeStatement("UPDATE xmu_qoj_job SET state='cancelled', stage='已取消', detail='', updated_at=NOW()
+            $updated = $this->db->executeStatement("UPDATE xmu_qoj_job SET state='cancelled', stage='已取消', detail='', updated_at=NOW()
                 WHERE userid=? AND id=? AND state IN ('queued','running','waiting')", [$uid, $id]);
+            if ($updated === 0) {
+                throw new DomainException('未找到可取消的任务。');
+            }
             return;
         }
         $this->db->transactional(function () use ($uid, $id, $version) {
             $this->db->fetchOne('SELECT userid FROM user WHERE userid=? FOR UPDATE', [$uid]);
+            if (!$this->authorized($uid)) {
+                throw new DomainException('当前账号没有导入权限。');
+            }
             $job = $this->db->fetchAssociative("SELECT source,account_version,payload IS NOT NULL AS uploaded FROM xmu_qoj_job WHERE userid=? AND id=?
                 AND state IN ('failed','blocked','cancelled') FOR UPDATE", [$uid, $id]);
             if (!$job || $this->db->fetchOne("SELECT COUNT(*)>=60 OR COALESCE(SUM(source=?),0)>0 FROM xmu_qoj_job
@@ -86,7 +120,7 @@ final class XmuQojJobs
                 $this->desktop->requireReady($uid, $version);
             }
             $this->db->executeStatement("UPDATE xmu_qoj_job SET state='queued', stage='排队中', percent=0,
-                detail='', history=NULL, account_version=?, updated_at=NOW() WHERE id=?", [$version, $id]);
+                detail='', history=NULL, account_version=?, updated_at=NOW() WHERE userid=? AND id=?", [$version, $uid, $id]);
         });
     }
 

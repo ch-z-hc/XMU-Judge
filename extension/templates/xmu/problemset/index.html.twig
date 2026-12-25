@@ -25,9 +25,7 @@
             <div class="menu">
               <a class="item" href="{{ path('xmu_problemset_new') }}"><i class="file icon"></i> 新建题目</a>
               <a class="item" href="{{ path('xmu_problemset_new', {mode: 'zip'}) }}"><i class="upload icon"></i> 导入题目</a>
-              {% if is_granted('ROLE_JURY') %}
-                <a class="item" href="{{ path('xmu_problemset_qoj') }}"><i class="download icon" aria-hidden="true"></i> 从 QOJ 导入</a>
-              {% endif %}
+              <a class="item" href="{{ path('xmu_problemset_qoj') }}"><i class="download icon" aria-hidden="true"></i> 从 QOJ 导入</a>
             </div>
           </details>
         </div>

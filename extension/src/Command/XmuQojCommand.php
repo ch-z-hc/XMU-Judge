@@ -48,6 +48,7 @@ final class XmuQojCommand extends Command
             $this->db->executeStatement("UPDATE xmu_qoj_job SET state='queued',stage='等待恢复',detail='',percent=0
                 WHERE state='running'");
             $nextBeat = 0;
+            $lastUid = 0;
             do {
                 $busy = $this->db->fetchOne('SELECT EXISTS(SELECT 1 FROM contest WHERE enabled=1
                     AND starttime<=UNIX_TIMESTAMP() AND endtime>UNIX_TIMESTAMP())');
@@ -55,9 +56,10 @@ final class XmuQojCommand extends Command
                     $this->heartbeat($busy ? '比赛期间暂停领取新任务' : '造题服务在线');
                     $nextBeat = time() + 9;
                 }
-                $job = $busy ? false : $this->db->fetchAssociative("SELECT * FROM xmu_qoj_job WHERE state='queued' ORDER BY id LIMIT 1");
+                $job = $busy ? false : $this->nextJob($lastUid);
                 if ($job && $this->db->executeStatement("UPDATE xmu_qoj_job SET state='running', stage='正在启动',
                     attempt=attempt+1, history=NULL, started_at=NOW(), updated_at=NOW() WHERE id=? AND state='queued'", [$job['id']])) {
+                    $lastUid = (int)$job['userid'];
                     try {
                         $this->process($job);
                     } catch (\Throwable $e) {
@@ -78,6 +80,30 @@ final class XmuQojCommand extends Command
             $this->db->fetchOne("SELECT RELEASE_LOCK('xmu_qoj_worker')");
         }
         return Command::SUCCESS;
+    }
+
+    /** 按用户轮转领取排队任务，避免单个用户批量入队时长期阻塞其他用户。 */
+    private function nextJob(int $lastUid): array|false
+    {
+        if ($lastUid > 0) {
+            $nextUid = $this->db->fetchOne(
+                "SELECT userid FROM xmu_qoj_job WHERE state='queued' AND userid>? ORDER BY userid LIMIT 1",
+                [$lastUid]
+            );
+            if ($nextUid === false) {
+                $nextUid = $this->db->fetchOne(
+                    "SELECT userid FROM xmu_qoj_job WHERE state='queued' ORDER BY userid LIMIT 1"
+                );
+            }
+            if ($nextUid === false) {
+                return false;
+            }
+            return $this->db->fetchAssociative(
+                "SELECT * FROM xmu_qoj_job WHERE state='queued' AND userid=? ORDER BY id LIMIT 1",
+                [(int)$nextUid]
+            );
+        }
+        return $this->db->fetchAssociative("SELECT * FROM xmu_qoj_job WHERE state='queued' ORDER BY id LIMIT 1");
     }
 
     private function heartbeat(string $status): void

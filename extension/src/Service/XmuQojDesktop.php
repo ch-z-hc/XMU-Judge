@@ -6,7 +6,7 @@ use Doctrine\DBAL\Connection;
 use DomainException;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
-/** 只有评委本人在发起验证的 XMU 会话中能操作窗口。造题服务只有按题号读取的入口。 */
+/** 只有发起人本人在发起验证的 XMU 会话中能操作窗口。造题服务只有按题号读取的入口。 */
 final class XmuQojDesktop
 {
     private const KEY = 'xmu_qoj_window';

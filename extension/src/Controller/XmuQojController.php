@@ -2,30 +2,46 @@
 
 namespace App\Controller;
 
-use App\Service\{XmuQojDesktop, XmuQojJobs};
+use App\Entity\User;
+use App\Service\{XmuPractice, XmuQojDesktop, XmuQojJobs};
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\{Cookie, File\UploadedFile, Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-#[IsGranted('ROLE_JURY')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 final class XmuQojController extends AbstractController
 {
-    #[Route('/public/p/qoj/session', name: 'xmu_qoj_session', methods: ['POST'])]
-    public function session(Request $request, XmuQojJobs $jobs, XmuQojDesktop $desktop): Response
+    private function requireAuthorizedUid(XmuQojJobs $jobs): int
     {
-        $uid = $this->getUser()->getUserid();
+        $user = $this->getUser();
+        if (!$user instanceof User || !$jobs->authorized($user->getUserid())) {
+            throw $this->createAccessDeniedException('请使用个人账号管理题库题目。');
+        }
+        return $user->getUserid();
+    }
+
+    #[Route('/public/p/qoj/session', name: 'xmu_qoj_session', methods: ['POST'])]
+    public function session(Request $request, XmuQojJobs $jobs, XmuQojDesktop $desktop, XmuPractice $practice): Response
+    {
+        $uid = $this->requireAuthorizedUid($jobs);
         $form = $request->request;
         $loopback = in_array($request->getClientIp(), ['127.0.0.1', '::1'], true)
             && in_array($request->getHost(), ['localhost', '127.0.0.1'], true);
-        if ((!$request->isSecure() && !$loopback) || !$jobs->authorized($uid)
+        if ((!$request->isSecure() && !$loopback)
             || !$this->isCsrfTokenValid('qoj-window', (string)$form->get('_token'))) {
             throw $this->createAccessDeniedException();
         }
+        $action = (string)$form->get('action');
+        if (!$this->isGranted('ROLE_JURY') && !in_array($action, ['cancel', 'unlink'], true) && $practice->hasLiveContest()) {
+            $response = $this->json(['error' => '比赛进行期间暂不可使用隔离浏览器验证。'], 422);
+            $response->headers->set('Cache-Control', 'private, no-store');
+            return $response;
+        }
         try {
             $result = $desktop->action($uid, $request->getSession(),
-                (string)$form->get('action'), (string)$form->get('attempt'));
+                $action, (string)$form->get('attempt'));
             $proof = $result['proof'] ?? null;
             unset($result['proof']);
             $response = $this->json($result);
@@ -43,7 +59,7 @@ final class XmuQojController extends AbstractController
     #[Route('/public/p/qoj', name: 'xmu_problemset_qoj', methods: ['GET', 'POST'])]
     public function index(Request $request, XmuQojJobs $jobs): Response
     {
-        $uid = $this->getUser()->getUserid();
+        $uid = $this->requireAuthorizedUid($jobs);
         if ($request->isMethod('GET') && $request->query->getBoolean('example')) {
             return $this->file(dirname(__DIR__, 2) . '/resources/qoj/example.json', 'qoj-example.json');
         }

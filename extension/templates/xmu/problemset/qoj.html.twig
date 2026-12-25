@@ -1,4 +1,4 @@
-{% extends is_granted('ROLE_TEAM') and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
+{% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}从 QOJ 导入{% endblock %}
 {% block extrahead %}
   {{ parent() }}
