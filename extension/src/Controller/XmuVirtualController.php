@@ -54,30 +54,41 @@ final class XmuVirtualController extends AbstractController
 
         $zone = new DateTimeZone('Asia/Shanghai');
         $nowDt = new DateTimeImmutable('now', $zone);
-        $defaultCustom = $nowDt->modify('+5 minutes')->format('Y-m-d\TH:i');
-        $formMode = 'now';
-        $formTime = $defaultCustom;
+        $defaultTime = $nowDt->format('Y-m-d\TH:i');
+        $formTime = $defaultTime;
         $formError = null;
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('virtual-setup-' . $cid, (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException('表单已过期，请刷新页面后重试。');
             }
-            $formMode = (string)$request->request->get('start_mode', 'now');
-            $formTime = trim((string)$request->request->get('start_time', ''));
+            $rawMode = $request->request->get('start_mode');
+            $submittedTime = trim((string)$request->request->get('start_time', ''));
+            $formTime = $submittedTime !== '' ? $submittedTime : $defaultTime;
             try {
-                if ($formMode === 'custom') {
-                    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $formTime, $zone);
-                    if (!$parsed || $parsed->format('Y-m-d\TH:i') !== $formTime) {
+                $now = Utils::now();
+                if ($rawMode === 'now') {
+                    $immediate = true;
+                    $startTs = $now;
+                } else {
+                    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $submittedTime, $zone);
+                    if (!$parsed || $parsed->format('Y-m-d\TH:i') !== $submittedTime) {
                         throw new DomainException('请选择有效的开始时间。');
                     }
-                    $startTs = (float)$parsed->getTimestamp();
-                } else {
-                    $formMode = 'now';
-                    $startTs = Utils::now();
+                    $parsedTs = (float)$parsed->getTimestamp();
+                    if ($parsedTs < $now - 120) {
+                        throw new DomainException('开始时间不能早于当前时间。');
+                    }
+                    if ($parsedTs <= $now + 60) {
+                        $immediate = true;
+                        $startTs = $now;
+                    } else {
+                        $immediate = false;
+                        $startTs = $parsedTs;
+                    }
                 }
                 $this->virtual->create($contest, $user, $startTs);
-                $this->addFlash('success', $formMode === 'now' ? '虚拟参赛已开始，祝你发挥顺利！' : '虚拟参赛已预约，到点将自动开赛。');
+                $this->addFlash('success', $immediate ? '虚拟参赛已开始，祝你发挥顺利！' : '虚拟参赛已预约，到点将自动开赛。');
                 return $this->redirectToRoute('xmu_virtual_view', ['cid' => $cid], Response::HTTP_SEE_OTHER);
             } catch (DomainException $e) {
                 $formError = $e->getMessage();
@@ -96,7 +107,6 @@ final class XmuVirtualController extends AbstractController
             'durationMinutes' => (int)round($durationSec / 60),
             'problemCount' => count($problems),
             'teamView' => true,
-            'formMode' => $formMode,
             'startNowConflict' => XmuContestRegistration::overlaps(
                 $this->registration->schedule($team->getTeamid()), (float)$nowDt->format('U.u'),
                 (float)$nowDt->format('U.u') + $durationSec

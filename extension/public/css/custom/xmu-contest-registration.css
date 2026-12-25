@@ -49,7 +49,7 @@
 
 /* 虚拟参赛设置页 */
 .xmu-virtual-setup-page > .padding {
-    max-width: 44rem;
+    max-width: 40rem;
     margin-inline: auto;
 }
 
@@ -129,51 +129,8 @@
     text-underline-offset: .16em;
 }
 
-.xmu-virtual-setup-page .ui.form .xmu-virtual-mode {
-    margin-bottom: 1.15rem;
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-virtual-mode > label,
-.xmu-virtual-setup-page .ui.form .xmu-vp-time-head > label {
-    display: block;
-    margin: 0;
-    color: #243d55;
-    font-size: .93rem;
-    font-weight: 700;
-    line-height: 1.4;
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-virtual-mode > label {
-    margin-bottom: .45rem;
-}
-
-.xmu-vp-mode-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: .45rem 1rem;
-}
-
-.xmu-virtual-setup-page .xmu-virtual-mode .xmu-segmented > label:has(input:disabled),
-.xmu-virtual-setup-page .xmu-virtual-mode .xmu-segmented > label:has(input:disabled):hover {
-    color: #8b99a8;
-    background: transparent;
-    cursor: not-allowed;
-}
-
-.xmu-vp-end-hint {
-    color: #526477;
-    font-size: .88rem;
-    line-height: 1.4;
-    font-variant-numeric: tabular-nums;
-}
-
-.xmu-virtual-setup-page .ui.form .ui.warning.message.xmu-vp-conflict {
-    display: block;
-    margin: 0 0 1rem;
-}
-
 .xmu-virtual-setup-page .ui.form .xmu-vp-time-field {
+    max-width: 21rem;
     margin-bottom: 0;
 }
 
@@ -186,11 +143,20 @@
     margin-bottom: .45rem;
 }
 
-.xmu-vp-time-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: .5rem .75rem;
+.xmu-virtual-setup-page .ui.form .xmu-vp-time-head > label {
+    display: block;
+    margin: 0;
+    color: #243d55;
+    font-size: .93rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.xmu-vp-end-hint {
+    color: #526477;
+    font-size: .88rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
 }
 
 .xmu-vp-dt-inputs {
@@ -203,6 +169,7 @@
     display: flex;
     align-items: stretch;
     gap: .35rem;
+    flex: 1 1 auto;
     min-width: 0;
 }
 
@@ -222,7 +189,7 @@
 .xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"] {
     flex: 1 1 auto;
     min-width: 0;
-    width: 9.25rem;
+    width: auto;
     padding-inline: .75rem;
 }
 
@@ -287,53 +254,10 @@
     opacity: 1;
 }
 
-.xmu-vp-presets {
-    display: flex;
-    align-items: center;
-    gap: .35rem;
-    flex-wrap: wrap;
-}
-
-.xmu-vp-preset {
-    appearance: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--xmu-control-height, 38px);
-    padding: 0 .68rem;
-    border: 1px solid #d5dfe9;
-    border-radius: .28571429rem;
-    background: #fff;
-    color: #425569;
-    font: 500 .86rem/1 var(--xmu-font);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: border-color .12s ease, background-color .12s ease, color .12s ease;
-}
-
-.xmu-vp-preset:hover {
-    border-color: #85b7d9;
-    background: #eef5fb;
-    color: #1678c2;
-}
-
-.xmu-vp-preset.is-active {
-    border-color: #2185d0;
-    background: #eef5fb;
-    color: #145d94;
-    font-weight: 600;
-}
-
-.xmu-vp-preset:focus-visible {
-    outline: 2px solid #2185d0;
-    outline-offset: 2px;
-}
-
 .xmu-vp-calendar {
     padding: .75rem;
     margin-top: .55rem;
-    max-width: 19.5rem;
+    width: 100%;
     border: 1px solid rgba(34, 36, 38, .15);
     border-radius: .28571429rem;
     box-shadow: 0 2px 8px rgba(34, 36, 38, .08);
@@ -413,28 +337,6 @@
     cursor: default;
 }
 
-.xmu-vp-rules {
-    margin: 1.35rem 0 0;
-    padding: 1rem 0 0 1.2rem;
-    border-top: 1px solid #e6edf3;
-    color: #526477;
-    font-size: .88rem;
-    line-height: 1.65;
-}
-
-.xmu-vp-rules li::marker {
-    color: #9eb0c2;
-}
-
-.xmu-vp-rules li + li {
-    margin-top: .32rem;
-}
-
-.xmu-vp-star {
-    color: #1d3550;
-    font-weight: 700;
-}
-
 .xmu-virtual-setup-actions {
     margin-top: 1.35rem;
 }
@@ -492,34 +394,11 @@
     .xmu-vp-contest-name {
         font-size: 1.1rem;
     }
-    .xmu-vp-dt-inputs {
-        width: 100%;
-    }
-    .xmu-vp-date {
-        flex: 1 1 auto;
-    }
-    .xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"] {
-        width: auto;
-    }
-    .xmu-vp-presets {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        width: 100%;
-    }
-    .xmu-vp-preset {
-        padding-inline: .35rem;
-    }
-    .xmu-vp-calendar {
+    .xmu-virtual-setup-page .ui.form .xmu-vp-time-field {
         max-width: 100%;
     }
     .xmu-virtual-setup-actions .ui.button {
         flex: 1;
-    }
-}
-
-@media (max-width: 359.98px) {
-    .xmu-vp-presets {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 

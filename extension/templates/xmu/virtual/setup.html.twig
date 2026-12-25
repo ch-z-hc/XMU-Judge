@@ -3,7 +3,7 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <noscript><style>.xmu-vp-datetime-js{display:none!important}#vp_custom_wrap[hidden]{display:block!important}</style></noscript>
+    <noscript><style>.xmu-vp-datetime-js{display:none!important}</style></noscript>
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
@@ -11,10 +11,10 @@
 {% set durMins = durationMinutes % 60 %}
 {% set durText = durHours > 0 ? (durHours ~ ' 小时' ~ (durMins ? ' ' ~ durMins ~ ' 分钟' : '')) : (durMins ~ ' 分钟') %}
 {% set conflict = startNowConflict|default(null) %}
-{% set scheduled = conflict or formMode == 'custom' %}
 {% set formParts = formTime is defined and 'T' in formTime ? formTime|split('T', 2) : ['', ''] %}
 {% set initDate = formParts[0] %}
 {% set initClock = formParts[1]|default('') %}
+{% set isFuture = formTime is defined and minTime is defined and formTime > minTime %}
 <main class="ui main container xmu-virtual-setup-page">
   <div class="padding">
     <header class="xmu-page-heading">
@@ -49,6 +49,10 @@
       <div class="ui negative message xmu-vp-message" role="alert">{{ error }}</div>
     {% endif %}
 
+    {% if conflict and error != conflict %}
+      <div class="ui warning message xmu-vp-message" role="status">{{ conflict }}</div>
+    {% endif %}
+
     <form method="post" action="{{ path('xmu_virtual_setup', {cid: contest.cid}) }}"
           class="ui form" id="xmu-virtual-setup-form"
           data-duration-min="{{ durationMinutes }}"
@@ -56,55 +60,24 @@
           data-max-time="{{ maxTime }}">
       <input type="hidden" name="_token" value="{{ csrf_token('virtual-setup-' ~ contest.cid) }}">
 
-      <div class="field xmu-virtual-mode">
-        <label id="vp-mode-label">开始方式</label>
-        <div class="xmu-vp-mode-row">
-          <div class="xmu-segmented" role="radiogroup" aria-labelledby="vp-mode-label">
-            <label>
-              <input class="visually-hidden" type="radio" name="start_mode" id="vp_mode_now" value="now"
-                     {{ conflict ? 'disabled' : (not scheduled ? 'checked') }}>
-              立即开始
-            </label>
-            <label>
-              <input class="visually-hidden" type="radio" name="start_mode" id="vp_mode_custom" value="custom"
-                     {{ scheduled ? 'checked' }}>
-              预约开始
-            </label>
-          </div>
-          <span class="xmu-vp-end-hint" id="vp_now_end" aria-live="polite"{{ scheduled ? ' hidden' }}></span>
-        </div>
-      </div>
-
-      {% if conflict and error != conflict %}
-        <div class="ui warning message xmu-vp-conflict" role="status">{{ conflict }}</div>
-      {% endif %}
-
-      <div class="field xmu-vp-time-field" id="vp_custom_wrap"{{ not scheduled ? ' hidden' }}>
+      <div class="field xmu-vp-time-field">
         <div class="xmu-vp-time-head">
-          <label for="vp_date">开赛时间（北京时间）</label>
+          <label for="vp_date">开始时间（北京时间）</label>
           <span class="xmu-vp-end-hint" id="vp_end_preview" aria-live="polite"></span>
         </div>
         <input type="hidden" id="vp_start_time" name="start_time" value="{{ formTime }}">
         <div class="xmu-vp-datetime-js">
-          <div class="xmu-vp-time-row">
-            <div class="xmu-vp-dt-inputs">
-              <div class="xmu-vp-date">
-                <input id="vp_date" type="text" value="{{ initDate }}" placeholder="YYYY-MM-DD"
-                       inputmode="numeric" autocomplete="off" maxlength="10" aria-label="开赛日期">
-                <button type="button" class="ui icon button xmu-vp-cal-toggle" id="vp_cal_toggle"
-                        aria-label="选择日期" aria-expanded="false" aria-controls="vp_calendar">
-                  <i class="calendar alternate outline icon" aria-hidden="true"></i>
-                </button>
-              </div>
-              <input id="vp_time" type="text" value="{{ initClock }}" placeholder="HH:mm"
-                     inputmode="numeric" autocomplete="off" maxlength="5" aria-label="开赛时间（北京时间）">
+          <div class="xmu-vp-dt-inputs">
+            <div class="xmu-vp-date">
+              <input id="vp_date" type="text" value="{{ initDate }}" placeholder="YYYY-MM-DD"
+                     inputmode="numeric" autocomplete="off" maxlength="10" required aria-label="开始日期">
+              <button type="button" class="ui icon button xmu-vp-cal-toggle" id="vp_cal_toggle"
+                      aria-label="选择日期" aria-expanded="false" aria-controls="vp_calendar">
+                <i class="calendar alternate outline icon" aria-hidden="true"></i>
+              </button>
             </div>
-            <div class="xmu-vp-presets" role="group" aria-label="快捷选择开赛时间">
-              <button type="button" class="xmu-vp-preset" data-offset-min="5">+5 分钟</button>
-              <button type="button" class="xmu-vp-preset" data-offset-min="15">+15 分钟</button>
-              <button type="button" class="xmu-vp-preset" data-offset-min="30">+30 分钟</button>
-              <button type="button" class="xmu-vp-preset" data-offset-min="60">+1 小时</button>
-            </div>
+            <input id="vp_time" type="text" value="{{ initClock }}" placeholder="HH:mm"
+                   inputmode="numeric" autocomplete="off" maxlength="5" required aria-label="开始时间（北京时间）">
           </div>
           <div id="vp_calendar" class="xmu-vp-calendar" role="group" aria-label="选择日期" hidden>
             <div class="xmu-vp-cal-nav">
@@ -120,18 +93,13 @@
         </div>
         <noscript>
           <input type="text" name="start_time" value="{{ formTime }}" placeholder="YYYY-MM-DDTHH:MM"
-                 pattern="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}" autocomplete="off" aria-label="开赛时间（YYYY-MM-DDTHH:MM）">
+                 pattern="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}" required autocomplete="off" aria-label="开始时间（YYYY-MM-DDTHH:MM）">
         </noscript>
       </div>
 
-      <ul class="xmu-vp-rules">
-        <li>按相对赛时同步模拟原赛及所有虚拟参赛者榜单，名次旁标有 <strong class="xmu-vp-star">*</strong>，不计入正式名次和赛季积分。</li>
-        <li>每场仅可虚拟参赛一次；开赛前可随时取消预约，结束时全程无提交则自动视为未参加。</li>
-      </ul>
-
       <div class="xmu-page-actions xmu-virtual-setup-actions">
         <button type="submit" class="ui small primary button" id="vp_submit_btn">
-          {{ scheduled ? '确认预约' : '确认开始' }}
+          {{ isFuture ? '确认预约' : '确认开始' }}
         </button>
         <a class="ui small basic button" href="{{ path('xmu_contests') }}">取消</a>
       </div>
@@ -141,7 +109,6 @@
 <script>
 (function () {
   var form = document.getElementById('xmu-virtual-setup-form');
-  var wrap = document.getElementById('vp_custom_wrap');
   var hiddenInput = document.getElementById('vp_start_time');
   var dateInput = document.getElementById('vp_date');
   var timeInput = document.getElementById('vp_time');
@@ -151,12 +118,8 @@
   var calNext = document.getElementById('vp_cal_next');
   var calMonth = document.getElementById('vp_cal_month');
   var calDays = document.getElementById('vp_cal_days');
-  var modeNow = document.getElementById('vp_mode_now');
-  var modeCustom = document.getElementById('vp_mode_custom');
-  var nowEnd = document.getElementById('vp_now_end');
   var endPreview = document.getElementById('vp_end_preview');
   var submitBtn = document.getElementById('vp_submit_btn');
-  var presets = Array.prototype.slice.call(document.querySelectorAll('[data-offset-min]'));
   if (!form || !hiddenInput || !dateInput || !timeInput) return;
 
   var BJT_OFFSET = 8 * 3600000;
@@ -240,13 +203,6 @@
     return pad(e.m) + '-' + pad(e.day) + ' ' + fmtTime(e);
   }
 
-  function clearPresets() {
-    presets.forEach(function (b) {
-      b.classList.remove('is-active');
-      b.setAttribute('aria-pressed', 'false');
-    });
-  }
-
   function closeCalendar() {
     if (!calendar || calendar.hidden) return;
     calendar.hidden = true;
@@ -321,92 +277,59 @@
     showCalendar(first, focus);
   }
 
-  function updateHints() {
-    var custom = !!(modeCustom && modeCustom.checked);
+  function updateUi(startMs) {
     var durMs = durationMin * 60000;
-    if (nowEnd) {
-      nowEnd.hidden = custom || durMs <= 0;
-      if (!custom && durMs > 0) {
-        var now = nowMs();
-        nowEnd.textContent = '预计 ' + fmtEndRelative(now, now + durMs) + ' 结束';
-      }
-    }
+    var scheduled = startMs !== null && startMs > nowMs() + 60000;
+    if (submitBtn) submitBtn.textContent = scheduled ? '确认预约' : '确认开始';
     if (endPreview) {
-      if (custom && durMs > 0) {
-        var startMs = parseBjtInput(hiddenInput.value);
-        endPreview.textContent = startMs !== null
-          ? '预计 ' + fmtEndRelative(startMs, startMs + durMs) + ' 结束'
-          : '';
-      } else {
-        endPreview.textContent = '';
-      }
+      endPreview.textContent = (startMs !== null && durMs > 0)
+        ? '预计 ' + fmtEndRelative(startMs, startMs + durMs) + ' 结束'
+        : '';
     }
   }
 
   function sync() {
-    var custom = !!(modeCustom && modeCustom.checked);
-    if (wrap) wrap.hidden = !custom;
-    if (submitBtn) submitBtn.textContent = custom ? '确认预约' : '确认开始';
-    if (!custom) closeCalendar();
-
     var d = normalizeDate(dateInput.value);
     var t = normalizeTime(timeInput.value);
     var okDate = isValidDate(d);
     var okTime = isValidTime(t);
     hiddenInput.value = okDate && okTime ? (d + 'T' + t) : '';
 
-    dateInput.required = custom;
-    timeInput.required = custom;
-
-    if (!custom) {
-      dateInput.setCustomValidity('');
-      timeInput.setCustomValidity('');
-    } else {
-      var dateErr = '';
-      if (d && !okDate) {
-        dateErr = '请按 YYYY-MM-DD 格式填写有效日期。';
-      } else if (okDate && minDate && d < minDate) {
-        dateErr = '开赛日期不能早于今天。';
-      } else if (okDate && maxDate && d > maxDate) {
-        dateErr = '最多可提前 30 天预约。';
-      }
-      dateInput.setCustomValidity(dateErr);
-
-      var timeErr = '';
-      if (t && !okTime) {
-        timeErr = '请填写 00:00 至 23:59 之间的时间。';
-      } else if (!dateErr && okDate && okTime) {
-        var startMs = parseBjtInput(d + 'T' + t);
-        var lower = minMs !== null ? Math.max(minMs, nowMs()) - 60000 : null;
-        if (lower !== null && startMs < lower) {
-          timeErr = '开赛时间不能早于当前时间。';
-        } else if (maxMs !== null && startMs > maxMs) {
-          timeErr = '最多可提前 30 天预约。';
-        }
-      }
-      timeInput.setCustomValidity(timeErr);
+    var dateErr = '';
+    if (d && !okDate) {
+      dateErr = '请按 YYYY-MM-DD 格式填写有效日期。';
+    } else if (okDate && minDate && d < minDate) {
+      dateErr = '开始日期不能早于今天。';
+    } else if (okDate && maxDate && d > maxDate) {
+      dateErr = '最多可提前 30 天预约。';
     }
+    dateInput.setCustomValidity(dateErr);
 
-    updateHints();
+    var startMs = okDate && okTime ? parseBjtInput(d + 'T' + t) : null;
+    var timeErr = '';
+    if (t && !okTime) {
+      timeErr = '请填写 00:00 至 23:59 之间的时间。';
+    } else if (!dateErr && startMs !== null) {
+      var lower = minMs !== null ? Math.max(minMs, nowMs()) - 120000 : null;
+      if (lower !== null && startMs < lower) {
+        timeErr = '开始时间不能早于当前时间。';
+      } else if (maxMs !== null && startMs > maxMs) {
+        timeErr = '最多可提前 30 天预约。';
+      }
+    }
+    timeInput.setCustomValidity(timeErr);
+
+    updateUi(startMs);
   }
 
-  if (modeNow) modeNow.addEventListener('change', sync);
-  if (modeCustom) modeCustom.addEventListener('change', sync);
-
-  dateInput.addEventListener('input', function () {
-    clearPresets();
-    sync();
-  });
+  dateInput.addEventListener('input', sync);
   dateInput.addEventListener('change', function () {
     dateInput.value = normalizeDate(dateInput.value);
     sync();
   });
   dateInput.addEventListener('focus', closeCalendar);
 
-  timeInput.addEventListener('input', function () {
-    clearPresets();
-    sync();
-  });
+  timeInput.addEventListener('input', sync);
   timeInput.addEventListener('change', function () {
     timeInput.value = normalizeTime(timeInput.value);
     sync();
@@ -429,7 +352,6 @@
       var btn = e.target.closest('button[data-date]');
       if (!btn || btn.disabled) return;
       dateInput.value = btn.dataset.date;
-      clearPresets();
       sync();
       closeCalendar();
       timeInput.focus();
@@ -467,39 +389,19 @@
     }
   });
 
-  presets.forEach(function (btn) {
-    btn.setAttribute('aria-pressed', 'false');
-    btn.addEventListener('click', function () {
-      var mins = parseInt(btn.getAttribute('data-offset-min'), 10) || 5;
-      var targetMs = nowMs() + mins * 60000;
-      if (maxMs !== null && targetMs > maxMs) targetMs = maxMs;
-      var p = toBjt(targetMs);
-      dateInput.value = p.y + '-' + pad(p.m) + '-' + pad(p.day);
-      timeInput.value = pad(p.h) + ':' + pad(p.min);
-      clearPresets();
-      btn.classList.add('is-active');
-      btn.setAttribute('aria-pressed', 'true');
-      closeCalendar();
-      if (modeCustom) modeCustom.checked = true;
-      sync();
-    });
-  });
-
   form.addEventListener('submit', function (e) {
-    if (modeCustom && modeCustom.checked) {
-      dateInput.value = normalizeDate(dateInput.value);
-      timeInput.value = normalizeTime(timeInput.value);
-      sync();
-      if (!form.checkValidity()) {
-        e.preventDefault();
-        form.reportValidity();
-      }
+    dateInput.value = normalizeDate(dateInput.value);
+    timeInput.value = normalizeTime(timeInput.value);
+    sync();
+    if (!form.checkValidity()) {
+      e.preventDefault();
+      form.reportValidity();
     }
   });
 
   sync();
   setInterval(function () {
-    if (modeNow && modeNow.checked) updateHints();
+    updateUi(parseBjtInput(hiddenInput.value));
   }, 30000);
 })();
 </script>
