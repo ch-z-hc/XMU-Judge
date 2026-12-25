@@ -71,6 +71,19 @@
     background: #edf8f0;
     color: #167449;
 }
+.xmu-guide .guide-note {
+    margin: .75rem 0 0;
+    color: #5b6d80;
+    font-size: .88rem;
+    line-height: 1.65;
+}
+.xmu-guide .guide-note code {
+    font-family: var(--xmu-font);
+    color: #1d3550;
+    font-weight: 500;
+    background: none;
+    padding: 0;
+}
 
 @media (max-width: 767.98px) {
     .xmu-guide .guide-cmd-line {
