@@ -1,7 +1,6 @@
 .xmu-guide {
     --guide-ink: #162f4a;
     --guide-text: #485b6b;
-    --guide-muted: #5d7083;
     --guide-blue: #1674b8;
     --guide-surface: #f4f7fa;
     --guide-line: #dde5ec;
@@ -10,16 +9,6 @@
 .xmu-guide button:focus-visible {
     outline: 2px solid #2185d0;
     outline-offset: 2px;
-}
-.xmu-guide code {
-    display: inline;
-    padding: .1em .38em;
-    border-radius: .22rem;
-    background: #eff4f8;
-    color: #1c3a56;
-    font-size: .92em;
-    font-weight: 500;
-    vertical-align: baseline;
 }
 
 .xmu-guide .guide-install {
@@ -81,12 +70,6 @@
     border-color: #9dd1b5;
     background: #edf8f0;
     color: #167449;
-}
-.xmu-guide .guide-cmd-note {
-    margin: .55rem 0 0;
-    color: var(--guide-muted);
-    font-size: .9rem;
-    line-height: 1.65;
 }
 
 @media (max-width: 767.98px) {

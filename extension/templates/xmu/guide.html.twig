@@ -4,7 +4,7 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <meta name="description" content="XMU Judge 命令行提交（submit）一行安装命令。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=3">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=4">
 {% endblock %}
 {% block content %}
 <main class="ui main container xmu-guide">
@@ -29,7 +29,6 @@
             <span aria-live="polite">复制</span>
           </button>
         </div>
-        <p class="guide-cmd-note">在 PowerShell 中运行，无需管理员权限，自动配置 <code>PATH</code>；安装后可执行 <code>submit --help</code> 查看用法。</p>
       </div>
 
       <div class="guide-cmd-panel" data-guide-os-panel="unix" hidden>
@@ -40,7 +39,6 @@
             <span aria-live="polite">复制</span>
           </button>
         </div>
-        <p class="guide-cmd-note">在终端中运行（需 Python 3.9+），自动配置 <code>PATH</code>；安装后可执行 <code>submit --help</code> 查看用法。</p>
       </div>
     </section>
   </div>
