@@ -8,11 +8,14 @@
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
+{% set workerOnline = worker and worker.online %}
 <main class="ui main container xmu-qoj">
   <div class="padding">
     <header class="xmu-page-heading">
       <h1 class="ui small header">从 QOJ 导入</h1>
-      <a href="{{ path('xmu_problemset') }}">返回题库</a>
+      <a class="qoj-back" href="{{ path('xmu_problemset') }}">
+        <i class="angle left icon" aria-hidden="true"></i>返回题库
+      </a>
     </header>
     {% for label, messages in app.flashes %}
       {% for msg in messages %}
@@ -21,42 +24,38 @@
     {% endfor %}
     <dialog id="qoj-window" aria-labelledby="qoj-window-title" data-url="{{ path('xmu_qoj_session') }}" data-token="{{ csrf_token('qoj-window') }}">
       <div class="qoj-browser-tools">
-        <h2 class="ui small header" id="qoj-window-title">验证 QOJ 账号</h2>
+        <h2 class="ui small header" id="qoj-window-title">QOJ 登录</h2>
         <span id="qoj-window-text" role="status"></span>
-        <button type="button" class="ui small button" data-window-cancel>取消</button>
-        <button type="button" class="ui small primary button" data-window-finish disabled>完成验证</button>
+        <button type="button" class="ui small basic button" data-window-cancel>取消</button>
+        <button type="button" class="ui small primary button" data-window-finish disabled>完成</button>
       </div>
-      <p>确认地址为 qoj.ac，登录后返回首页完成验证。窗口限时 5 分钟，服务器最多保留会话 8 小时。</p>
-      <div id="qoj-desktop" aria-label="QOJ 官网登录窗口"></div>
+      <div id="qoj-desktop" aria-label="QOJ 登录窗口"></div>
     </dialog>
     <form class="ui form" id="qoj-add" method="post" enctype="multipart/form-data" action="{{ path('xmu_problemset_qoj') }}">
       <input type="hidden" name="_token" value="{{ csrf_token('qoj') }}">
       <div class="field">
-        <div class="qoj-form-line">
-          <label for="qoj-sources">题号或链接<span class="visually-hidden">，支持公开题目和已结束的比赛</span></label>
-          <span id="qoj-limit">每行一项，最多 30 项</span>
-        </div>
+        <label for="qoj-sources">题号或链接</label>
         <textarea id="qoj-sources" name="sources" rows="3" maxlength="4096" spellcheck="false" required
-                  placeholder="公开题目或已结束的比赛" aria-describedby="qoj-limit">{{ sources }}</textarea>
+                  placeholder="输入 QOJ 题号或链接，每行一项">{{ sources }}</textarea>
       </div>
       <div class="field" id="qoj-offline" hidden>
-        <label for="qoj-file">单题 HTML 或 JSON 文件（最大 1 MB）</label>
+        <div class="qoj-file-head">
+          <label for="qoj-file">本地文件</label>
+          <a class="qoj-example" href="{{ path('xmu_problemset_qoj', {example: 1}) }}" download>JSON 示例</a>
+        </div>
         <input type="file" name="statement" id="qoj-file" accept=".json,.html,.htm">
-        <p class="xmu-author-hint">文件优先于在线题面，请勿包含登录信息。<a href="{{ path('xmu_problemset_qoj', {example: 1}) }}" download>下载 JSON 示例</a></p>
       </div>
     </form>
     <div class="qoj-submit">
       <div class="xmu-page-actions">
-        <button class="ui small primary labeled icon button" type="submit" form="qoj-add" title="仅限获准交给 Codex 处理的公开题面和样例"><i class="play icon" aria-hidden="true"></i>开始造题</button>
-        <button type="button" class="qoj-link" aria-controls="qoj-offline" aria-expanded="false" data-file-toggle>
-          <i class="paperclip icon" aria-hidden="true"></i><span>补充题面</span>
-        </button>
+        <button class="ui small primary button" type="submit" form="qoj-add">开始导入</button>
+        <button type="button" class="qoj-link" aria-controls="qoj-offline" aria-expanded="false" data-file-toggle>上传文件</button>
       </div>
       {% include 'xmu/problemset/_qoj_account.html.twig' %}
     </div>
     <div id="qoj-notice" class="ui warning message" role="status" hidden></div>
     <div id="qoj-live" role="status" class="visually-hidden"></div>
-    <section id="qoj-progress" aria-label="造题进度" data-url="{{ path('xmu_problemset_qoj',{page:page,progress:1}) }}">
+    <section id="qoj-progress" aria-label="导入记录" data-url="{{ path('xmu_problemset_qoj',{page:page,progress:1}) }}" data-active="{{ active }}"{% if not jobs and workerOnline %} hidden{% endif %}>
       {% include 'xmu/problemset/_qoj_jobs.html.twig' %}
     </section>
   </div>

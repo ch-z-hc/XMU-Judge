@@ -1,38 +1,37 @@
+{% set workerOnline = worker and worker.online %}
 {% if partial %}
-  <template id="qoj-account-update">{% include 'xmu/problemset/_qoj_account.html.twig' %}</template>
+  <template id="qoj-account-update" data-active="{{ active }}">{% include 'xmu/problemset/_qoj_account.html.twig' %}</template>
 {% endif %}
-<div class="xmu-page-heading" data-active="{{ active }}">
-  <h2 class="ui small header">造题进度{% if active %}（{{ active }} 项待完成）{% endif %}</h2>
-  <span class="qoj-worker">
-    {% if not worker or not worker.online %}<i class="warning sign orange icon" aria-hidden="true"></i>造题服务未连接
-    {% else %}<i class="circle mini green icon" aria-hidden="true"></i>{{ worker.status }}{% endif %}
-  </span>
-</div>
+{% if not workerOnline %}
+  <div class="ui warning message qoj-worker-offline" role="status">导入服务暂未连接</div>
+{% endif %}
 {% if jobs %}
+<div class="xmu-page-heading qoj-progress-head">
+  <h2 class="ui small header">导入记录{% if active %}（{{ active }}）{% endif %}</h2>
+</div>
 <table class="ui very basic unstackable table">
-  <thead><tr><th>来源</th><th>当前进度</th><th>更新时间</th><th class="right aligned">操作</th></tr></thead>
+  <thead><tr><th>来源</th><th>状态</th><th>时间</th><th class="right aligned">操作</th></tr></thead>
   <tbody>
   {% for job in jobs %}
     {% set isProblem = job.source starts with 'problem/' %}
     {% set number = job.source|split('/')|last %}
     {% set busy = job.state in ['queued', 'running', 'waiting'] %}
-    <tr id="job-{{ job.id }}" data-revision="{{ job.updated_at }}-{{ job.percent }}-{{ job.state }}-{{ worker and worker.online ? 1 : 0 }}-{{ account.state|default('') }}-{{ account.version|default('') }}" data-state="{{ job.state }}">
+    <tr id="job-{{ job.id }}" data-revision="{{ job.updated_at }}-{{ job.percent }}-{{ job.state }}-{{ workerOnline ? 1 : 0 }}-{{ account.state|default('') }}-{{ account.version|default('') }}" data-state="{{ job.state }}">
       <td class="qoj-source">
         <a href="https://qoj.ac/{{ job.source }}" title="任务 #{{ job.id }}" target="_blank" rel="noopener noreferrer">{{ isProblem ? 'QOJ' : '比赛' }} {{ number }} <i class="external alternate small icon" aria-hidden="true"></i></a>
         {% if job.title %}<span>{{ job.title }}</span>{% endif %}
       </td>
       <td class="qoj-stage">
         <div class="qoj-label">
-          <div><strong>{{ job.stage }}</strong>{% if job.state == 'running' and worker and worker.online %}
-            <small data-elapsed="{{ job.elapsed }}">已用 {{ job.elapsed }} 秒</small>{% endif %}</div>
+          <div><strong>{{ job.stage }}</strong>{% if job.state == 'running' and workerOnline %}
+            <small data-elapsed="{{ job.elapsed }}">{{ job.elapsed }} 秒</small>{% endif %}</div>
           {% if job.state in ['running', 'queued'] %}<span>{{ job.percent }}%</span>{% endif %}
         </div>
         {% if busy and job.state != 'waiting' %}<progress max="100" value="{{ job.percent }}" aria-label="{{ job.source }} {{ job.stage }}"></progress>{% endif %}
         {% if job.detail and job.state != 'done' %}<div class="qoj-detail">{{ job.detail }}</div>{% endif %}
         {% if job.history or (job.state == 'done' and job.detail) %}
           <details id="history-{{ job.id }}">
-            <summary>查看过程</summary>
-            <div class="qoj-detail">任务 #{{ job.id }}{% if job.parentid %}，来自任务 #{{ job.parentid }}{% endif %}{% if job.account_version %}，使用已验证账号{% endif %}</div>
+            <summary>详情</summary>
             {% if job.state == 'done' and job.detail %}<div class="qoj-detail">{{ job.detail }}</div>{% endif %}
             {% if job.history %}
               <ol>{% for entry in job.history %}<li><time>{{ entry.time }}</time> {{ entry.stage }}{% if entry.detail %}，{{ entry.detail }}{% endif %}</li>{% endfor %}</ol>
@@ -45,23 +44,23 @@
         {% if job.probid %}
           <a href="{{ path('xmu_problemset_show', {pid:job.probid}) }}">查看 #{{ job.probid }}</a>
         {% elseif job.state == 'done' %}
-          <span>{{ isProblem ? '题目已删除' : '已展开' }}</span>
+          <span>{{ isProblem ? '已删除' : '已展开' }}</span>
         {% else %}
           <form method="post" action="{{ path('xmu_problemset_qoj') }}">
             <input type="hidden" name="_token" value="{{ csrf_token('qoj') }}">
             <input type="hidden" name="id" value="{{ job.id }}">
             <input type="hidden" name="action" value="{{ busy ? 'cancel' : 'retry' }}">
             {% if not busy and account and account.state == 'ready' and not job.uploaded and account.version != job.account_version %}
-              <button type="submit" name="account_version" value="{{ account.version }}" class="ui mini button">用网页会话重试</button>
+              <button type="submit" name="account_version" value="{{ account.version }}" class="ui mini button">用当前账号重试</button>
             {% endif %}
             {% if busy or not job.account_version or (account and account.version == job.account_version and account.state == 'ready') %}
               <button type="submit" value="{{ busy ? 'cancel' : 'retry' }}" class="ui mini button">{{ busy ? '取消' : '重试' }}</button>
             {% endif %}
             {% if job.state == 'waiting' %}
-              <button type="button" class="ui mini blue button" data-window-start>网页验证</button>
+              <button type="button" class="ui mini primary button" data-window-start>QOJ 登录</button>
             {% endif %}
             {% if isProblem and job.state == 'blocked' %}
-              <button type="button" class="ui mini button" data-supply="{{ number }}">补充题面</button>
+              <button type="button" class="ui mini button" data-supply="{{ number }}">上传文件</button>
             {% endif %}
           </form>
         {% endif %}
@@ -71,14 +70,10 @@
   </tbody>
 </table>
 {% if page > 1 or more %}
-<nav class="xmu-page-actions" aria-label="造题任务分页">
+<nav class="xmu-page-actions qoj-pager" aria-label="导入记录分页">
   {% if page > 1 %}<a class="ui mini button" href="{{ path('xmu_problemset_qoj', {page:page-1}) }}">上一页</a>{% endif %}
   <span>第 {{ page }} 页</span>
   {% if more %}<a class="ui mini button" href="{{ path('xmu_problemset_qoj', {page:page+1}) }}">下一页</a>{% endif %}
 </nav>
 {% endif %}
-{% else %}
-  <div class="ui placeholder segment">
-    <div class="ui icon header"><i class="tasks icon" aria-hidden="true"></i>暂无造题任务</div>
-  </div>
 {% endif %}

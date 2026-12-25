@@ -635,9 +635,7 @@ def check_qoj_import(page, root):
     sources = page.locator('#qoj-sources')
     toggle = page.locator('[data-file-toggle]')
     upload = page.locator('#qoj-file')
-    assert sources.evaluate(r"""el => el.labels.length && el.required &&
-        el.getAttribute('aria-describedby').split(/\s+/).every(id => document.getElementById(id))""")
-    assert '30' in page.locator('#qoj-limit').inner_text()
+    assert sources.evaluate('el => el.labels.length && el.required')
     assert page.locator('button[type=submit][form=qoj-add]').is_visible()
     for width in [1440, 768, 320]:
         page.set_viewport_size({'width': width, 'height': 844})
@@ -647,11 +645,11 @@ def check_qoj_import(page, root):
         assert toggle.get_attribute('aria-expanded') == 'true'
         assert upload.evaluate('el => el === document.activeElement && el.form.id === "qoj-add"')
         upload.set_input_files({'name': 'example.json', 'mimeType': 'application/json', 'buffer': b'{}'})
-        assert page.locator('.qoj-current').is_hidden()
+        assert page.locator('#qoj-account').is_hidden()
         toggle.press('Space')
         assert toggle.get_attribute('aria-expanded') == 'false'
         assert upload.is_hidden() and not upload.input_value()
-        assert page.locator('.qoj-current').is_visible()
+        assert page.locator('#qoj-account').is_visible()
     page.set_viewport_size(size)
 
 

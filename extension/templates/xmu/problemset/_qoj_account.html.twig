@@ -1,41 +1,17 @@
 {% set ready = account and account.state == 'ready' %}
 <div id="qoj-account" data-state="{{ account.state|default('none') }}" data-version="{{ account.version|default('') }}"
      data-checked="{{ account.checked_at|default('') }}">
-  <span class="qoj-current" role="status">
-    {% if ready %}
-      <span data-authenticated><i class="check icon" aria-hidden="true"></i>QOJ {{ account.hint }} 已验证</span>
-      <span data-anonymous hidden>匿名拉取</span>
-    {% elseif account %}
-      <span>验证已过期</span>
-    {% else %}
-      <span>匿名拉取</span>
-    {% endif %}
-  </span>
-  {% if not ready %}
-    <button type="button" class="qoj-link" data-window-start>{{ account ? '重新验证' : '在网页上验证' }}</button>
-  {% endif %}
-  {% if account %}
-    <button type="button" class="qoj-link" data-settings aria-haspopup="dialog" aria-controls="qoj-settings">账号设置</button>
-    <dialog id="qoj-settings" aria-labelledby="qoj-settings-title">
-      <header class="xmu-page-heading">
-        <h2 class="ui small header" id="qoj-settings-title">QOJ 账号设置</h2>
-        <button type="button" class="qoj-link" data-settings-close aria-label="关闭账号设置"><i class="close icon" aria-hidden="true"></i></button>
-      </header>
-      <div class="qoj-account-tools">
-        <strong>{{ account.hint }}</strong>
-        <span class="qoj-account-state">{{ ready ? '已验证' : '已过期' }}</span>
-        <button class="ui mini red basic button" type="button" data-window-unlink>解除网页绑定</button>
-      </div>
-      {% if ready %}
-        <p>有效至 <time datetime="{{ account.expires_at|replace({' ':'T'}) }}">{{ account.expires_at|slice(0,16) }}</time></p>
-        <label class="qoj-use">
-          <input type="checkbox" checked name="account_version" value="{{ account.version }}" form="qoj-add">
-          使用网页会话拉取题面
-        </label>
-      {% else %}
-        <p>用原账号验证后，任务将自动继续。</p>
-        <button type="button" class="ui small basic blue button" data-window-start>重新验证</button>
-      {% endif %}
-    </dialog>
+  {% if ready %}
+    <input type="hidden" name="account_version" value="{{ account.version }}" form="qoj-add" data-account-version>
+    <span class="qoj-account-status" role="status" title="{{ account.hint ? account.hint ~ ' · ' : '' }}有效至 {{ account.expires_at|slice(0,16) }}">
+      <i class="check icon" aria-hidden="true"></i>已验证 QOJ
+    </span>
+    <button type="button" class="qoj-link qoj-unlink" data-window-unlink>解绑</button>
+  {% elseif account %}
+    <span class="qoj-account-status" role="status">验证已过期</span>
+    <button type="button" class="qoj-link" data-window-start>重新登录</button>
+    <button type="button" class="qoj-link qoj-unlink" data-window-unlink>解绑</button>
+  {% else %}
+    <button type="button" class="qoj-link" data-window-start>QOJ 登录</button>
   {% endif %}
 </div>
