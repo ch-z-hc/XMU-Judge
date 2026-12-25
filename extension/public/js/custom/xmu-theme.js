@@ -619,23 +619,120 @@
             const search = probRoot.querySelector('[data-xmu-prob-search]');
             const rows = [...probRoot.querySelectorAll('[data-xmu-prob-row]')];
             const empty = probRoot.querySelector('[data-xmu-prob-empty]');
+            const pager = probRoot.querySelector('[data-xmu-prob-pager]');
             const table = rows[0]?.closest('table');
-            let mode = 'all';
+            const pageSize = Math.max(1, Number(probRoot.dataset.pageSize) || 15);
+            const baseUrl = probRoot.dataset.baseUrl || location.pathname;
+            let mode = mine?.getAttribute('aria-pressed') === 'true' ? 'mine' : 'all';
+            let currentPage = Math.max(1, Number(probRoot.dataset.page) || 1);
 
-            const apply = () => {
+            const pageItems = (page, pageCount) => {
+                if (pageCount <= 1) return [];
+                if (pageCount <= 7) return Array.from({length: pageCount}, (_, i) => i + 1);
+                if (page <= 4) return [1, 2, 3, 4, 5, null, pageCount];
+                if (page >= pageCount - 3) return [1, null, pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1, pageCount];
+                return [1, null, page - 1, page, page + 1, null, pageCount];
+            };
+
+            const buildUrl = page => {
+                const url = new URL(baseUrl, location.origin);
+                const q = (search?.value || '').trim();
+                if (q) url.searchParams.set('q', q);
+                if (mode === 'mine') url.searchParams.set('mine', '1');
+                if (page > 1) url.searchParams.set('page', String(page));
+                return url.pathname + url.search;
+            };
+
+            const makePageLink = (label, targetPage, {active = false, disabled = false, rel = '', ariaLabel = '', icon = ''} = {}) => {
+                const el = document.createElement('a');
+                el.className = (icon ? 'icon item' : 'item') + (active ? ' active' : '') + (disabled ? ' disabled' : '');
+                if (ariaLabel) el.setAttribute('aria-label', ariaLabel);
+                if (disabled) {
+                    el.setAttribute('aria-disabled', 'true');
+                } else {
+                    el.href = buildUrl(targetPage);
+                    el.dataset.xmuPage = String(targetPage);
+                    if (rel) el.rel = rel;
+                    if (active) el.setAttribute('aria-current', 'page');
+                }
+                if (icon) {
+                    const i = document.createElement('i');
+                    i.className = icon + ' chevron icon';
+                    i.setAttribute('aria-hidden', 'true');
+                    el.append(i);
+                } else {
+                    el.textContent = label;
+                }
+                return el;
+            };
+
+            const renderPager = pageCount => {
+                if (!pager) return;
+                if (pageCount <= 1) {
+                    pager.hidden = true;
+                    pager.replaceChildren();
+                    return;
+                }
+                const menu = document.createElement('div');
+                menu.className = 'ui pagination menu';
+                menu.append(makePageLink('', currentPage - 1, {
+                    disabled: currentPage <= 1,
+                    rel: 'prev',
+                    ariaLabel: '上一页',
+                    icon: 'left',
+                }));
+                for (const item of pageItems(currentPage, pageCount)) {
+                    if (item === null) {
+                        const dots = document.createElement('span');
+                        dots.className = 'disabled item';
+                        dots.setAttribute('aria-hidden', 'true');
+                        dots.textContent = '…';
+                        menu.append(dots);
+                    } else {
+                        menu.append(makePageLink(String(item), item, {active: item === currentPage}));
+                    }
+                }
+                menu.append(makePageLink('', currentPage + 1, {
+                    disabled: currentPage >= pageCount,
+                    rel: 'next',
+                    ariaLabel: '下一页',
+                    icon: 'right',
+                }));
+                pager.replaceChildren(menu);
+                pager.hidden = false;
+            };
+
+            const apply = ({syncUrl = true, pushUrl = false} = {}) => {
                 const q = (search?.value || '').trim().toLowerCase();
                 const id = /^#\s*0*(\d+)$/.exec(q)?.[1];
-                let vis = 0;
-                rows.forEach(row => {
+                const matched = [];
+                for (const row of rows) {
                     const mineOk = mode !== 'mine' || row.dataset.xmuMine === '1';
                     const textOk = id ? row.dataset.xmuProbRow === id :
                         !q || row.dataset.xmuSearchText.toLowerCase().includes(q);
-                    const show = mineOk && textOk;
-                    row.hidden = !show;
-                    if (show) vis++;
-                });
-                if (table) table.hidden = vis === 0;
-                if (empty) empty.hidden = vis > 0 || !table;
+                    if (mineOk && textOk) matched.push(row);
+                }
+                const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
+                currentPage = Math.max(1, Math.min(pageCount, currentPage));
+                const start = (currentPage - 1) * pageSize;
+                const visible = new Set(matched.slice(start, start + pageSize));
+                for (const row of rows) {
+                    row.hidden = !visible.has(row);
+                }
+                if (table) table.hidden = matched.length === 0;
+                if (empty) empty.hidden = matched.length > 0 || !table;
+                probRoot.dataset.page = String(currentPage);
+                renderPager(matched.length ? pageCount : 0);
+
+                if (syncUrl || pushUrl) {
+                    const nextUrl = buildUrl(currentPage);
+                    const nextState = {...history.state, problemFilter: {mode, query: search?.value ?? '', page: currentPage}};
+                    if (pushUrl && nextUrl !== location.pathname + location.search) {
+                        history.pushState(nextState, '', nextUrl);
+                    } else {
+                        history.replaceState(nextState, '', nextUrl);
+                    }
+                }
             };
 
             const selectMode = value => {
@@ -645,31 +742,71 @@
             };
             mine?.addEventListener('click', () => {
                 selectMode(mode === 'mine' ? 'all' : 'mine');
+                currentPage = 1;
                 apply();
+            });
+
+            pager?.addEventListener('click', event => {
+                const link = event.target.closest('a[data-xmu-page]');
+                if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                const target = Math.max(1, Number(link.dataset.xmuPage) || 1);
+                if (target === currentPage) return;
+                const wasFocused = pager.contains(document.activeElement);
+                currentPage = target;
+                apply({pushUrl: true});
+                if (wasFocused) {
+                    pager.querySelector('[aria-current="page"]')?.focus({preventScroll: true});
+                }
+                const top = probRoot.getBoundingClientRect().top;
+                const navBottom = document.getElementById('menuDefault')?.getBoundingClientRect().bottom || 0;
+                if (top < navBottom) {
+                    window.scrollTo({top: 0, behavior: 'auto'});
+                }
             });
 
             probRoot.querySelector('[data-xmu-clear-problems]')?.addEventListener('click', () => {
                 selectMode('all');
-                search.value = '';
+                if (search) search.value = '';
+                currentPage = 1;
                 apply();
-                search.focus();
+                search?.focus();
             });
 
-            // 仅在本条历史记录里保存筛选，浏览器可能在 pageshow 之后才回填搜索框。
+            // 仅在本条历史记录里保存筛选与页码，浏览器可能在 pageshow 之后才回填搜索框。
             window.addEventListener('pagehide', () => {
-                history.replaceState({...history.state, problemFilter: {mode, query: search?.value}}, '');
+                history.replaceState({...history.state, problemFilter: {mode, query: search?.value ?? '', page: currentPage}}, '');
             });
             window.addEventListener('pageshow', () => requestAnimationFrame(() => {
                 const saved = history.state?.problemFilter;
                 if (saved) {
                     selectMode(saved.mode);
                     if (search) search.value = saved.query ?? '';
+                    currentPage = Math.max(1, Number(saved.page) || 1);
                 }
-                apply();
+                apply({syncUrl: false});
             }));
+            window.addEventListener('popstate', () => {
+                const saved = history.state?.problemFilter;
+                if (saved) {
+                    selectMode(saved.mode);
+                    if (search) search.value = saved.query ?? '';
+                    currentPage = Math.max(1, Number(saved.page) || 1);
+                } else {
+                    const params = new URLSearchParams(location.search);
+                    const mineParam = (params.get('mine') || '').toLowerCase();
+                    selectMode(['1', 'true', 'yes', 'on'].includes(mineParam) ? 'mine' : 'all');
+                    if (search) search.value = params.get('q') ?? '';
+                    currentPage = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+                }
+                apply({syncUrl: false});
+            });
 
             if (search) {
-                search.addEventListener('input', apply);
+                search.addEventListener('input', () => {
+                    currentPage = 1;
+                    apply();
+                });
                 document.addEventListener('keydown', e => {
                     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
                         const tag = document.activeElement?.tagName;
@@ -679,6 +816,7 @@
                         search.select();
                     } else if (e.key === 'Escape' && document.activeElement === search) {
                         search.value = '';
+                        currentPage = 1;
                         apply();
                         search.blur();
                     }

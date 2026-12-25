@@ -1,4 +1,16 @@
-.xmu-problemset-page .ui.table[hidden] { display: none; }
+.xmu-problemset-page .ui.table[hidden],
+.xmu-problemset-page .xmu-pagination[hidden] { display: none; }
+.xmu-problemset-page .xmu-pagination {
+    margin: 1rem 0 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.xmu-problemset-page .xmu-pagination .ui.pagination.menu .active.item,
+.xmu-problemset-page .xmu-pagination .ui.pagination.menu .active.item:hover {
+    color: #1465a3;
+    background-color: #e6f3ff;
+    font-weight: 600;
+}
 .xmu-problem-tools .ui.search.xmu-list-search {
     flex: 0 1 20rem;
     min-width: 0;

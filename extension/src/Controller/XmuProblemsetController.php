@@ -21,6 +21,8 @@ use ZipArchive;
 
 final class XmuProblemsetController extends AbstractController
 {
+    public const PROBLEMSET_PAGE_SIZE = 15;
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly Connection $db,
@@ -242,19 +244,86 @@ final class XmuProblemsetController extends AbstractController
         return [$problem, $canEdit, $canDelete];
     }
 
+    /** @return list<int|null> 页码列表，null 表示省略号 */
+    public static function paginationItems(int $page, int $pageCount): array
+    {
+        if ($pageCount <= 1) {
+            return [];
+        }
+        $page = max(1, min($pageCount, $page));
+        if ($pageCount <= 7) {
+            return range(1, $pageCount);
+        }
+        if ($page <= 4) {
+            return [1, 2, 3, 4, 5, null, $pageCount];
+        }
+        if ($page >= $pageCount - 3) {
+            return [1, null, $pageCount - 4, $pageCount - 3, $pageCount - 2, $pageCount - 1, $pageCount];
+        }
+        return [1, null, $page - 1, $page, $page + 1, null, $pageCount];
+    }
+
     #[Route('/public/p', name: 'xmu_problemset', methods: ['GET'])]
     public function index(Request $request): Response
     {
         $problems = $this->visibleProblems($request);
         $uid = $this->soloUid($request);
         $team = $request->attributes->get('xmu') ? $this->dj->getUser()?->getTeam() : null;
+        $totalCount = count($problems);
         $mineCount = count(array_filter($problems, static fn($p) => $p['mine']));
+
+        $queryParams = $request->query->all();
+        $rawQuery = $queryParams['q'] ?? '';
+        $searchQuery = is_scalar($rawQuery) ? trim((string)$rawQuery) : '';
+        $rawMine = $queryParams['mine'] ?? '';
+        $mineOnly = $mineCount > 0 && $mineCount < $totalCount
+            && is_scalar($rawMine) && in_array(strtolower((string)$rawMine), ['1', 'true', 'yes', 'on'], true);
+        $rawPage = $queryParams['page'] ?? 1;
+        $requestedPage = is_scalar($rawPage) ? (int)$rawPage : 1;
+
+        $exactId = null;
+        if ($searchQuery !== '' && preg_match('/^#\s*0*(\d+)$/D', $searchQuery, $match)) {
+            $exactId = $match[1];
+        }
+        $needle = mb_strtolower($searchQuery, 'UTF-8');
+        $matchedPids = [];
+        foreach ($problems as $pid => $p) {
+            if ($mineOnly && !$p['mine']) {
+                continue;
+            }
+            if ($exactId !== null) {
+                if ((string)$pid !== $exactId) {
+                    continue;
+                }
+            } elseif ($needle !== '') {
+                $haystack = mb_strtolower('#' . $pid . ' ' . $p['name'], 'UTF-8');
+                if (!str_contains($haystack, $needle)) {
+                    continue;
+                }
+            }
+            $matchedPids[] = $pid;
+        }
+
+        $pageSize = self::PROBLEMSET_PAGE_SIZE;
+        $filteredCount = count($matchedPids);
+        $pageCount = max(1, (int)ceil($filteredCount / $pageSize));
+        $page = max(1, min($pageCount, $requestedPage));
+        $visiblePids = array_fill_keys(array_slice($matchedPids, ($page - 1) * $pageSize, $pageSize), true);
+
         return $this->render('xmu/problemset/index.html.twig', [
             'problems' => $problems,
             'teamView' => $team !== null,
             'canAdd' => $uid !== null,
             'mineCount' => $mineCount,
             'showStatus' => $team !== null,
+            'page' => $page,
+            'pageCount' => $pageCount,
+            'pageSize' => $pageSize,
+            'pageItems' => self::paginationItems($page, $pageCount),
+            'visiblePids' => $visiblePids,
+            'filteredCount' => $filteredCount,
+            'searchQuery' => $searchQuery,
+            'mineOnly' => $mineOnly,
         ]);
     }
 

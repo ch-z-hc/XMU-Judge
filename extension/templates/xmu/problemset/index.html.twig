@@ -6,14 +6,15 @@
 {% endblock %}
 {% block content %}
 {% set totalCount = problems|length %}
-<main class="ui main container xmu-problemset-page">
+{% set pageParams = {q: searchQuery != '' ? searchQuery : null, mine: mineOnly ? 1 : null}|filter(v => v is not null) %}
+<main class="ui main container xmu-problemset-page" data-page="{{ page }}" data-page-size="{{ pageSize }}" data-base-url="{{ path('xmu_problemset') }}">
   <div class="padding">
     <div class="xmu-problem-tools">
       {% if totalCount %}
-        {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目'} only %}
+        {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目', value: searchQuery} only %}
       {% endif %}
       {% if mineCount > 0 and mineCount < totalCount %}
-        <button type="button" class="ui small button" data-xmu-prob-filter="mine" aria-pressed="false">
+        <button type="button" class="ui small button{{ mineOnly ? ' primary' }}" data-xmu-prob-filter="mine" aria-pressed="{{ mineOnly ? 'true' : 'false' }}">
           我的 <span>{{ mineCount }}</span>
         </button>
       {% endif %}
@@ -33,8 +34,8 @@
       {% endif %}
     </div>
 
-    {% if problems|length > 0 %}
-      <table class="ui unstackable very basic center aligned table">
+    {% if totalCount > 0 %}
+      <table class="ui unstackable very basic center aligned table"{{ filteredCount == 0 ? ' hidden' }}>
         <thead>
           <tr>
             {% if showStatus %}<th class="one wide">状态</th>{% endif %}
@@ -46,7 +47,7 @@
         </thead>
         <tbody>
         {% for p in problems %}
-          <tr data-xmu-prob-row="{{ p.probid }}" data-xmu-mine="{{ p.mine ? '1' : '0' }}" data-xmu-search-text="#{{ p.probid }} {{ p.name }}">
+          <tr data-xmu-prob-row="{{ p.probid }}" data-xmu-mine="{{ p.mine ? '1' : '0' }}" data-xmu-search-text="#{{ p.probid }} {{ p.name }}"{% if not visiblePids[p.probid]|default(false) %} hidden{% endif %}>
             {% if showStatus %}
               <td>
                 {% if p.userStatus == 'ac' %}
@@ -72,6 +73,30 @@
         {% endfor %}
         </tbody>
       </table>
+
+      <nav class="xmu-pagination" aria-label="题库分页" data-xmu-prob-pager{{ pageCount <= 1 ? ' hidden' }}>
+        {% if pageCount > 1 %}
+          <div class="ui pagination menu">
+            <a class="icon item{{ page == 1 ? ' disabled' }}" aria-label="上一页"
+               {% if page > 1 %}rel="prev" data-xmu-page="{{ page - 1 }}" href="{{ path('xmu_problemset', page > 2 ? pageParams|merge({page: page - 1}) : pageParams) }}"{% else %}aria-disabled="true"{% endif %}>
+              <i class="left chevron icon" aria-hidden="true"></i>
+            </a>
+            {% for n in pageItems %}
+              {% if n is null %}
+                <span class="disabled item" aria-hidden="true">…</span>
+              {% else %}
+                <a class="item{{ n == page ? ' active' }}" data-xmu-page="{{ n }}"
+                   {% if n == page %}aria-current="page"{% endif %}
+                   href="{{ path('xmu_problemset', n > 1 ? pageParams|merge({page: n}) : pageParams) }}">{{ n }}</a>
+              {% endif %}
+            {% endfor %}
+            <a class="icon item{{ page == pageCount ? ' disabled' }}" aria-label="下一页"
+               {% if page < pageCount %}rel="next" data-xmu-page="{{ page + 1 }}" href="{{ path('xmu_problemset', pageParams|merge({page: page + 1})) }}"{% else %}aria-disabled="true"{% endif %}>
+              <i class="right chevron icon" aria-hidden="true"></i>
+            </a>
+          </div>
+        {% endif %}
+      </nav>
     {% else %}
       <div class="ui placeholder segment">
         <div class="ui icon header">
@@ -81,7 +106,7 @@
       </div>
     {% endif %}
 
-    <div class="ui placeholder segment" data-xmu-prob-empty hidden>
+    <div class="ui placeholder segment" data-xmu-prob-empty{{ totalCount == 0 or filteredCount > 0 ? ' hidden' }}>
       <div class="ui icon header">
         <i class="search icon" aria-hidden="true"></i>
         <span role="status">没有匹配的题目</span>
