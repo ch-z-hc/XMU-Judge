@@ -16,6 +16,14 @@ final class XmuHistory
                   LEFT JOIN xmu_person p ON p.student_number = h.student_number
                   LEFT JOIN user u ON u.userid = p.userid AND u.enabled = 1';
 
+    private const LANGID_SQL = "CASE
+                       WHEN d.language = 'GNU C++23' THEN 'cpp23'
+                       WHEN SUBSTRING_INDEX(d.language, ' ', 1) = 'C++' THEN 'cpp'
+                       WHEN SUBSTRING_INDEX(d.language, ' ', 1) = 'C' THEN 'c'
+                       WHEN SUBSTRING_INDEX(d.language, ' ', 1) = 'Python' THEN IF(d.language = 'Python 2', 'py2', 'py3')
+                       ELSE LOWER(d.language)
+                   END";
+
     public function __construct(
         private readonly Connection $db,
         private readonly Security $security,
@@ -64,11 +72,7 @@ final class XmuHistory
         }
         $cids = implode(',', $ids);
         return "SELECT s.source_id AS submitid, s.probid,
-                       CASE SUBSTRING_INDEX(d.language, ' ', 1)
-                           WHEN 'C++' THEN 'cpp' WHEN 'C' THEN 'c'
-                           WHEN 'Python' THEN IF(d.language = 'Python 2', 'py2', 'py3')
-                           ELSE LOWER(d.language)
-                       END COLLATE utf8mb4_unicode_ci AS langid,
+                       " . self::LANGID_SQL . " COLLATE utf8mb4_unicode_ci AS langid,
                        d.language COLLATE utf8mb4_unicode_ci AS lang_name,
                        c.starttime + s.rel_time AS submittime, u.teamid,
                        COALESCE(u.username, RIGHT(h.student_number, 4)) COLLATE utf8mb4_bin AS team_name,
@@ -101,7 +105,7 @@ final class XmuHistory
     /**
      * 读取当前用户在历史赛中的赛时提交记录（按提交时间倒序）。
      *
-     * @return list<array{source_id:int, probid:int, shortname:string, prob_name:string, rel_time:int, result:string, language:string}>
+     * @return list<array{source_id:int, probid:int, shortname:string, prob_name:string, rel_time:int, result:string, langid:string, language:string}>
      */
     public function userSubmissions(Contest $contest, User $user): array
     {
@@ -110,7 +114,7 @@ final class XmuHistory
         }
         $rows = $this->db->fetchAllAssociative(
             'SELECT s.source_id, s.probid, cp.shortname, p.name AS prob_name,
-                    s.rel_time, s.result, d.language
+                    s.rel_time, s.result, ' . self::LANGID_SQL . ' AS langid, d.language
                FROM xmu_history_submission s
                JOIN xmu_history_detail d ON d.cid = s.cid AND d.source_id = s.source_id
                JOIN contestproblem cp ON cp.cid = s.cid AND cp.probid = s.probid AND cp.allow_submit = 1
@@ -129,6 +133,7 @@ final class XmuHistory
             'prob_name' => (string)$r['prob_name'],
             'rel_time' => (int)$r['rel_time'],
             'result' => (string)$r['result'],
+            'langid' => (string)$r['langid'],
             'language' => (string)$r['language'],
         ], $rows);
     }
