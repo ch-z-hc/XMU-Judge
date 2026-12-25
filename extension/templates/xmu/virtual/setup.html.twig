@@ -1,117 +1,256 @@
 {% extends 'team/base.html.twig' %}
-{% block title %}虚拟参赛{% endblock %}
+{% block title %}发起虚拟参赛{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/custom/xmu-contest-registration.css') }}">
 {% endblock %}
+{% block messages %}{% endblock %}
 {% block content %}
+{% set durHours = durationMinutes // 60 %}
+{% set durMins = durationMinutes % 60 %}
+{% set durText = durHours > 0 ? (durHours ~ ' 小时' ~ (durMins ? ' ' ~ durMins ~ ' 分钟' : '')) : (durMins ~ ' 分钟') %}
+{% set conflict = startNowConflict|default(null) %}
+{% set scheduled = conflict or formMode == 'custom' %}
 <main class="ui main container xmu-virtual-setup-page">
   <div class="padding">
-    <header class="xmu-page-heading">
-      <h1 class="ui small header">发起虚拟参赛</h1>
-      <div class="xmu-page-actions">
-        <a class="ui mini labeled icon button" href="{{ path('xmu_contests') }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛列表</a>
-      </div>
-    </header>
+    <nav class="xmu-vp-nav" aria-label="返回导航">
+      <a class="xmu-vp-back" href="{{ path('xmu_contests') }}">
+        <i class="angle left icon" aria-hidden="true"></i>返回比赛列表
+      </a>
+    </nav>
 
-    <div class="xmu-virtual-setup-sub">
-      <strong>{{ contest.name|xmu_contest_label }}</strong>
-      <span class="ui mini label">{{ xmu_divisions[group]|default('个人赛') }}</span>
-    </div>
-
-    <div class="xmu-virtual-meta">
-      <div><span>比赛时长</span><strong>{{ (durationMinutes // 60) }} 小时{% if durationMinutes % 60 %} {{ durationMinutes % 60 }} 分钟{% endif %}</strong></div>
-      <div><span>题目数量</span><strong>{{ problemCount }} 题</strong></div>
-    </div>
-
-    {% for label, messages in app.flashes %}
-      {% for msg in messages %}
-        <div class="ui {{ label == 'success' ? 'positive' : (label == 'info' ? 'info' : (label == 'warning' ? 'warning' : 'negative')) }} message" role="status">{{ msg }}</div>
-      {% endfor %}
-    {% endfor %}
-
-    {% if needsProfile %}
-      <div class="ui warning message" role="status">
-        当前账号尚未完善个人资料，开始虚拟赛后需先完善资料才能提交代码。
-      </div>
-    {% endif %}
-
-    {% if error %}
-      <div class="ui negative message" role="alert">{{ error }}</div>
-    {% endif %}
-
-    <form method="post" action="{{ path('xmu_virtual_setup', {cid: contest.cid}) }}" class="ui form" id="xmu-virtual-setup-form">
-      <input type="hidden" name="_token" value="{{ csrf_token('virtual-setup-' ~ contest.cid) }}">
-
-      {% set conflict = startNowConflict|default(null) %}
-      {% set scheduled = conflict or formMode == 'custom' %}
-      <div class="xmu-virtual-mode">
-        <label id="vp-mode-label">开始方式</label>
-        <div class="xmu-segmented" role="radiogroup" aria-labelledby="vp-mode-label">
-          <label>
-            <input class="visually-hidden" type="radio" name="start_mode" id="vp_mode_now" value="now" {{ conflict ? 'disabled' : (not scheduled ? 'checked') }}>
-            立即开始
-          </label>
-          <label>
-            <input class="visually-hidden" type="radio" name="start_mode" id="vp_mode_custom" value="custom" {{ scheduled ? 'checked' }}>
-            预约开始
-          </label>
+    <section class="xmu-vp-card" aria-labelledby="vp-contest-title">
+      <header class="xmu-vp-head">
+        <div class="xmu-vp-eyebrow">
+          <span class="xmu-vp-eyebrow-tag">发起虚拟参赛</span>
+          <span class="xmu-vp-division">{{ xmu_divisions[group]|default('个人赛') }}</span>
         </div>
-      </div>
+        <h1 class="xmu-vp-heading" id="vp-contest-title">{{ contest.name|xmu_contest_label }}</h1>
+        <div class="xmu-vp-facts">
+          <span><i class="clock outline icon" aria-hidden="true"></i>时长 <strong>{{ durText }}</strong></span>
+          <span><i class="list ul icon" aria-hidden="true"></i>共 <strong>{{ problemCount }}</strong> 题</span>
+          <span><i class="chart bar outline icon" aria-hidden="true"></i>模拟实时榜单</span>
+        </div>
+      </header>
 
-      {% if conflict and error != conflict %}
-        <p class="xmu-virtual-conflict" role="status">{{ conflict }}</p>
-      {% endif %}
-      <div class="field xmu-virtual-time-picker" id="vp_custom_wrap" {{ not scheduled ? 'hidden' }}>
-        <label for="vp_start_time">开始时间（北京时间）</label>
-        <div class="xmu-virtual-time-row">
-          <input type="datetime-local" id="vp_start_time" name="start_time"
-                 value="{{ formTime }}" min="{{ minTime }}" max="{{ maxTime }}">
-          <div class="xmu-virtual-presets">
-            <button type="button" class="ui mini basic button" data-offset-min="5">+5 分钟</button>
-            <button type="button" class="ui mini basic button" data-offset-min="15">+15 分钟</button>
-            <button type="button" class="ui mini basic button" data-offset-min="30">+30 分钟</button>
+      <form method="post" action="{{ path('xmu_virtual_setup', {cid: contest.cid}) }}"
+            id="xmu-virtual-setup-form" data-duration-min="{{ durationMinutes }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('virtual-setup-' ~ contest.cid) }}">
+
+        <div class="xmu-vp-body">
+          {% for label, messages in app.flashes %}
+            {% for msg in messages %}
+              {% set tone = label == 'success' ? 'success' : (label == 'info' ? 'info' : (label == 'warning' ? 'warning' : 'danger')) %}
+              <div class="xmu-vp-alert is-{{ tone }}" role="status">
+                <i class="{{ tone == 'success' ? 'check circle' : (tone == 'info' ? 'info circle' : 'warning circle') }} icon" aria-hidden="true"></i>
+                <div>{{ msg }}</div>
+              </div>
+            {% endfor %}
+          {% endfor %}
+
+          {% if needsProfile %}
+            <div class="xmu-vp-alert is-warning" role="status">
+              <i class="warning circle icon" aria-hidden="true"></i>
+              <div>当前账号尚未<a href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">完善个人资料</a>，开始虚拟赛后需先完善资料才能提交代码。</div>
+            </div>
+          {% endif %}
+
+          {% if error %}
+            <div class="xmu-vp-alert is-danger" role="alert">
+              <i class="warning circle icon" aria-hidden="true"></i>
+              <div>{{ error }}</div>
+            </div>
+          {% endif %}
+
+          <div class="xmu-virtual-mode">
+            <div class="xmu-vp-field-label" id="vp-mode-label">开始方式</div>
+            <div class="xmu-vp-mode-grid" role="radiogroup" aria-labelledby="vp-mode-label">
+              <label class="xmu-vp-option">
+                <input class="visually-hidden" type="radio" name="start_mode" id="vp_mode_now" value="now"
+                       {{ conflict ? 'disabled' : (not scheduled ? 'checked') }}>
+                <span class="xmu-vp-option-top">
+                  <span class="xmu-vp-option-title">立即开始</span>
+                  <span class="xmu-vp-option-radio" aria-hidden="true"></span>
+                </span>
+                <span class="xmu-vp-option-desc">{{ conflict ? '当前时段已有比赛安排' : '确认后立刻进入赛场并开始计时' }}</span>
+              </label>
+              <label class="xmu-vp-option">
+                <input class="visually-hidden" type="radio" name="start_mode" id="vp_mode_custom" value="custom"
+                       {{ scheduled ? 'checked' }}>
+                <span class="xmu-vp-option-top">
+                  <span class="xmu-vp-option-title">预约开始</span>
+                  <span class="xmu-vp-option-radio" aria-hidden="true"></span>
+                </span>
+                <span class="xmu-vp-option-desc">自选开赛时间，开赛前可随时取消</span>
+              </label>
+            </div>
           </div>
+
+          {% if conflict and error != conflict %}
+            <div class="xmu-vp-alert is-warning xmu-vp-conflict-alert" role="status">
+              <i class="warning circle icon" aria-hidden="true"></i>
+              <div>{{ conflict }}</div>
+            </div>
+          {% endif %}
+
+          <div class="xmu-vp-time-panel" id="vp_custom_wrap" {{ not scheduled ? 'hidden' }}>
+            <div class="xmu-vp-time-head">
+              <label for="vp_start_time">开赛时间（北京时间）</label>
+              <span class="xmu-vp-time-end" id="vp_end_preview" aria-live="polite"></span>
+            </div>
+            <div class="xmu-virtual-time-row">
+              <input type="datetime-local" id="vp_start_time" name="start_time"
+                     value="{{ formTime }}" min="{{ minTime }}" max="{{ maxTime }}">
+              <div class="xmu-virtual-presets" role="group" aria-label="快捷选择开赛时间">
+                <button type="button" class="xmu-vp-preset" data-offset-min="5">+5 分钟</button>
+                <button type="button" class="xmu-vp-preset" data-offset-min="15">+15 分钟</button>
+                <button type="button" class="xmu-vp-preset" data-offset-min="30">+30 分钟</button>
+                <button type="button" class="xmu-vp-preset" data-offset-min="60">+1 小时</button>
+              </div>
+            </div>
+          </div>
+
+          <ul class="xmu-vp-rules">
+            <li>按相对赛时同步模拟原赛及所有虚拟参赛者榜单，名次旁标有 <span class="xmu-vp-star">*</span>，不计入正式名次和赛季积分。</li>
+            <li>每场仅可虚拟参赛一次；开赛前可随时取消预约，结束时全程无提交则自动视为未参加。</li>
+          </ul>
         </div>
-      </div>
 
-      <ul class="xmu-virtual-notes">
-        <li>按相对赛时同步模拟原赛及所有虚拟参赛者榜单，名次标有 <code>*</code>，不计入正式名次和赛季积分。</li>
-        <li>每场仅可虚拟参赛一次；开始前可取消预约，结束时全程无提交则自动视为未参加。</li>
-      </ul>
-
-      <div class="xmu-virtual-setup-actions">
-        <button type="submit" class="ui small primary labeled icon button"><i class="play icon" aria-hidden="true"></i>{{ conflict ? '确认预约' : '确认开始' }}</button>
-      </div>
-    </form>
+        <footer class="xmu-vp-foot">
+          <div class="xmu-vp-summary" id="vp_summary" aria-live="polite">
+            {{ scheduled ? '到点将自动开赛，开赛前可取消' : '确认后立刻进入虚拟赛场' }}
+          </div>
+          <div class="xmu-virtual-setup-actions">
+            <a class="xmu-vp-btn xmu-vp-btn-secondary" href="{{ path('xmu_contests') }}">取消</a>
+            <button type="submit" class="xmu-vp-btn xmu-vp-btn-primary" id="vp_submit_btn">
+              <i class="{{ scheduled ? 'calendar check' : 'play' }} icon" aria-hidden="true" id="vp_submit_icon"></i>
+              <span id="vp_submit_label">{{ scheduled ? '确认预约' : '确认开始' }}</span>
+            </button>
+          </div>
+        </footer>
+      </form>
+    </section>
   </div>
 </main>
 <script>
 (function () {
+  var form = document.getElementById('xmu-virtual-setup-form');
   var wrap = document.getElementById('vp_custom_wrap');
   var input = document.getElementById('vp_start_time');
   var modeNow = document.getElementById('vp_mode_now');
   var modeCustom = document.getElementById('vp_mode_custom');
-  function sync() {
-    var custom = modeCustom && modeCustom.checked;
-    if (wrap) wrap.hidden = !custom;
-    if (input) input.required = !!custom;
+  var endPreview = document.getElementById('vp_end_preview');
+  var summary = document.getElementById('vp_summary');
+  var submitIcon = document.getElementById('vp_submit_icon');
+  var submitLabel = document.getElementById('vp_submit_label');
+  var presets = Array.prototype.slice.call(document.querySelectorAll('[data-offset-min]'));
+  var durationMin = parseInt(form && form.getAttribute('data-duration-min'), 10) || 0;
+  var BJT_OFFSET = 8 * 3600000;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function toBjt(ms) {
+    var d = new Date(ms + BJT_OFFSET);
+    return {
+      y: d.getUTCFullYear(),
+      m: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      h: d.getUTCHours(),
+      min: d.getUTCMinutes()
+    };
   }
+
+  function parseBjtInput(val) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(val || '');
+    if (!m) return null;
+    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 8, +m[5]);
+  }
+
+  function fmtTime(p) { return pad(p.h) + ':' + pad(p.min); }
+  function fmtDateTime(p) { return pad(p.m) + '-' + pad(p.day) + ' ' + fmtTime(p); }
+
+  function fmtEndRelative(startMs, endMs) {
+    var s = toBjt(startMs);
+    var e = toBjt(endMs);
+    if (s.y === e.y && s.m === e.m && s.day === e.day) {
+      return fmtTime(e);
+    }
+    var nextDay = toBjt(startMs + 86400000);
+    if (nextDay.y === e.y && nextDay.m === e.m && nextDay.day === e.day) {
+      return '次日 ' + fmtTime(e);
+    }
+    return fmtDateTime(e);
+  }
+
+  function clearPresets() {
+    presets.forEach(function (b) {
+      b.classList.remove('is-active');
+      b.setAttribute('aria-pressed', 'false');
+    });
+  }
+
+  function updateSummary() {
+    var custom = !!(modeCustom && modeCustom.checked);
+    var durMs = durationMin * 60000;
+    if (custom) {
+      var startMs = parseBjtInput(input && input.value);
+      if (startMs !== null && durMs > 0) {
+        var endText = fmtEndRelative(startMs, startMs + durMs);
+        if (endPreview) endPreview.textContent = '预计 ' + endText + ' 结束';
+        if (summary) summary.textContent = '将于 ' + fmtDateTime(toBjt(startMs)) + ' 开赛 · 预计 ' + endText + ' 结束';
+      } else {
+        if (endPreview) endPreview.textContent = '';
+        if (summary) summary.textContent = '请选择开赛时间，开赛前可随时取消';
+      }
+    } else {
+      if (endPreview) endPreview.textContent = '';
+      if (summary) {
+        if (durMs > 0) {
+          var nowMs = Date.now();
+          summary.textContent = '确认后立刻开赛 · 预计 ' + fmtEndRelative(nowMs, nowMs + durMs) + ' 结束';
+        } else {
+          summary.textContent = '确认后立刻进入虚拟赛场';
+        }
+      }
+    }
+  }
+
+  function sync() {
+    var custom = !!(modeCustom && modeCustom.checked);
+    if (wrap) wrap.hidden = !custom;
+    if (input) input.required = custom;
+    if (submitLabel) submitLabel.textContent = custom ? '确认预约' : '确认开始';
+    if (submitIcon) submitIcon.className = (custom ? 'calendar check' : 'play') + ' icon';
+    updateSummary();
+  }
+
   if (modeNow) modeNow.addEventListener('change', sync);
   if (modeCustom) modeCustom.addEventListener('change', sync);
-  document.querySelectorAll('[data-offset-min]').forEach(function (btn) {
+  if (input) {
+    input.addEventListener('input', function () {
+      clearPresets();
+      updateSummary();
+    });
+    input.addEventListener('change', updateSummary);
+  }
+  presets.forEach(function (btn) {
+    btn.setAttribute('aria-pressed', 'false');
     btn.addEventListener('click', function () {
       var mins = parseInt(btn.getAttribute('data-offset-min'), 10) || 5;
-      var d = new Date(Date.now() + mins * 60000);
-      var pad = function (n) { return String(n).padStart(2, '0'); };
-      input.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-        + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-      modeCustom.checked = true;
+      var p = toBjt(Date.now() + mins * 60000);
+      input.value = p.y + '-' + pad(p.m) + '-' + pad(p.day) + 'T' + pad(p.h) + ':' + pad(p.min);
+      clearPresets();
+      btn.classList.add('is-active');
+      btn.setAttribute('aria-pressed', 'true');
+      if (modeCustom) modeCustom.checked = true;
       sync();
     });
   });
+
   sync();
+  setInterval(function () {
+    if (modeNow && modeNow.checked) updateSummary();
+  }, 30000);
 })();
 </script>
 {% endblock %}
