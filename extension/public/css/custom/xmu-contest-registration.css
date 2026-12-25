@@ -49,290 +49,132 @@
 
 /* 虚拟参赛设置页 */
 .xmu-virtual-setup-page > .padding {
-    max-width: 42rem;
+    max-width: 44rem;
     margin-inline: auto;
-    padding-top: .15rem;
-    padding-bottom: 1.5rem;
 }
 
 .xmu-virtual-setup-page [hidden] {
     display: none !important;
 }
 
-.xmu-vp-nav {
-    margin-bottom: .8rem;
-}
-
 .xmu-vp-back {
     display: inline-flex;
     align-items: center;
-    gap: .2rem;
-    padding-block: .35rem;
-    color: #526477;
-    font-size: .92rem;
-    font-weight: 500;
+    padding-block: .4rem;
+    margin-block: -.4rem;
+    color: #1769aa;
+    font-size: .93rem;
+    white-space: nowrap;
     text-decoration: none;
-    transition: color .15s ease;
+}
+
+.xmu-vp-back:hover {
+    color: #145d94;
 }
 
 .xmu-vp-back i.icon {
     width: auto;
     height: auto;
-    margin: 0;
-    font-size: 1.05em;
+    margin: 0 .15em 0 0;
     line-height: 1;
 }
 
-.xmu-vp-back:hover {
-    color: #1678c2;
-    text-decoration: none;
+.xmu-vp-contest {
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e6edf3;
 }
 
-.xmu-vp-back:focus-visible {
-    outline: 2px solid #2185d0;
-    outline-offset: 2px;
-    border-radius: .25rem;
-}
-
-.xmu-vp-card {
-    background: #fff;
-    border: 1px solid #dbe4ed;
-    border-radius: .6rem;
-    box-shadow: 0 2px 10px rgba(20, 44, 70, .045), 0 1px 2px rgba(20, 44, 70, .03);
-    overflow: hidden;
-}
-
-.xmu-vp-head {
-    padding: 1.4rem 1.6rem 1.25rem;
-    background: linear-gradient(180deg, #f8fbfe 0%, #ffffff 100%);
-    border-bottom: 1px solid #e7eef5;
-}
-
-.xmu-vp-eyebrow {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: .5rem;
-}
-
-.xmu-vp-eyebrow-tag {
-    font-size: .82rem;
-    font-weight: 600;
-    color: #1678c2;
-    letter-spacing: .01em;
-}
-
-.xmu-vp-division {
-    display: inline-flex;
-    align-items: center;
-    padding: .12rem .55rem;
-    border-radius: 999px;
-    border: 1px solid #d9e6f3;
-    background: #eef5fc;
-    color: #2b5278;
-    font-size: .78rem;
-    font-weight: 600;
-    line-height: 1.35;
-}
-
-.xmu-vp-heading {
-    margin: .5rem 0 .85rem;
-    color: #162f4a;
-    font: 700 1.32rem/1.38 var(--xmu-font);
+.xmu-vp-contest-name {
+    margin: 0 0 .45rem;
+    color: #1d3550;
+    font: 600 1.18rem/1.4 var(--xmu-font);
     text-wrap: balance;
     overflow-wrap: anywhere;
 }
 
-.xmu-vp-facts {
+.xmu-vp-meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .4rem 1.35rem;
-    color: #54687d;
-    font-size: .9rem;
+    gap: .3rem 1.15rem;
+    color: #526477;
+    font-size: .93rem;
     font-variant-numeric: tabular-nums;
 }
 
-.xmu-vp-facts > span {
+.xmu-vp-meta > span {
     display: inline-flex;
     align-items: center;
-    gap: .36rem;
+    gap: .32rem;
     white-space: nowrap;
 }
 
-.xmu-vp-facts i.icon {
+.xmu-vp-meta i.icon {
     width: auto;
     height: auto;
     margin: 0;
-    color: #7791aa;
+    color: #7997b0;
     line-height: 1;
 }
 
-.xmu-vp-facts strong {
-    color: #1d3550;
-    font-weight: 600;
+.xmu-virtual-setup-page .xmu-vp-message {
+    margin: 0 0 1rem;
 }
 
-.xmu-vp-body {
-    padding: 1.35rem 1.6rem 1.4rem;
-}
-
-.xmu-vp-alert {
-    display: flex;
-    align-items: flex-start;
-    gap: .55rem;
-    margin-bottom: 1.1rem;
-    padding: .7rem .9rem;
-    border-radius: .45rem;
-    border: 1px solid transparent;
-    font-size: .9rem;
-    line-height: 1.55;
-}
-
-.xmu-vp-alert i.icon {
-    flex: none;
-    width: auto;
-    height: auto;
-    margin: .18rem 0 0;
-    line-height: 1;
-}
-
-.xmu-vp-alert a {
+.xmu-virtual-setup-page .xmu-vp-message a {
     color: inherit;
     font-weight: 600;
     text-decoration: underline;
-    text-underline-offset: .18em;
+    text-underline-offset: .16em;
 }
 
-.xmu-vp-alert.is-warning {
-    background: #fffaf0;
-    border-color: #f1dfb5;
-    color: #824d00;
+.xmu-virtual-setup-page .ui.form .xmu-virtual-mode {
+    margin-bottom: 1.15rem;
 }
 
-.xmu-vp-alert.is-danger {
-    background: #fff5f5;
-    border-color: #f2c9c7;
-    color: #9b2622;
-}
-
-.xmu-vp-alert.is-info {
-    background: #f2f8fe;
-    border-color: #cde3f7;
-    color: #15588c;
-}
-
-.xmu-vp-alert.is-success {
-    background: #f1faf4;
-    border-color: #c5e6d0;
-    color: #1a6637;
-}
-
-.xmu-vp-conflict-alert {
-    margin-top: .8rem;
-    margin-bottom: 0;
-}
-
-.xmu-vp-field-label {
-    margin-bottom: .55rem;
-    color: #364d64;
-    font-size: .9rem;
-    font-weight: 600;
-}
-
-.xmu-vp-mode-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .75rem;
-}
-
-.xmu-vp-option {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: .32rem;
+.xmu-virtual-setup-page .ui.form .xmu-virtual-mode > label,
+.xmu-virtual-setup-page .ui.form .xmu-vp-time-head > label {
+    display: block;
     margin: 0;
-    padding: .85rem 1rem;
-    border: 1.5px solid #dce5ee;
-    border-radius: .5rem;
-    background: #fff;
-    cursor: pointer;
-    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+    color: #243d55;
+    font-size: .93rem;
+    font-weight: 700;
+    line-height: 1.4;
 }
 
-.xmu-vp-option:hover:not(:has(input:disabled)):not(:has(input:checked)) {
-    border-color: #9cc3e2;
-    background: #fafdff;
+.xmu-virtual-setup-page .ui.form .xmu-virtual-mode > label {
+    margin-bottom: .45rem;
 }
 
-.xmu-vp-option:has(input:checked) {
-    border-color: #1979bd;
-    background: #f2f8fe;
-    box-shadow: 0 0 0 1px rgba(25, 121, 189, .08);
-}
-
-.xmu-vp-option:has(input:focus-visible) {
-    outline: 2px solid #2185d0;
-    outline-offset: 2px;
-}
-
-.xmu-vp-option:has(input:disabled) {
-    background: #f7f9fb;
-    border-color: #e6ecf2;
-    cursor: not-allowed;
-    opacity: .72;
-}
-
-.xmu-vp-option-top {
+.xmu-vp-mode-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: .5rem;
+    flex-wrap: wrap;
+    gap: .45rem 1rem;
 }
 
-.xmu-vp-option-title {
-    color: #162f4a;
-    font-size: .96rem;
-    font-weight: 600;
-    line-height: 1.35;
+.xmu-virtual-setup-page .xmu-virtual-mode .xmu-segmented > label:has(input:disabled),
+.xmu-virtual-setup-page .xmu-virtual-mode .xmu-segmented > label:has(input:disabled):hover {
+    color: #8b99a8;
+    background: transparent;
+    cursor: not-allowed;
 }
 
-.xmu-vp-option:has(input:checked) .xmu-vp-option-title {
-    color: #145d94;
+.xmu-vp-end-hint {
+    color: #526477;
+    font-size: .88rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
 }
 
-.xmu-vp-option-radio {
-    flex: none;
-    width: 17px;
-    height: 17px;
-    border-radius: 50%;
-    border: 1.5px solid #bac8d6;
-    background: #fff;
-    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+.xmu-virtual-setup-page .ui.form .ui.warning.message.xmu-vp-conflict {
+    display: block;
+    margin: 0 0 1rem;
 }
 
-.xmu-vp-option:has(input:checked) .xmu-vp-option-radio {
-    border-color: #1979bd;
-    background: #1979bd;
-    box-shadow: inset 0 0 0 3.5px #fff;
-}
-
-.xmu-vp-option-desc {
-    color: #5b6e82;
-    font-size: .84rem;
-    line-height: 1.45;
-}
-
-.xmu-vp-option:has(input:disabled) .xmu-vp-option-desc {
-    color: #8a5100;
-}
-
-.xmu-vp-time-panel {
-    margin-top: .9rem;
-    padding: .95rem 1.05rem;
-    background: #f7fafd;
-    border: 1px solid #e1eaf3;
-    border-radius: .5rem;
+.xmu-virtual-setup-page .ui.form .xmu-vp-time-field {
+    margin-bottom: 0;
 }
 
 .xmu-vp-time-head {
@@ -340,60 +182,115 @@
     align-items: baseline;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: .3rem .75rem;
-    margin-bottom: .55rem;
+    gap: .25rem .75rem;
+    margin-bottom: .45rem;
 }
 
-.xmu-vp-time-head label {
-    margin: 0;
-    color: #364d64;
-    font-size: .88rem;
-    font-weight: 600;
-}
-
-.xmu-vp-time-end {
-    color: #1678c2;
-    font-size: .84rem;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-}
-
-.xmu-virtual-time-row {
+.xmu-vp-time-row {
     display: flex;
     align-items: center;
-    gap: .6rem;
     flex-wrap: wrap;
+    gap: .5rem .75rem;
 }
 
-.xmu-virtual-time-row input[type="datetime-local"] {
-    flex: 1 1 12.75rem;
-    min-width: 12.75rem;
-    max-width: 100%;
-    min-height: 38px;
-    padding: .42rem .72rem;
-    border: 1px solid #cbd7e3;
-    border-radius: .38rem;
+.xmu-vp-dt-inputs {
+    display: flex;
+    align-items: stretch;
+    gap: .45rem;
+}
+
+.xmu-vp-date {
+    display: flex;
+    align-items: stretch;
+    gap: .35rem;
+    min-width: 0;
+}
+
+.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"],
+.xmu-virtual-setup-page .ui.form #vp_time {
+    height: var(--xmu-control-height, 38px);
+    padding-block: 0;
+    border: 1px solid rgba(34, 36, 38, .18);
+    border-radius: .28571429rem;
     background: #fff;
     color: #1d3550;
-    font: 500 .93rem/1.4 var(--xmu-font);
+    font: 400 .95rem/1.25 var(--xmu-font);
     font-variant-numeric: tabular-nums;
     transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-.xmu-virtual-time-row input[type="datetime-local"]:hover {
-    border-color: #8ebae0;
+.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"] {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 9.25rem;
+    padding-inline: .75rem;
 }
 
-.xmu-virtual-time-row input[type="datetime-local"]:focus {
-    outline: none;
+.xmu-virtual-setup-page .ui.form #vp_time {
+    flex: 0 0 auto;
+    width: 5.75rem;
+    padding-inline: .45rem;
+    text-align: center;
+}
+
+.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"]:hover,
+.xmu-virtual-setup-page .ui.form #vp_time:hover {
+    border-color: #85b7d9;
+}
+
+.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"]:focus,
+.xmu-virtual-setup-page .ui.form #vp_time:focus {
+    border-color: #85b7d9;
+    box-shadow: 0 0 0 2px rgba(33, 133, 208, .15);
+}
+
+.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"]:user-invalid,
+.xmu-virtual-setup-page .ui.form #vp_time:user-invalid {
+    border-color: #e0b4b4;
+    background: #fff6f6;
+    color: #9f3a38;
+}
+
+.xmu-virtual-setup-page .xmu-vp-date .ui.icon.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    min-width: var(--xmu-control-height, 38px);
+    height: var(--xmu-control-height, 38px);
+    margin: 0;
+    padding: 0 .65rem;
+    border: 1px solid rgba(34, 36, 38, .18);
+    border-radius: .28571429rem;
+    background: #f8fafc;
+    color: #364d64;
+    box-shadow: none;
+    transition: border-color .12s ease, background-color .12s ease, color .12s ease;
+}
+
+.xmu-virtual-setup-page .xmu-vp-date .ui.icon.button:hover {
+    border-color: #85b7d9;
+    background: #eef5fb;
+    color: #1678c2;
+}
+
+.xmu-virtual-setup-page .xmu-vp-date .ui.icon.button[aria-expanded="true"] {
     border-color: #2185d0;
-    box-shadow: 0 0 0 3px rgba(33, 133, 208, .14);
+    background: #eef5fb;
+    color: #1678c2;
 }
 
-.xmu-virtual-presets {
+.xmu-virtual-setup-page .xmu-vp-date .ui.icon.button > i.icon {
+    width: auto;
+    height: auto;
+    line-height: 1;
+    opacity: 1;
+}
+
+.xmu-vp-presets {
     display: flex;
     align-items: center;
-    gap: .38rem;
+    gap: .35rem;
     flex-wrap: wrap;
 }
 
@@ -402,28 +299,28 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 36px;
-    padding: 0 .62rem;
-    border: 1px solid #cfdbe6;
-    border-radius: .36rem;
+    height: var(--xmu-control-height, 38px);
+    padding: 0 .68rem;
+    border: 1px solid #d5dfe9;
+    border-radius: .28571429rem;
     background: #fff;
-    color: #3a5269;
-    font: 500 .84rem/1.2 var(--xmu-font);
+    color: #425569;
+    font: 500 .86rem/1 var(--xmu-font);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     cursor: pointer;
-    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+    transition: border-color .12s ease, background-color .12s ease, color .12s ease;
 }
 
 .xmu-vp-preset:hover {
-    border-color: #8ebae0;
-    background: #eef6fd;
-    color: #1465a3;
+    border-color: #85b7d9;
+    background: #eef5fb;
+    color: #1678c2;
 }
 
 .xmu-vp-preset.is-active {
-    border-color: #1979bd;
-    background: #e8f3fc;
+    border-color: #2185d0;
+    background: #eef5fb;
     color: #145d94;
     font-weight: 600;
 }
@@ -433,129 +330,113 @@
     outline-offset: 2px;
 }
 
-.xmu-vp-rules {
-    margin: 1.25rem 0 0;
-    padding: 1rem 0 0;
-    border-top: 1px solid #edf2f7;
-    list-style: none;
-    display: grid;
-    gap: .42rem;
-    color: #5b6d80;
-    font-size: .875rem;
-    line-height: 1.62;
-}
-
-.xmu-vp-rules li {
-    position: relative;
-    padding-left: .95rem;
-}
-
-.xmu-vp-rules li::before {
-    content: "";
-    position: absolute;
-    left: .12rem;
-    top: .62em;
-    width: .3rem;
-    height: .3rem;
-    border-radius: 50%;
-    background: #9db2c6;
-}
-
-.xmu-vp-star {
-    display: inline-block;
-    padding: 0 .28em;
-    border-radius: .2rem;
-    background: #edf2f7;
-    color: #1d3550;
-    font-weight: 700;
-    line-height: 1.3;
-}
-
-.xmu-vp-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: .75rem 1rem;
-    padding: .95rem 1.6rem;
-    background: #f9fbfd;
-    border-top: 1px solid #e7eef5;
-}
-
-.xmu-vp-summary {
-    color: #5b6e82;
-    font-size: .87rem;
-    line-height: 1.45;
+.xmu-vp-calendar {
+    padding: .75rem;
+    margin-top: .55rem;
+    max-width: 19.5rem;
+    border: 1px solid rgba(34, 36, 38, .15);
+    border-radius: .28571429rem;
+    box-shadow: 0 2px 8px rgba(34, 36, 38, .08);
+    text-align: center;
+    background: #fff;
     font-variant-numeric: tabular-nums;
 }
 
-.xmu-virtual-setup-actions {
+.xmu-vp-cal-nav {
     display: flex;
     align-items: center;
-    gap: .55rem;
-    margin-left: auto;
+    justify-content: space-between;
+    margin-bottom: .4rem;
 }
 
-.xmu-vp-btn {
-    appearance: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .42rem;
-    min-height: 38px;
-    padding: .48rem 1.2rem;
-    border: 1px solid transparent;
-    border-radius: .4rem;
-    font: 600 .92rem/1.25 var(--xmu-font);
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
-}
-
-.xmu-vp-btn i.icon {
-    width: auto;
-    height: auto;
-    margin: 0;
-    font-size: .88em;
-    line-height: 1;
-}
-
-.xmu-vp-btn:focus-visible {
-    outline: 2px solid #2185d0;
-    outline-offset: 2px;
-}
-
-.xmu-vp-btn-secondary {
-    background: #fff;
-    border-color: #ced9e4;
-    color: #475a6d;
-}
-
-.xmu-vp-btn-secondary:hover {
-    background: #f3f7fa;
-    border-color: #aebfcf;
+.xmu-vp-cal-nav strong {
     color: #1d3550;
-    text-decoration: none;
+    font-size: .93rem;
+    font-weight: 600;
 }
 
-.xmu-vp-btn-primary {
-    padding-inline: 1.35rem;
-    background: #1979bd;
-    border-color: #1979bd;
+.xmu-vp-cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+}
+
+.xmu-vp-cal-days[aria-hidden="true"] span {
+    font-size: .82rem;
+    font-weight: 600;
+    color: #606a72;
+    padding-bottom: .3rem;
+}
+
+.xmu-vp-calendar button {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: #1d3550;
+    min-height: 2rem;
+    font: 400 .9rem/1 var(--xmu-font);
+    cursor: pointer;
+    border-radius: 3px;
+    transition: background-color .12s ease, color .12s ease;
+}
+
+.xmu-vp-cal-nav button {
+    width: 2rem;
+    font-weight: 600;
+    color: #424c55;
+}
+
+.xmu-vp-calendar button:enabled:hover:not([aria-pressed="true"]) {
+    background: #eef5fb;
+    color: #1678c2;
+}
+
+.xmu-vp-calendar button:focus-visible {
+    outline: 2px solid #2185d0;
+    outline-offset: 1px;
+}
+
+.xmu-vp-calendar button[aria-current="date"]:not([aria-pressed="true"]) {
+    font-weight: 700;
+    color: #1678c2;
+    box-shadow: inset 0 0 0 1px #85b7d9;
+}
+
+.xmu-vp-calendar button[aria-pressed="true"] {
+    background: #2185d0;
     color: #fff;
-    box-shadow: 0 1px 2px rgba(20, 70, 120, .18);
+    font-weight: 600;
 }
 
-.xmu-vp-btn-primary:hover {
-    background: #1465a3;
-    border-color: #1465a3;
-    color: #fff;
+.xmu-vp-calendar button:disabled {
+    color: #b7c3cf;
+    cursor: default;
 }
 
-.xmu-vp-btn-primary:active {
-    background: #11578d;
-    border-color: #11578d;
+.xmu-vp-rules {
+    margin: 1.35rem 0 0;
+    padding: 1rem 0 0 1.2rem;
+    border-top: 1px solid #e6edf3;
+    color: #526477;
+    font-size: .88rem;
+    line-height: 1.65;
+}
+
+.xmu-vp-rules li::marker {
+    color: #9eb0c2;
+}
+
+.xmu-vp-rules li + li {
+    margin-top: .32rem;
+}
+
+.xmu-vp-star {
+    color: #1d3550;
+    font-weight: 700;
+}
+
+.xmu-virtual-setup-actions {
+    margin-top: 1.35rem;
 }
 
 /* 虚拟赛内场 */
@@ -602,43 +483,43 @@
 }
 
 @media (pointer: coarse) {
-    .xmu-vp-preset {
-        min-height: 40px;
-    }
-    .xmu-vp-btn {
-        min-height: 44px;
+    .xmu-vp-calendar button {
+        min-height: 2.35rem;
     }
 }
 
 @media (max-width: 575.98px) {
-    .xmu-vp-head,
-    .xmu-vp-body,
-    .xmu-vp-foot {
-        padding-inline: 1.1rem;
+    .xmu-vp-contest-name {
+        font-size: 1.1rem;
     }
-    .xmu-vp-heading {
-        font-size: 1.18rem;
-    }
-    .xmu-vp-mode-grid {
-        grid-template-columns: 1fr;
-        gap: .6rem;
-    }
-    .xmu-virtual-time-row input[type="datetime-local"] {
-        flex: 1 1 100%;
+    .xmu-vp-dt-inputs {
         width: 100%;
-        min-width: 0;
     }
-    .xmu-vp-foot {
-        flex-direction: column;
-        align-items: stretch;
-        gap: .75rem;
+    .xmu-vp-date {
+        flex: 1 1 auto;
     }
-    .xmu-virtual-setup-actions {
-        margin-left: 0;
+    .xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"] {
+        width: auto;
     }
-    .xmu-virtual-setup-actions .xmu-vp-btn {
+    .xmu-vp-presets {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        width: 100%;
+    }
+    .xmu-vp-preset {
+        padding-inline: .35rem;
+    }
+    .xmu-vp-calendar {
+        max-width: 100%;
+    }
+    .xmu-virtual-setup-actions .ui.button {
         flex: 1;
-        min-height: 42px;
+    }
+}
+
+@media (max-width: 359.98px) {
+    .xmu-vp-presets {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
