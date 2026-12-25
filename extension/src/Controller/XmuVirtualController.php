@@ -81,6 +81,8 @@ final class XmuVirtualController extends AbstractController
                 return $this->redirectToRoute('xmu_virtual_view', ['cid' => $cid], Response::HTTP_SEE_OTHER);
             } catch (DomainException $e) {
                 $formError = $e->getMessage();
+            } catch (\Doctrine\DBAL\Exception\RetryableException) {
+                $formError = '参赛信息正在更新，请重试。';
             }
         }
 
@@ -95,6 +97,10 @@ final class XmuVirtualController extends AbstractController
             'problemCount' => count($problems),
             'teamView' => true,
             'formMode' => $formMode,
+            'startNowConflict' => XmuContestRegistration::overlaps(
+                $this->registration->schedule($team->getTeamid()), (float)$nowDt->format('U.u'),
+                (float)$nowDt->format('U.u') + $durationSec
+            ) ? XmuContestRegistration::CONFLICT : null,
             'formTime' => $formTime,
             'minTime' => $nowDt->format('Y-m-d\TH:i'),
             'maxTime' => $nowDt->modify('+30 days')->format('Y-m-d\TH:i'),
@@ -254,8 +260,8 @@ final class XmuVirtualController extends AbstractController
         if ($now >= $vp['endtime']) {
             throw $this->createAccessDeniedException('本场虚拟参赛已结束，请前往题库进行补题。');
         }
-        if ($this->registration->hasRegisteredLiveContest($teamId, $now)) {
-            throw $this->createAccessDeniedException(XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED);
+        if (!$this->registration->isCurrent($teamId, 'vp', $cid, $now)) {
+            throw $this->createAccessDeniedException(XmuContestRegistration::CONFLICT);
         }
         if (empty($state['canSubmit'])) {
             throw $this->createAccessDeniedException('请先完善个人资料后再提交代码。');

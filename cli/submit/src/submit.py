@@ -21,7 +21,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 SITE = "https://xmuxcpc.cn"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 SESSION_KEY = b"xmuoj-submit-v1"
 IDLE = 30 * 60
 LIFETIME = 6 * 3600
@@ -35,7 +35,7 @@ RESULTS = {"correct": "Accepted", "wrong-answer": "Wrong Answer",
            "output-limit": "Output Limit Exceeded", "no-output": "No Output",
            "too-late": "Too Late", "judge-error": "Judge Error"}
 PENDING = {"", "pending", "submitted", "judging", "queued", "waiting"}
-MODES = {"practice": "题库", "contest": "正式赛", "vp": "VP"}
+MODES = {"practice": "题库", "contest": "正式赛", "vp": "VP", "auto": "当前场次"}
 ID = r"[1-9][0-9]{0,8}"
 UNCERTAIN = "未能确认服务器是否收到提交。请先在网页查看提交记录，避免重复提交。"
 
@@ -373,6 +373,28 @@ def contest_cards(client, mode, cid):
     return cards
 
 
+def resolve_current(client):
+    status, redirect, body = client.request("/team/current-contest")
+    if status == 401 or redirect.partition("?")[0] == "/login":
+        raise Expired()
+    if status == 200:
+        obj = json_response(body)
+        mode, cid = obj.get("mode"), obj.get("cid")
+        if mode in ("contest", "vp") and isinstance(cid, int) and cid > 0:
+            return mode, str(cid)
+        raise Error("无法识别当前参赛场次，请用 --contest 或 --vp 明确指定。")
+    code = json_response(body).get("error") if body.strip().startswith("{") else None
+    if status == 404 or code == "no_contest":
+        raise Error("当前没有正在进行的正式赛或虚拟参赛，请先在网页报名或开始 VP，或使用 --practice 提交题库。")
+    if code == "switch_account":
+        raise Error("当前正在进行的比赛属于你的另一个个人或队伍账号，请切换对应账号重新登录。")
+    if status == 409 or code == "conflict":
+        raise Error("检测到多个同时进行的场次，请用 --contest 或 --vp 明确指定场次。")
+    if status == 403 or code in ("forbidden", "unavailable"):
+        raise Error("当前账号暂不能提交到该场次，请检查资料完善状态和比赛设置。")
+    raise Error(f"无法查询当前场次（HTTP {status}），请用 --contest 或 --vp 明确指定。")
+
+
 def prepare(client, mode, cid, problem, lang, entry, filename, data):
     if mode == "practice":
         pid = problem
@@ -547,17 +569,17 @@ def parse(argv):
         usage="submit [选项] [题号或字母] 源文件",
         formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False,
         epilog="""常用命令
-  submit login [用户名]       登录，首次提交时也可直接登录
-  submit 13 a.cpp             提交题库第 13 题
-  submit 13 a.cpp --lang cpp23  使用 GNU C++23 提交
-  submit 13.cpp               从文件名推断题号
-  submit bind contest 18      绑定已报名且正在进行的正式赛
-  submit bind vp 17           绑定已在网页开始的 VP
-  submit A a.cpp              提交绑定场次的 A 题，也可写 submit a.cpp
-  submit --vp 17 A a.cpp      单次提交，不改变绑定
-  submit unbind               解除场次绑定
-  submit status               查看当前账号、绑定和最近一次提交
-  submit logout               离开机房前退出登录
+  submit login [用户名]         登录，首次提交时也可直接登录
+  submit --practice -p 13 a.cpp 提交题库第 13 题（简写 submit 13 a.cpp）
+  submit 13 a.cpp -l cpp23      使用 GNU C++23 提交
+  submit 13.cpp                 从文件名推断题号
+  submit -p A a.cpp             自动识别当前正在进行的正式赛或 VP 并提交 A 题
+  submit bind contest 18        绑定已报名且正在进行的正式赛
+  submit bind vp 17             绑定已在网页开始的 VP
+  submit --vp 17 A a.cpp        单次提交，不改变绑定
+  submit unbind                 解除场次绑定
+  submit status                 查看当前账号、绑定和最近一次提交
+  submit logout                 离开机房前退出登录
 """)
     parser.add_argument("--version", action="version", version="XMUOJ submit " + VERSION)
     if argv and argv[0] in ("login", "logout", "bind", "unbind", "status"):
@@ -573,7 +595,8 @@ def parse(argv):
     targets.add_argument("--contest", type=number, metavar="编号", help="指定正式赛")
     targets.add_argument("--vp", type=number, metavar="编号", help="指定已开始的 VP")
     targets.add_argument("--practice", action="store_true", help="指定题库，忽略绑定")
-    parser.add_argument("--lang", metavar="语言", help="语言编号，如 cpp、cpp23、py3、c、java")
+    parser.add_argument("-p", "--problem", dest="problem_opt", metavar="题号或字母", help="指定题号或题目字母")
+    parser.add_argument("-l", "--lang", metavar="语言", help="语言编号，如 cpp、cpp23、py3、c、java")
     parser.add_argument("--entry", metavar="入口", help="程序入口，Java 默认文件名去掉扩展名")
     parser.add_argument("--dry-run", action="store_true", help="离线核对目标和文件，不登录或上传")
     parser.add_argument("--no-wait", action="store_true", help="获取提交编号后立即返回")
@@ -586,6 +609,8 @@ def parse(argv):
 
 
 def source(args, binding):
+    if args.problem_opt is not None and args.problem is not None:
+        raise Error("题号不能同时通过 -p 和位置参数重复指定。")
     path = Path(args.file)
     if not path.is_file() or not re.fullmatch(r"[A-Za-z0-9_][a-zA-Z0-9+_.-]*", path.name):
         raise Error("请指定存在的源文件，文件名使用英文字母、数字、点、下划线或加减号。")
@@ -600,17 +625,20 @@ def source(args, binding):
         raise Error("无法识别语言，请用 --lang 指定语言。")
     if args.entry and not re.fullmatch(r"[A-Za-z0-9_][a-zA-Z0-9+_.-]*", args.entry):
         raise Error("程序入口格式无效。")
+    explicit_problem = args.problem_opt if args.problem_opt is not None else args.problem
+    problem = explicit_problem or path.stem
     mode, cid = binding or ("practice", None)
     if args.practice:
         mode, cid = "practice", None
     elif args.contest or args.vp:
         mode, cid = ("contest" if args.contest else "vp"), args.contest or args.vp
-    problem = args.problem or path.stem
+    elif binding is None and explicit_problem is not None and re.fullmatch(r"[a-zA-Z]", problem):
+        mode, cid = "auto", None
     if mode == "practice":
         if not re.fullmatch(ID, problem):
-            raise Error("题库请指定数字题号，如 submit 13 a.cpp。提交字母题请先绑定比赛或指定 --contest / --vp。")
+            raise Error("题库请指定数字题号，如 submit 13 a.cpp。提交字母题请用 -p A 自动识别当前场次，或先绑定比赛 / 指定 --contest / --vp。")
     elif not re.fullmatch(r"[a-zA-Z]", problem):
-        raise Error("比赛请指定单个字母，如 submit A a.cpp。提交题库请加 --practice。")
+        raise Error("比赛请指定单个字母，如 submit -p A a.cpp。提交题库请加 --practice。")
     return mode, cid, problem.upper(), lang, args.entry, path.name, data
 
 
@@ -680,6 +708,10 @@ def run(cmd, args, store):
             if state.get("last"):
                 show_result(client, state["last"])
         elif cmd == "submit":
+            if mode == "auto":
+                mode, cid = resolve_current(client)
+                spec = (mode, cid, problem, lang, entry, filename, data)
+                print(f"已识别 {target_name(mode, cid)}", flush=True)
             prepared = prepare(client, *spec)
             print(f"正在以 {state['username']} 提交…", flush=True)
             sid = send(client, mode, cid, lang, prepared)

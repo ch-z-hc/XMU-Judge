@@ -169,9 +169,6 @@ final class XmuVirtualService
         if (!$team || !$user->getEnabled() || !$team->getEnabled()) {
             throw new DomainException('请使用已启用的参赛账号发起虚拟参赛。');
         }
-        if ($error = $this->eligibilityError($contest, $team, $now)) {
-            throw new DomainException($error);
-        }
         if ($startTime < $now - 60) {
             throw new DomainException('开始时间不能早于当前时间。');
         }
@@ -181,13 +178,22 @@ final class XmuVirtualService
         $duration = max(60.0, (float)$contest->getEndtime() - (float)$contest->getStarttime());
         $endTime = $startTime + $duration;
         try {
-            $this->db->insert('xmu_virtual_participation', [
-                'cid' => $contest->getCid(),
-                'teamid' => $team->getTeamid(),
-                'userid' => $user->getUserid(),
-                'starttime' => sprintf('%.9f', $startTime),
-                'endtime' => sprintf('%.9f', $endTime),
-            ]);
+            $this->practice->withLockedContest($contest, function () use ($contest, $team, $user, $startTime, $endTime, $now): void {
+                $schedule = $this->registration->schedule($team->getTeamid(), true);
+                if ($error = $this->eligibilityError($contest, $team, $now)) {
+                    throw new DomainException($error);
+                }
+                if (XmuContestRegistration::overlaps($schedule, $startTime, $endTime)) {
+                    throw new DomainException(XmuContestRegistration::CONFLICT);
+                }
+                $this->db->insert('xmu_virtual_participation', [
+                    'cid' => $contest->getCid(),
+                    'teamid' => $team->getTeamid(),
+                    'userid' => $user->getUserid(),
+                    'starttime' => sprintf('%.9f', $startTime),
+                    'endtime' => sprintf('%.9f', $endTime),
+                ]);
+            });
         } catch (UniqueConstraintViolationException) {
             throw new DomainException('你已预约或参加过该场比赛的虚拟参赛。');
         }
@@ -208,7 +214,10 @@ final class XmuVirtualService
     /** @param array{vpid:int, cid:int, teamid:int, starttime:float, endtime:float} $vp */
     public function recordSubmission(int $submitId, array $vp, float $submitTime): void
     {
-        $rel = max(0.0, $submitTime - $vp['starttime']);
+        if ($submitTime < $vp['starttime'] || $submitTime >= $vp['endtime']) {
+            throw new DomainException('虚拟参赛不在提交时段内。');
+        }
+        $rel = $submitTime - $vp['starttime'];
         $this->db->insert('xmu_virtual_submission', [
             'submitid' => $submitId,
             'vpid' => $vp['vpid'],

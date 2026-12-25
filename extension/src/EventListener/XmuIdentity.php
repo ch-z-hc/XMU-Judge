@@ -5,7 +5,6 @@ namespace App\EventListener;
 use App\Controller\API\SubmissionController as ApiSubmissions;
 use App\Entity\{Contest, Submission, SubmissionSource, User};
 use App\Service\XmuContestRegistration;
-use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -97,27 +96,22 @@ final class XmuIdentity
             || $team->getTeamid() !== $state['teamId'] || $group !== $state['category']) {
             throw new AccessDeniedHttpException('当前账号不能提交到这场比赛。');
         }
-        if (!$practice && !$late && $db && !$db->fetchOne(
-            'SELECT 1 FROM xmu_contest_registration WHERE cid = ? AND teamid = ?',
-            [$submission->getContest()->getCid(), $team->getTeamid()]
-        )) {
-            throw new AccessDeniedHttpException('请先在比赛列表报名后再提交。');
+        if (!$db) {
+            return;
         }
-        if ($practice && $db) {
-            $now = Utils::now();
-            if ($db->fetchOne(
-                'SELECT 1
-                   FROM xmu_contest_registration r
-                   JOIN contest c ON c.cid = r.cid
-                  WHERE r.teamid = ?
-                    AND c.enabled = 1 AND c.starttime_enabled = 1
-                    AND c.activatetime <= ? AND c.starttime <= ? AND c.endtime > ?
-                    AND (c.deactivatetime IS NULL OR c.deactivatetime > ?)
-                  LIMIT 1',
-                [$team->getTeamid(), $now, $now, $now, $now]
-            )) {
-                throw new AccessDeniedHttpException(XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED);
+        $registration = new XmuContestRegistration($db);
+        $teamId = $team->getTeamid();
+        if (!$practice || $route === 'xmu_virtual_submit') {
+            $mode = $practice ? 'vp' : 'contest';
+            $cid = $submission->getContest()->getCid();
+            if (!$practice && !$registration->isRegistered($cid, $teamId)) {
+                throw new AccessDeniedHttpException('请先在比赛列表报名后再提交。');
             }
+            if (!$registration->isCurrent($teamId, $mode, $cid, (float)$submission->getSubmittime())) {
+                throw new AccessDeniedHttpException(XmuContestRegistration::CHANGED);
+            }
+        } elseif ($registration->hasRegisteredLiveContest($teamId)) {
+            throw new AccessDeniedHttpException(XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED);
         }
     }
 }

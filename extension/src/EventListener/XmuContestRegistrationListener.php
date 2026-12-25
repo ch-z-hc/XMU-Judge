@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -22,6 +23,40 @@ final class XmuContestRegistrationListener
         private readonly XmuContestRegistration $registration,
         private readonly AuthorizationCheckerInterface $auth,
     ) {}
+
+    // 自助接受邀请与评委修改名单使用相同的成员锁，持有到原控制器完成事务。
+    #[AsEventListener(event: KernelEvents::CONTROLLER_ARGUMENTS, priority: -9)]
+    public function checkInvitation(ControllerArgumentsEvent $event): void
+    {
+        $request = $event->getRequest();
+        if (!$event->isMainRequest() || $request->attributes->get('_route') !== 'xmu_teams'
+            || !$request->isMethod('POST') || $request->request->get('action') !== 'accept') {
+            return;
+        }
+        $identity = $request->attributes->get('xmu');
+        $teamId = $request->request->getInt('teamid');
+        if (!$identity || !$teamId || $identity['category'] !== 'xmu-solo') {
+            return;
+        }
+        $uid = $identity['userId'];
+        if (!$this->em->getConnection()->fetchOne(
+            'SELECT 1 FROM xmu_team_invite WHERE inviteid = ? AND teamid = ? AND userid = ?',
+            [$request->request->getInt('inviteid'), $teamId, $uid]
+        )) {
+            return;
+        }
+        $controller = $event->getController();
+        $event->setController(function (...$args) use ($controller, $teamId, $uid) {
+            try {
+                return $this->em->getConnection()->transactional(function () use ($controller, $teamId, $uid, $args) {
+                    $this->registration->checkJoining($teamId, [$uid]);
+                    return $controller(...$args);
+                });
+            } catch (\DomainException $e) {
+                throw new ConflictHttpException($e->getMessage());
+            }
+        });
+    }
 
     // 比赛结束前，普通用户仅可进入自己已报名的比赛界面；管理员和评委不受限制。
     #[AsEventListener(event: KernelEvents::CONTROLLER_ARGUMENTS, priority: -9)]

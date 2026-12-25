@@ -86,14 +86,71 @@ document.addEventListener('change', event => {
     }
 });
 
+// 只使用经校验的题号或单个题目字母。正式赛和 VP 由命令行查询当前场次。
+function updateSubmitExample(panel) {
+    const form = panel.closest('form');
+    const { mode, pid } = panel.dataset;
+    const problem = form.querySelector('#vp_problem_id, #submit_problem_problem')?.selectedOptions[0];
+    const letter = mode === 'vp' ? /^([A-Za-z])\. / : /^([A-Za-z]) - /;
+    const target = mode === 'practice' && /^[1-9]\d*$/.test(pid)
+        ? '--practice -p ' + pid
+        : problem?.value && !problem.disabled && problem.text.trim().match(letter)?.[1].toUpperCase();
+    const lang = form.querySelector('#xmu-language-select, #vp_language, #submit_problem_language');
+    const lid = lang?.value || Array.from(lang?.options ?? []).find(o => o.value && !o.disabled)?.value;
+    const uploads = form.querySelector('input[type=file]:enabled')?.files;
+    const selected = uploads?.[0]?.name;
+    const files = { cpp: 'main.cpp', cpp23: 'main.cpp', c: 'main.c', py3: 'main.py', java: 'Main.java' };
+    // 命令只允许使用 CLI 支持的纯文件名，避免将 shell 元字符带入复制内容。
+    const file = selected && /^[A-Za-z0-9_][A-Za-z0-9+_.-]*$/.test(selected) ? selected : files[lid];
+    const ext = file?.includes('.') ? file.split('.').pop() : '';
+    const inferred = ext === 'C' ? 'cpp'
+        : { cpp: 'cpp', cc: 'cpp', cxx: 'cpp', 'c++': 'cpp', c: 'c', py: 'py3', java: 'java' }[ext?.toLowerCase()];
+    const flag = lid === inferred ? '' : ' -l ' + lid;
+    const example = panel.querySelector('[data-xmu-example]');
+    const command = target && (uploads?.length ?? 0) <= 1 && Object.hasOwn(files, lid)
+        ? 'submit ' + (mode === 'practice' ? '' : '-p ') + target + ' ' + file + flag : '';
+    const code = example.querySelector('code');
+    if (code.textContent !== command) {
+        code.textContent = command;
+        const button = example.querySelector('button');
+        button.classList.remove('is-copied');
+        if (button._copyLabel) button.querySelector('span').textContent = button._copyLabel;
+    }
+    example.hidden = !command;
+    panel.querySelector('[data-xmu-cli-empty]').hidden = !!command;
+}
+
+document.addEventListener('toggle', event => {
+    if (event.target.matches('details.xmu-cli[open]')) updateSubmitExample(event.target);
+}, true);
+document.addEventListener('change', event => {
+    // DOMjudge 处理上传文件后会直接更改选中的题目和语言。
+    const panel = event.target.form?.querySelector('details.xmu-cli[open]');
+    if (panel) updateSubmitExample(panel);
+});
+
 document.addEventListener('click', async event => {
+    const command = event.target.closest('button[data-xmu-copy-cli]');
+    if (command) {
+        updateSubmitExample(command.closest('.xmu-cli'));
+        const label = command.querySelector('span');
+        command._copyLabel ??= label.textContent;
+        return copyXmuText(command, command.parentElement.querySelector('code'), label);
+    }
     const button = event.target.closest('[data-copy-source]');
     if (!button) return;
     const content = button.closest('.xmu-source').querySelector('pre:not([hidden]) code');
     const label = button.querySelector('span');
+    return copyXmuText(button, content, label);
+});
+
+async function copyXmuText(button, content, label) {
+    const panel = button.closest('.xmu-cli');
+    const text = content.textContent;
+    if (!text) return;
     let copied = false;
     try {
-        await navigator.clipboard.writeText(content.textContent);
+        await navigator.clipboard.writeText(text);
         copied = true;
     } catch {
         // 校园网 HTTP 下 Clipboard API 可能不可用。
@@ -101,14 +158,20 @@ document.addEventListener('click', async event => {
         try { copied = document.execCommand('copy'); } catch { /* 保留选区供手动复制。 */ }
         if (copied) window.getSelection()?.removeAllRanges();
     }
+    if (panel && content.textContent !== text) return;
     clearTimeout(button._copyTimer);
     button.classList.toggle('is-copied', copied);
-    label.textContent = copied ? '已复制' : '已选中，请复制';
+    label.textContent = panel?.dataset.mode === 'contest'
+        ? (copied ? 'Copied' : 'Select and copy') : (copied ? '已复制' : '已选中，请复制');
     button._copyTimer = window.setTimeout(() => {
         button.classList.remove('is-copied');
+        if (panel) {
+            label.textContent = button._copyLabel;
+            return;
+        }
         label.textContent = button.closest('.xmu-submission-detail') ? '复制代码' : '复制';
     }, 1800);
-});
+}
 
 // 公开榜的提交记录由 DOMjudge 异步插入，接口使用语言 ID。
 function formatPublicLanguages(container) {

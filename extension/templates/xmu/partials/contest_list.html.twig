@@ -111,7 +111,9 @@
           {% set vpInfo = virtualStates[id]|default(null) %}
           {% set isOfficialEnded = officialEnded is defined and officialEnded[id] is defined %}
           <td class="xmu-contest-action-cell">
-            {% if registrationOpen and not isRegistered and accountGroup == group %}
+            {% if registrationOpen and not isRegistered and accountGroup == group and registrationConflicts[id]|default(false) %}
+              <span class="xmu-contest-reg-mismatch" title="{{ registrationConflicts[id] }}" aria-label="{{ registrationConflicts[id] }}">时间冲突</span>
+            {% elseif registrationOpen and not isRegistered and accountGroup == group %}
               <form method="post" action="{{ path('xmu_contest_register', {cid: id}) }}" class="xmu-contest-register-form">
                 <input type="hidden" name="_token" value="{{ csrf_token('contest-register-' ~ id) }}">
                 <button type="submit" class="ui mini blue button">报名</button>
@@ -120,7 +122,11 @@
               {% if vpInfo and vpInfo.state in ['upcoming', 'live'] %}
                 <a href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming' ? '等待虚拟赛' : '进入虚拟赛' }}</a>
               {% elseif not hasLiveContest|default(false) and accountGroup == group and not isOfficialEnded and not vpInfo %}
-                <a href="{{ path('xmu_virtual_setup', {cid: id}) }}">虚拟参赛</a>
+                {% if virtualConflicts[id]|default(false) %}
+                  <a href="{{ path('xmu_virtual_setup', {cid: id}) }}" title="{{ virtualConflicts[id] }}">预约虚拟赛</a>
+                {% else %}
+                  <a href="{{ path('xmu_virtual_setup', {cid: id}) }}">虚拟参赛</a>
+                {% endif %}
               {% elseif vpInfo and vpInfo.state == 'finished' %}
                 <a href="{{ path('xmu_virtual_view', {cid: id, tab: 'records'}) }}" title="查看虚拟参赛记录">已虚拟参赛</a>
               {% endif %}

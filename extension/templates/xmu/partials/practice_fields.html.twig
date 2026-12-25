@@ -31,4 +31,8 @@
     {% if app.request.xmlHttpRequest %}
         <div id="files_selected" class="alert d-none mt-2 mb-0"></div>
     {% endif %}
+    {% if current_team_contest and current_team_contest.freezeData.started and not current_team_contest.freezeData.stopped
+          and current_team_contest.allowSubmit and app.request.attributes.get('xmu').canSubmit|default(false) %}
+        {% include 'xmu/partials/cli_submit.html.twig' with {mode: 'contest'} only %}
+    {% endif %}
 {% endif %}

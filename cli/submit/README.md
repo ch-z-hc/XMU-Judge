@@ -36,15 +36,16 @@ export PATH="$HOME/.local/bin:$PATH"
 
 | 场景 | 命令 |
 | --- | --- |
-| 题库第 13 题 | `submit 13 a.cpp` |
-| 用 GNU C++23 提交题库第 13 题 | `submit 13 a.cpp --lang cpp23` |
+| 题库第 13 题 | `submit --practice -p 13 a.cpp` 或 `submit 13 a.cpp` |
+| 用 GNU C++23 提交题库第 13 题 | `submit --practice -p 13 a.cpp -l cpp23` |
 | 从文件名推断题号 | `submit 13.cpp` |
-| 指定正式赛的 A 题 | `submit --contest 18 A a.cpp` |
-| 指定已开始的 VP 的 A 题 | `submit --vp 17 A a.cpp` |
+| 自动识别当前正式赛或 VP 的 A 题 | `submit -p A a.cpp` |
+| 指定正式赛的 A 题 | `submit --contest 18 -p A a.cpp` |
+| 指定已开始的 VP 的 A 题 | `submit --vp 17 -p A a.cpp` |
 | 绑定正式赛或 VP | `submit bind contest 18` 或 `submit bind vp 17` |
 | 绑定后提交 A 题 | `submit A a.cpp` 或 `submit a.cpp` |
-| 绑定后用 GNU C++23 提交 A 题 | `submit a.cpp --lang cpp23` |
-| 绑定后临时提交题库 | `submit --practice 13 a.cpp` |
+| 绑定后用 GNU C++23 提交 A 题 | `submit a.cpp -l cpp23` |
+| 绑定后临时提交题库 | `submit --practice -p 13 a.cpp` |
 | 解除绑定 | `submit unbind` |
 | 查看登录、绑定和最近的提交 | `submit status` |
 | 离开电脑前退出 | `submit logout` |

@@ -1,0 +1,19 @@
+{% set en = mode == 'contest' %}
+<details class="xmu-cli" data-mode="{{ mode }}"{% if mode == 'practice' %} data-pid="{{ pid }}"{% endif %}>
+    <summary>{{ en ? 'Command line' : '命令行提交' }}</summary>
+    <div class="xmu-cli-head">
+        <span>{{ en ? 'Windows PowerShell' : 'Windows PowerShell 安装' }}</span>
+        <a href="/tools/submit/index.html" target="_blank" rel="noopener">{{ en ? 'Setup guide' : '安装帮助' }}</a>
+    </div>
+    <div class="xmu-cli-line">
+        <code>irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex</code>
+        <button type="button" data-xmu-copy-cli aria-label="{{ en ? 'Copy install command' : '复制安装命令' }}"><span aria-live="polite">{{ en ? 'Copy' : '复制' }}</span></button>
+    </div>
+    <div class="xmu-cli-head">{{ en ? 'Submit from your code directory' : '在代码目录中提交' }}</div>
+    <div class="xmu-cli-line" data-xmu-example hidden>
+        <code></code>
+        <button type="button" data-xmu-copy-cli aria-label="{{ en ? 'Copy submit command' : '复制提交命令' }}"><span aria-live="polite">{{ en ? 'Copy' : '复制' }}</span></button>
+    </div>
+    <div data-xmu-cli-empty>{{ en ? 'Select a problem and a supported language.' : '请选择题目和支持的语言。' }}</div>
+    <div class="xmu-cli-note">{{ en ? 'Before leaving, run' : '离开机房前请执行' }} <code>submit logout</code></div>
+</details>

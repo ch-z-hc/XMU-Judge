@@ -66,6 +66,15 @@ $conn->executeStatement('CREATE TEMPORARY TABLE xmu_contest_registration (
     PRIMARY KEY (cid, teamid)
 )');
 
+$conn->executeStatement('CREATE TEMPORARY TABLE team (teamid INT PRIMARY KEY, enabled TINYINT DEFAULT 1)');
+$conn->executeStatement('CREATE TEMPORARY TABLE `user` (userid INT PRIMARY KEY, teamid INT)');
+$conn->executeStatement('CREATE TEMPORARY TABLE xmu_roster (teamid INT, userid INT, PRIMARY KEY(teamid,userid))');
+$conn->executeStatement('CREATE TEMPORARY TABLE xmu_virtual_participation (
+    cid INT, teamid INT, starttime DECIMAL(32,9), endtime DECIMAL(32,9), PRIMARY KEY(cid,teamid)
+)');
+$conn->executeStatement('INSERT INTO team (teamid) VALUES (26),(27),(28),(29)');
+$conn->executeStatement('INSERT INTO `user` VALUES (12,26),(13,27)');
+
 $now = Utils::now();
 $conn->insert('contest', [
     'cid' => 9101,

@@ -91,6 +91,17 @@
     margin-bottom: 1.1rem;
 }
 
+.xmu-virtual-mode .xmu-segmented > label:has(input:disabled) {
+    color: #657286;
+    cursor: not-allowed;
+    background: transparent;
+}
+
+.xmu-virtual-conflict {
+    color: #8a5100;
+    font-size: .93rem;
+}
+
 .xmu-virtual-mode > label {
     display: block;
     margin-bottom: .45rem;

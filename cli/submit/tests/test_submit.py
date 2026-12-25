@@ -94,6 +94,8 @@ class Website(BaseHTTPRequestHandler):
             return self.reply("", 302, "/public", "anonymous")
         if self.path == "/contests":
             return self.reply('<a href="/logout">退出</a>')
+        if self.path == "/team/current-contest":
+            return self.reply(json.dumps({"mode": "contest", "cid": 18, "teamId": 42}))
         if self.path == "/p/13":
             return self.reply(FORM)
         if self.path == "/team/p/13/submission/23?status_only=1":
@@ -251,6 +253,22 @@ class CliTest(unittest.TestCase):
                                                 "submit_problem[language]": b"cpp",
                                                 "submit_problem[entry_point]": b"",
                                                 "submit_problem[problem]": b"13"}])
+
+    def test_short_flags_and_auto_current_contest(self):
+        self.assertIn("Accepted", self.cli("--practice", "-p", "13", "a.cpp", "-l", "cpp"))
+        self.server.uploads.clear()
+        self.assertIn("Accepted", self.cli("-p", "A", "a.cpp"))
+        self.assertIn(("GET", "/team/current-contest"), self.server.calls)
+        self.server.responses["/team/current-contest"] = (json.dumps({"mode": "vp", "cid": 17, "teamId": 42}),)
+        self.assertIn("Wrong Answer", self.cli("-p", "A", "a.cpp"))
+        for status, payload, needle in [
+            (404, {"error": "no_contest"}, "没有正在进行"),
+            (403, {"error": "switch_account"}, "另一个"),
+            (409, {"error": "conflict"}, "多个同时进行"),
+        ]:
+            self.server.responses["/team/current-contest"] = (json.dumps(payload), status)
+            self.assertIn(needle, self.cli("-p", "A", "a.cpp", code=1))
+        self.cli("-p", "A", "B", "a.cpp", code=1)
 
     def test_dont_infer_ambiguous_contest_id(self):
         self.server.ambiguous = True

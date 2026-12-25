@@ -35,7 +35,7 @@ foreach ([
     'contestteam', 'contestteamcategory', 'rankcache', 'scorecache',
     'submission', 'judging', 'xmu_upsolve', 'xmu_contest_registration',
     'xmu_virtual_participation', 'xmu_virtual_submission',
-    'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person', 'user',
+    'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person', 'user', 'xmu_roster',
 ] as $table) {
     $conn->executeStatement("CREATE TEMPORARY TABLE tmp_schema_$table LIKE $table");
     $conn->executeStatement("CREATE TEMPORARY TABLE $table LIKE tmp_schema_$table");

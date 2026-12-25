@@ -4,9 +4,12 @@ namespace App\Controller;
 
 use App\Entity\{Contest, User};
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuVirtualService};
+use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\RetryableException;
+use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\{Request, Response};
+use Symfony\Component\HttpFoundation\{JsonResponse, Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -63,6 +66,24 @@ final class XmuContestsController extends AbstractController
         $virtualStates = $team && !$isAdmin
             ? $virtual->teamVirtualStates($team->getTeamid(), $endedIds)
             : [];
+        $registrationConflicts = $virtualConflicts = [];
+        if ($team && !$isAdmin) {
+            $now = Utils::now();
+            $schedule = $registration->schedule($team->getTeamid());
+            foreach ($current as $cid => $contest) {
+                if (!isset($registered[$cid]) && $contest->getStarttimeEnabled() && $registration::overlaps(
+                    $schedule, max($now, $contest->getStarttime()), $contest->getEndtime()
+                )) {
+                    $registrationConflicts[$cid] = XmuContestRegistration::CONFLICT;
+                }
+            }
+            foreach ($ended as $cid => $contest) {
+                $duration = max(60.0, $contest->getEndtime() - $contest->getStarttime());
+                if (!isset($virtualStates[$cid]) && $registration::overlaps($schedule, $now, $now + $duration)) {
+                    $virtualConflicts[$cid] = XmuContestRegistration::CONFLICT;
+                }
+            }
+        }
         $drafts = [];
         if ($canCreate) {
             $rows = $db->fetchAllAssociative(
@@ -93,11 +114,48 @@ final class XmuContestsController extends AbstractController
             'isAdmin' => $isAdmin,
             'hasLiveContest' => $hasLiveContest,
             'registered' => $registered,
+            'registrationConflicts' => $registrationConflicts,
+            'virtualConflicts' => $virtualConflicts,
             'officialEnded' => $officialEnded,
             'virtualStates' => $virtualStates,
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
+    }
+
+    #[IsGranted('ROLE_TEAM')]
+    #[Route('/team/current-contest', name: 'xmu_current_contest', methods: ['GET'])]
+    public function current(
+        Request $request,
+        DOMJudgeService $dj,
+        XmuPractice $practice,
+        XmuContestRegistration $registration
+    ): JsonResponse {
+        $reply = static fn(array $body, int $status = 200) =>
+            new JsonResponse($body, $status, ['Cache-Control' => 'private, no-store']);
+        $identity = $request->attributes->get('xmu');
+        if (empty($identity['canSubmit'])) {
+            return $reply(['error' => 'forbidden'], 403);
+        }
+        $teamId = $identity['teamId'];
+        $active = $registration->running($teamId);
+        if (!$active) {
+            return $reply(['error' => 'no_contest'], 404);
+        }
+        if (count($active) !== 1) {
+            return $reply(['error' => 'conflict'], 409);
+        }
+        ['mode' => $mode, 'cid' => $cid, 'teamid' => $owner] = $active[0];
+        if ($owner !== $teamId) {
+            return $reply(['error' => 'switch_account'], 403);
+        }
+        $contest = $dj->getContest($cid);
+        if (!$contest || !$contest->getAllowSubmit() || $contest->getTeamCategories()->count() !== 1
+            || $contest->getTeamCategories()->first()->getExternalid() !== $identity['category']
+            || ($mode === 'vp' ? !$practice->available($contest) : !isset($dj->getCurrentContests($teamId)[$cid]))) {
+            return $reply(['error' => 'unavailable'], 403);
+        }
+        return $reply(compact('mode', 'cid', 'teamId'));
     }
 
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
@@ -139,8 +197,14 @@ final class XmuContestsController extends AbstractController
             return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
         }
 
-        $registration->register($cid, $team->getTeamid());
-        $this->addFlash('success', '报名成功，现在可以进入比赛界面。');
+        try {
+            $registration->register($cid, $team->getTeamid());
+            $this->addFlash('success', '报名成功，现在可以进入比赛界面。');
+        } catch (DomainException $e) {
+            $this->addFlash('danger', $e->getMessage());
+        } catch (RetryableException) {
+            $this->addFlash('warning', '参赛信息正在更新，请重试。');
+        }
         return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
     }
 }

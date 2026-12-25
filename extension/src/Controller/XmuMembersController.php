@@ -40,6 +40,9 @@ final class XmuMembersController extends AbstractController
                     if ($revision !== $this->revision($before)) {
                         throw new DomainException('名单已被其他管理员更新。请核对后重新保存。');
                     }
+                    (new \App\Service\XmuContestRegistration($db))->checkJoining(
+                        $teamId, array_values(array_diff($seats, $before))
+                    );
                     if ($seats && count($this->eligible($db, array_values($seats))) !== count($seats)) {
                         throw new DomainException('只能选择已启用且仅有选手权限的个人赛账号。');
                     }
