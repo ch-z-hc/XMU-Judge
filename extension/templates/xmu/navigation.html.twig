@@ -10,7 +10,7 @@
 {% set inProblemset = route starts with 'xmu_problemset' %}
 {% set submissionTab = route in ['xmu_submissions', 'xmu_problemset_submission'] %}
 {% set problemTab = inProblemset and not submissionTab %}
-{% set inContest = activeContest and not managing and not inProblemset and route not in ['xmu_contests','xmu_rating','xmu_seasons','xmu_profile','xmu_submissions','public_team','team_team'] %}
+{% set inContest = activeContest and not managing and not inProblemset and route not in ['xmu_contests','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_submissions','public_team','team_team'] %}
 {% set started = inContest and activeContest.freezeData.started %}
 {% set finished = inContest and activeContest.freezeData.stopped %}
 {% set section = tab|default(route in ['team_problems','public_problems','team_submit','xmu_after_statement','xmu_team_problem','xmu_public_problem'] ? 'upsolve' :
@@ -204,6 +204,9 @@
         </a>
         <a class="item{{ route == 'xmu_seasons' ? ' active' }}" href="{{ path('xmu_seasons') }}"{% if route == 'xmu_seasons' %} aria-current="page"{% endif %}>
             <i class="trophy icon" aria-hidden="true"></i> 赛季成绩
+        </a>
+        <a class="item{{ route == 'xmu_guide' ? ' active' }}" href="{{ path('xmu_guide') }}"{% if route == 'xmu_guide' %} aria-current="page"{% endif %}>
+            <i class="book icon" aria-hidden="true"></i> 指南
         </a>
         {% if jury or is_granted('ROLE_BALLOON') or is_granted('ROLE_CLARIFICATION_RW') %}
             <a class="item xmu-jury-link{{ juryArea ? ' active' }}" href="{{ path('jury_index') }}" title="Jury"{% if juryArea %} aria-current="page"{% endif %}>

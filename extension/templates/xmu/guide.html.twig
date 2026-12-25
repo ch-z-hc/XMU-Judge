@@ -1,0 +1,216 @@
+{% extends is_granted('ROLE_TEAM') and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
+{% block title %}指南{% endblock %}
+{% block extrahead %}
+    {{ parent() }}
+    {% include 'xmu/partials/loj_head.html.twig' %}
+    <meta name="description" content="XMU Judge 平台特性与使用指南：命令行提交工具、虚拟参赛（VP）、题库补题与测试数据、个人赛与团队赛及自助办赛规范。">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=1">
+{% endblock %}
+{% block content %}
+{% set signedIn = is_granted('IS_AUTHENTICATED_FULLY') %}
+<main class="ui main container xmu-guide">
+  <div class="padding">
+    <header class="guide-hero">
+      <h1>XMU Judge 使用指南</h1>
+      <p class="guide-lead">面向厦门大学程序设计竞赛训练与选拔的在线评测平台，支持命令行快捷提交、虚拟参赛、题库补题与团队赛季体系。</p>
+      <nav class="guide-toc" aria-label="本页目录">
+        <a href="#cli"><i class="terminal icon" aria-hidden="true"></i>命令行提交</a>
+        <a href="#vp"><i class="history icon" aria-hidden="true"></i>虚拟参赛（VP）</a>
+        <a href="#problemset"><i class="code icon" aria-hidden="true"></i>题库与测试数据</a>
+        <a href="#teams"><i class="trophy icon" aria-hidden="true"></i>队伍与赛季荣誉</a>
+        <a href="#authoring"><i class="sliders horizontal icon" aria-hidden="true"></i>办赛与规范审查</a>
+      </nav>
+    </header>
+
+    <section id="cli" class="guide-cli" aria-labelledby="guide-cli-title">
+      <div class="guide-section-head">
+        <div>
+          <h2 id="guide-cli-title"><i class="terminal icon" aria-hidden="true"></i>命令行提交（<code>submit</code>）</h2>
+          <p class="guide-section-desc">在本地编辑器写完代码后直接从终端提交并实时回显评测结果，支持正式赛、虚拟参赛与题库补题。</p>
+        </div>
+        <div class="xmu-segmented" role="group" aria-label="选择操作系统" data-guide-os-tabs>
+          <button type="button" data-guide-os="win" aria-pressed="true">Windows (PowerShell)</button>
+          <button type="button" data-guide-os="unix" aria-pressed="false">macOS / Linux</button>
+        </div>
+      </div>
+
+      <div class="guide-install">
+        <div class="guide-cmd-panel" data-guide-os-panel="win">
+          <div class="guide-cmd-line">
+            <code id="guide-cli-win">irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex</code>
+            <button type="button" class="guide-copy" data-guide-copy="guide-cli-win" aria-label="复制 Windows 安装命令">
+              <i class="copy outline icon" aria-hidden="true"></i>
+              <span aria-live="polite">复制</span>
+            </button>
+          </div>
+          <p class="guide-cmd-note">在 PowerShell 中粘贴运行，无需管理员权限；脚本自动校验 SHA-256 并写入用户 <code>PATH</code>，当前窗口立即可用。</p>
+        </div>
+
+        <div class="guide-cmd-panel" data-guide-os-panel="unix" hidden>
+          <div class="guide-cmd-line">
+            <code id="guide-cli-unix">curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh</code>
+            <button type="button" class="guide-copy" data-guide-copy="guide-cli-unix" aria-label="复制 macOS 与 Linux 安装命令">
+              <i class="copy outline icon" aria-hidden="true"></i>
+              <span aria-live="polite">复制</span>
+            </button>
+          </div>
+          <p class="guide-cmd-note">需要 Python 3.9 及以上版本；自动校验 SHA-256 并安装到 <code>~/.local/bin/submit</code>（未装 <code>curl</code> 可用 <code>wget -qO-</code> 替代）。</p>
+        </div>
+      </div>
+
+      <table class="ui very basic unstackable table guide-cmd-table" aria-label="命令行提交常用用法">
+        <thead>
+          <tr>
+            <th scope="col">场景</th>
+            <th scope="col">命令</th>
+            <th scope="col">说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="guide-cmd-scene">正式赛 / VP 提交</td>
+            <td class="guide-cmd-code"><code>submit a.cpp</code></td>
+            <td class="guide-cmd-detail">自动识别当前正在进行的正式赛或虚拟参赛并提交 A 题，无需输入比赛编号或提前绑定；文件名不是题号字母时可用 <code>submit -p A sol.cpp</code>。</td>
+          </tr>
+          <tr>
+            <td class="guide-cmd-scene">题库提交</td>
+            <td class="guide-cmd-code"><code>submit 13 a.cpp</code> / <code>submit 13.cpp</code></td>
+            <td class="guide-cmd-detail">直接提交到公开题库对应题号；若已用 <code>submit bind</code> 绑定比赛，可加 <code>--practice</code> 临时交题库。</td>
+          </tr>
+          <tr>
+            <td class="guide-cmd-scene">指定语言</td>
+            <td class="guide-cmd-code"><code>submit a.cpp -l cpp23</code></td>
+            <td class="guide-cmd-detail">默认按扩展名自动识别 C、C++、Java、Python 3（<code>.cpp</code> 默认为 <code>cpp</code>），加 <code>-l cpp23</code> 选用 GNU C++23（题库同样适用）。</td>
+          </tr>
+          <tr>
+            <td class="guide-cmd-scene">状态与预检</td>
+            <td class="guide-cmd-code"><code>submit status</code></td>
+            <td class="guide-cmd-detail">查看当前登录账号、场次绑定及最近一次提交的评测结果；提交时可加 <code>--dry-run</code> 离线核对或 <code>--no-wait</code> 立即返回。</td>
+          </tr>
+          <tr>
+            <td class="guide-cmd-scene">退出登录</td>
+            <td class="guide-cmd-code"><code>submit logout</code></td>
+            <td class="guide-cmd-detail">会话由系统安全存储托管（闲置 30 分钟或满 6 小时失效）；离开机房或共用设备前务必退出。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="guide-cli-footer">
+        <span>首次提交会按提示登录，也可用 <code>submit login</code> 提前登录。离线压缩包、SHA-256 校验值与卸载步骤见：</span>
+        <a href="/tools/submit/index.html" target="_blank" rel="noopener">完整下载与校验页<i class="external alternate icon" aria-hidden="true"></i></a>
+      </div>
+    </section>
+
+    <div class="guide-features">
+      <section id="vp" class="guide-feature" aria-labelledby="guide-vp-title">
+        <div class="guide-feature-head">
+          <h2 id="guide-vp-title"><i class="history icon" aria-hidden="true"></i>虚拟参赛（VP）</h2>
+          {% if signedIn %}
+            <a class="guide-more" href="{{ path('xmu_contests') }}">比赛列表<i class="angle right icon" aria-hidden="true"></i></a>
+          {% endif %}
+        </div>
+        <p class="guide-feature-lead">随时复现往期已结束公开赛，在贴近实战的计时与封榜节奏下完成训练。</p>
+        <ul class="guide-points">
+          <li><strong>相对赛时实时榜单</strong>：按相对开赛时间同步模拟原赛正式队伍与所有虚拟参赛者排名，虚拟成绩以 <code>*</code> 标记，不影响正式榜。</li>
+          <li><strong>预约与开赛前取消</strong>：支持立即开始或提前预约开赛时间；开赛前随时可取消，全程无有效提交的已结束场次自动重置为未参加。</li>
+          <li><strong>单场并发约束</strong>：同一账号在同一时间（含正式赛与 VP）只能参加一场比赛，存在时间冲突时会自动拦截。</li>
+        </ul>
+      </section>
+
+      <section id="problemset" class="guide-feature" aria-labelledby="guide-problemset-title">
+        <div class="guide-feature-head">
+          <h2 id="guide-problemset-title"><i class="code icon" aria-hidden="true"></i>题库补题与测试数据</h2>
+          {% if signedIn %}
+            <a class="guide-more" href="{{ path('xmu_problemset') }}">浏览题库<i class="angle right icon" aria-hidden="true"></i></a>
+          {% endif %}
+        </div>
+        <p class="guide-feature-lead">公开赛结束并解冻后自动归档至公开题库，无缝衔接赛后补题与日常练习。</p>
+        <ul class="guide-points">
+          <li><strong>多方式快捷提交</strong>：支持在线代码编辑器、上传源文件与命令行提交，自动统计源码大小并按语言预设入口。</li>
+          <li><strong>题面阅读与附件</strong>：支持一键复制样例、下载附加文件，在原场次榜单可直接查看补题进度与通过记录。</li>
+          <li><strong>测试点与数据下载</strong>：在评测详情展开查看各测试点输入、答案、输出与耗时；满足公开条件的题目可逐文件或打包下载测试数据。</li>
+        </ul>
+      </section>
+
+      <section id="teams" class="guide-feature" aria-labelledby="guide-teams-title">
+        <div class="guide-feature-head">
+          <h2 id="guide-teams-title"><i class="trophy icon" aria-hidden="true"></i>个人赛、团队赛与赛季荣誉</h2>
+          <div class="guide-more-group">
+            {% if signedIn %}
+              <a class="guide-more" href="{{ path('xmu_rating') }}">积分榜<i class="angle right icon" aria-hidden="true"></i></a>
+            {% endif %}
+            <a class="guide-more" href="{{ path('xmu_seasons') }}">赛季成绩<i class="angle right icon" aria-hidden="true"></i></a>
+          </div>
+        </div>
+        <p class="guide-feature-lead">围绕集训队选拔与正式组队周期，打通校内积分赛与校外区域赛荣誉记录。</p>
+        <ul class="guide-points">
+          <li><strong>个人与三人队伍账号</strong>：个人赛使用个人账号；团队赛由队长创建队伍并邀请最多两名队员，成员共用队伍账号参赛。</li>
+          <li><strong>校内赛季积分榜</strong>：公开积分赛赛后自动折算解题分（80 分）与名次分（20 分），取本组最近 8 场中最高的 6 场均分排行。</li>
+          <li><strong>历届 ICPC / CCPC 汇总</strong>：按赛季与赛站归档厦大历届区域赛与总决赛成绩，并按姓名关联选手个人资料与奖牌记录。</li>
+        </ul>
+      </section>
+
+      <section id="authoring" class="guide-feature" aria-labelledby="guide-authoring-title">
+        <div class="guide-feature-head">
+          <h2 id="guide-authoring-title"><i class="sliders horizontal icon" aria-hidden="true"></i>自助办赛与规范审查</h2>
+        </div>
+        <p class="guide-feature-lead">具备权限的成员可在站内完成录题、配题与开赛全流程，发布前自动兜底校验。</p>
+        <ul class="guide-points">
+          <li><strong>站内建赛与题包导入</strong>：支持在网页直接创建比赛、编写题目或导入 DOMjudge 题包，并在线管理配对测试数据。</li>
+          <li><strong>自动化赛前检查</strong>：发布前自动核查题面、开放语言、正式数据完整性、重复输入冲突及标程/错解试判状态。</li>
+          <li><strong>题面规范 Lint 审查</strong>：静态检查中英文排版、数学公式闭合、零宽字符及 ICPC 通过制禁用的部分分表述，提前拦截格式问题。</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const root = document.querySelector('.xmu-guide [data-guide-os-tabs]');
+  if (!root) return;
+  const buttons = Array.from(root.querySelectorAll('button[data-guide-os]'));
+  const panels = Array.from(document.querySelectorAll('.xmu-guide [data-guide-os-panel]'));
+  const select = os => {
+    for (const btn of buttons) {
+      btn.setAttribute('aria-pressed', btn.dataset.guideOs === os ? 'true' : 'false');
+    }
+    for (const panel of panels) {
+      panel.hidden = panel.dataset.guideOsPanel !== os;
+    }
+  };
+  root.addEventListener('click', event => {
+    const btn = event.target.closest('button[data-guide-os]');
+    if (btn) select(btn.dataset.guideOs);
+  });
+  const platform = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '').toLowerCase();
+  if (/(mac|darwin|linux|x11|ubuntu|fedora|arch|freebsd)/.test(platform) && !/(win|android|iphone|ipad)/.test(platform)) {
+    select('unix');
+  }
+  document.querySelector('.xmu-guide')?.addEventListener('click', async event => {
+    const btn = event.target.closest('button[data-guide-copy]');
+    if (!btn) return;
+    const target = document.getElementById(btn.dataset.guideCopy);
+    const label = btn.querySelector('span');
+    const text = target?.textContent?.trim();
+    if (!target || !label || !text) return;
+    btn._copyLabel ??= label.textContent;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      window.getSelection()?.selectAllChildren(target);
+      try { copied = document.execCommand('copy'); } catch {}
+      if (copied) window.getSelection()?.removeAllRanges();
+    }
+    clearTimeout(btn._copyTimer);
+    btn.classList.toggle('is-copied', copied);
+    label.textContent = copied ? '已复制' : '已选中，请复制';
+    btn._copyTimer = window.setTimeout(() => {
+      btn.classList.remove('is-copied');
+      label.textContent = btn._copyLabel;
+    }, 1800);
+  });
+})();
+</script>
+{% endblock %}

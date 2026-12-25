@@ -63,7 +63,6 @@
                     </div>
                 </fieldset>
 
-                {% include 'xmu/partials/cli_submit.html.twig' with {mode: 'vp'} only %}
                 <div class="d-flex justify-content-end gap-2">
                     <a class="btn btn-outline-secondary" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'problems'}) }}">取消</a>
                     <button type="submit" class="btn btn-success"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> 提交评测</button>

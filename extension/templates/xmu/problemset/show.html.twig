@@ -177,7 +177,6 @@
               <input type="file" id="answer" name="answer" aria-describedby="xmu-source-size" disabled>
             </div>
             <div id="xmu-submit-error" class="ui negative message" role="alert" hidden></div>
-            {% include 'xmu/partials/cli_submit.html.twig' with {mode: 'practice', pid: problem.probid} only %}
             <div class="xmu-submit-actions">
               <span id="xmu-source-size"><span>0 B</span> / {{ xmu_source_limit() }} KiB</span>
               <button type="submit" class="ui primary button">提交</button>

@@ -178,23 +178,3 @@
 @container (max-width: 16rem) {
     .xmu-problem-files .btn { font-size: .875rem; line-height: 1.5rem; }
 }
-
-.xmu-cli {
-    margin-block: .6rem;
-    font-size: .9rem;
-    line-height: 1.5;
-    color: #47596a;
-    text-align: left;
-}
-.xmu-cli summary { cursor: pointer; width: fit-content; color: #1769aa; padding-block: .2rem; }
-.xmu-cli-head, .xmu-cli-line { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.xmu-cli-head { margin: .55rem 0 .25rem; flex-wrap: wrap; }
-.xmu-cli-head a, .xmu-cli-line button { color: #1769aa; }
-.xmu-cli-line:not([hidden]) { background: #f5f7fa; border-radius: .3rem; padding: .2rem .3rem .2rem .7rem; }
-.xmu-cli-line[hidden] { display: none; }
-.xmu-cli code { color: #24384c; font-size: .95em; font-weight: 400; white-space: nowrap; }
-.xmu-cli-line code { white-space: normal; word-break: break-all; }
-.xmu-cli-line button { cursor: pointer; flex: none; padding: .4rem .55rem; border: 0; background: transparent; }
-.xmu-cli-line button.is-copied { color: #147148; }
-.xmu-cli-line button:hover, .xmu-cli summary:hover { text-decoration: underline; }
-.xmu-cli-note { margin-top: .6rem; }

@@ -98,7 +98,7 @@ $changes = [
         '<div class="container-fluid">' => '<div class="container-fluid{% block container_classes %}{% endblock %}">',
         '<html lang="en">' => <<<'TWIG'
 {% set routeName = app.request.attributes.get('_route')|default('') %}
-<html lang="{{ (status_code is defined or routeName starts with 'jury_' or routeName starts with 'analysis_' or routeName starts with 'xmu_problemset' or routeName starts with 'xmu_manage_' or routeName starts with 'xmu_virtual_' or routeName in ['login','register','xmu_register','xmu_register_team','xmu_password_reset','xmu_sessions','xmu_teams','xmu_home','xmu_contests','xmu_submissions','xmu_rating','xmu_seasons','xmu_profile','xmu_members','public_team','team_team']) ? 'zh-CN' : 'en' }}">
+<html lang="{{ (status_code is defined or routeName starts with 'jury_' or routeName starts with 'analysis_' or routeName starts with 'xmu_problemset' or routeName starts with 'xmu_manage_' or routeName starts with 'xmu_virtual_' or routeName in ['login','register','xmu_register','xmu_register_team','xmu_password_reset','xmu_sessions','xmu_teams','xmu_home','xmu_contests','xmu_submissions','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_members','public_team','team_team']) ? 'zh-CN' : 'en' }}">
 TWIG,
         "{{ asset('js/custom/' ~ file) }}" => "{{ asset('js/custom/' ~ file) }}{{ '?' in asset('js/custom/' ~ file) ? '&amp;' : '?' }}xmu=$revision",
         "{{ asset('css/custom/' ~ file) }}" => "{{ asset('css/custom/' ~ file) }}{{ '?' in asset('css/custom/' ~ file) ? '&amp;' : '?' }}xmu=$revision",
