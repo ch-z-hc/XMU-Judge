@@ -614,8 +614,10 @@ final class XmuProblemsetController extends AbstractController
         if ($poll) {
             return $this->json(['result' => $row['result']])->setPrivate()->setMaxAge(0);
         }
-        // 历史选手的学号只用于展示匹配，不作为读取私有测试数据的凭据。
-        $files = $this->isAdmin() && $row['tests'] ? $this->historyTestFiles($pid, $row['tests']) : [];
+        $user = $this->getUser();
+        $canViewData = $this->isAdmin()
+            || $this->canViewReleasedTestdata($user instanceof User ? $user : null, $pid);
+        $files = $canViewData && $row['tests'] ? $this->historyTestFiles($pid, $row['tests']) : [];
         $cases = [];
         foreach ($row['tests'] as $i => $test) {
             $cases[] = [
@@ -719,6 +721,18 @@ final class XmuProblemsetController extends AbstractController
             $params
         );
         if (!$row) {
+            if (!$liveRestricted && !$this->db->fetchOne(
+                'SELECT 1 FROM submission WHERE submitid = ? AND probid = ? AND valid = 1',
+                [$submitId, $pid]
+            )) {
+                $historyCids = $this->db->fetchFirstColumn(
+                    'SELECT cid FROM xmu_history_submission WHERE probid = ? AND source_id = ? LIMIT 2',
+                    [$pid, $submitId]
+                );
+                if (count($historyCids) === 1) {
+                    return $this->historyDetail((int)$historyCids[0], $pid, $submitId, $poll);
+                }
+            }
             throw $this->createNotFoundException();
         }
         if ($poll) {
@@ -740,23 +754,19 @@ final class XmuProblemsetController extends AbstractController
 
         $isOwner = $myTeamId !== null && (int)$row['teamid'] === $myTeamId;
         $cases = [];
-        if ($isAdmin || ($liveCids === [] && $this->dataReleased($pid, isset($publicMeta[$pid])))) {
+        $released = !$isAdmin && $liveCids === [] && $this->dataReleased($pid, isset($publicMeta[$pid]));
+        if ($isAdmin || $released) {
             [$cases] = $this->loadTestcases($pid, (int)$row['judgingid']);
-            $firstFailedRank = null;
-            if (!$isAdmin && $isOwner) {
-                foreach ($cases as $tc) {
-                    if (!empty($tc['runresult']) && $tc['runresult'] !== 'correct') {
-                        $firstFailedRank = (int)$tc['ranknumber'];
-                        break;
-                    }
-                }
-            }
+            $allowData = $isAdmin
+                || (!$liveRestricted && $this->canViewReleasedTestdata($user instanceof User ? $user : null, $pid, released: true));
+            $allowRunOutput = $isAdmin || ($allowData && $isOwner);
             foreach ($cases as &$tc) {
-                $allowData = $isAdmin || ($isOwner && $firstFailedRank !== null && (int)$tc['ranknumber'] === $firstFailedRank);
                 $tc['can_view_data'] = $allowData;
                 if (!$allowData) {
                     $tc['input_data'] = null;
                     $tc['answer_data'] = null;
+                }
+                if (!$allowRunOutput) {
                     $tc['user_output'] = null;
                     $tc['stderr'] = null;
                     $tc['message'] = null;
@@ -768,7 +778,6 @@ final class XmuProblemsetController extends AbstractController
         $memory = array_filter(array_column($cases, 'memory'), 'is_numeric');
         $response = $this->render('xmu/problemset/submission.html.twig', [
             'cases' => $cases,
-            'downloadSubmitId' => $isAdmin ? null : $submitId,
             'totalMs' => $times ? (int)round(array_sum($times) * 1000) : null,
             'peakMemory' => $memory ? max($memory) : null,
             'sourceSize' => array_sum(array_map(static fn($f) => strlen((string)$f['sourcecode']), $files)),
@@ -847,8 +856,15 @@ final class XmuProblemsetController extends AbstractController
         [$rows] = $this->loadTestcases($pid, withFiles: true);
         // 本站重评按题库顺序保存，包含导入时补齐的样例。题包发生变化时不展示错位的预览。
         if (isset($tests[0]['input'])) {
-            return array_column($rows, 'orig_input_filename') === array_column($tests, 'input')
-                && count($rows) === count($tests) ? $rows : [];
+            if (array_column($rows, 'orig_input_filename') !== array_column($tests, 'input')
+                || count($rows) !== count($tests)) {
+                return [];
+            }
+            foreach ($rows as &$file) {
+                $file['download_rank'] = $file['ranknumber'];
+            }
+            unset($file);
+            return $rows;
         }
         // 原站记录按数字文件名排序，没有额外样例。
         $files = [];
@@ -905,6 +921,8 @@ final class XmuProblemsetController extends AbstractController
             $base = $isSample ? 'sample' . (++$sampleIdx) : (string)(++$secretIdx);
             $r['in_name'] = $base . '.in';
             $r['out_name'] = $base . '.ans';
+            $r['in_size'] = (int)($r['in_size'] ?? 0);
+            $r['out_size'] = (int)($r['out_size'] ?? 0);
             if ($judgingId !== null) {
                 $r['memory'] = preg_match('/^memory-bytes:\s*(\d+)/m', (string)$r['metadata'], $match)
                     ? (int)ceil((int)$match[1] / 1024) : null;
@@ -1214,29 +1232,52 @@ final class XmuProblemsetController extends AbstractController
         }
     }
 
-    private function firstFailedTestcaseRank(int $pid, int $submitId, int $teamId): ?int
+    private function hasActiveVirtualParticipationForProblem(int $pid, ?User $user): bool
     {
-        $judgingId = $this->db->fetchOne(
-            'SELECT j.judgingid
-               FROM submission s
-               JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
-              WHERE s.submitid = ? AND s.probid = ? AND s.teamid = ? AND s.valid = 1',
-            [$submitId, $pid, $teamId]
-        );
-        if (!$judgingId) {
-            return null;
+        if (!$user instanceof User) {
+            return false;
         }
-        $rank = $this->db->fetchOne(
-            "SELECT t.ranknumber
-               FROM testcase t
-               JOIN judging_run r ON r.testcaseid = t.testcaseid AND r.judgingid = ?
-              WHERE t.probid = ? AND t.deleted = 0
-                AND r.runresult IS NOT NULL AND r.runresult <> '' AND r.runresult <> 'correct'
-              ORDER BY t.ranknumber ASC
-              LIMIT 1",
-            [(int)$judgingId, $pid]
+        $teamId = $user->getTeam()?->getTeamid();
+        $userId = $user->getUserid();
+        if ($teamId === null && $userId === null) {
+            return false;
+        }
+        $now = Utils::now();
+        $clauses = [];
+        $params = [$pid, $now, $now];
+        if ($teamId !== null) {
+            $clauses[] = 'v.teamid = ?';
+            $params[] = $teamId;
+        }
+        if ($userId !== null) {
+            $clauses[] = 'v.userid = ?';
+            $params[] = $userId;
+            $clauses[] = 'EXISTS (SELECT 1 FROM xmu_roster r WHERE r.teamid = v.teamid AND r.userid = ?)';
+            $params[] = $userId;
+        }
+        return (bool)$this->db->fetchOne(
+            'SELECT 1
+               FROM xmu_virtual_participation v
+               JOIN contestproblem cp ON cp.cid = v.cid AND cp.probid = ?
+              WHERE v.starttime <= ? AND v.endtime > ? AND (' . implode(' OR ', $clauses) . ')
+              LIMIT 1',
+            $params
         );
-        return $rank === false ? null : (int)$rank;
+    }
+
+    private function canViewReleasedTestdata(?User $user, int $pid, ?bool $released = null): bool
+    {
+        if (!$user instanceof User || !$user->getEnabled() || !$this->isGranted('IS_AUTHENTICATED_FULLY')) {
+            return false;
+        }
+        if ($user->getTeam() !== null && !$user->getTeam()->getEnabled()) {
+            return false;
+        }
+        if (!($released ?? $this->dataReleased($pid))) {
+            return false;
+        }
+        return !$this->practice->hasLiveContest()
+            && !$this->hasActiveVirtualParticipationForProblem($pid, $user);
     }
 
     private function requireFullDataDownload(Request $request, int $pid): void
@@ -1246,23 +1287,16 @@ final class XmuProblemsetController extends AbstractController
         }
     }
 
-    private function requireSingleTestcaseDownload(Request $request, int $pid, int $rank): void
+    private function requireSingleTestcaseDownload(Request $request, int $pid): void
     {
         if ($this->canManageProblemTestdata($request, $pid)) {
             return;
         }
-        if (!$this->dataReleased($pid)) {
-            throw $this->createAccessDeniedException('没有下载该测试点数据的权限。');
-        }
-        $state = $request->attributes->get('xmu');
         $user = $this->getUser();
-        $team = $state && $user instanceof User ? $user->getTeam() : null;
-        $myTeamId = $team?->getTeamid();
-        $submitId = $request->query->getInt('submitId');
-        if ($myTeamId === null || $submitId <= 0 || $this->registration->hasRegisteredLiveContest($myTeamId)) {
-            throw $this->createAccessDeniedException('没有下载该测试点数据的权限。');
+        if (!$user instanceof User || !$user->getEnabled() || !$this->isGranted('IS_AUTHENTICATED_FULLY')) {
+            throw $this->createAccessDeniedException('请先登录后再下载测试点数据。');
         }
-        if ($this->firstFailedTestcaseRank($pid, $submitId, $myTeamId) !== $rank) {
+        if (!$this->canViewReleasedTestdata($user, $pid)) {
             throw $this->createAccessDeniedException('没有下载该测试点数据的权限。');
         }
     }
@@ -1349,7 +1383,7 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/p/{pid<\d+>}/testdata/download/{rank<\d+>}/{part<in|out>}', name: 'xmu_problemset_testdata_download_file', methods: ['GET'])]
     public function testdataDownloadFile(Request $request, int $pid, int $rank, string $part): Response
     {
-        $this->requireSingleTestcaseDownload($request, $pid, $rank);
+        $this->requireSingleTestcaseDownload($request, $pid);
 
         [$tcRows] = $this->loadTestcases($pid);
         $filename = null;

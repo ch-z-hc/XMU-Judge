@@ -33,7 +33,7 @@ $db = DriverManager::getConnection([
     'user' => $user,
 ]);
 
-foreach (['contest', 'problem', 'language', 'team', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'xmu_upsolve', 'xmu_contest_registration'] as $table) {
+foreach (['contest', 'contestproblem', 'problem', 'language', 'team', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_roster', 'xmu_problem_author', 'xmu_contest_author'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -51,6 +51,8 @@ $db->executeStatement(
      VALUES (4, 'c4', 'round-02', '归档赛', ?, ?, ?, '-1:00:00', '2026-01-01', '+5:00:00', 1, 1, 1)",
     [$now - 10800, $now - 7200, $now - 3600]
 );
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, allow_judge, lazy_eval_results)
+                       VALUES (4, 11, 'A', 1, 1, 0)");
 $db->executeStatement(
     "INSERT INTO submission (submitid, externalid, cid, teamid, probid, langid, submittime, valid) VALUES
      (101, 's101', 4, 10, 11, 'cpp', ?, 1),
@@ -65,9 +67,91 @@ $db->executeStatement("INSERT INTO judging (judgingid, cid, submitid, result, va
     (1, 4, 101, 'correct', 1, '00000000-0000-0000-0000-000000000001'),
     (2, 4, 102, 'wrong-answer', 1, '00000000-0000-0000-0000-000000000002')");
 
-$em = new class($db) extends \Doctrine\ORM\Decorator\EntityManagerDecorator {
-    public function __construct(private readonly \Doctrine\DBAL\Connection $db) {}
+$hydrateContest = static function (array $row): \App\Entity\Contest {
+    $cat = (new \App\Entity\TeamCategory())->setExternalid('xmu-solo');
+    $c = (new \App\Entity\Contest())
+        ->setPublic((bool)$row['public'])
+        ->setEnabled((bool)$row['enabled'])
+        ->setOpenToAllTeams(false)
+        ->setStarttimeEnabled((bool)$row['starttime_enabled'])
+        ->setActivatetime((string)$row['activatetime'])
+        ->setStarttime((float)$row['starttime'])
+        ->setEndtime((string)$row['endtime'])
+        ->addTeamCategory($cat);
+    (new ReflectionProperty(\App\Entity\Contest::class, 'cid'))->setValue($c, (int)$row['cid']);
+    return $c;
+};
+$em = new class($db, $hydrateContest) extends \Doctrine\ORM\Decorator\EntityManagerDecorator {
+    public function __construct(
+        private readonly \Doctrine\DBAL\Connection $db,
+        private readonly \Closure $hydrate,
+    ) {}
     public function getConnection(): \Doctrine\DBAL\Connection { return $this->db; }
+    public function createQueryBuilder(): \Doctrine\ORM\QueryBuilder
+    {
+        return new class($this->db, $this->hydrate) extends \Doctrine\ORM\QueryBuilder {
+            private array $params = [];
+            private bool $withCategories = false;
+            public function __construct(
+                private readonly \Doctrine\DBAL\Connection $db,
+                private readonly \Closure $hydrate,
+            ) {}
+            public function select($select = null): static { return $this; }
+            public function from($from, $alias, $indexBy = null): static { return $this; }
+            public function join($join, $alias, $conditionType = null, $condition = null, $indexBy = null): static
+            {
+                if ($join === 'c.team_categories') {
+                    $this->withCategories = true;
+                }
+                return $this;
+            }
+            public function where($predicates): static { return $this; }
+            public function setParameter($key, $value, $type = null): static { $this->params[(string)$key] = $value; return $this; }
+            public function orderBy($sort, $order = null): static { return $this; }
+            public function addOrderBy($sort, $order = null): static { return $this; }
+            public function getQuery(): \Doctrine\ORM\Query
+            {
+                return new class($this->db, $this->hydrate, $this->params, $this->withCategories) extends \Doctrine\ORM\Query {
+                    public function __construct(
+                        private readonly \Doctrine\DBAL\Connection $db,
+                        private readonly \Closure $hydrate,
+                        private readonly array $params,
+                        private readonly bool $archiveMode,
+                    ) {}
+                    public function getResult($hydrationMode = self::HYDRATE_OBJECT): mixed
+                    {
+                        $pid = isset($this->params['pid']) ? (int)$this->params['pid'] : null;
+                        $sql = 'SELECT DISTINCT c.* FROM contest c';
+                        $bind = [];
+                        if ($pid !== null) {
+                            $sql .= ' JOIN contestproblem cp ON cp.cid = c.cid AND cp.probid = ?';
+                            $bind[] = $pid;
+                            if ($this->archiveMode) {
+                                $sql .= ' AND cp.allow_submit = 1';
+                            }
+                        }
+                        $conds = ['c.enabled = 1'];
+                        if ($this->archiveMode) {
+                            $conds[] = 'c.public = 1';
+                            $conds[] = 'c.endtime <= ?';
+                            $bind[] = $this->params['now'];
+                        }
+                        $sql .= ' WHERE ' . implode(' AND ', $conds) . ' ORDER BY c.starttime DESC, c.cid DESC';
+                        $result = [];
+                        foreach ($this->db->fetchAllAssociative($sql, $bind) as $row) {
+                            $entity = ($this->hydrate)($row);
+                            if ($this->archiveMode) {
+                                $result[(int)$row['cid']] = $entity;
+                            } else {
+                                $result[] = $entity;
+                            }
+                        }
+                        return $result;
+                    }
+                };
+            }
+        };
+    }
 };
 $practiceRef = new ReflectionClass(XmuPractice::class);
 /** @var XmuPractice $practice */
@@ -96,6 +180,8 @@ expect(!$practice->hasLiveContest($now), '草稿、暂停、未开始、已结�
 
 // 进行中的非公开比赛（即使其他用户不参赛）也触发全站赛时限制。
 $insertContest(20, ['public' => 0, 'starttime' => $now - 60, 'endtime' => $now + 3600]);
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, allow_judge, lazy_eval_results)
+                       VALUES (20, 25, 'A', 1, 1, 0)");
 expect($practice->hasLiveContest($now), '进行中的私有比赛也应触发全站赛时限制');
 expect($practice->submissionTeamId(101) === 10 && $practice->submissionTeamId(103) === null, 'submissionTeamId 仅匹配有效提交');
 expect($practice->submissionTeamIdByApiId('s102') === 20 && $practice->submissionTeamIdByApiId('102') === 20, 'API ID 应同时匹配 externalid 和 submitid');
@@ -335,26 +421,26 @@ $nonLiveRows = $db->fetchFirstColumn(
 );
 expect(array_map('intval', $nonLiveRows) === [101, 102, 201], '非赛时非管理员应可查看自己及所有公开归档提交，不泄露他人私有赛提交');
 
-// 5. 验证测试点数据查看与下载权限：普通用户不可看/下他人数据，自己提交仅可看/下第一个未通过的测试点。
+// 5. 验证 Option A 测试点数据查看与单点下载权限：归档已开放题目在非赛时且无进行中 VP 时对已登录用户开放单点预览与下载；
+//    未登录、未开放题目、赛时、进行中 VP 一律拒绝；全部测试数据页与整包 ZIP 仍仅管理员/可编辑作者可访问。
 $db->executeStatement("INSERT INTO testcase (testcaseid, probid, ranknumber, sample, deleted, md5sum_input, md5sum_output) VALUES
     (1, 11, 1, 1, 0, 'm1', 'o1'),
     (2, 11, 2, 0, 0, 'm2', 'o2'),
     (3, 11, 3, 0, 0, 'm3', 'o3'),
-    (4, 11, 4, 0, 0, 'm4', 'o4')");
+    (4, 11, 4, 0, 0, 'm4', 'o4'),
+    (5, 25, 1, 0, 0, 'm5', 'o5')");
 $db->executeStatement("INSERT INTO testcase_content (testcaseid, input, output) VALUES
-    (1, 'in1', 'out1'), (2, 'in2', 'out2'), (3, 'in3', 'out3'), (4, 'in4', 'out4')");
-// 提交 101（team 10）：全部通过（1..4 均为 correct）
+    (1, 'in1', 'out1'), (2, 'in2', 'out2'), (3, 'in3', 'out3'), (4, 'in4', 'out4'), (5, 'secret-in', 'secret-out')");
+// 提交 101（team 10）：全部通过
 $db->executeStatement("INSERT INTO judging_run (runid, judgingid, testcaseid, runresult, runtime) VALUES
     (11, 1, 1, 'correct', 0.01), (12, 1, 2, 'correct', 0.01)");
-// 提交 102（team 20）：点 1 通过，点 2 WA（首个失败点），点 3 WA，点 4 未执行
+$db->executeStatement("INSERT INTO judging_run_output (runid, output_run, output_error, team_message) VALUES
+    (11, 'user-out-1', 'user-err-1', 'ok-1'), (12, 'user-out-2', '', 'ok-2')");
+// 提交 102（team 20）：点 1 通过，点 2 WA，点 3 WA
 $db->executeStatement("INSERT INTO judging_run (runid, judgingid, testcaseid, runresult, runtime) VALUES
     (21, 2, 1, 'correct', 0.01), (22, 2, 2, 'wrong-answer', 0.02), (23, 2, 3, 'wrong-answer', 0.03)");
-
-$firstFailedRef = $psRef->getMethod('firstFailedTestcaseRank');
-$firstFailedRef->setAccessible(true);
-expect($firstFailedRef->invoke($psCtrl, 11, 101, 10) === null, '全 AC 提交没有首个未通过测试点');
-expect($firstFailedRef->invoke($psCtrl, 11, 102, 20) === 2, 'team 20 自己的提交 102 首个未通过测试点应为 #2');
-expect($firstFailedRef->invoke($psCtrl, 11, 102, 10) === null, 'team 10 查询他人提交 102 的首个未通过测试点必须返回 null');
+$db->executeStatement("INSERT INTO judging_run_output (runid, output_run, output_error, team_message) VALUES
+    (21, 'beta-out-1', 'beta-err-1', 'beta-msg-1'), (22, 'beta-out-2', 'beta-err-2', 'beta-msg-2')");
 
 // 历史测试点只对应原数字文件。题面样例可能夹在中间，原文件名也不一定从 1 开始。
 $db->executeStatement("UPDATE testcase SET orig_input_filename = CASE ranknumber
@@ -364,8 +450,9 @@ $historyFiles = $psRef->getMethod('historyTestFiles');
 $local = array_map(static fn($name) => ['input' => $name], ['10.in', 'sample-02.in', '09.in', '11.in']);
 $localFiles = $historyFiles->invoke($psCtrl, 11, $local);
 expect(array_map('intval', array_column($localFiles, 'ranknumber')) === [1, 2, 3, 4]
+    && array_map('intval', array_column($localFiles, 'download_rank')) === [1, 2, 3, 4]
     && array_column($localFiles, 'input_data') === ['in1', 'in2', 'in3', 'in4'],
-    '本站重评包含新增样例，按题库顺序查看');
+    '本站重评包含新增样例，按题库顺序查看并保留下载序号');
 expect($historyFiles->invoke($psCtrl, 11, array_reverse($local)) === [], '重评后题包顺序变化时不猜测对应关系');
 $original = array_fill(0, 3, ['verdict' => 'AC']);
 $mapped = $historyFiles->invoke($psCtrl, 11, $original);
@@ -377,24 +464,129 @@ expect($historyFiles->invoke($psCtrl, 11, [...$original, []]) === [], '历史测
 $db->executeStatement("UPDATE testcase SET orig_input_filename = '9.in' WHERE testcaseid = 4");
 expect($historyFiles->invoke($psCtrl, 11, $original) === [], '数字文件名重复时不猜测对应关系');
 
-// 普通用户访问 publicTestdata / testdataDownloadZip 均返回 403
+$psRef->getProperty('em')->setValue($psCtrl, $em);
+$psRef->getProperty('dj')->setValue($psCtrl, new class($teamA) extends DOMJudgeService {
+    public function __construct(private readonly ?User $u) {}
+    public function getUser(): ?User { return $this->u; }
+});
+
+$setUserId = static function (User $user, int $id): User {
+    (new ReflectionProperty(User::class, 'userid'))->setValue($user, $id);
+    return $user;
+};
+$teamA = $setUserId($makeUser(10, 't10'), 101);
+$teamSoloRoster = $setUserId($makeUser(40, 't40'), 501);
+$disabledUser = $setUserId($makeUser(10, 't10'), 102)->setEnabled(false);
+$disabledTeamUser = $setUserId($makeUser(10, 't10'), 103);
+$disabledTeamUser->getTeam()->setEnabled(false);
+
+$assertDenied = static function (callable $fn, string $msg): void {
+    $caught = false;
+    try {
+        $fn();
+    } catch (AccessDeniedException) {
+        $caught = true;
+    }
+    expect($caught, $msg);
+};
+
+$reqFile = Request::create('/public/p/11/testdata/download/1/in');
+$reqFile->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 101]);
+
+// 已登录普通用户：非赛时、无进行中 VP、已开放归档题 #11 可下载单点测试数据。
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $dummyRendered));
+$dlResp = $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in');
+expect($dlResp->getStatusCode() === 200 && $dlResp->getContent() === 'in1', '非赛时已登录用户应可下载已开放归档题的单点输入数据');
+$dlOutResp = $psCtrl->testdataDownloadFile($reqFile, 11, 2, 'out');
+expect($dlOutResp->getStatusCode() === 200 && $dlOutResp->getContent() === 'out2', '非赛时已登录用户应可下载已开放归档题的单点答案数据');
+
+// 未登录、缺 IS_AUTHENTICATED_FULLY、停用账号/队伍一律拒绝单点下载。
+$psCtrl->setContainer($mockContainer([], null, $dummyRendered));
+$assertDenied(fn() => $psCtrl->testdataDownloadFile(Request::create('/public/p/11/testdata/download/1/in'), 11, 1, 'in'), '未登录访客禁止下载单点测试数据');
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered));
-$caught = false;
-try {
-    $psCtrl->publicTestdata(11);
-} catch (AccessDeniedException) {
-    $caught = true;
-}
-expect($caught, '普通用户访问 /public/p/{pid}/testdata 必须返回 403');
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '未通过完全认证的用户禁止下载单点测试数据');
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $disabledUser, $dummyRendered));
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '停用账号禁止下载单点测试数据');
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $disabledTeamUser, $dummyRendered));
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '停用队伍禁止下载单点测试数据');
 
+// 未开放题目 #25（仅挂在非公开赛 20）：普通用户禁止下载，管理员允许。
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $dummyRendered));
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 25, 1, 'in'), '未开放归档的题目禁止普通用户下载单点测试数据');
+$psCtrl->setContainer($mockContainer(['ROLE_ADMIN', 'IS_AUTHENTICATED_FULLY'], $noTeam, $dummyRendered));
+$adminSecretResp = $psCtrl->testdataDownloadFile(Request::create('/public/p/25/testdata/download/1/in'), 25, 1, 'in');
+expect($adminSecretResp->getStatusCode() === 200 && $adminSecretResp->getContent() === 'secret-in', '管理员仍可下载未开放题目的单点测试数据');
+
+// 原生提交详情：本人提交展示全部测试点 I/O 与运行输出；他人提交展示全部测试点 I/O 但隐藏他人运行输出。
+$rendered = [];
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $rendered));
+$reqDetail = Request::create('/team/p/11/submission/101');
+$reqDetail->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 101]);
+$psCtrl->submissionDetail($reqDetail, 11, 101);
+$ownCases = $rendered['params']['cases'] ?? [];
+expect(count($ownCases) === 4
+    && count(array_filter($ownCases, static fn($c) => $c['can_view_data'] === true)) === 4
+    && $ownCases[0]['input_data'] === 'in1' && $ownCases[0]['answer_data'] === 'out1'
+    && $ownCases[0]['user_output'] === 'user-out-1' && $ownCases[0]['stderr'] === 'user-err-1'
+    && $ownCases[0]['message'] === 'ok-1',
+    '本人全 AC 提交在非赛时应展开全部测试点 I/O 与本人运行输出');
+
+$rendered = [];
+$psCtrl->submissionDetail($reqDetail, 11, 102);
+$otherCases = $rendered['params']['cases'] ?? [];
+expect(count($otherCases) === 4
+    && count(array_filter($otherCases, static fn($c) => $c['can_view_data'] === true)) === 4
+    && $otherCases[0]['input_data'] === 'in1' && $otherCases[1]['answer_data'] === 'out2'
+    && $otherCases[0]['user_output'] === null && $otherCases[0]['stderr'] === null && $otherCases[0]['message'] === null
+    && $otherCases[1]['user_output'] === null,
+    '查看他人归档提交时应开放全部测试点输入/答案预览，但不泄露他人运行输出与评测信息');
+
+// 正在进行包含该题的虚拟参赛（VP）：无论直接参赛队伍还是同队成员个人账号，均禁止展开预览与单点下载。
+$db->insert('xmu_virtual_participation', [
+    'vpid' => 1, 'cid' => 4, 'teamid' => 10, 'userid' => 101,
+    'starttime' => $now - 60, 'endtime' => $now + 3600,
+]);
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '进行中 VP 期间禁止下载该赛题目的单点测试数据');
+$rendered = [];
+$psCtrl->submissionDetail($reqDetail, 11, 101);
+$vpCases = $rendered['params']['cases'] ?? [];
+expect(count($vpCases) === 4
+    && count(array_filter($vpCases, static fn($c) => $c['can_view_data'] === false)) === 4
+    && $vpCases[0]['input_data'] === null && $vpCases[0]['user_output'] === null,
+    '进行中 VP 期间提交详情不得展开测试点数据');
+
+// 同队成员通过个人账号（经 xmu_roster 关联到正在 VP 的队伍 10）同样受限。
+$db->insert('xmu_roster', ['teamid' => 10, 'seat' => 1, 'userid' => 501]);
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamSoloRoster, $rendered));
+$reqSoloFile = Request::create('/public/p/11/testdata/download/1/in');
+$reqSoloFile->attributes->set('xmu', ['teamId' => 40, 'category' => 'xmu-solo', 'userId' => 501]);
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqSoloFile, 11, 1, 'in'), '所属队伍正在 VP 期间，队员个人账号同样禁止下载该题测试数据');
+
+// VP 结束后恢复可预览与单点下载。
+$db->executeStatement('UPDATE xmu_virtual_participation SET endtime = ? WHERE vpid = 1', [$now - 1]);
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $rendered));
+expect($psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getStatusCode() === 200, 'VP 结束后应恢复单点测试数据下载');
+
+// 全站存在进行中的比赛时（即使未报名），普通用户禁止单点下载与展开预览，管理员不受限。
+$db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now + 3600]);
+$db->executeStatement('DELETE FROM xmu_contest_registration');
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '全站赛时禁止普通用户下载归档题单点测试数据');
+$rendered = [];
+$psCtrl->submissionDetail($reqDetail, 11, 101);
+$liveCases = $rendered['params']['cases'] ?? [];
+expect(count($liveCases) === 4
+    && count(array_filter($liveCases, static fn($c) => $c['can_view_data'] === false)) === 4
+    && $liveCases[0]['input_data'] === null && $liveCases[0]['user_output'] === null,
+    '全站赛时非管理员提交详情不得展开测试点数据');
+$psCtrl->setContainer($mockContainer(['ROLE_ADMIN', 'IS_AUTHENTICATED_FULLY'], $noTeam, $rendered));
+expect($psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getStatusCode() === 200, '全站赛时管理员仍可下载单点测试数据');
+$db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now - 1]);
+
+// 普通用户访问 publicTestdata / testdataDownloadZip 仍返回 403
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $dummyRendered));
+$assertDenied(fn() => $psCtrl->publicTestdata(11), '普通用户访问 /public/p/{pid}/testdata 必须返回 403');
 $reqDl = Request::create('/public/p/11/testdata/download');
-$reqDl->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 1]);
-$caught = false;
-try {
-    $psCtrl->testdataDownloadZip($reqDl, 11);
-} catch (AccessDeniedException) {
-    $caught = true;
-}
-expect($caught, '普通用户下载全部测试数据 ZIP 必须返回 403');
+$reqDl->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 101]);
+$assertDenied(fn() => $psCtrl->testdataDownloadZip($reqDl, 11), '普通用户下载全部测试数据 ZIP 必须返回 403');
 
-echo "赛时提交记录权限隔离、403 提示、非赛时自由查看与测试点数据权限检查全部通过。\n";
+echo "赛时提交记录权限隔离、403 提示、非赛时自由查看与 Option A 测试点数据权限检查全部通过。\n";
