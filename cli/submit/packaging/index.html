@@ -1,84 +1,976 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>命令行提交</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; color: #20374c; font: 16px/1.65 system-ui, sans-serif; }
-  main { width: min(48rem, 100% - 2.5rem); margin: 2rem auto; }
-  a { color: #1769aa; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  a:focus-visible { outline: 2px solid #2185d0; outline-offset: 3px; }
-  h1 { font-size: 1.55rem; margin: 1.6rem 0 .6rem; }
-  p { margin: .5rem 0; }
-  h2 { margin: 0; font-size: 1.1rem; }
-  code, pre, .brand { font-family: ui-monospace, Consolas, monospace; }
-  .brand { color: #1e3b56; font-size: 1.25rem; font-weight: 700; }
-  .brand span { color: #2185d0; }
-  section { border-bottom: 1px solid #dde5ec; padding: 1.15rem 0; }
-  section:first-of-type { border-top: 1px solid #dde5ec; margin-top: 1.5rem; }
-  .platform { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
-  .download { padding: .48rem .95rem; background: #1769aa; color: white; border-radius: 4px; font-size: .92rem; white-space: nowrap; border: 0; cursor: pointer; }
-  .download:hover { background: #125889; text-decoration: none; }
-  pre { padding: .75rem 1rem; font-size: .93rem; line-height: 1.65; background: #f4f7fa; margin: .7rem 0; overflow-x: auto; }
-  .command { display: flex; gap: .8rem; align-items: center; margin-block: .7rem; }
-  .command code { flex: 1; padding: .75rem 1rem; background: #f4f7fa; overflow-wrap: anywhere; user-select: all; }
-  button:focus-visible { outline: 2px solid #1769aa; outline-offset: 3px; }
-  @media (max-width: 680px) { .command { align-items: stretch; flex-direction: column; } }
-  footer { display: flex; gap: 1rem; flex-wrap: wrap; padding-block: 1.25rem; color: #53677b; font-size: .92rem; }
-  @media (max-width: 420px) { main { margin-block: 1rem; } pre { font-size: .82rem; padding-inline: .55rem; } }
-</style>
-<main>
-  <a href="/" class="brand" aria-label="XMUOJ 首页">XMU<span>_</span></a>
-  <h1>命令行提交</h1>
-  <section>
-    <h2>Windows 一行安装</h2>
-    <p>在 PowerShell 中粘贴并回车。</p>
-    <div class="command">
-      <code id="install">irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex</code>
-      <button type="button" class="download" id="copy" aria-live="polite">复制命令</button>
-    </div>
-    <p>安装后可在当前窗口直接使用。也可<a href="xmu-submit-windows-x64.zip" download>下载 Windows x64 安装包</a>，解压后双击 <code>install.cmd</code>。卸载时先执行 <code>submit logout</code>，再双击 <code>uninstall.cmd</code>。</p>
-  </section>
-  <section>
-    <h2>提交代码</h2>
-    <p>在代码目录运行 <code>submit 13 a.cpp</code>，把 <code>a.cpp</code> 提交到题库第 13 题。首次使用时按提示登录。</p>
-    <p>选择 GNU C++23 时用 <code>submit 13 a.cpp --lang cpp23</code>。省略 <code>--lang</code> 时沿用默认 C++。</p>
-  </section>
-  <section>
-    <div class="platform">
-      <h2>Linux</h2>
-      <a class="download" href="xmu-submit-linux.tar.gz" download aria-label="下载 Linux 安装包">下载 tar.gz</a>
-    </div>
-    <p>需要 Python 3.9 或更高版本。在下载目录执行以下命令，并在同一终端使用。</p>
-    <pre><code>tar -xzf xmu-submit-linux.tar.gz
-python3 xmu-submit-linux/install.py
-export PATH="$HOME/.local/bin:$PATH"</code></pre>
-  </section>
-  <section>
-    <h2>比赛与 VP</h2>
-    <p>用 <code>submit bind contest 18</code> 绑定已报名的进行中比赛，或用 <code>submit bind vp 17</code> 绑定已在网页开始的 VP。请将 <code>18</code> 或 <code>17</code> 换成实际比赛编号。绑定后用 <code>submit a.cpp</code> 提交 A 题。</p>
-    <p>离开机房前请执行 <code>submit logout</code>。更多用法和卸载步骤见压缩包中的 README。</p>
-  </section>
-  <footer>
-    <span>submit {{version}}</span>
-    <a href="SHA256SUMS.txt">SHA-256 校验值</a>
-    <a href="/submissions">评测记录</a>
-  </footer>
-</main>
-<script>
-  const copy = document.getElementById('copy');
-  copy.addEventListener('click', async () => {
-    const code = document.getElementById('install');
-    try {
-      await navigator.clipboard.writeText(code.textContent);
-      copy.textContent = '已复制';
-    } catch {
-      window.getSelection().selectAllChildren(code);
-      copy.textContent = '请按 Ctrl+C';
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>命令行提交 · XMU Judge</title>
+  <meta name="description" content="XMU Judge 命令行提交工具（submit），支持 Windows、macOS 与 Linux 一行安装，自动识别正在进行的正式赛与虚拟参赛（VP）。">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/images/xmu-icon.svg" type="image/svg+xml">
+  <style>
+    @font-face {
+      font-family: 'XMU Maple Mono';
+      src: url('/fonts/maple-mono-400.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+      unicode-range: U+0000-024F, U+0259, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-21FF, U+2200-22FF, U+2500-257F;
     }
-    setTimeout(() => { copy.textContent = '复制命令'; }, 2000);
-  });
-</script>
+    @font-face {
+      font-family: 'XMU Maple Mono';
+      src: url('/fonts/maple-mono-500.woff2') format('woff2');
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+      unicode-range: U+0000-024F, U+0259, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-21FF, U+2200-22FF, U+2500-257F;
+    }
+    @font-face {
+      font-family: 'XMU Maple Mono';
+      src: url('/fonts/maple-mono-600.woff2') format('woff2');
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+      unicode-range: U+0000-024F, U+0259, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-21FF, U+2200-22FF, U+2500-257F;
+    }
+    @font-face {
+      font-family: 'XMU Maple Mono';
+      src: url('/fonts/maple-mono-700.woff2') format('woff2');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+      unicode-range: U+0000-024F, U+0259, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-21FF, U+2200-22FF, U+2500-257F;
+    }
+
+    :root {
+      --xmu-font: 'XMU Maple Mono', 'PingFang SC', '苹方-简', -apple-system, 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+      --xmu-bg: #ffffff;
+      --xmu-surface: #f4f7fa;
+      --xmu-surface-hover: #f7f9fb;
+      --xmu-rule: #dde5ec;
+      --xmu-rule-soft: #e8eef3;
+      --xmu-ink: #1d3550;
+      --xmu-text: #243d55;
+      --xmu-muted: #526477;
+      --xmu-blue: #1678c2;
+      --xmu-blue-strong: #1979bd;
+      --xmu-blue-hover: #1465a3;
+      --xmu-blue-focus: #2185d0;
+      --xmu-blue-tint: #e6f3ff;
+      --xmu-ok: #167449;
+      --xmu-ok-bg: #eef8f2;
+      --xmu-ok-border: #b7dec7;
+      --xmu-radius: .28571429rem;
+      --xmu-radius-lg: .35rem;
+      --xmu-container: min(60rem, 100% - 2.5rem);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scrollbar-gutter: stable; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--xmu-bg);
+      color: var(--xmu-text);
+      font: 400 15px/1.68 var(--xmu-font);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, code, pre, kbd { font-family: var(--xmu-font); }
+
+    a {
+      color: var(--xmu-blue);
+      text-decoration: none;
+    }
+    a:hover { text-decoration: underline; }
+    :is(a, button):focus-visible {
+      outline: 2px solid var(--xmu-blue-focus);
+      outline-offset: 2px;
+    }
+
+    /* Top navigation bar matching XMU Judge main site (.xmu-loj-menu) */
+    .xmu-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 49px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--xmu-rule);
+    }
+    .xmu-topbar-inner {
+      width: var(--xmu-container);
+      height: 100%;
+      margin: 0 auto;
+      display: flex;
+      align-items: stretch;
+      gap: .15rem;
+    }
+    .xmu-topbar-brand {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 .85rem 0 0;
+      margin-right: .35rem;
+      text-decoration: none;
+    }
+    .xmu-topbar-brand:hover { text-decoration: none; }
+    .xmu-brand {
+      display: block;
+      font: 600 22px/1 var(--xmu-font);
+      white-space: nowrap;
+      color: var(--xmu-ink);
+    }
+    .xmu-brand span { color: #1678c3; }
+
+    .xmu-nav {
+      display: flex;
+      align-items: stretch;
+      min-width: 0;
+      flex: 1;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .xmu-nav::-webkit-scrollbar { display: none; }
+    .xmu-nav a {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 .85rem;
+      color: #354657;
+      font-size: .94rem;
+      font-weight: 500;
+      white-space: nowrap;
+      text-decoration: none;
+      transition: color .15s ease, background-color .15s ease;
+    }
+    .xmu-nav a:hover {
+      color: var(--xmu-blue);
+      background: var(--xmu-surface-hover);
+      text-decoration: none;
+    }
+    .xmu-nav a.is-active {
+      color: var(--xmu-blue);
+    }
+    .xmu-nav a.is-active::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-bottom: 2px solid var(--xmu-blue-focus);
+    }
+    .xmu-nav-right {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: stretch;
+      flex: none;
+    }
+
+    /* Main editorial layout */
+    main {
+      width: var(--xmu-container);
+      margin: 2rem auto 2.5rem;
+      flex: 1;
+    }
+
+    .xmu-page-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: .65rem 1.25rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--xmu-rule);
+    }
+    .xmu-title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: .65rem;
+    }
+    h1 {
+      margin: 0;
+      color: var(--xmu-ink);
+      font-size: 1.65rem;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -.02em;
+    }
+    .xmu-version-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: .12rem .5rem;
+      border: 1px solid #cfe3f4;
+      border-radius: var(--xmu-radius);
+      background: var(--xmu-blue-tint);
+      color: var(--xmu-blue-hover);
+      font-size: .82rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.45;
+    }
+    .xmu-subtitle {
+      margin: .45rem 0 0;
+      color: var(--xmu-muted);
+      font-size: .96rem;
+    }
+    .xmu-heading-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .5rem 1rem;
+      font-size: .9rem;
+    }
+
+    .xmu-section {
+      padding: 1.6rem 0;
+      border-bottom: 1px solid var(--xmu-rule);
+    }
+    .xmu-section:last-of-type {
+      border-bottom: 0;
+      padding-bottom: .4rem;
+    }
+    .xmu-section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem 1rem;
+      margin-bottom: 1rem;
+    }
+    h2 {
+      margin: 0;
+      color: var(--xmu-ink);
+      font-size: 1.18rem;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+    .xmu-section-lead {
+      margin: .3rem 0 0;
+      color: var(--xmu-muted);
+      font-size: .92rem;
+    }
+
+    /* Segmented OS switcher matching extension/public/css/custom/xmu-controls.css */
+    .xmu-segmented {
+      display: inline-flex;
+      align-items: stretch;
+      padding: 3px;
+      border-radius: var(--xmu-radius-lg);
+      background: #edf1f5;
+    }
+    .xmu-segmented > button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 32px;
+      padding: .25rem .95rem;
+      border: 0;
+      border-radius: .25rem;
+      font: 600 .92rem/1.25 var(--xmu-font);
+      color: #526071;
+      background: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .xmu-segmented > button:hover {
+      color: #1769aa;
+      background: #ffffff99;
+    }
+    .xmu-segmented > button[aria-selected="true"] {
+      background: var(--xmu-blue-strong);
+      color: #ffffff;
+      box-shadow: 0 1px 2px #14334d1a;
+    }
+
+    .xmu-os-panel[hidden] { display: none; }
+    .xmu-install-hint {
+      margin: 0 0 .6rem;
+      color: var(--xmu-muted);
+      font-size: .92rem;
+    }
+    .xmu-install-hint strong {
+      color: var(--xmu-ink);
+      font-weight: 600;
+    }
+
+    /* Crisp command bar */
+    .xmu-cmd-box {
+      display: flex;
+      align-items: stretch;
+      gap: .65rem;
+      padding: .5rem .5rem .5rem .9rem;
+      border: 1px solid var(--xmu-rule);
+      border-radius: var(--xmu-radius);
+      background: var(--xmu-surface);
+    }
+    .xmu-cmd-line {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: .55rem;
+      overflow-x: auto;
+      padding: .22rem 0;
+    }
+    .xmu-prompt {
+      flex: none;
+      color: #6b7f93;
+      font-size: .88rem;
+      font-weight: 600;
+      user-select: none;
+    }
+    .xmu-cmd-line code {
+      color: var(--xmu-ink);
+      font-size: .94rem;
+      font-weight: 500;
+      white-space: nowrap;
+      user-select: all;
+    }
+
+    .xmu-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .35rem;
+      min-height: 34px;
+      padding: .35rem .9rem;
+      border: 1px solid transparent;
+      border-radius: var(--xmu-radius);
+      font-size: .88rem;
+      font-weight: 600;
+      line-height: 1.25;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+    }
+    .xmu-btn-primary {
+      background: var(--xmu-blue-strong);
+      color: #ffffff;
+    }
+    .xmu-btn-primary:hover { background: var(--xmu-blue-hover); }
+    .xmu-btn-primary.is-copied {
+      background: var(--xmu-ok);
+      color: #ffffff;
+    }
+
+    .xmu-btn-subtle {
+      min-height: 28px;
+      padding: .2rem .6rem;
+      border-color: #cfd9e2;
+      background: #ffffff;
+      color: #354657;
+      font-size: .82rem;
+      font-weight: 500;
+    }
+    .xmu-btn-subtle:hover {
+      border-color: #85b7d9;
+      color: var(--xmu-blue-hover);
+      background: var(--xmu-surface-hover);
+    }
+    .xmu-btn-subtle.is-copied {
+      border-color: var(--xmu-ok-border);
+      background: var(--xmu-ok-bg);
+      color: var(--xmu-ok);
+    }
+
+    .xmu-fallback-note {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .35rem .6rem;
+      margin: .65rem 0 0;
+      color: var(--xmu-muted);
+      font-size: .86rem;
+    }
+
+    /* Inline code */
+    p code, dd code, td code, li code {
+      padding: .1rem .35rem;
+      border-radius: .2rem;
+      background: var(--xmu-surface);
+      color: var(--xmu-ink);
+      font-size: .89em;
+    }
+
+    /* Structured platform detail list */
+    .xmu-meta-list {
+      margin: 1rem 0 0;
+      border-top: 1px solid var(--xmu-rule-soft);
+    }
+    .xmu-meta-row {
+      display: grid;
+      grid-template-columns: 6.5rem minmax(0, 1fr);
+      gap: .4rem 1.1rem;
+      align-items: baseline;
+      padding: .62rem 0;
+      border-bottom: 1px solid var(--xmu-rule-soft);
+      font-size: .91rem;
+    }
+    .xmu-meta-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .xmu-meta-row dt {
+      color: var(--xmu-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .xmu-meta-row dd {
+      margin: 0;
+      color: var(--xmu-text);
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .xmu-inline-cmd {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .45rem;
+      max-width: 100%;
+    }
+    .xmu-inline-cmd code {
+      word-break: break-all;
+      user-select: all;
+    }
+
+    /* Command reference table matching .ui.very.basic.table in xmu-navigation.css */
+    .xmu-table-wrap {
+      overflow-x: auto;
+      border-top: 1px solid var(--xmu-rule);
+    }
+    .xmu-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    .xmu-table thead th {
+      padding: .68rem .75rem;
+      text-align: left;
+      color: #475a6d;
+      background: var(--xmu-surface);
+      font-size: .88rem;
+      font-weight: 600;
+      border-bottom: 1px solid var(--xmu-rule);
+      white-space: nowrap;
+    }
+    .xmu-table tbody td {
+      padding: .7rem .75rem;
+      vertical-align: middle;
+      border-bottom: 1px solid var(--xmu-rule);
+      font-size: .92rem;
+    }
+    .xmu-table tbody tr:hover { background: var(--xmu-surface-hover); }
+    .xmu-table tbody tr.is-featured { background: #f8fbfe; }
+    .xmu-table tbody tr.is-featured:hover { background: #f1f7fd; }
+
+    .xmu-col-cmd {
+      width: 38%;
+      white-space: nowrap;
+    }
+    .xmu-col-cmd code {
+      background: transparent;
+      padding: 0;
+      font-weight: 600;
+      font-size: .93rem;
+      color: var(--xmu-ink);
+      user-select: all;
+    }
+    .xmu-col-act {
+      width: 1%;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .xmu-tag {
+      display: inline-block;
+      margin-left: .45rem;
+      padding: .05rem .42rem;
+      border-radius: .2rem;
+      background: var(--xmu-blue-tint);
+      color: var(--xmu-blue-hover);
+      font-size: .75rem;
+      font-weight: 600;
+      vertical-align: 1px;
+    }
+    .xmu-desc-sub {
+      display: block;
+      margin-top: .18rem;
+      color: var(--xmu-muted);
+      font-size: .85rem;
+    }
+
+    /* Editorial two-column usage notes matching home-details */
+    .xmu-notes {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.5rem 2.5rem;
+    }
+    .xmu-note h3 {
+      margin: 0 0 .5rem;
+      color: var(--xmu-ink);
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .xmu-note p {
+      margin: .45rem 0;
+      color: var(--xmu-muted);
+      font-size: .91rem;
+      line-height: 1.72;
+    }
+    .xmu-note p:last-child { margin-bottom: 0; }
+
+    /* Footer matching .xmu-footer */
+    .xmu-footer {
+      border-top: 1px solid var(--xmu-rule);
+      padding: 1.15rem 0 1.4rem;
+      color: #6c757d;
+      font-size: .84rem;
+    }
+    .xmu-footer-inner {
+      width: var(--xmu-container);
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .6rem 1.25rem;
+    }
+    .xmu-footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .4rem 1.1rem;
+    }
+    .xmu-footer a { color: #526477; }
+    .xmu-footer a:hover { color: var(--xmu-blue); }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 720px) {
+      main { margin-top: 1.4rem; }
+      .xmu-notes { grid-template-columns: 1fr; gap: 1.25rem; }
+      .xmu-meta-row { grid-template-columns: 1fr; gap: .2rem; }
+      .xmu-cmd-box { flex-direction: column; align-items: stretch; padding: .6rem .7rem; }
+      .xmu-cmd-box .xmu-btn-primary { width: 100%; }
+      .xmu-col-cmd { white-space: normal; }
+    }
+    @media (max-width: 520px) {
+      :root { --xmu-container: calc(100% - 1.5rem); }
+      .xmu-topbar-brand { padding-right: .45rem; margin-right: .15rem; }
+      .xmu-brand { font-size: 19px; }
+      .xmu-nav a { padding: 0 .55rem; font-size: .88rem; }
+      .xmu-segmented > button { padding-inline: .72rem; font-size: .88rem; }
+      .xmu-table thead th, .xmu-table tbody td { padding: .6rem .5rem; }
+    }
+    @media (pointer: coarse) {
+      .xmu-segmented > button { min-height: 38px; }
+      .xmu-btn { min-height: 40px; }
+      .xmu-btn-subtle { min-height: 34px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="xmu-topbar">
+    <div class="xmu-topbar-inner">
+      <a class="xmu-topbar-brand" href="/" aria-label="XMU Judge 首页">
+        <span class="xmu-brand" role="img" aria-label="XMU Judge">XMU<span>_</span></span>
+      </a>
+      <nav class="xmu-nav" aria-label="主导航">
+        <a href="/contests">比赛</a>
+        <a href="/problems">题库</a>
+        <a href="/submissions">评测</a>
+        <a href="/tools/submit/index.html" class="is-active" aria-current="page">命令行提交</a>
+        <span class="xmu-nav-right">
+          <a href="/">首页</a>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="xmu-page-heading">
+      <div>
+        <div class="xmu-title-row">
+          <h1>命令行提交</h1>
+          <span class="xmu-version-pill">v{{version}}</span>
+        </div>
+        <p class="xmu-subtitle">在本地终端直接提交代码到 XMU Judge，支持题库、正式赛与虚拟参赛（VP）。</p>
+      </div>
+      <div class="xmu-heading-links">
+        <a href="SHA256SUMS.txt">SHA-256 校验值</a>
+        <a href="/submissions">评测记录</a>
+      </div>
+    </div>
+
+    <section class="xmu-section" aria-labelledby="install-heading">
+      <div class="xmu-section-head">
+        <div>
+          <h2 id="install-heading">一行安装</h2>
+          <p class="xmu-section-lead">按当前系统复制安装命令；自动校验 SHA-256 并配置终端 PATH。</p>
+        </div>
+        <div class="xmu-segmented" role="tablist" aria-label="选择操作系统">
+          <button type="button" role="tab" id="tab-windows" aria-selected="true" aria-controls="panel-windows" data-os="windows">Windows</button>
+          <button type="button" role="tab" id="tab-macos" aria-selected="false" aria-controls="panel-macos" data-os="macos" tabindex="-1">macOS</button>
+          <button type="button" role="tab" id="tab-linux" aria-selected="false" aria-controls="panel-linux" data-os="linux" tabindex="-1">Linux</button>
+        </div>
+      </div>
+
+      <div id="panel-windows" class="xmu-os-panel" role="tabpanel" aria-labelledby="tab-windows">
+        <p class="xmu-install-hint">在 <strong>PowerShell</strong> 中粘贴并回车（无需管理员权限）：</p>
+        <div class="xmu-cmd-box">
+          <div class="xmu-cmd-line">
+            <span class="xmu-prompt" aria-hidden="true">PS&gt;</span>
+            <code>irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex</code>
+          </div>
+          <button type="button" class="xmu-btn xmu-btn-primary" data-copy="irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex">复制命令</button>
+        </div>
+        <dl class="xmu-meta-list">
+          <div class="xmu-meta-row">
+            <dt>安装路径</dt>
+            <dd>自动安装到 <code>%LOCALAPPDATA%\XMU-Submit\bin</code> 并加入当前用户 <code>PATH</code>，当前窗口立即可用（支持 Windows x64）。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>凭据存储</dt>
+            <dd>使用 Windows DPAPI 绑定当前登录会话，空闲 30 分钟或满 6 小时自动失效。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>手动安装</dt>
+            <dd><a href="xmu-submit-windows-x64.zip" download>下载 xmu-submit-windows-x64.zip</a>，解压后双击 <code>install.cmd</code>。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>卸载方式</dt>
+            <dd>
+              先执行 <code>submit logout</code>，再运行
+              <span class="xmu-inline-cmd">
+                <code>submit --uninstall-user</code>
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit --uninstall-user" aria-label="复制 Windows 卸载命令">复制</button>
+              </span>
+              （或双击解压目录中的 <code>uninstall.cmd</code>）。
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <div id="panel-macos" class="xmu-os-panel" role="tabpanel" aria-labelledby="tab-macos" hidden>
+        <p class="xmu-install-hint">在 <strong>macOS 终端</strong> 中粘贴并回车（支持 Apple Silicon 与 Intel）：</p>
+        <div class="xmu-cmd-box">
+          <div class="xmu-cmd-line">
+            <span class="xmu-prompt" aria-hidden="true">$</span>
+            <code>curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh</code>
+          </div>
+          <button type="button" class="xmu-btn xmu-btn-primary" data-copy="curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh">复制命令</button>
+        </div>
+        <dl class="xmu-meta-list">
+          <div class="xmu-meta-row">
+            <dt>环境与路径</dt>
+            <dd>需要 Python 3.9+（缺少时先运行 <code>xcode-select --install</code> 或 <code>brew install python</code>）。自动安装到 <code>~/.local/bin/submit</code> 并写入 <code>~/.zshrc</code> 等配置。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>凭据存储</dt>
+            <dd>使用 macOS 系统钥匙串（Keychain），会话信息通过管道写入，不经命令行参数传递。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>手动安装</dt>
+            <dd><a href="xmu-submit-unix.tar.gz" download>下载 xmu-submit-unix.tar.gz</a>，解压后执行 <code>python3 xmu-submit-unix/install.py</code>。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>一行卸载</dt>
+            <dd>
+              先执行 <code>submit logout</code>，再运行：
+              <span class="xmu-inline-cmd">
+                <code>curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh -s -- --uninstall</code>
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh -s -- --uninstall" aria-label="复制 macOS 卸载命令">复制</button>
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <div id="panel-linux" class="xmu-os-panel" role="tabpanel" aria-labelledby="tab-linux" hidden>
+        <p class="xmu-install-hint">在 <strong>Linux 终端</strong> 中粘贴并回车：</p>
+        <div class="xmu-cmd-box">
+          <div class="xmu-cmd-line">
+            <span class="xmu-prompt" aria-hidden="true">$</span>
+            <code>curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh</code>
+          </div>
+          <button type="button" class="xmu-btn xmu-btn-primary" data-copy="curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh">复制命令</button>
+        </div>
+        <p class="xmu-fallback-note">
+          <span>若系统未预装 <code>curl</code>，可使用 <code>wget</code>：</span>
+          <span class="xmu-inline-cmd">
+            <code>wget -qO- https://xmuxcpc.cn/tools/submit/install.sh | sh</code>
+            <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="wget -qO- https://xmuxcpc.cn/tools/submit/install.sh | sh" aria-label="复制 wget 安装命令">复制</button>
+          </span>
+        </p>
+        <dl class="xmu-meta-list">
+          <div class="xmu-meta-row">
+            <dt>环境与路径</dt>
+            <dd>需要 Python 3.9+。自动安装到 <code>~/.local/bin/submit</code>，并写入 <code>~/.bashrc</code> / <code>~/.zshrc</code> / <code>config.fish</code>。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>凭据存储</dt>
+            <dd>使用 Linux 内核密钥环（session keyring），不落盘明文凭据；不可用时自动退回单次会话模式。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>手动安装</dt>
+            <dd><a href="xmu-submit-unix.tar.gz" download>下载 xmu-submit-unix.tar.gz</a>，解压后执行 <code>python3 xmu-submit-unix/install.py</code>。</dd>
+          </div>
+          <div class="xmu-meta-row">
+            <dt>一行卸载</dt>
+            <dd>
+              先执行 <code>submit logout</code>，再运行：
+              <span class="xmu-inline-cmd">
+                <code>curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh -s -- --uninstall</code>
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh -s -- --uninstall" aria-label="复制 Linux 卸载命令">复制</button>
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="xmu-section" aria-labelledby="commands-heading">
+      <div class="xmu-section-head">
+        <div>
+          <h2 id="commands-heading">常用命令</h2>
+          <p class="xmu-section-lead">首次提交会按提示登录 XMU Judge（输入密码时不回显），无需先单独登录。</p>
+        </div>
+      </div>
+      <div class="xmu-table-wrap">
+        <table class="xmu-table">
+          <thead>
+            <tr>
+              <th scope="col" class="xmu-col-cmd">命令</th>
+              <th scope="col">说明</th>
+              <th scope="col" class="xmu-col-act"><span class="sr-only">操作</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="is-featured">
+              <td class="xmu-col-cmd">
+                <code>submit a.cpp</code><span class="xmu-tag">自动识别</span>
+              </td>
+              <td>
+                自动识别当前正在进行的正式赛或 VP 并提交 A 题，无需填写比赛编号
+                <span class="xmu-desc-sub">文件名不是题号字母时可用 <code>submit -p A sol.cpp</code></span>
+              </td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit a.cpp" aria-label="复制 submit a.cpp">复制</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="xmu-col-cmd"><code>submit a.cpp -l cpp23</code></td>
+              <td>
+                使用 GNU C++23 提交当前场次 A 题
+                <span class="xmu-desc-sub"><code>.cpp</code> 默认使用 <code>cpp</code>；其他语言也可用 <code>-l</code> / <code>--lang</code> 指定</span>
+              </td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit a.cpp -l cpp23" aria-label="复制 submit a.cpp -l cpp23">复制</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="xmu-col-cmd"><code>submit 13 a.cpp</code></td>
+              <td>
+                提交 <code>a.cpp</code> 到题库第 13 题
+                <span class="xmu-desc-sub">文件名即为数字题号时可简写为 <code>submit 13.cpp</code>；绑定比赛期间加 <code>--practice</code></span>
+              </td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit 13 a.cpp" aria-label="复制 submit 13 a.cpp">复制</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="xmu-col-cmd"><code>submit 13.cpp -l cpp23</code></td>
+              <td>从文件名推断题库第 13 题，并使用 GNU C++23 提交</td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit 13.cpp -l cpp23" aria-label="复制 submit 13.cpp -l cpp23">复制</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="xmu-col-cmd"><code>submit --dry-run a.cpp</code></td>
+              <td>离线核对目标场次、题号、语言与文件大小，不登录也不上传</td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit --dry-run a.cpp" aria-label="复制 submit --dry-run a.cpp">复制</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="xmu-col-cmd"><code>submit --contest 18 a.cpp</code></td>
+              <td>
+                单次指定正式赛编号提交（不修改当前绑定）
+                <span class="xmu-desc-sub">指定已开始的 VP 使用 <code>submit --vp 17 a.cpp</code></span>
+              </td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit --contest 18 a.cpp" aria-label="复制 submit --contest 18 a.cpp">复制</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="xmu-col-cmd"><code>submit bind contest 18</code></td>
+              <td>
+                绑定正式赛或 VP（<code>submit bind vp 17</code>），解除使用 <code>submit unbind</code>
+              </td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit bind contest 18" aria-label="复制 submit bind contest 18">复制</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="xmu-col-cmd"><code>submit status</code></td>
+              <td>查看当前登录账号、场次绑定及最近一次提交的评测结果</td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit status" aria-label="复制 submit status">复制</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="xmu-col-cmd"><code>submit logout</code></td>
+              <td>退出登录并清除本机会话；离开机房或共用设备前请务必执行</td>
+              <td class="xmu-col-act">
+                <button type="button" class="xmu-btn xmu-btn-subtle" data-copy="submit logout" aria-label="复制 submit logout">复制</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="xmu-section" aria-labelledby="notes-heading">
+      <h2 id="notes-heading" class="sr-only">使用说明</h2>
+      <div class="xmu-notes">
+        <div class="xmu-note">
+          <h3>语言识别与提交参数</h3>
+          <p>按文件扩展名自动识别 C（<code>.c</code>）、C++（<code>.cpp</code> / <code>.cc</code> / <code>.cxx</code>）、Java（<code>.java</code>）和 Python 3（<code>.py</code>）。使用 <code>-l</code> 可切换题目开放的其他语言（如 <code>cpp23</code>），Java 默认以文件名去扩展名作为入口，也可用 <code>--entry</code> 指定。</p>
+          <p>拿到提交编号即返回终端可加 <code>--no-wait</code>。源文件名需使用英文字母、数字、点、下划线或加减号；所在目录可含中文，路径有空格时加双引号。</p>
+        </div>
+        <div class="xmu-note">
+          <h3>比赛规则与安全提示</h3>
+          <p>正式赛需已在网页报名且处于比赛时段内；虚拟参赛（VP）需先在网页开赛，命令行不会自动启动计时。同一账号在任意时刻只能参加一场比赛或 VP，<code>submit a.cpp</code> 会直接定位当前场次。</p>
+          <p>登录会话空闲 30 分钟或满 6 小时自动过期。若提交时网络中断且提示未确认收到，请先在<a href="/submissions">评测记录</a>核对，避免重复提交。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="xmu-footer">
+    <div class="xmu-footer-inner">
+      <span>XMU Judge · submit v{{version}}</span>
+      <div class="xmu-footer-links">
+        <a href="SHA256SUMS.txt">SHA-256 校验值</a>
+        <a href="xmu-submit-windows-x64.zip" download>Windows x64</a>
+        <a href="xmu-submit-unix.tar.gz" download>macOS / Linux</a>
+        <a href="/submissions">评测记录</a>
+        <a href="/">返回首页</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="sr-only" id="copy-status" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const tabs = Array.from(document.querySelectorAll('[role="tab"][data-os]'));
+      const panels = new Map(
+        tabs.map((tab) => [tab.dataset.os, document.getElementById(tab.getAttribute('aria-controls'))])
+      );
+
+      function selectOs(os, focusTab) {
+        if (!panels.has(os)) return;
+        for (const tab of tabs) {
+          const active = tab.dataset.os === os;
+          tab.setAttribute('aria-selected', active ? 'true' : 'false');
+          tab.tabIndex = active ? 0 : -1;
+          const panel = panels.get(tab.dataset.os);
+          if (panel) panel.hidden = !active;
+          if (active && focusTab) tab.focus();
+        }
+      }
+
+      function detectOs() {
+        const hash = window.location.hash.replace(/^#/, '').toLowerCase();
+        if (panels.has(hash)) return hash;
+        const uaData = navigator.userAgentData && navigator.userAgentData.platform;
+        const raw = [uaData, navigator.platform, navigator.userAgent].filter(Boolean).join(' ');
+        if (/mac|darwin/i.test(raw) && !/iphone|ipad|ipod/i.test(raw)) return 'macos';
+        if (/linux|x11/i.test(raw) && !/android/i.test(raw)) return 'linux';
+        return 'windows';
+      }
+
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => selectOs(tab.dataset.os, false));
+        tab.addEventListener('keydown', (event) => {
+          let next = -1;
+          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+          else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+          else if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = tabs.length - 1;
+          if (next !== -1) {
+            event.preventDefault();
+            selectOs(tabs[next].dataset.os, true);
+          }
+        });
+      });
+
+      selectOs(detectOs(), false);
+
+      const live = document.getElementById('copy-status');
+      const timers = new WeakMap();
+
+      async function writeClipboard(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.top = '-9999px';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } finally {
+          area.remove();
+        }
+        return ok;
+      }
+
+      document.addEventListener('click', async (event) => {
+        const btn = event.target.closest('button[data-copy]');
+        if (!btn) return;
+        const text = btn.dataset.copy;
+        if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+        clearTimeout(timers.get(btn));
+        let ok = false;
+        try {
+          ok = await writeClipboard(text);
+        } catch {
+          ok = false;
+        }
+        if (ok) {
+          btn.classList.add('is-copied');
+          btn.textContent = '已复制';
+          if (live) live.textContent = '已复制：' + text;
+        } else {
+          btn.classList.remove('is-copied');
+          btn.textContent = '请手动复制';
+          if (live) live.textContent = '浏览器禁止自动复制，请手动选择命令复制。';
+        }
+        timers.set(
+          btn,
+          setTimeout(() => {
+            btn.classList.remove('is-copied');
+            btn.textContent = btn.dataset.label;
+          }, 1800)
+        );
+      });
+    })();
+  </script>
+</body>
 </html>

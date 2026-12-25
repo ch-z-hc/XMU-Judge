@@ -2,6 +2,7 @@
 """XMUOJ 机房提交工具。只通过本站普通登录、提交与结果页面操作。"""
 
 import argparse
+import base64
 import ctypes
 import getpass
 import http.cookiejar
@@ -10,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import tempfile
 import time
@@ -117,6 +119,36 @@ def keyring(action, data=b""):
     return buf.raw[:n]
 
 
+def keychain(action, data=b""):
+    """macOS Keychain via /usr/bin/security. Secrets pass through stdin, never argv."""
+    service = SESSION_KEY.decode("ascii")
+    account = os.environ.get("USER") or str(os.getuid())
+    if not re.fullmatch(r"[A-Za-z0-9._@-]+", account):
+        account = str(os.getuid())
+    if action == "save":
+        encoded = base64.b64encode(data).decode("ascii")
+        cmd = f'add-generic-password -U -s "{service}" -a "{account}" -w "{encoded}"\n'
+        proc = subprocess.run(["/usr/bin/security", "-i"], input=cmd.encode("ascii"),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        if proc.returncode != 0 or proc.stderr.strip():
+            raise OSError()
+        return
+    if action == "clear":
+        proc = subprocess.run(["/usr/bin/security", "delete-generic-password", "-s", service, "-a", account],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        if proc.returncode not in (0, 44):  # 44 = errSecItemNotFound
+            raise OSError()
+        return
+    proc = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", service, "-a", account, "-w"],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if proc.returncode == 44:
+        return None
+    if proc.returncode != 0:
+        raise OSError()
+    raw = proc.stdout.strip()
+    return base64.b64decode(raw, validate=True) if raw else None
+
+
 class Store:
     def __init__(self):
         self.path = None
@@ -125,7 +157,12 @@ class Store:
 
     def load(self):
         try:
-            raw = dpapi(self.path.read_bytes(), True) if self.path else keyring("load")
+            if self.path:
+                raw = dpapi(self.path.read_bytes(), True)
+            elif sys.platform == "darwin":
+                raw = keychain("load")
+            else:
+                raw = keyring("load")
             return json.loads(raw) if raw else None
         except (ValueError, OSError):
             return None
@@ -133,9 +170,7 @@ class Store:
     def save(self, state):
         raw = json.dumps(state, separators=(",", ":")).encode()
         try:
-            if not self.path:
-                keyring("save", raw)
-            else:
+            if self.path:
                 encrypted = dpapi(raw)
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as f:
@@ -145,6 +180,10 @@ class Store:
                     os.replace(tmp, self.path)
                 finally:
                     tmp.unlink(missing_ok=True)
+            elif sys.platform == "darwin":
+                keychain("save", raw)
+            else:
+                keyring("save", raw)
             return True
         except OSError:
             return False
@@ -153,6 +192,8 @@ class Store:
         try:
             if self.path:
                 self.path.unlink(missing_ok=True)
+            elif sys.platform == "darwin":
+                keychain("clear")
             else:
                 keyring("clear")
         except OSError:
@@ -569,14 +610,14 @@ def parse(argv):
         usage="submit [选项] [题号或字母] 源文件",
         formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False,
         epilog="""常用命令
-  submit login [用户名]         登录，首次提交时也可直接登录
-  submit --practice -p 13 a.cpp 提交题库第 13 题（简写 submit 13 a.cpp）
+  submit a.cpp                  自动识别当前正在进行的正式赛或 VP 并提交 A 题
+  submit -p A sol.cpp           文件名不是题号字母时，用 -p 指定题目字母
+  submit 13 a.cpp               提交题库第 13 题（也可用 submit 13.cpp）
   submit 13 a.cpp -l cpp23      使用 GNU C++23 提交
-  submit 13.cpp                 从文件名推断题号
-  submit -p A a.cpp             自动识别当前正在进行的正式赛或 VP 并提交 A 题
+  submit login [用户名]         登录，首次提交时也可直接登录
   submit bind contest 18        绑定已报名且正在进行的正式赛
   submit bind vp 17             绑定已在网页开始的 VP
-  submit --vp 17 A a.cpp        单次提交，不改变绑定
+  submit --vp 17 a.cpp          单次提交到指定 VP，不改变绑定
   submit unbind                 解除场次绑定
   submit status                 查看当前账号、绑定和最近一次提交
   submit logout                 离开机房前退出登录
@@ -632,13 +673,13 @@ def source(args, binding):
         mode, cid = "practice", None
     elif args.contest or args.vp:
         mode, cid = ("contest" if args.contest else "vp"), args.contest or args.vp
-    elif binding is None and explicit_problem is not None and re.fullmatch(r"[a-zA-Z]", problem):
+    elif binding is None and re.fullmatch(r"[a-zA-Z]", problem):
         mode, cid = "auto", None
     if mode == "practice":
         if not re.fullmatch(ID, problem):
-            raise Error("题库请指定数字题号，如 submit 13 a.cpp。提交字母题请用 -p A 自动识别当前场次，或先绑定比赛 / 指定 --contest / --vp。")
+            raise Error("题库请指定数字题号，如 submit 13 a.cpp 或 submit 13.cpp。提交当前正式赛或 VP 请用单字母文件名（如 submit a.cpp）或 -p A。")
     elif not re.fullmatch(r"[a-zA-Z]", problem):
-        raise Error("比赛请指定单个字母，如 submit -p A a.cpp。提交题库请加 --practice。")
+        raise Error("比赛请指定单个字母，如 submit a.cpp 或 submit -p A sol.cpp。提交题库请加 --practice。")
     return mode, cid, problem.upper(), lang, args.entry, path.name, data
 
 

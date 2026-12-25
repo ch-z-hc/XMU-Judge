@@ -159,7 +159,7 @@ class CliTest(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temp.name) / "本机 练习"
         cls.root.mkdir()
-        for filename in ("a.cpp", "13.cpp", "A.java", "aa.cpp", "bad.exe"):
+        for filename in ("a.cpp", "A.cpp", "13.cpp", "A.java", "aa.cpp", "bad.exe"):
             (cls.root / filename).write_bytes(CODE)
 
     @classmethod
@@ -227,8 +227,10 @@ class CliTest(unittest.TestCase):
 
     def test_offline_checks_and_inference(self):
         self.assertIn("题库  13", self.cli("--dry-run", "13.cpp"))
+        self.assertIn("当前场次  A", self.cli("--dry-run", "a.cpp"))
+        self.assertIn("当前场次  A", self.cli("--dry-run", "A.cpp"))
         self.assertIn("VP #17  A", self.cli("--vp", "17", "--dry-run", "a.cpp"))
-        for args in [("a.cpp",), ("--vp", "17", "aa.cpp"), ("--contest", "18", "13.cpp"),
+        for args in [("aa.cpp",), ("--practice", "a.cpp"), ("--vp", "17", "aa.cpp"), ("--contest", "18", "13.cpp"),
                      ("01", "a.cpp"), ("13", "bad.exe"), ("13", "absent.cpp")]:
             self.cli(*args, code=1)
         self.assertFalse(self.server.calls)
@@ -237,14 +239,16 @@ class CliTest(unittest.TestCase):
     def test_binding_vp_overrides_and_unbind(self):
         self.cli("bind", "vp", "17")
         self.assertIn("Wrong Answer", self.cli("a.cpp"))
+        self.assertNotIn(("GET", "/team/current-contest"), self.server.calls)
         self.assertEqual(self.server.uploads[0]["file"], CODE)
         self.assertEqual(self.server.uploads[0]["problem_id"], b"13")
         self.cli("13.cpp", code=1)
         self.cli("--practice", "--no-wait", "13.cpp")
         self.assertEqual(self.store.state["binding"], ["vp", "17"])
         self.cli("unbind")
-        self.cli("a.cpp", code=1)
         self.assertNotIn("binding", self.store.state)
+        self.assertIn("题库  13", self.cli("--dry-run", "13.cpp"))
+        self.assertIn("当前场次  A", self.cli("--dry-run", "a.cpp"))
 
     def test_live_contest(self):
         self.assertIn("Accepted", self.cli("--contest", "18", "A", "a.cpp"))
@@ -269,6 +273,34 @@ class CliTest(unittest.TestCase):
             self.server.responses["/team/current-contest"] = (json.dumps(payload), status)
             self.assertIn(needle, self.cli("-p", "A", "a.cpp", code=1))
         self.cli("-p", "A", "B", "a.cpp", code=1)
+
+    def test_bare_filename_auto_contest_vp_and_practice(self):
+        # Bare numeric filename still targets practice without querying current-contest.
+        self.assertIn("Accepted", self.cli("13.cpp"))
+        self.assertNotIn(("GET", "/team/current-contest"), self.server.calls)
+        self.assertEqual(self.server.uploads[-1]["answer"], CODE)
+
+        # Bare letter filename auto-resolves to the running live official contest.
+        self.server.uploads.clear()
+        log_live = self.cli("a.cpp")
+        self.assertIn("已识别 正式赛 #18", log_live)
+        self.assertIn("Accepted", log_live)
+        self.assertIn(("GET", "/team/current-contest"), self.server.calls)
+        self.assertEqual(self.server.uploads[-1]["submit_problem[code][]"], CODE)
+        self.assertEqual(self.server.uploads[-1]["submit_problem[problem]"], b"13")
+
+        # Bare uppercase letter filename auto-resolves to the running virtual participation (VP).
+        self.server.uploads.clear()
+        self.server.responses["/team/current-contest"] = (json.dumps({"mode": "vp", "cid": 17, "teamId": 42}),)
+        log_vp = self.cli("A.cpp")
+        self.assertIn("已识别 VP #17", log_vp)
+        self.assertIn("Wrong Answer", log_vp)
+        self.assertEqual(self.server.uploads[-1]["file"], CODE)
+        self.assertEqual(self.server.uploads[-1]["problem_id"], b"13")
+
+        # Bare letter filename reports a clear message when no official contest or VP is running.
+        self.server.responses["/team/current-contest"] = (json.dumps({"error": "no_contest"}), 404)
+        self.assertIn("没有正在进行", self.cli("a.cpp", code=1))
 
     def test_dont_infer_ambiguous_contest_id(self):
         self.server.ambiguous = True
@@ -364,6 +396,120 @@ class StorageTest(unittest.TestCase):
             finally:
                 store.clear()
             self.assertIsNone(store.load())
+
+    def test_macos_keychain_storage(self):
+        vault = {}
+
+        def fake_run(args, input=None, stdout=None, stderr=None, check=False):
+            self.assertEqual(args[0], "/usr/bin/security")
+            if args[1] == "-i":
+                text = input.decode("ascii")
+                self.assertNotIn("fixture-session", " ".join(args))
+                parts = text.strip().split()
+                s = parts[parts.index("-s") + 1].strip('"')
+                a = parts[parts.index("-a") + 1].strip('"')
+                w = parts[parts.index("-w") + 1].strip('"')
+                vault[(s, a)] = w.encode("ascii")
+                return subprocess.CompletedProcess(args, 0, b"", b"")
+            s = args[args.index("-s") + 1]
+            a = args[args.index("-a") + 1]
+            if args[1] == "find-generic-password":
+                if (s, a) not in vault:
+                    return subprocess.CompletedProcess(args, 44, b"", b"not found")
+                return subprocess.CompletedProcess(args, 0, vault[(s, a)] + b"\n", b"")
+            if args[1] == "delete-generic-password":
+                if (s, a) not in vault:
+                    return subprocess.CompletedProcess(args, 44, b"", b"not found")
+                del vault[(s, a)]
+                return subprocess.CompletedProcess(args, 0, b"", b"")
+            raise AssertionError(f"unexpected security args: {args}")
+
+        with patch.object(sys, "platform", "darwin"), patch.object(os, "name", "posix"), \
+                patch.object(submit.subprocess, "run", side_effect=fake_run):
+            store = submit.Store()
+            data = {"cookies": ["fixture-session"], "seen": 123}
+            self.assertIsNone(store.load())
+            self.assertTrue(store.save(data))
+            self.assertEqual(store.load(), data)
+            store.clear()
+            self.assertIsNone(store.load())
+            # Clearing an already-empty keychain succeeds silently.
+            store.clear()
+
+
+class UnixInstallerTest(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Unix shell installer")
+    def test_unix_one_line_install_and_uninstall(self):
+        packaging = Path(submit.__file__).resolve().parents[1] / "packaging"
+        sys.path.insert(0, str(packaging))
+        import build
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            dist = tmp_path / "dist"
+            home = tmp_path / "home"
+            home.mkdir()
+            (home / ".zshrc").write_text("# user zshrc\n", encoding="utf-8")
+            (home / ".bashrc").write_text("# user bashrc\n", encoding="utf-8")
+            build.build_unix_only(dist)
+
+            tar_bytes = (dist / "xmu-submit-unix.tar.gz").read_bytes()
+
+            class ArchiveHandler(BaseHTTPRequestHandler):
+                def log_message(self, *args):
+                    pass
+
+                def do_GET(self):
+                    if self.path == "/xmu-submit-unix.tar.gz":
+                        self.send_response(200)
+                        self.send_header("Content-Length", str(len(tar_bytes)))
+                        self.end_headers()
+                        self.wfile.write(tar_bytes)
+                    else:
+                        self.send_response(404)
+                        self.end_headers()
+
+            httpd = ThreadingHTTPServer(("127.0.0.1", 0), ArchiveHandler)
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            try:
+                env = dict(os.environ)
+                env["HOME"] = str(home)
+                env["SHELL"] = "/bin/zsh"
+                env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+                env["XMU_SUBMIT_URL"] = f"http://127.0.0.1:{httpd.server_port}/xmu-submit-unix.tar.gz"
+                script = str(dist / "install.sh")
+
+                proc = subprocess.run(["/bin/sh", script], env=env, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertIn("XMUOJ submit " + submit.VERSION, proc.stdout)
+                installed = home / ".local" / "bin" / "submit"
+                self.assertTrue(installed.is_file())
+                zshrc = (home / ".zshrc").read_text(encoding="utf-8")
+                bashrc = (home / ".bashrc").read_text(encoding="utf-8")
+                self.assertIn("# XMUOJ submit", zshrc)
+                self.assertIn("# XMUOJ submit", bashrc)
+
+                # Re-running is idempotent and does not duplicate rc lines.
+                proc2 = subprocess.run(["/bin/sh", script], env=env, capture_output=True, text=True)
+                self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
+                self.assertEqual((home / ".zshrc").read_text(encoding="utf-8").count("# XMUOJ submit"), 1)
+
+                # Running the installed binary directly reports the expected version.
+                ver = subprocess.check_output([str(installed), "--version"], text=True).strip()
+                self.assertEqual(ver, "XMUOJ submit " + submit.VERSION)
+
+                # Uninstall cleans binary, marker, and rc lines while preserving user config.
+                proc3 = subprocess.run(["/bin/sh", script, "--uninstall"], env=env, capture_output=True, text=True)
+                self.assertEqual(proc3.returncode, 0, proc3.stdout + proc3.stderr)
+                self.assertFalse(installed.exists())
+                self.assertFalse((home / ".local" / "bin" / ".xmu-submit").exists())
+                self.assertEqual((home / ".zshrc").read_text(encoding="utf-8"), "# user zshrc\n")
+                self.assertEqual((home / ".bashrc").read_text(encoding="utf-8"), "# user bashrc\n")
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+                thread.join()
 
 
 if __name__ == "__main__":

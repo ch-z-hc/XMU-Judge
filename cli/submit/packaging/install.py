@@ -8,6 +8,9 @@ import tempfile
 from pathlib import Path
 
 
+PATH_MARKER = '# XMUOJ submit'
+
+
 class InstallError(Exception):
     pass
 
@@ -65,12 +68,88 @@ def windows_path(new_value=None):
     ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, ctypes.c_wchar_p('Environment'), 2, 1000, None)
 
 
-def setup(source, directory, remove=False, windows=False):
+def unix_rc_targets(home, shell_name, platform_name):
+    posix_line = f'export PATH="$HOME/.local/bin:$PATH" {PATH_MARKER}'
+    fish_line = f'fish_add_path "$HOME/.local/bin" {PATH_MARKER}'
+    targets = []
+
+    def add(path, line):
+        if all(existing != path for existing, _ in targets):
+            targets.append((path, line))
+
+    if platform_name == 'darwin' or shell_name == 'zsh' or (home / '.zshrc').exists():
+        add(home / '.zshrc', posix_line)
+    if shell_name == 'bash' or (home / '.bashrc').exists():
+        add(home / '.bashrc', posix_line)
+    if platform_name == 'darwin' and (shell_name == 'bash' or (home / '.bash_profile').exists()):
+        add(home / '.bash_profile', posix_line)
+    if shell_name == 'fish' or (home / '.config' / 'fish' / 'config.fish').exists():
+        add(home / '.config' / 'fish' / 'config.fish', fish_line)
+    if not targets:
+        add(home / '.profile', posix_line)
+    return targets
+
+
+def update_unix_rc(home, remove=False):
+    shell_name = Path(os.environ.get('SHELL', '')).name
+    if remove:
+        candidates = [
+            home / '.zshrc',
+            home / '.bashrc',
+            home / '.bash_profile',
+            home / '.profile',
+            home / '.config' / 'fish' / 'config.fish',
+        ]
+        cleaned = []
+        for rc in candidates:
+            if rc.is_symlink() or not rc.is_file():
+                continue
+            try:
+                text = rc.read_text(encoding='utf-8')
+            except (OSError, UnicodeDecodeError):
+                continue
+            lines = text.splitlines(keepends=True)
+            kept = [line for line in lines if not line.rstrip('\r\n').endswith(PATH_MARKER)]
+            if len(kept) != len(lines):
+                mode = rc.stat().st_mode & 0o777
+                replace_file(rc, ''.join(kept).encode('utf-8'), mode or 0o644)
+                cleaned.append(rc)
+        return cleaned
+
+    updated = []
+    for rc, line in unix_rc_targets(home, shell_name, sys.platform):
+        if rc.is_symlink() or (rc.exists() and not rc.is_file()):
+            continue
+        try:
+            existing = rc.read_text(encoding='utf-8') if rc.exists() else ''
+        except (OSError, UnicodeDecodeError):
+            continue
+        if PATH_MARKER in existing or '$HOME/.local/bin' in existing or '~/.local/bin' in existing:
+            continue
+        rc.parent.mkdir(parents=True, exist_ok=True)
+        prefix = '' if (not existing or existing.endswith('\n')) else '\n'
+        content = (existing + prefix + line + '\n').encode('utf-8')
+        mode = (rc.stat().st_mode & 0o777) if rc.exists() else 0o644
+        replace_file(rc, content, mode or 0o644)
+        updated.append(rc)
+    return updated
+
+
+def display_home(path, home):
+    try:
+        rel = path.relative_to(home)
+        return '~/' + rel.as_posix()
+    except ValueError:
+        return str(path)
+
+
+def setup(source, directory, remove=False, windows=False, home=None):
+    home = home or Path.home()
     target = directory / ('submit.exe' if windows else 'submit')
     marker = directory / '.xmu-submit'
     if directory.is_symlink() or target.is_symlink() or marker.is_symlink():
         raise InstallError('安装位置包含符号链接，未更改。')
-    if source.resolve() == target.resolve():
+    if not remove and source.resolve() == target.resolve():
         raise InstallError('请从解压目录运行安装或卸载程序。')
     added = False
     if target.exists() or marker.exists():
@@ -81,6 +160,8 @@ def setup(source, directory, remove=False, windows=False):
             raise InstallError('安装内容已变更，未覆盖或删除。')
         added = lines[1] == '1'
     elif remove:
+        if not windows:
+            update_unix_rc(home, remove=True)
         print('当前用户尚未安装 XMUOJ submit。')
         return
 
@@ -96,6 +177,8 @@ def setup(source, directory, remove=False, windows=False):
         marker.unlink()
         if windows and not any(directory.iterdir()):
             directory.rmdir()
+        if not windows:
+            update_unix_rc(home, remove=True)
         print('已卸载 XMUOJ submit。')
         return
 
@@ -126,9 +209,24 @@ def setup(source, directory, remove=False, windows=False):
         raise
     print('已安装 XMUOJ submit。')
     if windows:
-        print('请重新打开终端，在代码目录执行 submit 13 a.cpp。')
-    elif not any(same_directory(x, directory) for x in search.split(os.pathsep)):
-        print('请在当前终端执行 export PATH="$HOME/.local/bin:$PATH"')
+        print('请重新打开终端，在代码目录执行 submit --help。')
+        return
+    in_path = any(same_directory(x, directory) for x in search.split(os.pathsep))
+    updated = update_unix_rc(home, remove=False)
+    if updated:
+        names = '、'.join(display_home(rc, home) for rc in updated)
+        print(f'已将 ~/.local/bin 加入 {names}。')
+    if not in_path:
+        shell_name = Path(os.environ.get('SHELL', '')).name
+        if shell_name == 'zsh' and (home / '.zshrc').exists():
+            reload_hint = 'source ~/.zshrc'
+        elif shell_name == 'bash' and (home / '.bashrc').exists():
+            reload_hint = 'source ~/.bashrc'
+        elif shell_name == 'fish' and (home / '.config' / 'fish' / 'config.fish').exists():
+            reload_hint = 'source ~/.config/fish/config.fish'
+        else:
+            reload_hint = 'export PATH="$HOME/.local/bin:$PATH"'
+        print(f'新开终端即可直接使用，当前窗口请执行：{reload_hint}')
 
 
 def main(remove=False):
@@ -141,7 +239,8 @@ def main(remove=False):
         else:
             if sys.version_info < (3, 9):
                 raise InstallError('请使用 Python 3.9 或更高版本。')
-            setup(Path(__file__).with_name('submit'), Path.home() / '.local' / 'bin', remove)
+            home = Path.home()
+            setup(Path(__file__).with_name('submit'), home / '.local' / 'bin', remove, home=home)
     except (InstallError, OSError, UnicodeError) as exc:
         print(str(exc) if isinstance(exc, InstallError) else '无法更新当前用户的安装，请检查文件权限并关闭正在运行的 submit。', file=sys.stderr)
         return 1
