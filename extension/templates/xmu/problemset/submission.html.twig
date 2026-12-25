@@ -119,15 +119,11 @@
             <div class="xmu-case-body">
               {% for part, label in {in:'输入文件', out:'答案文件'} %}
                 {% set filename = tc[part ~ '_name'] %}
-                {% set size = tc[part ~ '_size']|default(0) %}
                 <strong>{{ label }}（{{ filename }}）</strong>
                 <a download title="下载 {{ filename }}" aria-label="下载 {{ filename }}"
                    href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part}) }}">
                   <i class="download icon" aria-hidden="true"></i>
                 </a>
-                {% if size > 4096 %}
-                  <small style="color: #52677c; margin-left: .25rem;">仅预览前 4 KiB，共 {{ size|printSize }}</small>
-                {% endif %}
                 <div class="ui existing segment"><pre><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
               {% endfor %}
               {% for key, label in {user_output:'用户输出', stderr:'标准错误流', message:'评测信息'} %}
