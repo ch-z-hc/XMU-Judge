@@ -1,32 +1,33 @@
 .xmu-guide {
     color: #4a5d70;
 }
+.xmu-guide > .padding {
+    max-width: 44rem;
+    margin-inline: auto;
+    padding-top: .5rem;
+}
 .xmu-guide :is(button, a):focus-visible {
     outline: 2px solid #2185d0;
     outline-offset: -2px;
 }
 
-.xmu-guide .guide-intro {
-    margin: 0 0 1rem;
-    color: #4a5d70;
-    font-size: .95rem;
-    line-height: 1.6;
+.xmu-guide .guide-title {
+    margin: 0;
+    color: #1d3550;
+    font-size: 1.38rem;
+    font-weight: 600;
+    line-height: 1.35;
 }
-.xmu-guide .guide-intro code {
-    display: inline;
-    vertical-align: baseline;
-    font-family: var(--xmu-font);
-    font-size: .94em;
-    font-weight: 400;
-    color: #243d55;
-    background: #f2f5f8;
-    padding: .08em .38em;
-    border-radius: .2rem;
+.xmu-guide .guide-subtitle {
+    margin: .35rem 0 1.25rem;
+    color: #5c7084;
+    font-size: .92rem;
+    line-height: 1.5;
 }
 
 .xmu-guide .guide-box {
-    border: 1px solid #dde5ec;
-    border-radius: .28571429rem;
+    border: 1px solid #dbe4ed;
+    border-radius: .35rem;
     background: #fff;
     overflow: hidden;
 }
@@ -35,9 +36,10 @@
     align-items: stretch;
     justify-content: space-between;
     gap: .5rem;
-    padding: 0 .6rem 0 .25rem;
-    background: #f4f7fa;
-    border-bottom: 1px solid #dde5ec;
+    min-height: 40px;
+    padding: 0 .45rem 0 .25rem;
+    background: #f6f8fa;
+    border-bottom: 1px solid #e4ebf2;
 }
 .xmu-guide .guide-tabs {
     display: flex;
@@ -72,15 +74,18 @@
     display: inline-flex;
     flex: none;
     align-items: center;
+    align-self: center;
     gap: .3rem;
+    min-height: 30px;
     padding: 0 .65rem;
     border: 0;
+    border-radius: .25rem;
     background: transparent;
     color: #526477;
     font: 500 .88rem/1.2 var(--xmu-font);
     white-space: nowrap;
     cursor: pointer;
-    transition: color .15s ease;
+    transition: color .15s ease, background-color .15s ease;
 }
 .xmu-guide .guide-copy i.icon {
     margin: 0;
@@ -90,13 +95,14 @@
 }
 .xmu-guide .guide-copy:hover {
     color: #1678c2;
+    background: #eaf1f8;
 }
 .xmu-guide .guide-copy.is-copied {
     color: #1a7a42;
 }
 
 .xmu-guide .guide-box-body {
-    padding: 1rem 1.15rem;
+    padding: .95rem 1.15rem;
     background: #fff;
     overflow-x: auto;
 }
@@ -117,7 +123,7 @@
 @media (max-width: 479.98px) {
     .xmu-guide .guide-box-head { padding-inline: .15rem .35rem; }
     .xmu-guide .guide-tabs > button { padding-inline: .7rem; font-size: .88rem; }
-    .xmu-guide .guide-copy { padding-inline: .45rem; font-size: .85rem; }
+    .xmu-guide .guide-copy { padding-inline: .5rem; font-size: .85rem; }
     .xmu-guide .guide-box-body { padding: .85rem .9rem; }
 }
 @media (pointer: coarse) {

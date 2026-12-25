@@ -4,16 +4,15 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <meta name="description" content="XMU Judge 命令行提交（submit）一行安装命令。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=6">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=7">
 {% endblock %}
 {% block content %}
 <main class="ui main container xmu-guide">
   <div class="padding">
-    <header class="xmu-page-heading">
-      <h1 class="ui small header">命令行提交</h1>
+    <header class="guide-head">
+      <h1 class="guide-title">命令行提交</h1>
+      <p class="guide-subtitle">使用 submit 在终端直接提交代码</p>
     </header>
-
-    <p class="guide-intro">安装 <code>submit</code> 后可在终端直接提交代码，如 <code>submit a.cpp</code>。</p>
 
     <section class="guide-box" aria-label="安装命令">
       <div class="guide-box-head">
