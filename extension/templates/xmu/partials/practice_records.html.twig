@@ -5,7 +5,11 @@
 <div class="row mt-4">
     <div class="col">
         <h1 class="teamoverview">Contest submissions</h1>
-        {% include 'team/partials/submission_list.html.twig' %}
+        {% if submissions is empty and historySubmissions|default([]) is not empty %}
+            {% include 'xmu/partials/history_submission_list.html.twig' %}
+        {% else %}
+            {% include 'team/partials/submission_list.html.twig' %}
+        {% endif %}
     </div>
     <div class="col">
         <h1 class="teamoverview">Clarifications</h1>

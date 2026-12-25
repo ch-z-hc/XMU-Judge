@@ -81,6 +81,58 @@ final class XmuHistory
                  WHERE s.cid IN ($cids)";
     }
 
+    /** 返回当前用户在历史赛中匹配的槽位号，未匹配或当前不可读历史记录时返回 null。 */
+    public function userSlot(Contest $contest, User $user): ?int
+    {
+        if (!$this->canRead($contest) || !$user->getEnabled()) {
+            return null;
+        }
+        $slot = $this->db->fetchOne(
+            'SELECT h.slot
+               FROM xmu_history_player h
+               JOIN xmu_person p ON p.student_number = h.student_number
+               JOIN user u ON u.userid = p.userid AND u.enabled = 1
+              WHERE h.cid = ? AND u.userid = ?',
+            [$contest->getCid(), $user->getUserid()]
+        );
+        return $slot === false ? null : (int)$slot;
+    }
+
+    /**
+     * 读取当前用户在历史赛中的赛时提交记录（按提交时间倒序）。
+     *
+     * @return list<array{source_id:int, probid:int, shortname:string, prob_name:string, rel_time:int, result:string, language:string}>
+     */
+    public function userSubmissions(Contest $contest, User $user): array
+    {
+        if (!$this->canRead($contest) || !$user->getEnabled()) {
+            return [];
+        }
+        $rows = $this->db->fetchAllAssociative(
+            'SELECT s.source_id, s.probid, cp.shortname, p.name AS prob_name,
+                    s.rel_time, s.result, d.language
+               FROM xmu_history_submission s
+               JOIN xmu_history_detail d ON d.cid = s.cid AND d.source_id = s.source_id
+               JOIN contestproblem cp ON cp.cid = s.cid AND cp.probid = s.probid AND cp.allow_submit = 1
+               JOIN problem p ON p.probid = s.probid
+               JOIN xmu_history_player h ON h.cid = s.cid AND h.slot = s.slot
+               JOIN xmu_person xp ON xp.student_number = h.student_number
+               JOIN user u ON u.userid = xp.userid AND u.enabled = 1
+              WHERE s.cid = ? AND u.userid = ?
+              ORDER BY s.rel_time DESC, s.source_id DESC',
+            [$contest->getCid(), $user->getUserid()]
+        );
+        return array_map(static fn(array $r) => [
+            'source_id' => (int)$r['source_id'],
+            'probid' => (int)$r['probid'],
+            'shortname' => (string)$r['shortname'],
+            'prob_name' => (string)$r['prob_name'],
+            'rel_time' => (int)$r['rel_time'],
+            'result' => (string)$r['result'],
+            'language' => (string)$r['language'],
+        ], $rows);
+    }
+
     /** 每格默认打开首次通过的提交，未通过时打开最后一次尝试。榜单查询不读源码。 */
     public function links(Contest $contest): array
     {

@@ -79,18 +79,23 @@ final class XmuPracticeController extends AbstractController
             'current_contest' => $contest, 'submission_languages' => $this->practice->submissionLanguages($problems),
             'state' => $request->attributes->get('xmu'),
         ];
+        $user = $this->getUser();
         if ($tab === 'board') {
             $data += $this->boards->getPracticeTwigData($contest, $this->virtual, $teamId);
             if (!empty($data['xmuHistory'])) {
                 $data['historyLinks'] = $this->history->links($contest);
+                if ($teamId && $user instanceof User && !isset($data['scoreboard']->getScores()[$teamId])) {
+                    $historySlot = $this->history->userSlot($contest, $user);
+                    if ($historySlot !== null && isset($data['scoreboard']->getScores()[-$historySlot])) {
+                        $data['myTeamId'] = -$historySlot;
+                    }
+                }
             }
             if ($data['showTeamSubmissions'] && !$data['xmuStars']) {
                 $data['resolution'] = $this->practice->resolution($contest, $data['scoreboard']);
             }
         } elseif ($tab === 'records' && $teamId) {
-            $data += $this->boards->getScoreboardTwigData(null, null, '', false, false, false, $contest);
-            unset($data['refresh']);
-            $data += ['jury' => false, 'public' => false, 'xmuArchive' => true, 'myTeamId' => $teamId];
+            $data += $this->boards->getPracticeTwigData($contest, $this->virtual, $teamId);
         }
         $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
         if ($tab === 'records' && !$isAdmin && $teamId && $this->registration->hasRegisteredLiveContest($teamId)) {
@@ -107,9 +112,21 @@ final class XmuPracticeController extends AbstractController
         if ($tab === 'records') {
             if ($teamId) {
                 $data += $this->practice->submissionData($contest, $teamId);
-                $team = $this->getUser()->getTeam();
+                $team = $user->getTeam();
                 $data['team'] = $team;
                 $data['limitToTeams'] = [$team];
+                $data['historySubmissions'] = [];
+                if (!$data['submissions'] && !empty($data['xmuHistory']) && $user instanceof User) {
+                    $historySlot = $this->history->userSlot($contest, $user);
+                    $historyTeam = $historySlot !== null
+                        ? ($data['scoreboard']->getScores()[-$historySlot]->team ?? null)
+                        : null;
+                    if ($historyTeam) {
+                        $data['limitToTeams'] = [$historyTeam];
+                        $data['myTeamId'] = -$historySlot;
+                        $data['historySubmissions'] = $this->history->userSubmissions($contest, $user);
+                    }
+                }
                 $data['clarifications'] = $this->em->createQueryBuilder()
                     ->from(Clarification::class, 'c')
                     ->leftJoin('c.problem', 'p')
