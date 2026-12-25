@@ -621,10 +621,14 @@
             const empty = probRoot.querySelector('[data-xmu-prob-empty]');
             const pager = probRoot.querySelector('[data-xmu-prob-pager]');
             const table = rows[0]?.closest('table');
+            const tbody = table?.tBodies[0] || null;
+            const tableWrap = table?.closest('.xmu-problem-table-wrap') || null;
             const pageSize = Math.max(1, Number(probRoot.dataset.pageSize) || 15);
             const baseUrl = probRoot.dataset.baseUrl || location.pathname;
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
             let mode = mine?.getAttribute('aria-pressed') === 'true' ? 'mine' : 'all';
             let currentPage = Math.max(1, Number(probRoot.dataset.page) || 1);
+            let pageAnim = null;
 
             const pageItems = (page, pageCount) => {
                 if (pageCount <= 1) return [];
@@ -643,28 +647,40 @@
                 return url.pathname + url.search;
             };
 
-            const makePageLink = (label, targetPage, {active = false, disabled = false, rel = '', ariaLabel = '', icon = ''} = {}) => {
-                const el = document.createElement('a');
+            const syncPageLink = (el, label, targetPage, {active = false, disabled = false, rel = '', ariaLabel = '', icon = ''} = {}) => {
                 el.className = (icon ? 'icon item' : 'item') + (active ? ' active' : '') + (disabled ? ' disabled' : '');
                 if (ariaLabel) el.setAttribute('aria-label', ariaLabel);
+                else el.removeAttribute('aria-label');
                 if (disabled) {
+                    el.removeAttribute('href');
+                    el.removeAttribute('rel');
+                    el.removeAttribute('aria-current');
+                    delete el.dataset.xmuPage;
                     el.setAttribute('aria-disabled', 'true');
                 } else {
+                    el.removeAttribute('aria-disabled');
                     el.href = buildUrl(targetPage);
                     el.dataset.xmuPage = String(targetPage);
                     if (rel) el.rel = rel;
+                    else el.removeAttribute('rel');
                     if (active) el.setAttribute('aria-current', 'page');
+                    else el.removeAttribute('aria-current');
                 }
                 if (icon) {
-                    const i = document.createElement('i');
-                    i.className = icon + ' chevron icon';
-                    i.setAttribute('aria-hidden', 'true');
-                    el.append(i);
-                } else {
+                    if (!el.firstElementChild) {
+                        const i = document.createElement('i');
+                        i.className = icon + ' chevron icon';
+                        i.setAttribute('aria-hidden', 'true');
+                        el.append(i);
+                    }
+                } else if (el.textContent !== label) {
                     el.textContent = label;
                 }
                 return el;
             };
+
+            const makePageLink = (label, targetPage, opts) =>
+                syncPageLink(document.createElement('a'), label, targetPage, opts);
 
             const renderPager = pageCount => {
                 if (!pager) return;
@@ -673,15 +689,49 @@
                     pager.replaceChildren();
                     return;
                 }
+                const items = pageItems(currentPage, pageCount);
+                const slotKeys = ['prev', ...items.map(n => (n === null ? 'dots' : String(n))), 'next'].join(',');
+                const existingMenu = pager.querySelector('.ui.pagination.menu');
+                if (existingMenu && existingMenu.children.length === items.length + 2) {
+                    const existingKeys = existingMenu.dataset.slots || [...existingMenu.children].map((el, idx, arr) => {
+                        if (idx === 0) return 'prev';
+                        if (idx === arr.length - 1) return 'next';
+                        return el.tagName === 'SPAN' ? 'dots' : el.textContent.trim();
+                    }).join(',');
+                    if (existingKeys === slotKeys) {
+                        existingMenu.dataset.slots = slotKeys;
+                        const kids = existingMenu.children;
+                        syncPageLink(kids[0], '', currentPage - 1, {
+                            disabled: currentPage <= 1,
+                            rel: 'prev',
+                            ariaLabel: '上一页',
+                            icon: 'left',
+                        });
+                        items.forEach((item, idx) => {
+                            if (item !== null) {
+                                syncPageLink(kids[idx + 1], String(item), item, {active: item === currentPage});
+                            }
+                        });
+                        syncPageLink(kids[kids.length - 1], '', currentPage + 1, {
+                            disabled: currentPage >= pageCount,
+                            rel: 'next',
+                            ariaLabel: '下一页',
+                            icon: 'right',
+                        });
+                        pager.hidden = false;
+                        return;
+                    }
+                }
                 const menu = document.createElement('div');
                 menu.className = 'ui pagination menu';
+                menu.dataset.slots = slotKeys;
                 menu.append(makePageLink('', currentPage - 1, {
                     disabled: currentPage <= 1,
                     rel: 'prev',
                     ariaLabel: '上一页',
                     icon: 'left',
                 }));
-                for (const item of pageItems(currentPage, pageCount)) {
+                for (const item of items) {
                     if (item === null) {
                         const dots = document.createElement('span');
                         dots.className = 'disabled item';
@@ -702,7 +752,27 @@
                 pager.hidden = false;
             };
 
-            const apply = ({syncUrl = true, pushUrl = false} = {}) => {
+            const animatePageTurn = direction => {
+                if (!direction || !tbody || typeof tbody.animate !== 'function' || reducedMotion.matches) return;
+                pageAnim?.cancel();
+                pageAnim = tbody.animate(
+                    [
+                        {opacity: 0.35, transform: `translate3d(${direction * 8}px, 0, 0)`},
+                        {opacity: 1, transform: 'translate3d(0, 0, 0)'},
+                    ],
+                    {duration: 115, easing: 'cubic-bezier(0.16, 1, 0.3, 1)'}
+                );
+            };
+
+            const syncTableSlot = visibleCount => {
+                if (!tableWrap || !table) return;
+                if (window.innerWidth >= 768 && visibleCount === pageSize && !table.hidden) {
+                    const height = Math.round(table.getBoundingClientRect().height);
+                    if (height > 0) tableWrap.style.setProperty('--xmu-table-slot', `${height}px`);
+                }
+            };
+
+            const apply = ({syncUrl = true, pushUrl = false, animateDir = 0} = {}) => {
                 const q = (search?.value || '').trim().toLowerCase();
                 const id = /^#\s*0*(\d+)$/.exec(q)?.[1];
                 const matched = [];
@@ -723,6 +793,8 @@
                 if (empty) empty.hidden = matched.length > 0 || !table;
                 probRoot.dataset.page = String(currentPage);
                 renderPager(matched.length ? pageCount : 0);
+                syncTableSlot(visible.size);
+                if (animateDir && matched.length > 0) animatePageTurn(animateDir);
 
                 if (syncUrl || pushUrl) {
                     const nextUrl = buildUrl(currentPage);
@@ -752,10 +824,11 @@
                 event.preventDefault();
                 const target = Math.max(1, Number(link.dataset.xmuPage) || 1);
                 if (target === currentPage) return;
+                const dir = target > currentPage ? 1 : -1;
                 const wasFocused = pager.contains(document.activeElement);
                 currentPage = target;
-                apply({pushUrl: true});
-                if (wasFocused) {
+                apply({pushUrl: true, animateDir: dir});
+                if (wasFocused && (!pager.contains(document.activeElement) || document.activeElement?.classList.contains('disabled'))) {
                     pager.querySelector('[aria-current="page"]')?.focus({preventScroll: true});
                 }
                 const top = probRoot.getBoundingClientRect().top;
@@ -773,6 +846,17 @@
                 search?.focus();
             });
 
+            if (tableWrap) {
+                let resizeTimer;
+                window.addEventListener('resize', () => {
+                    clearTimeout(resizeTimer);
+                    resizeTimer = setTimeout(() => {
+                        tableWrap.style.removeProperty('--xmu-table-slot');
+                        syncTableSlot(rows.filter(r => !r.hidden).length);
+                    }, 150);
+                });
+            }
+
             // 仅在本条历史记录里保存筛选与页码，浏览器可能在 pageshow 之后才回填搜索框。
             window.addEventListener('pagehide', () => {
                 history.replaceState({...history.state, problemFilter: {mode, query: search?.value ?? '', page: currentPage}}, '');
@@ -787,6 +871,9 @@
                 apply({syncUrl: false});
             }));
             window.addEventListener('popstate', () => {
+                const prevPage = currentPage;
+                const prevMode = mode;
+                const prevQuery = search?.value ?? '';
                 const saved = history.state?.problemFilter;
                 if (saved) {
                     selectMode(saved.mode);
@@ -799,7 +886,9 @@
                     if (search) search.value = params.get('q') ?? '';
                     currentPage = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
                 }
-                apply({syncUrl: false});
+                const sameFilter = mode === prevMode && (search?.value ?? '') === prevQuery;
+                const dir = sameFilter && currentPage !== prevPage ? (currentPage > prevPage ? 1 : -1) : 0;
+                apply({syncUrl: false, animateDir: dir});
             });
 
             if (search) {

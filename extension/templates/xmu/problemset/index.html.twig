@@ -35,44 +35,46 @@
     </div>
 
     {% if totalCount > 0 %}
-      <table class="ui unstackable very basic center aligned table"{{ filteredCount == 0 ? ' hidden' }}>
-        <thead>
-          <tr>
-            {% if showStatus %}<th class="one wide">状态</th>{% endif %}
-            <th class="one wide">编号</th>
-            <th class="left aligned">题目名称</th>
-            <th class="one wide">通过</th>
-            <th class="one wide">提交</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for p in problems %}
-          <tr data-xmu-prob-row="{{ p.probid }}" data-xmu-mine="{{ p.mine ? '1' : '0' }}" data-xmu-search-text="#{{ p.probid }} {{ p.name }}"{% if not visiblePids[p.probid]|default(false) %} hidden{% endif %}>
-            {% if showStatus %}
-              <td>
-                {% if p.userStatus == 'ac' %}
-                  <span class="status accepted" role="img" title="已通过" aria-label="已通过"><i class="checkmark icon"></i></span>
-                {% elseif p.userStatus == 'pending' %}
-                  <span class="status waiting" role="img" title="待评测" aria-label="待评测"><i class="hourglass half icon"></i></span>
-                {% elseif p.userStatus == 'tried' %}
-                  <span class="status wrong_answer" role="img" title="未通过" aria-label="未通过"><i class="remove icon"></i></span>
-                {% endif %}
+      <div class="xmu-problem-table-wrap">
+        <table class="ui unstackable very basic center aligned table"{{ filteredCount == 0 ? ' hidden' }}>
+          <thead>
+            <tr>
+              {% if showStatus %}<th class="one wide">状态</th>{% endif %}
+              <th class="one wide">编号</th>
+              <th class="left aligned">题目名称</th>
+              <th class="one wide">通过</th>
+              <th class="one wide">提交</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for p in problems %}
+            <tr data-xmu-prob-row="{{ p.probid }}" data-xmu-mine="{{ p.mine ? '1' : '0' }}" data-xmu-search-text="#{{ p.probid }} {{ p.name }}"{% if not visiblePids[p.probid]|default(false) %} hidden{% endif %}>
+              {% if showStatus %}
+                <td>
+                  {% if p.userStatus == 'ac' %}
+                    <span class="status accepted" role="img" title="已通过" aria-label="已通过"><i class="checkmark icon"></i></span>
+                  {% elseif p.userStatus == 'pending' %}
+                    <span class="status waiting" role="img" title="待评测" aria-label="待评测"><i class="hourglass half icon"></i></span>
+                  {% elseif p.userStatus == 'tried' %}
+                    <span class="status wrong_answer" role="img" title="未通过" aria-label="未通过"><i class="remove icon"></i></span>
+                  {% endif %}
+                </td>
+              {% endif %}
+              <td><b>{{ p.probid }}</b></td>
+              <td class="left aligned">
+                <a class="xmu-problem-link" href="{{ path('xmu_problemset_show', {pid:p.probid}) }}">{{ p.name }}
+                  {% if not p.public %}
+                    <span class="ui tiny label">私有</span>
+                  {% endif %}
+                </a>
               </td>
-            {% endif %}
-            <td><b>{{ p.probid }}</b></td>
-            <td class="left aligned">
-              <a class="xmu-problem-link" href="{{ path('xmu_problemset_show', {pid:p.probid}) }}">{{ p.name }}
-                {% if not p.public %}
-                  <span class="ui tiny label">私有</span>
-                {% endif %}
-              </a>
-            </td>
-            <td>{{ p.acCount }}</td>
-            <td>{{ p.subCount }}</td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
+              <td>{{ p.acCount }}</td>
+              <td>{{ p.subCount }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
 
       <nav class="xmu-pagination" aria-label="题库分页" data-xmu-prob-pager{{ pageCount <= 1 ? ' hidden' }}>
         {% if pageCount > 1 %}
