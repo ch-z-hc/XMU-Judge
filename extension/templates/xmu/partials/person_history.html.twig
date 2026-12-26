@@ -1,0 +1,21 @@
+{% set person = xmu_public_person(team.teamid) %}
+<main class="ui main container xmu-person-page">
+  <div class="padding">
+    <header class="xmu-person-summary">
+      <h1>{% include 'xmu/partials/profile_account.html.twig' %}</h1>
+      {% if person %}
+        {% include 'xmu/partials/public_person.html.twig' with {person: person, medals: []} only %}
+      {% endif %}
+    </header>
+    {% include 'partials/team.html.twig' with {size: 12, profileModal: true, historyPage: true} %}
+    {% if person %}
+      <section class="xmu-seasons" aria-labelledby="season-title">
+        {% with xmu_person_history(team.teamid)|merge({personId: team.teamid, member: null}) only %}
+          {{ block('season_results', 'public/xmu_seasons.html.twig') }}
+        {% endwith %}
+      </section>
+    {% else %}
+      <p class="text-muted">暂无公开资料。</p>
+    {% endif %}
+  </div>
+</main>

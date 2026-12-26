@@ -30,8 +30,19 @@ final class XmuFlagExtension extends AbstractExtension
             new TwigFunction('xmu_images', $this->images(...)),
             new TwigFunction('xmu_roster', $this->roster(...)),
             new TwigFunction('xmu_public_person', $this->publicPerson(...)),
+            new TwigFunction('xmu_person_history', $this->personHistory(...)),
             new TwigFunction('xmu_season_awards', $this->seasonAwards(...)),
         ];
+    }
+
+    public function personHistory(int $teamId): array
+    {
+        if (!$this->results) {
+            return XmuSeasonSummary::personHistory([], [], $teamId);
+        }
+        $seasons = XmuSeasonResults::all();
+        $entries = XmuSeasonSummary::profileEntries($seasons, includeStarred: true);
+        return XmuSeasonSummary::personHistory($seasons, $this->results->awardProfiles($entries), $teamId);
     }
 
     public function seasonAwards(int $teamId): array
@@ -50,7 +61,9 @@ final class XmuFlagExtension extends AbstractExtension
     {
         return $this->db->fetchAssociative(
             'SELECT p.full_name, p.college, p.gender ' . self::SOLO . '
-             JOIN xmu_person p ON p.userid = u.userid WHERE t.teamid = ?', [$teamId]
+             JOIN xmu_person p ON p.userid = u.userid WHERE t.teamid = ?
+             AND NOT EXISTS (SELECT 1 FROM `user` u2 WHERE u2.teamid = t.teamid AND u2.userid <> u.userid AND u2.enabled = 1)
+             AND NOT EXISTS (SELECT 1 FROM userrole ur2 WHERE ur2.userid = u.userid AND ur2.roleid <> ur.roleid)', [$teamId]
         ) ?: null;
     }
 

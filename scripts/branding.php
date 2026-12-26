@@ -70,7 +70,10 @@ $teamPage = [
 {% endblock %}
 
 {% block content %}
-    {% set profileModal = team.category.externalid|default('') in ['xmu-solo', 'xmu-team'] %}
+    {% if team.category.externalid|default('') == 'xmu-solo' %}
+        {% include 'xmu/partials/person_history.html.twig' %}
+    {% else %}
+    {% set profileModal = team.category.externalid|default('') == 'xmu-team' %}
     <main class="ui main container xmu-profile">
       <div class="padding">
         <div class="ui segment">
@@ -87,6 +90,7 @@ TWIG,
         </div>
       </div>
     </main>
+    {% endif %}
 TWIG,
 ];
 // 站内资源与上游版本号独立，扩展更新后旧标签页也会请求新文件。
@@ -437,7 +441,7 @@ TWIG,
         '<table class="table table-sm table-striped">' => <<<'TWIG'
 {% set profileModal = profileModal|default(false) %}
             {% set category = team.category.externalid|default('') %}
-            {% set person = category == 'xmu-solo' ? xmu_public_person(team.teamid) : null %}
+            {% set person = category == 'xmu-solo' and not historyPage|default(false) ? xmu_public_person(team.teamid) : null %}
             {% if profileModal and person %}
                 {% include 'xmu/partials/public_person.html.twig' with {person: person, medals: medals|default([])} only %}
             {% endif %}

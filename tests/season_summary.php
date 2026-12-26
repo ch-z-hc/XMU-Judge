@@ -49,4 +49,38 @@ if (XmuSeasonSummary::profileEntries([2025 => [
 ]]) !== []) {
     throw new RuntimeException('缺席、未公布成绩和无正式名次的记录不能显示为未获奖。');
 }
+
+$star = ['anchor' => 'star', 'award' => '打星', 'rank' => null, 'projectedRank' => 5, 'members' => ['曾用名', '丙']] + $official;
+$another = ['anchor' => 'another', 'members' => ['曾用名'], 'award' => '银牌'] + $official;
+$absent = ['anchor' => 'absent', 'status' => '缺席'] + $star;
+$pending = ['anchor' => 'pending', 'status' => '待定'] + $another;
+$seasons[2025][] = ['key' => 'icpcE', 'teams' => [$another, $star, $absent, $pending]] + $event;
+$seasons[2024][] = ['year' => 2024, 'key' => 'icpcF', 'teams' => [['anchor' => 'previous'] + $official]] + $event;
+$entries = XmuSeasonSummary::profileEntries($seasons, includeStarred: true);
+if (array_keys($entries) !== ['another', 'star', 'ranked', 'medal', 'previous']
+    || !isset($entries['star']['repeated']['曾用名']) || isset(XmuSeasonSummary::profileEntries($seasons)['star'])) {
+    throw new RuntimeException('独立详情保留打星和同站重名标记，排除缺席和待定。');
+}
+$profiles = [
+    'star' => ['曾用名' => 10, '丙' => 20], 'another' => ['曾用名' => 30],
+    'ranked' => ['甲' => 10], 'medal' => ['甲' => 30], 'previous' => ['甲' => 10],
+];
+$history = XmuSeasonSummary::personHistory($seasons, $profiles, 10);
+if (array_column($history['events'], 'key') !== ['icpcE', 'ccpcB', 'icpcF']
+    || array_keys($history['profiles']) !== ['star', 'ranked', 'previous'] || $history['profiles']['star']['丙'] !== 20
+    || $history['sites'] !== 3 || $history['teamCount'] !== 3 || !$history['showMembers']
+    || $history['awards'] !== ['打星' => 1, '未获奖' => 2] || $history['events'][0]['teams'][0] !== $star
+    || $history['events'][1]['teams'][0]['schoolRankSpan'] !== 1) {
+    throw new RuntimeException('个人详情须按账号保留异名归属与队友，仅汇总本人的参赛队次。');
+}
+$other = XmuSeasonSummary::personHistory($seasons, $profiles, 30);
+$none = XmuSeasonSummary::personHistory($seasons, $profiles, 999);
+if ($other['awards'] !== ['银牌' => 1, '铜牌' => 1] || $none['events'] || $none['profiles']
+    || $none['showMembers'] || $none['teamCount'] || $none['sites'] || $none['awards']) {
+    throw new RuntimeException('同名选手的奖牌不能混计，未关联选手应无记录。');
+}
+$table = XmuSeasonSummary::table([['teams' => [$another, $official, $star, $official]] + $event]);
+if (array_column($table['events'][0]['teams'], 'schoolRankSpan') !== [2, 1]) {
+    throw new RuntimeException('校排只能合并相邻正式队，打星队独立显示预计名次。');
+}
 echo "获奖名单汇总检查通过。\n";

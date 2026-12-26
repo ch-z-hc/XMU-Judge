@@ -15,8 +15,48 @@ final class XmuSeasonSummary
         ];
     }
 
-    /** 个人资料展示正式参赛成绩，后台奖项归属与奖牌数仍只计算金银铜。 */
-    public static function profileEntries(array $seasons): array
+    public static function table(array $events): array
+    {
+        // 只合并相邻正式队的校排。打星队各占一格，赛站和奖牌线仍由全站共用。
+        foreach ($events as $i => $event) {
+            $first = null;
+            foreach ($event['teams'] as $j => $team) {
+                if ($team['award'] === '打星') {
+                    $first = null;
+                    continue;
+                }
+                $first ??= $j;
+                $events[$i]['teams'][$first]['schoolRankSpan'] = $j - $first + 1;
+            }
+        }
+        return ['events' => $events, ...self::totals($events)];
+    }
+
+    /** 按账号归属而非姓名筛选，保留原站次、队友和奖牌线。 */
+    public static function personHistory(array $seasons, array $profiles, int $teamId): array
+    {
+        $events = $linked = [];
+        foreach ($seasons as $season) {
+            foreach (array_reverse($season) as $event) {
+                $teams = [];
+                foreach ($event['teams'] as $team) {
+                    $anchor = $team['anchor'];
+                    if (in_array($teamId, $profiles[$anchor] ?? [], true)) {
+                        $teams[] = $team;
+                        $linked[$anchor] = $profiles[$anchor];
+                    }
+                }
+                if ($teams) {
+                    $event['teams'] = $teams;
+                    $events[] = $event;
+                }
+            }
+        }
+        return ['profiles' => $linked, ...self::table($events)];
+    }
+
+    /** 资料弹窗仅展示正式成绩，历届参赛记录还包含打星队伍。 */
+    public static function profileEntries(array $seasons, bool $includeStarred = false): array
     {
         $entries = [];
         foreach ($seasons as $events) {
@@ -27,10 +67,13 @@ final class XmuSeasonSummary
                 foreach ($event['teams'] as $team) {
                     $award = $team['award'] ?? null;
                     $rank = $team['rank'] ?? null;
-                    $unawarded = $award === '未获奖' && is_int($rank) && $rank > 0
-                        && !empty($event['lines'][2]) && ($team['participated'] ?? true)
-                        && !in_array($team['status'] ?? null, ['缺席', '未参赛', '未参加'], true);
-                    if (empty($team['members']) || (!$unawarded && !in_array($award, ['金牌', '银牌', '铜牌'], true))) {
+                    $official = is_int($rank) && $rank > 0 && (
+                        in_array($award, ['金牌', '银牌', '铜牌'], true)
+                        || ($award === '未获奖' && !empty($event['lines'][2]))
+                    );
+                    if (empty($team['members']) || !($team['participated'] ?? true)
+                        || in_array($team['status'] ?? null, ['缺席', '未参赛', '未参加', '待定', '未公布'], true)
+                        || (!$official && !($includeStarred && $award === '打星'))) {
                         continue;
                     }
                     $entries[$team['anchor']] = [
