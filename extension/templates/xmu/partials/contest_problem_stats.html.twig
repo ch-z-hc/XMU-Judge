@@ -1,17 +1,19 @@
-{# 保留 DOMjudge 开启公开统计时的分时图，封榜区间只显示提交数。 #}
-<details class="xmu-stats">
-    <summary aria-label="Statistics for problem {{ problem.shortname }}"><i class="fas fa-chart-bar" aria-hidden="true"></i></summary>
+{# 沿用 DOMjudge 题卡的两行分时图，虚拟赛按回放进度判断封榜。 #}
+<div class="mt-3">
     {% for verdict in ['correct', 'incorrect'] %}
         {% set peak = verdict == 'correct' ? stats.maxBucketSizeCorrect : stats.maxBucketSizeIncorrect %}
-        <div class="problem-stats d-flex">
+        <div class="problem-stats d-flex justify-content-center">
             {% for stat in stats.problems[id][verdict] %}
                 {% set frozen = stat.frozen ?? (not contest.freezeData.showFinal and contest.freezetime and stat.end.timestamp >= contest.freezetime) %}
                 {% set scale = frozen ? max(1, stats.maxBucketSizeCorrect, stats.maxBucketSizeIncorrect) : max(1, peak) %}
                 {% set level = (stat.count / scale * 9)|round(0, 'ceil') %}
-                <span class="problem-stats-item {{ frozen ? 'frozen' : verdict }}-{{ level }}"
-                      data-bs-toggle="tooltip"
-                      title="From {{ stat.start.timestamp|printtime(null, contest) }} to {{ stat.end.timestamp|printtime(null, contest) }}, {{ stat.count }} {{ frozen ? '' : verdict ~ ' ' }}{{ stat.count == 1 ? 'submission' : 'submissions' }}{{ frozen ? ' during freeze' }}"></span>
+                {% set noun = stat.count == 1 ? 'submission' : 'submissions' %}
+                {% set label = frozen ? noun ~ ' in freeze' : verdict ~ ' ' ~ noun %}
+                <div class="problem-stats-item {{ frozen ? 'frozen' : verdict }}-{{ level }}"
+                     data-bs-toggle="tooltip" data-bs-placement="top" data-bs-html="true"
+                     title="Between {{ stat.start.timestamp|printtime(null, contest) }} and {{ stat.end.timestamp|printtime(null, contest) }}:<br/>{{ stat.count }} {{ label }}"></div>
             {% endfor %}
         </div>
     {% endfor %}
-</details>
+</div>
+<div><br/></div>

@@ -133,23 +133,6 @@
 .xmu-after-time { display: inline-flex; align-items: baseline; gap: .4rem; font-variant-numeric: tabular-nums; }
 .xmu-after-time small { font-size: .8em; color: #6c757d; }
 .xmu-submissions .xmu-subject { margin-left: .4rem; }
-.xmu-stats { margin: .5rem 0 .75rem; text-align: center; }
-.xmu-stats summary {
-    display: inline-flex;
-    align-items: center;
-    gap: .35rem;
-    padding: .2rem .55rem;
-    font-size: .82rem;
-    color: #6c757d;
-    border-radius: .25rem;
-    cursor: pointer;
-    list-style: none;
-    transition: color .15s ease, background-color .15s ease;
-}
-.xmu-stats summary::-webkit-details-marker { display: none; }
-.xmu-stats summary:hover { color: #0d6efd; background: #f1f5f9; }
-.xmu-stats summary:focus-visible { outline: 2px solid #0d6efd; outline-offset: 2px; }
-.xmu-stats[open] summary { margin-bottom: .4rem; color: #0d6efd; }
 .problem-list .card { transition: border-color .15s ease, box-shadow .15s ease; }
 .problem-list .card:hover { border-color: #adb5bd; box-shadow: 0 2px 8px rgba(0, 0, 0, .05); }
 .problem-list .card-subtitle { font-variant-numeric: tabular-nums; }

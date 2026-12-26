@@ -39,11 +39,11 @@ def check_virtual(page, root):
     assert cards.evaluate_all("""items => items.every(card =>
         card.querySelector('h2.card-title .problem-badge') && card.querySelector('h3.card-subtitle') &&
         card.querySelector('.text-center .xmu-problem-files'))""")
-    stats = cards.locator('details.xmu-stats').first
+    assert not cards.locator('details.xmu-stats, .fa-chart-bar').count()
+    stats = cards.locator('.problem-stats')
     if stats.count():
-        stats.locator('summary').press('Enter')
-        assert stats.locator('.problem-stats-item').first.is_visible()
-        stats.locator('summary').press('Enter')
+        assert stats.count() == 2 * cards.count()
+        assert stats.first.locator('.problem-stats-item').first.is_visible()
     initial = clock.inner_text()
     page.wait_for_function("old => document.querySelector('#timeleft').innerText !== old", arg=initial)
 
@@ -51,6 +51,14 @@ def check_virtual(page, root):
     for width, height, cols in [(1440, 900, 3), (768, 768, 2), (568, 260, 1), (320, 640, 1)]:
         page.set_viewport_size({'width': width, 'height': height})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), width
+        # 原版统计直接居中显示，上游每个格子右侧留 3 px 间距。
+        assert stats.evaluate_all("""rows => rows.every(row => {
+            const box = row.getBoundingClientRect();
+            const first = row.firstElementChild.getBoundingClientRect();
+            const last = row.lastElementChild.getBoundingClientRect();
+            return first.width > 0 && first.height > 0 &&
+                Math.abs((first.left - box.left) - (box.right - last.right)) <= 4;
+        })"""), width
         columns = cards.evaluate_all("""items => items.filter(el =>
             el.getBoundingClientRect().top === items[0].getBoundingClientRect().top).length""")
         assert columns == min(cards.count(), cols), width
