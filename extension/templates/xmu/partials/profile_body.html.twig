@@ -1,4 +1,5 @@
 {% if state.category == 'xmu-solo' %}
+    {% import 'xmu/partials/person_fields.html.twig' as fields %}
     <form id="xmu-person-form" class="ui form" method="post" action="{{ path('xmu_personal') }}" data-xmu-person>
         <div class="xmu-profile-fields">
             <div>
@@ -8,22 +9,22 @@
             </div>
             <div>
                 <label class="form-label" for="xmu-gender">性别</label>
-                <select name="gender" id="xmu-gender" class="form-select" required>
-                    <option value="">请选择</option>
-                    {% for gender in genders %}
-                        <option {{ personal.gender|default('') == gender ? 'selected' }}>{{ gender }}</option>
-                    {% endfor %}
-                </select>
+                {{ fields.gender(personal.gender|default(''), genders, 'xmu-gender', 'form-select') }}
             </div>
             <div>
                 <label class="form-label" for="xmu-student">学号</label>
                 <input class="form-control" id="xmu-student" name="student_number" required maxlength="32"
                        value="{{ personal.student_number|default('') }}" autocomplete="off">
             </div>
+            {% if personal.grade is defined %}
             <div>
+                <label class="form-label" for="xmu-grade">入学年份</label>
+                {{ fields.grade(personal.grade|default(''), 'xmu-grade', 'form-control') }}
+            </div>
+            {% endif %}
+            <div{% if personal.grade is defined %} class="xmu-field-wide"{% endif %}>
                 <label class="form-label" for="xmu-college">学院</label>
-                <input class="form-control" id="xmu-college" name="college" required maxlength="100"
-                       value="{{ personal.college|default('') }}" autocomplete="off">
+                {{ fields.college(personal.college|default(''), 'xmu-college', 'form-control') }}
             </div>
         </div>
         <input type="hidden" name="_token" value="{{ csrf_token('xmu_person_' ~ state.userId) }}">

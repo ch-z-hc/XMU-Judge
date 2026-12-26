@@ -73,6 +73,26 @@
 .xmu-pick-search [role=status] { color: #637589; }
 .xmu-pick-search [role=option] { cursor: pointer; }
 .xmu-pick-search [role=option]:is(:hover, [aria-selected]) { background: #eef5fb; color: #155e9a; }
+:is(.xmu-registration, #xmu-person-form) .xmu-pick-search input[role=combobox] { padding-right: 2.6rem; }
+:is(.xmu-registration, #xmu-person-form) .xmu-pick-search button {
+    position: absolute;
+    inset: 1px 1px 1px auto;
+    width: 2.5rem;
+    background: none;
+    border: 0;
+    color: #536270;
+    cursor: pointer;
+}
+:is(.xmu-registration, #xmu-person-form) .xmu-pick-search button::after {
+    content: '';
+    display: inline-block;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    width: .5rem;
+    height: .5rem;
+    transform: translateY(-.15rem) rotate(45deg);
+}
+:is(.xmu-registration, #xmu-person-form) .xmu-pick-search [role=listbox].above { top: auto; bottom: calc(100% + .25rem); }
 .xmu-problem-picker ol {
     counter-reset: problem;
     list-style: none;

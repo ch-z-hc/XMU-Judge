@@ -3,37 +3,42 @@
 {% set custom = images[team.teamid] is defined %}
 <form class="xmu-profile-header" method="post" action="{{ path('xmu_profile') }}" enctype="multipart/form-data"
       data-xmu-image data-max-bytes="{{ maxImageBytes }}">
-    <div class="xmu-profile-identity">
-        {% if editable %}
-            <div class="dropdown xmu-profile-avatar">
+    <div class="xmu-profile-editor">
+        <div class="xmu-profile-identity">
+            {% if editable %}
                 <button type="button" class="xmu-profile-photo" aria-label="{{ custom ? '编辑榜单图片' : '更换榜单图片' }}"
-                        {% if custom %}data-bs-toggle="dropdown" data-bs-offset="0,7" aria-expanded="false"{% else %}data-pick-image{% endif %}>
+                        {% if custom %}aria-controls="xmu-photo-actions" aria-expanded="false"{% else %}data-pick-image{% endif %}>
                     <img src="{{ images[team.teamid]|default(asset('images/xmu-avatar.svg')) }}" width="64" height="48" alt="">
                     <i class="fas fa-camera" aria-hidden="true"></i>
                 </button>
-                {% if custom %}
-                    <div class="dropdown-menu">
-                        <button type="button" class="dropdown-item" data-pick-image>更换榜单图片</button>
-                        <button type="submit" class="dropdown-item" name="remove" value="1">恢复默认</button>
-                    </div>
-                {% endif %}
+            {% endif %}
+            <h1 id="xmu-profile-name" class="modal-title">
+                {% include 'xmu/partials/profile_account.html.twig' with {xmuImages: images, hideAvatar: editable} %}
+            </h1>
+        </div>
+        {% if editable and custom %}
+            <div id="xmu-photo-actions" class="xmu-photo-actions" hidden>
+                <button type="button" data-pick-image aria-label="更换榜单图片">更换图片</button>
+                <button type="submit" name="remove" value="1" aria-label="恢复默认榜单图片">恢复默认</button>
             </div>
         {% endif %}
-        <h1 id="xmu-profile-name" class="modal-title">
-            {% include 'xmu/partials/profile_account.html.twig' with {xmuImages: images, hideAvatar: editable} %}
-        </h1>
+        {% if editable %}
+            <input type="hidden" name="_token" value="{{ csrf_token('xmu_image_' ~ team.teamid) }}">
+            <label class="xmu-profile-file">
+                <noscript>更换榜单图片</noscript>
+                <input type="file" name="image" class="visually-hidden" tabindex="-1" accept="image/jpeg,image/png,image/webp">
+            </label>
+            <button type="submit" class="btn btn-sm btn-primary" data-save hidden>保存图片</button>
+            <noscript>
+                <button type="submit" class="btn btn-sm btn-primary">保存图片</button>
+                {% if custom %}<button type="submit" class="btn btn-sm btn-link" name="remove" value="1">恢复默认</button>{% endif %}
+            </noscript>
+        {% endif %}
     </div>
-    {% if editable %}
-        <input type="hidden" name="_token" value="{{ csrf_token('xmu_image_' ~ team.teamid) }}">
-        <label class="xmu-profile-file">
-            <noscript>更换榜单图片</noscript>
-            <input type="file" name="image" class="visually-hidden" tabindex="-1" accept="image/jpeg,image/png,image/webp">
-        </label>
-        <button type="submit" class="btn btn-sm btn-primary" data-save hidden>保存图片</button>
-        <noscript>
-            <button type="submit" class="btn btn-sm btn-primary">保存图片</button>
-            {% if custom %}<button type="submit" class="btn btn-sm btn-link" name="remove" value="1">恢复默认</button>{% endif %}
-        </noscript>
-        <div class="text-danger small" role="alert"></div>
+    {% if state.category == 'xmu-solo' and is_granted('IS_AUTHENTICATED_FULLY')
+        and app.user.roleList == ['team'] and not is_granted('IS_IMPERSONATOR') %}
+        <a class="xmu-profile-email" href="{{ path('xmu_change_email') }}" target="_blank" rel="noopener"
+           title="在新标签页修改邮箱">修改邮箱</a>
     {% endif %}
+    {% if editable %}<div class="text-danger small" role="alert"></div>{% endif %}
 </form>

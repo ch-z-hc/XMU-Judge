@@ -201,6 +201,11 @@ def check(browser, root, folder, legacy):
     p.goto(root + '/team/profile')
     assert p.input_value('[name=grade]') == values['grade']
     assert p.input_value('[name=college]') == values['college']
+    assert p.locator('main a[href="/account/email"]').inner_text() == '修改邮箱'
+    assert p.locator('#xmu-gender option:not([hidden])').all_text_contents() == ['男', '女', '其他']
+    p.click('#xmu-grade')
+    assert p.locator('#xmu-grade-options [role=option]').all_text_contents() == years
+    p.locator('#xmu-grade').press('Escape')
     p.goto(root + '/contests')
     p.reload()
     assert p.url == root + '/contests'
@@ -210,6 +215,8 @@ def check(browser, root, folder, legacy):
     empty_teams(owner, root)
     team = tab()
     team.goto(root + '/register/team')
+    assert team.url == root + '/login'
+    team.goto(root + '/login?team=1')
     reveal(team)
     team.fill('#username', address)
     team.fill('#inputPassword', password)
@@ -256,7 +263,16 @@ def check(browser, root, folder, legacy):
     login(changed, root, address, other)
 
     updated = 'solo' + secrets.token_hex(5) + '+test@stu.xmu.edu.cn'
-    changed.goto(root + '/account/email')
+    assert not changed.locator('.xmu-account a[href="/account/email"]').count()
+    changed.locator('.xmu-account summary').click()
+    changed.locator('#menuDefault a[href="/team/profile"]').click()
+    profile = changed.locator('#xmu-profile-dialog')
+    profile.locator('[name=college]').fill('未保存的学院')
+    with changed.expect_popup() as popup:
+        profile.get_by_role('link', name='修改邮箱').click()
+    assert profile.locator('[name=college]').input_value() == '未保存的学院'
+    changed = popup.value
+    changed.wait_for_url(root + '/account/email')
     assert address.lower() not in changed.inner_text('main').lower()
     layout(changed)
     for secret, status in [(password, 422), (other, 200)]:

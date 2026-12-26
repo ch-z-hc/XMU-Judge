@@ -230,10 +230,7 @@
                     </summary>
                     <div class="menu">
                         {% if member %}
-                            <a class="item{{ route == 'xmu_profile' ? ' active' }}" href="{{ path('xmu_profile') }}"{% if route == 'xmu_profile' %} aria-current="page"{% endif %} data-ajax-modal aria-haspopup="dialog"><i class="edit icon"></i>修改资料</a>
-                        {% endif %}
-                        {% if identity and identity.category == 'xmu-solo' and app.user.roleList == ['team'] and not is_granted('IS_IMPERSONATOR') %}
-                            <a class="item{{ route == 'xmu_change_email' ? ' active' }}" href="{{ path('xmu_change_email') }}"{% if route == 'xmu_change_email' %} aria-current="page"{% endif %}><i class="mail icon" aria-hidden="true"></i>修改邮箱</a>
+                            <a class="item{{ route in ['xmu_profile', 'xmu_change_email'] ? ' active' }}" href="{{ path('xmu_profile') }}"{% if route == 'xmu_profile' %} aria-current="page"{% endif %} data-ajax-modal aria-haspopup="dialog"><i class="edit icon"></i>修改资料</a>
                         {% endif %}
                         <a class="item{{ route == 'xmu_sessions' ? ' active' }}" href="{{ path('xmu_sessions') }}"{% if route == 'xmu_sessions' %} aria-current="page"{% endif %}><i class="desktop icon" aria-hidden="true"></i>登录管理</a>
                         {% if juryArea %}

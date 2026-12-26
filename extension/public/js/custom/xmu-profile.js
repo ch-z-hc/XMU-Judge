@@ -1,12 +1,33 @@
 (() => {
+    const setActions = (trigger, expanded) => {
+        trigger.setAttribute('aria-expanded', String(expanded));
+        trigger.form.querySelector('.xmu-photo-actions').hidden = !expanded;
+    };
     document.addEventListener('click', event => {
-        const button = event.target.closest('[data-xmu-image] [data-pick-image]');
-        if (!button) return;
-        const trigger = button.form.querySelector('.xmu-profile-photo');
-        bootstrap.Dropdown.getInstance(trigger)?.hide();
-        trigger.focus({preventScroll: true});
-        button.form.elements.image.click();
+        const trigger = event.target.closest('.xmu-profile-photo[aria-expanded]');
+        if (trigger) {
+            setActions(trigger, trigger.getAttribute('aria-expanded') !== 'true');
+            trigger.focus({preventScroll: true});
+            return;
+        }
+        const picker = event.target.closest('[data-xmu-image] [data-pick-image]');
+        const open = document.querySelector('.xmu-profile-photo[aria-expanded=true]');
+        if (open && (picker || !event.target.closest('.xmu-photo-actions'))) setActions(open, false);
+        if (picker) {
+            picker.form.querySelector('.xmu-profile-photo').focus({preventScroll: true});
+            picker.form.elements.image.click();
+        }
     });
+
+    // 先收起头像操作，保留当前资料弹窗。
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        const trigger = event.target.closest('[data-xmu-image]')?.querySelector('.xmu-profile-photo[aria-expanded=true]');
+        if (!trigger) return;
+        event.stopPropagation();
+        setActions(trigger, false);
+        trigger.focus({preventScroll: true});
+    }, true);
 
     document.addEventListener('change', event => {
         const input = event.target;

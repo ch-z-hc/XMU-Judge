@@ -9,6 +9,7 @@
     {% include 'xmu/navigation.html.twig' with {activeContest: null, teamView: false} %}
 {% endblock %}
 {% block body %}
+{% import 'xmu/partials/person_fields.html.twig' as fields %}
 <main class="ui main container xmu-registration{{ team and not captain ? ' xmu-compact' }}">
   <div class="padding">
     <div class="ui segment">
@@ -92,12 +93,7 @@
               </div>
               <div class="field">
                 <label for="gender">性别</label>
-                <select id="gender" name="gender" required>
-                  <option value="" hidden></option>
-                  {% for gender in genders %}
-                    <option{% if values.gender|default('') == gender %} selected{% endif %}>{{ gender }}</option>
-                  {% endfor %}
-                </select>
+                {{ fields.gender(values.gender|default(''), genders) }}
               </div>
             </div>
             <div class="registration-row registration-pair">
@@ -107,44 +103,12 @@
               </div>
               <div class="field">
                 <label for="grade">入学年份</label>
-                <div class="xmu-pick-search">
-                  <input id="grade" name="grade" list="grade-options" required inputmode="numeric" pattern="[0-9]{4}"
-                         maxlength="4" value="{{ values.grade|default('') }}" autocomplete="off">
-                  <datalist id="grade-options">
-                    {% set today = date('now', 'Asia/Shanghai') %}
-                    {% set latestYear = today.format('Y') - (today.format('n') < 6 ? 1 : 0) %}
-                    {% for year in latestYear >= 2018 ? latestYear..2018 : [] %}
-                      <option value="{{ year }}"></option>
-                    {% endfor %}
-                  </datalist>
-                </div>
+                {{ fields.grade(values.grade|default('')) }}
               </div>
             </div>
-            {% set colleges = [
-              '信息学院', '电子科学与技术学院', '集成电路学院', '人工智能学院', '智能制造学院',
-              '航空航天学院', '材料学院', '建筑与土木工程学院', '能源学院', '卓越工程师学院',
-              '柔性电子（未来技术）研究院', '超精密智能加工与测量技术研究院', '海空无人装备研究院',
-              '数学科学学院', '物理科学与技术学院', '化学化工学院', '生命科学学院', '医学院',
-              '药学院', '公共卫生学院', '生物医药前沿交叉学院', '海洋与地球学院', '环境与生态学院',
-              '海洋与海岸带发展研究院', '中国语言文学系', '历史与文化遗产学院', '哲学系',
-              '新闻传播学院', '外文学院', '艺术学院', '创意与创新学院', '电影学院',
-              '国际中文教育学院', '国际学院', '经济学院', '王亚南经济研究院', '邹至庄经济研究院',
-              '管理学院', '财务管理与会计研究院', '法学院', '知识产权研究院', '公共事务学院',
-              '公共政策研究院', '社会与人类学院', '国际关系学院', '南洋研究院', '马克思主义学院',
-              '教育研究院', '台湾研究院', '体育教学部', '继续教育学院', '南强书院',
-              '马来西亚分校'
-            ] %}
             <div class="field">
               <label for="college">学院</label>
-              <div class="xmu-pick-search">
-                <input id="college" name="college" list="college-options" required maxlength="100"
-                       value="{{ values.college|default('') }}" autocomplete="off">
-                <datalist id="college-options">
-                  {% for name in colleges %}
-                    <option value="{{ name }}"></option>
-                  {% endfor %}
-                </datalist>
-              </div>
+              {{ fields.college(values.college|default('')) }}
             </div>
           {% endif %}
           <button class="ui fluid primary button" type="submit">{{ team ? '创建队伍' : '注册' }}</button>

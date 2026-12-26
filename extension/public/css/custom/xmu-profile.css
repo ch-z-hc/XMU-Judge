@@ -27,6 +27,7 @@
     padding: 1rem var(--profile-pad);
     border-color: #dde5ec;
 }
+#xmu-profile-dialog .modal-header .btn-close { align-self: flex-start; margin-top: .5rem; }
 #xmu-profile-dialog .modal-title { min-width: 0; }
 #xmu-profile-dialog .modal-body {
     overflow-y: auto;
@@ -51,15 +52,15 @@
     min-width: 0;
 }
 .xmu-profile-header { flex: 1; flex-wrap: wrap; gap: .45rem 1rem; }
-.xmu-profile-identity { gap: .85rem; }
+.xmu-profile-editor { display: flex; flex: 1; align-items: center; min-width: 0; flex-wrap: wrap; gap: .5rem 1rem; }
+.xmu-profile-identity { gap: .85rem; max-width: 100%; }
 .xmu-profile-identity .modal-title { min-width: 0; margin: 0; }
 .xmu-profile-account { gap: .7rem; overflow-wrap: anywhere; color: #607487; font: 400 .92rem/1.45 var(--xmu-font); }
 .xmu-profile-account img, .xmu-profile-photo img { flex: none; width: 4rem; height: 3rem; object-fit: contain; border-radius: .3rem; }
 .xmu-profile-account strong { display: block; font: 700 1.2rem/1.4 var(--xmu-font); color: #1d3550; }
 .xmu-profile-file { display: contents; }
-.xmu-profile-header [data-save] { margin-left: auto; }
-.xmu-profile-avatar { flex: none; }
 .xmu-profile-photo {
+    flex: none;
     position: relative;
     display: block;
     border: 0;
@@ -82,20 +83,24 @@
     color: #fff;
     font-size: .76rem;
 }
-.xmu-profile-photo:is(:hover, :focus-visible, .show) i { background: #1464a4; }
-.xmu-profile-avatar .dropdown-menu {
-    --bs-dropdown-min-width: 9rem;
-    --bs-dropdown-border-color: #d8e1ea;
-    --bs-dropdown-link-color: #1d3550;
-    --bs-dropdown-link-hover-bg: #f1f5f9;
-    padding: .25rem;
-    box-shadow: 0 2px 8px #22384e1f;
+.xmu-profile-photo:is(:hover, :focus-visible, [aria-expanded=true]) i { background: #1464a4; }
+.xmu-photo-actions:not([hidden]) { display: flex; }
+.xmu-photo-actions button {
+    background: #fff;
+    border: 1px solid #ced8e1;
+    color: #364d64;
+    font: 500 .92rem/1.35 var(--xmu-font);
+    padding: .5rem .7rem;
+    white-space: nowrap;
 }
-.xmu-profile-avatar .dropdown-item { min-height: 2.5rem; border-radius: .2rem; padding-inline: .8rem; font-size: .95rem; }
+.xmu-photo-actions button:first-child { border-radius: .3rem 0 0 .3rem; }
+.xmu-photo-actions button:last-child { border-radius: 0 .3rem .3rem 0; margin-left: -1px; }
+.xmu-photo-actions button:hover { background: #f1f5f9; }
+.xmu-profile-email { align-self: flex-start; padding-block: .8rem; white-space: nowrap; }
 @media (pointer: coarse) {
-    .xmu-profile-photo, .xmu-profile-avatar .dropdown-item { min-height: 44px; }
+    .xmu-profile-photo, .xmu-photo-actions button { min-height: 44px; }
 }
-.xmu-profile-photo:focus-visible, .xmu-profile-avatar .dropdown-item:focus-visible,
+.xmu-profile-photo:focus-visible, .xmu-photo-actions button:focus-visible, .xmu-profile-email:focus-visible,
 .xmu-profile-awards a:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
 .xmu-profile-header [role="alert"] { flex-basis: 100%; }
 :is(.xmu-profile-header, #xmu-person-form) [role="alert"]:empty { display: none; }
@@ -208,6 +213,8 @@
 @media (max-width: 575.98px) {
     #xmu-profile-dialog { --bs-modal-margin: .75rem; }
     #xmu-profile-dialog .modal-header { gap: 1rem; }
+    .xmu-profile-header[data-xmu-image] { column-gap: .7rem; }
+    .xmu-profile-identity { gap: .6rem; }
     .xmu-profile-fields { gap: .85rem; }
     .xmu-profile-awards a { grid-template-columns: 7.7rem 4rem minmax(0, 1fr); column-gap: .6rem; }
     .xmu-profile-year { grid-column: 1 / -1; margin-bottom: .35rem; }
