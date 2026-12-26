@@ -32,7 +32,7 @@ final class XmuPracticeSubmitController extends AbstractController
         $user = $this->getUser();
         $state = $request->attributes->get('xmu');
         if (!$user instanceof User || empty($state['canSubmit']) || !$user->getEnabled()
-            || !$user->getTeam()?->getEnabled() || $user->getTeam()->getCategory() !== $contest->getTeamCategories()->first()) {
+            || !$user->getTeam()?->getEnabled() || !$this->practice->matchesCategory($contest, $user->getTeam())) {
             throw $this->createAccessDeniedException('请确认登录账号与比赛组别一致，个人账号需先完善资料。');
         }
         if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY')

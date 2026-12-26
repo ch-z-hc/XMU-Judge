@@ -31,7 +31,7 @@ final class XmuPracticeController extends AbstractController
         $state = $request->attributes->get('xmu');
         $user = $this->getUser();
         if (!$state || !$user instanceof User || !$user->getEnabled() || !$user->getTeam()?->getEnabled()
-            || $user->getTeam()->getCategory() !== $contest->getTeamCategories()->first()) {
+            || !$this->practice->matchesCategory($contest, $user->getTeam())) {
             return null;
         }
         return $user->getTeamId();

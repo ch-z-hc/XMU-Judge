@@ -732,4 +732,100 @@ try {
 } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
 }
 
+// 归档题单由真实的用户状态和 Twig 渲染。队伍与比赛可分别加载同一个组别。
+$baseView = '{% block content %}{% endblock %}';
+$views = new \Twig\Environment(new \Twig\Loader\ChainLoader([
+    new \Twig\Loader\ArrayLoader(['team/base.html.twig' => $baseView, 'public/base.html.twig' => $baseView]),
+    new \Twig\Loader\FilesystemLoader($webapp . '/templates'),
+]));
+foreach (['path', 'asset'] as $fn) {
+    $views->addFunction(new \Twig\TwigFunction($fn, static fn($s) => '/' . $s));
+}
+$views->addFunction(new \Twig\TwigFunction('is_granted', static fn(array $ctx, string $role) =>
+    in_array(strtolower(substr($role, 5)), $ctx['app']['user']?->getRoleList() ?? [], true), ['needs_context' => true]));
+foreach (['printtime', 'printSize', 'problemBadge', 'xmu_contest_label'] as $filter) {
+    $views->addFilter(new \Twig\TwigFilter($filter, static fn() => 'test'));
+}
+$kernel = new class implements HttpKernelInterface {
+    public function handle(Request $request, int $type = self::MAIN_REQUEST, bool $catch = true): Response
+    {
+        return new Response();
+    }
+};
+$db->insert('xmu_person', ['userid' => 600, 'student_number' => 'test600', 'college' => '测试学院',
+    'full_name' => '测试选手', 'gender' => '其他']);
+$db->insert('xmu_roster', ['teamid' => 90, 'seat' => 1, 'userid' => 600]);
+$formRef = new ReflectionClass(\App\Controller\XmuPracticeSubmitController::class);
+$formCtrl = $formRef->newInstanceWithoutConstructor();
+$formRef->getProperty('practice')->setValue($formCtrl, $practice);
+$formRef->getProperty('registration')->setValue($formCtrl, $registration);
+$checkArchive = static function (
+    array $roles, ?string $category, string $group, bool $submit, ?string $prompt = null, int $uid = 600
+) use ($practiceCtrl, $practiceCtrlRef, $mockContainer, $setUserId, $makeUser, $em, $kernel, $views, $formCtrl): void {
+    $newCategory = static function (string $group): \App\Entity\TeamCategory {
+        $category = (new \App\Entity\TeamCategory())->setExternalid($group);
+        (new ReflectionProperty($category, 'categoryid'))->setValue($category, $group === 'xmu-solo' ? 1 : 2);
+        return $category;
+    };
+    $user = null;
+    if ($roles) {
+        $user = new class($roles) extends User {
+            public function __construct(private array $testRoles) { parent::__construct(); }
+            public function getRoleList(): array { return $this->testRoles; }
+        };
+        $setUserId($user, $uid);
+        if ($category) {
+            $team = $makeUser(60, 't60')->getTeam();
+            $user->setTeam($team->setCategory($newCategory($category)));
+        }
+    }
+    $contest = (new \App\Entity\Contest())->addTeamCategory($newCategory($group));
+    $request = Request::create('/practice/4');
+    $request->attributes->set('_route', 'xmu_after_view');
+    $unused = [];
+    $container = $mockContainer(array_map(static fn($r) => 'ROLE_' . strtoupper($r), $roles), $user, $unused);
+    $practiceCtrl->setContainer($container);
+    $identity = new \App\EventListener\XmuIdentity($em, $container->get('security.token_storage'));
+    $identity->activate(new ControllerArgumentsEvent($kernel, static fn() => null, [], $request, HttpKernelInterface::MAIN_REQUEST));
+    $state = $request->attributes->get('xmu');
+    $teamId = $practiceCtrlRef->getMethod('teamId')->invoke($practiceCtrl, $contest, $request);
+    $html = $views->render('xmu/practice.html.twig', [
+        'app' => ['user' => $user, 'request' => $request], 'tab' => 'upsolve', 'teamId' => $teamId, 'state' => $state,
+        'event' => ['cid' => 4, 'teamCategories' => $contest->getTeamCategories(), 'allowSubmit' => true,
+            'freezeData' => ['started' => true, 'stopped' => true]],
+        'problems' => [['probid' => 11, 'allowJudge' => true, 'problem' => ['name' => '测试题', 'attachments' => []]]],
+    ]);
+    $label = implode(',', $roles) . " $category / $group";
+    expect(str_contains($html, '测试题') && str_contains($html, 'href="/xmu_after_form"') === $submit,
+        "归档题卡或补题权限异常 $label");
+    // 归档赛 4 为个人赛。使用不存在的题号，获准后才检查题目，不创建提交。
+    if ($group === 'xmu-solo') {
+        $formCtrl->setContainer($container);
+        $request = Request::create('/team/practice/4/submit/999');
+        $request->attributes->add(['_route' => 'xmu_after_form', 'xmu' => $state]);
+        try {
+            $formCtrl->submit($request, 4, 999);
+            throw new RuntimeException('不存在的题目不应打开补题表单');
+        } catch (NotFoundHttpException) {
+            expect($submit, "未获准的身份通过了补题授权 $label");
+        } catch (AccessDeniedException) {
+            expect(!$submit, "个人组别匹配却不能补题 $label");
+        }
+    }
+    foreach (['登录后补题', '完善资料后补题', '请使用个人账号补题', '请使用队伍账号补题'] as $text) {
+        expect(str_contains($html, $text) === ($text === $prompt), "归档页提示异常 $label $text");
+    }
+};
+$checkArchive([], null, 'xmu-solo', false, '登录后补题');
+$checkArchive(['team'], 'xmu-solo', 'xmu-solo', true);
+$checkArchive(['team', 'balloon'], 'xmu-solo', 'xmu-solo', true);
+$checkArchive(['team'], 'xmu-team', 'xmu-team', true);
+$checkArchive(['team'], 'xmu-solo', 'xmu-solo', false, '完善资料后补题', 601);
+$checkArchive(['team'], 'xmu-team', 'xmu-solo', false, '请使用个人账号补题');
+$checkArchive(['team'], 'xmu-solo', 'xmu-team', false, '请使用队伍账号补题');
+$checkArchive(['admin'], null, 'xmu-solo', false);
+foreach (['jury', 'admin', 'judgehost'] as $role) {
+    $checkArchive(['team', $role], 'xmu-solo', 'xmu-solo', false);
+}
+
 echo "提交记录隔离、历史同号提交与测试点权限检查全部通过。\n";

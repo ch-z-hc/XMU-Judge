@@ -94,6 +94,15 @@ final class XmuPractice
         return $this->submissionMetaByApiId($id)['teamid'] ?? null;
     }
 
+    // 同一组别可能在不同查询中被重新加载，按站内唯一组别标识匹配。
+    public function matchesCategory(Contest $contest, ?Team $team): bool
+    {
+        $category = $team?->getCategory()?->getExternalid();
+        $groups = $contest->getTeamCategories();
+        return in_array($category, ['xmu-solo', 'xmu-team'], true)
+            && $groups->count() === 1 && $groups->first()->getExternalid() === $category;
+    }
+
     // 已停用的历史赛仍可训练，未公开、已禁用或未解冻的比赛不开放。
     public function available(Contest $contest): bool
     {

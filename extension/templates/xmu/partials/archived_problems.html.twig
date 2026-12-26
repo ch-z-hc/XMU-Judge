@@ -1,11 +1,13 @@
-{% if not canSend|default(false) %}
+{% set division = (event.teamCategories|first).externalid %}
+{% set mismatched = state.category|default(null) in ['xmu-solo', 'xmu-team'] and state.category != division %}
+{% if not canSend|default(false) and (not app.user or (teamId and state.needsProfile|default(false)) or mismatched) %}
   <div class="container mt-3 text-center">
     {% if not app.user %}
       <a href="{{ path('login', {resume:event.cid, section:'upsolve'}) }}">登录后补题</a>
     {% elseif teamId and state.needsProfile|default(false) %}
       <a href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">完善资料后补题</a>
     {% else %}
-      请使用{{ (event.teamCategories|first).externalid == 'xmu-team' ? '队伍' : '个人' }}账号补题。
+      请使用{{ division == 'xmu-team' ? '队伍' : '个人' }}账号补题。
     {% endif %}
   </div>
 {% endif %}

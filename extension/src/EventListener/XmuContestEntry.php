@@ -66,7 +66,7 @@ final class XmuContestEntry
             if (!isset($options[$cid])) {
                 $archived = $this->dj->getContest($cid);
                 if ($archived && $this->practice->available($archived) &&
-                    ($public || $archived->getTeamCategories()->first() === $user->getTeam()->getCategory())) {
+                    ($public || $this->practice->matchesCategory($archived, $user->getTeam()))) {
                     $this->redirect($event, $this->urls->generate('xmu_after_view', ['cid' => $cid, 'tab' => $page]));
                     return;
                 }
