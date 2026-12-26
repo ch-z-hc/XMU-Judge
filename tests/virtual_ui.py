@@ -24,15 +24,31 @@ def start_virtual(page, root, cid):
     dialog = page.locator(f'#virtual-confirm-{cid}')
     assert trigger.is_visible() and not dialog.is_visible()
     trigger.press('Enter')
-    assert dialog.is_visible() and dialog.get_by_role('button', name='取消').evaluate('e => e === document.activeElement')
+    assert dialog.is_visible() and dialog.locator('h2').evaluate('e => e === document.activeElement')
+    assert dialog.get_by_role('heading', name=re.compile('^开始虚拟参赛')).is_visible()
+    assert dialog.locator('dt').all_inner_texts() == ['赛制', '时长']
+    assert dialog.locator('dd').first.inner_text() == 'ICPC'
+    assert re.fullmatch(r'\d+:[0-5]\d(?::[0-5]\d)?', dialog.locator('dd').last.inner_text())
+    page.keyboard.press('Enter')
+    assert dialog.is_visible()
     page.keyboard.press('Escape')
     assert not dialog.is_visible() and trigger.evaluate('e => e === document.activeElement')
+    # 矮屏上入口和弹出的「开始」可能重叠，模拟落在同一坐标的第二下。
+    assert trigger.evaluate('''button => {
+        const init = {bubbles: true, cancelable: true, clientX: 200, clientY: 210, detail: 1};
+        button.dispatchEvent(new MouseEvent('click', init));
+        const dialog = document.getElementById(button.getAttribute('commandfor'));
+        const start = dialog.querySelector('button[name=confirm]');
+        return dialog.open && !start.dispatchEvent(new MouseEvent('click', {...init, detail: 2}));
+    }''')
+    page.mouse.click(5, 5)
+    assert not dialog.is_visible()
     trigger.click()
-    dialog.get_by_role('button', name='取消').click()
+    dialog.get_by_role('button', name='取消').press('Enter')
     assert not dialog.is_visible() and page.request.get(root + path + '/setup').url == root + '/contests'
     trigger.click()
     with page.expect_response(root + path + '/start') as response:
-        dialog.get_by_role('button', name='确认开始').press('Enter')
+        dialog.get_by_role('button', name='开始', exact=True).press('Enter')
     assert response.value.status == 303
     page.wait_for_url(root + path)
     page.locator('.problem-list .card').first.wait_for()

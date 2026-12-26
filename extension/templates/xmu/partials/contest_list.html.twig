@@ -146,15 +146,21 @@
                 <button type="button" class="xmu-virtual-open" aria-haspopup="dialog"
                         commandfor="virtual-confirm-{{ id }}" command="show-modal"
                         aria-label="虚拟参赛，{{ contestTitle }}">虚拟参赛</button>
-                <dialog id="virtual-confirm-{{ id }}" class="xmu-virtual-confirm" dismissedby="any"
-                        aria-labelledby="virtual-title-{{ id }}" aria-describedby="virtual-duration-{{ id }}">
+                <dialog id="virtual-confirm-{{ id }}" class="xmu-virtual-confirm" closedby="any"
+                        aria-labelledby="virtual-title-{{ id }}" aria-describedby="virtual-info-{{ id }}">
                   <form method="post" action="{{ path('xmu_virtual_start', {cid: id}) }}" class="xmu-virtual-start-form">
                     <input type="hidden" name="_token" value="{{ csrf_token('virtual-start-' ~ id) }}">
-                    <h2 id="virtual-title-{{ id }}">{{ contestTitle }}</h2>
-                    <p id="virtual-duration-{{ id }}">虚拟参赛时长{% if hours %} {{ hours }} 小时{% endif %}{% if minutes %} {{ minutes }} 分钟{% endif %}{% if seconds % 60 %} {{ seconds % 60 }} 秒{% endif %}，确认后立即计时。</p>
-                    <div class="xmu-page-actions">
-                      <button type="submit" formmethod="dialog" class="ui small basic button" autofocus>取消</button>
-                      <button type="submit" name="confirm" value="1" class="ui small primary button">确认开始</button>
+                    <h2 id="virtual-title-{{ id }}" tabindex="-1" autofocus>开始虚拟参赛<span class="visually-hidden">，{{ contestTitle }}</span></h2>
+                    <div class="xmu-virtual-body">
+                      <div id="virtual-info-{{ id }}">
+                        <dl>
+                          <div><dt>赛制</dt><dd>ICPC</dd></div>
+                          <div><dt>时长</dt><dd>{{ '%d:%02d'|format(hours, minutes) }}{% if seconds % 60 %}{{ ':%02d'|format(seconds % 60) }}{% endif %}</dd></div>
+                        </dl>
+                        <p>点击下方按钮立即开始您的虚拟参赛。</p>
+                      </div>
+                      <button type="submit" name="confirm" value="1" class="xmu-virtual-start">开始</button>
+                      <button type="submit" formmethod="dialog" class="visually-hidden-focusable xmu-virtual-cancel">取消</button>
                     </div>
                   </form>
                 </dialog>

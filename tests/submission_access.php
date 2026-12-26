@@ -863,6 +863,13 @@ $checkArchive = static function (
             '未完善资料的个人账号必须先核对参赛身份');
         expect(str_contains($start, 'formmethod="dialog"') && str_contains($start, 'name="confirm" value="1"'),
             '开赛应有取消和确认按钮');
+        foreach ([18000 => '5:00', 18600 => '5:10', 63 => '0:01:03', 90000 => '25:00'] as $duration => $time) {
+            $available['entries'][4]['contest']['starttime'] = 3600;
+            $available['entries'][4]['contest']['endtime'] = 3600 + $duration;
+            $dialog = $views->render('xmu/partials/contest_list.html.twig', $available);
+            expect(str_contains($dialog, '<dd>ICPC</dd>') && str_contains($dialog, "<dd>$time</dd>"),
+                "虚拟参赛确认框应按实际时长显示 $time");
+        }
     }
     foreach ([['hasLiveContest' => true], ['virtualConflicts' => [4 => XmuContestRegistration::CONFLICT]]] as $block) {
         $blocked = $views->render('xmu/partials/contest_list.html.twig', $available + $block);

@@ -57,25 +57,63 @@
 .xmu-virtual-open:hover { text-decoration: underline; }
 .xmu-virtual-open:focus-visible { outline: 2px solid #1979bd; outline-offset: 1px; }
 .xmu-virtual-confirm {
+    --vp-blue: #0072ed;
     box-sizing: border-box;
-    width: min(27rem, 100% - 2rem);
+    width: min(25rem, 100% - 2rem);
     max-height: calc(100% - 2rem);
     margin: auto;
-    padding: 1.45rem;
-    border: 1px solid #dde5ec;
-    border-radius: .45rem;
-    color: #162f4a;
+    padding: 0;
+    border: 1px solid var(--vp-blue);
+    border-radius: .3rem;
+    color: #13283f;
     background: #fff;
-    box-shadow: 0 .8rem 2.5rem #10283e24;
     text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
+    font-size: 1rem;
+    line-height: 1.5;
 }
-.xmu-virtual-confirm::backdrop { background: #10283e55; }
+.xmu-virtual-confirm::backdrop { background: #10283e40; }
 .xmu-virtual-start-form { margin: 0; }
-.xmu-virtual-confirm h2 { margin: 0; font-size: 1.16rem; line-height: 1.5; }
-.xmu-virtual-confirm p { margin: .65rem 0 1.4rem; color: #526477; line-height: 1.6; }
-.xmu-virtual-confirm .xmu-page-actions { justify-content: flex-end; }
+.xmu-virtual-confirm h2 {
+    margin: 0;
+    padding: .75rem 1.25rem;
+    color: #fff;
+    background: var(--vp-blue);
+    font: inherit;
+    font-weight: 700;
+}
+.xmu-virtual-body { padding: 1.25rem; }
+.xmu-virtual-confirm dl { display: flex; gap: 1.5rem; margin: 0; }
+.xmu-virtual-confirm dt { color: #5c6876; font-size: .8rem; font-weight: 400; }
+.xmu-virtual-confirm dd { margin: 0; font-family: system-ui, sans-serif; font-weight: 500; }
+.xmu-virtual-confirm p { margin: 1.5rem 0 1rem; color: #415165; line-height: inherit; }
+.xmu-virtual-start {
+    display: block;
+    width: 100%;
+    min-height: 3rem;
+    border: 1px solid transparent;
+    border-radius: .3rem;
+    color: #fff;
+    background: var(--vp-blue);
+    font: inherit;
+    font-size: 1.2rem;
+    cursor: pointer;
+}
+@media (pointer: coarse) {
+    .xmu-virtual-start { min-height: 44px; }
+}
+.xmu-virtual-start:is(:hover, :active) { background: #0064d2; }
+.xmu-virtual-start:focus-visible { outline: 2px solid #004a9d; outline-offset: 2px; }
+.xmu-virtual-cancel:focus {
+    position: absolute;
+    top: .45rem;
+    right: .65rem;
+    border: 1px solid;
+    border-radius: .25rem;
+    color: #fff;
+    background: var(--vp-blue);
+}
 
 .xmu-contest-conflict {
     max-width: 12rem;

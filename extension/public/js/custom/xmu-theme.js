@@ -389,10 +389,24 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         const contestRoot = document.querySelector('.xmu-contests');
-        if (contestRoot && !('commandForElement' in HTMLButtonElement.prototype)) {
+        if (contestRoot) {
+            let opening;
             contestRoot.addEventListener('click', event => {
                 const trigger = event.target.closest('.xmu-virtual-open');
-                if (trigger) document.getElementById(trigger.getAttribute('commandfor')).showModal();
+                if (trigger) {
+                    opening = {x: event.clientX, y: event.clientY, time: event.timeStamp};
+                    if (!('commandForElement' in trigger)) {
+                        document.getElementById(trigger.getAttribute('commandfor')).showModal();
+                    }
+                } else if (event.target.matches('.xmu-virtual-start') && opening && event.detail > 0 &&
+                    event.timeStamp - opening.time < 400 &&
+                    Math.hypot(event.clientX - opening.x, event.clientY - opening.y) < 20) {
+                    // 矮屏上「开始」可能正好盖住入口，连点同一位置不能视为确认。
+                    event.preventDefault();
+                } else if (event.target.matches('dialog.xmu-virtual-confirm') && !('closedBy' in event.target)) {
+                    // 旧浏览器不支持点击遮罩关闭，弹窗内部全部由表单覆盖。
+                    event.target.close();
+                }
             });
         }
         const divisions = contestRoot?.querySelectorAll('[data-xmu-filter]');
