@@ -1,4 +1,7 @@
 {% set params = {team:{teamId:id}, user:{userId:id}, language:{langId:id}}[kind] %}
+{% if kind != 'language' %}
+  <div class="xjury-crumb"><a href="{{ path('jury_users') }}">← 人员管理</a></div>
+{% endif %}
 <header class="xjury-person-header">
   <h1>{% if kind != 'language' %}<small class="xjury-kind">{{ kind == 'team' ? '参赛者' : '登录账号' }} #{{ id }}</small> {% endif %}{{ name }}</h1>
   <div class="button-row">

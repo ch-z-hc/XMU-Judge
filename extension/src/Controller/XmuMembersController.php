@@ -21,7 +21,9 @@ final class XmuMembersController extends AbstractController
     public function members(Request $request, Connection $db): Response
     {
         $teamId = $request->query->getInt('teamId');
-        if ($request->isMethod('POST')) {
+        if (!$teamId && $request->isMethod('GET') && $request->query->get('view') === 'players') {
+            $response = $this->redirectToRoute('jury_users', ['division' => 'xmu-solo']);
+        } elseif ($request->isMethod('POST')) {
             if (!$teamId || !$this->isCsrfTokenValid('xmu_members_' . $teamId, $request->request->get('_token'))) {
                 throw $this->createAccessDeniedException();
             }

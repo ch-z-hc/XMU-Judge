@@ -403,7 +403,6 @@ body:has(> .xmu-loj-header) .ui.main.container.xjury-page { margin-top: 12px; }
 }
 @media (max-width: 767.98px) {
     .xjury-roster-filters { width: 100%; gap: .75rem; }
-    .xjury-roster-tools:has(.xmu-segmented) .xjury-roster-filters { order: 1; }
     .xjury-roster-filters .ui.search { flex: 1; }
     .xjury-roster thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
     .xjury-roster tbody { display: block; border-top: var(--jury-rule); }
@@ -2029,3 +2028,8 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-verify #comment { flex: 1 1 12rem; min-width: 0; max-width: 30rem; }
 .xjury-content:has(.xjury-submission-head) .output_text { max-width: 100%; overflow-x: auto; }
 .xjury-content:has(.xjury-submission-head) .card-header .xjury-submission-actions { margin-top: .6rem; }
+
+.xjury-list-header ~ .table-wrapper table.xjury-people { width: 100%; }
+.xjury-list-header ~ .table-wrapper .xjury-people td.xjury-name { min-width: 6rem; }
+.xjury-list-header ~ .table-wrapper .xjury-people td.xjury-info { min-width: 6rem; }
+.xjury-people-add > summary.btn { min-height: 38px; }

@@ -1,0 +1,169 @@
+{% extends 'jury/base.html.twig' %}
+{% import 'jury/jury_macros.twig' as macros %}
+
+{% block title %}人员管理{% endblock %}
+{% block extrahead %}
+    {{ parent() }}
+    {{ macros.table_extrahead() }}
+{% endblock %}
+
+{% block content %}
+    {% set admin = is_granted('ROLE_ADMIN') %}
+    {% set solo = app.request.query.get('division') == 'xmu-solo' %}
+    {% set roles = {admin:'管理员', jury:'评委', team:'参赛者', balloon:'气球发放员', clarification_rw:'答疑员',
+        judgehost:'评测机', api_source_reader:'源码读取', api_reader:'API 读取', api_writer:'API 写入'} %}
+    {% set groups = {'xmu-solo':'个人组', 'xmu-team':'团队组', system:'系统', 'self-registered':'自行注册'} %}
+    {% set extra = ['组别', '名称', '登录状态'] %}
+    {% if admin %}{% set extra = extra|merge(['年级', '性别', '所在队伍']) %}{% endif %}
+    {% set extra = extra|merge(['邮箱', '账号外部 ID', '上次登录 IP']) %}
+    {% if table_fields.ip_address is defined %}{% set extra = extra|merge(['自动登录 IP']) %}{% endif %}
+    {% set extra = extra|merge(['参赛者 ID', '参赛者外部 ID', '编号', '座位', '参赛数', '通过 / 提交']) %}
+
+    {% include 'xmu/partials/jury_list.html.twig' %}
+    <div class="table-wrapper table-responsive d-block">
+        <table class="data-table table table-sm table-striped xjury-people" data-jury-table aria-label="人员管理">
+            <thead>
+              <tr>
+                {% if admin %}
+                    <th scope="col" class="no-sort"><label class="xjury-select"><input type="checkbox" class="select-all" aria-label="全选当前列表"></label></th>
+                {% endif %}
+                <th scope="col" class="account">账号</th>
+                {% if admin %}
+                    <th scope="col">姓名</th>
+                    <th scope="col">学号</th>
+                    <th scope="col">学院</th>
+                {% endif %}
+                <th scope="col">选手或队伍</th>
+                <th scope="col">角色</th>
+                {% for title in extra %}<th scope="col" class="xjury-extra">{{ title }}</th>{% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+            {% for row in xmu_jury_people(users, current_contests) %}
+                {% set team = row.team %}
+                {% set division = team.division|default('') %}
+                {% if not solo or division == 'xmu-solo' %}
+                    {% set group = groups[division]|default(team.category|default('—')) %}
+                    {% set data = row.user.data|default({}) %}
+                    {% set username = data.username.value|default('') %}
+                    {% set person = row.person %}
+                    {% if person and path('jury_user', {userId:person.userid}) != row.user.link %}
+                        {% set person = null %}
+                    {% endif %}
+                    {% set role = data.user_roles.value|default('') %}
+                    {% set names = role ? role|split(', ')|map(r => roles[r]|default(r))|join('、') : '—' %}
+                    <tr class="{{ row.user.cssclass|default('') }}{{ team and not team.enabled ? ' disabled' }}">
+                        {% if admin %}
+                            {% set canUser = person and data.checkbox.value|default('') %}
+                            {% set canTeam = team and not team.locked %}
+                            <td>
+                              {% if canUser or canTeam %}
+                                <label class="xjury-select">
+                                    <input type="checkbox" aria-label="选择 {{ username ?: team.name }}"
+                                        {% if canUser %} data-user-id="{{ person.userid }}"{% endif %}
+                                        {% if canTeam %} data-team-id="{{ row.teamId }}"{% endif %}>
+                                </label>
+                              {% endif %}
+                            </td>
+                        {% endif %}
+                        <td class="xjury-name" data-search="{{ username }}" data-order="{{ username }}">
+                            {% if row.user %}
+                                <a class="showlink" href="{{ row.user.link }}">{{ username }}</a>
+                            {% elseif admin %}
+                                <a class="showlink" href="{{ path('jury_user_add', {team:row.teamId}) }}">添加账号</a>
+                            {% else %}—{% endif %}
+                        </td>
+                        {% if admin %}
+                            <td class="text-nowrap">{{ person.full_name|default('—') }}</td>
+                            <td class="text-nowrap" data-order="s{{ person.student_number|default('') }}">{{ person.student_number|default('—') }}</td>
+                            <td class="xjury-info">{{ person.college|default('—') }}</td>
+                        {% endif %}
+                        <td class="xjury-info" data-order="{{ team.name|default('') }}" data-search="{{ team.name|default('') }} {{ group }} {{ team.category|default('') }} {{ division }}">
+                            {% if team %}
+                                <a class="showlink" href="{{ path('jury_team', {teamId:row.teamId}) }}">{{ team.name == username and group != '—' ? group : team.name }}</a>
+                                {% if admin and division == 'xmu-team' %}
+                                    <a class="showlink text-nowrap ms-1" href="{{ path('xmu_members', {teamId:row.teamId}) }}">绑定队员</a>
+                                {% endif %}
+                            {% else %}—{% endif %}
+                        </td>
+                        <td class="xjury-info" data-search="{{ names }} {{ role }}" data-order="{{ role }}">{{ names }}</td>
+                        <td>{{ group }}</td>
+                        <td class="xjury-info">{{ data.name.value|default('—') }}</td>
+                        <td title="{{ data.status.title|default('') }}">{{ not row.user ? '—' : (row.user.cssclass ? '已停用' : (data.status.value == 'ok' ? '有登录记录' : '从未登录')) }}</td>
+                        {% if admin %}
+                            <td>{{ person.grade|default('—') }}</td>
+                            <td>{{ person.gender|default('—') }}</td>
+                            <td class="xjury-info">
+                                {% for id, member in person.memberships|default([]) %}
+                                    <div><a class="showlink" href="{{ path('xmu_members', {teamId:id}) }}">{{ member.name }}</a> <small>{{ member.seat == 1 ? '队长' : '队员' }}</small></div>
+                                {% else %}
+                                    {{ person.memberships is defined ? '未加入' : '—' }}
+                                {% endfor %}
+                            </td>
+                        {% endif %}
+                        <td>{{ data.email.value|default('—') }}</td>
+                        <td>{{ data.externalid.value|default('—') }}</td>
+                        <td>{{ data.last_ip_address.value|default('—') }}</td>
+                        {% if table_fields.ip_address is defined %}<td>{{ data.ip_address.value|default('—') }}</td>{% endif %}
+                        <td>{{ row.teamId|default('—') }}</td>
+                        <td>{{ team.externalid|default('—') }}</td>
+                        <td>{{ team.label|default('—') }}</td>
+                        <td>{{ team.location|default('—') }}</td>
+                        <td>{{ team.contests|default('—') }}</td>
+                        <td>{{ team ? (row.stats.solved|default(0)) ~ ' / ' ~ (row.stats.submissions|default(0)) : '—' }}</td>
+                    </tr>
+                {% endif %}
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <script>
+        {
+            const people = $('.xjury-people').DataTable({
+                paging: false, info: false, autoWidth: false,
+                layout: {topStart: null, topEnd: null, bottomStart: null, bottomEnd: null},
+                order: [[{{ admin ? 1 : 0 }}, 'asc']],
+                columnDefs: [
+                    {targets: 'no-sort', orderable: false, searchable: false},
+                    {targets: 'xjury-extra', visible: document.getElementById('xjury-columns').checked},
+                ],
+                language: {
+                    emptyTable: '暂无记录', zeroRecords: '没有匹配的记录',
+                    aria: {orderable: '，排序', orderableReverse: '，反向排序', orderableRemove: '，取消排序'},
+                },
+            });
+            {% if admin %}
+            const table = people.table().node();
+            const all = table.querySelector('.select-all');
+            function updateLink(kind, ids) {
+                const action = document.getElementById('delete-selected-' + kind);
+                action.hidden = !ids.size;
+                action.querySelector('span').textContent = '（' + ids.size + '）';
+                const query = new URLSearchParams();
+                ids.forEach(id => query.append('ids[]', id));
+                if (ids.size) action.href = action.dataset.url + '?' + query;
+                else action.removeAttribute('href');
+            }
+            function selectRows() {
+                const boxes = table.querySelectorAll('tbody input[type=checkbox]');
+                const checked = [...boxes].filter(box => box.checked);
+                all.disabled = !boxes.length;
+                all.checked = !!boxes.length && checked.length === boxes.length;
+                all.indeterminate = !!checked.length && !all.checked;
+                // 同一参赛者可能绑定多个账号。两个删除接口各自只接收对应类型的 ID。
+                updateLink('users', new Set(checked.map(box => box.dataset.userId).filter(Boolean)));
+                updateLink('teams', new Set(checked.map(box => box.dataset.teamId).filter(Boolean)));
+            }
+            table.addEventListener('change', event => {
+                if (event.target === all) table.querySelectorAll('tbody input').forEach(box => box.checked = all.checked);
+                selectRows();
+            });
+            people.on('draw', () => {
+                people.rows({search:'removed'}).nodes().to$().find('input:checked').prop('checked', false);
+                selectRows();
+            });
+            selectRows();
+            {% endif %}
+        }
+    </script>
+{% endblock %}

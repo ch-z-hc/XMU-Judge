@@ -2,9 +2,10 @@
 {% set onSubmissions = route starts with 'jury_submission' %}
 {% set onQuestions = route starts with 'jury_clarification' %}
 {% set onLive = onSubmissions or onQuestions or route == 'jury_scoreboard' %}
-{% set onPeople = (route starts with 'jury_team' and route not in ['jury_team_categories','jury_team_category','jury_team_category_add','jury_team_category_edit','jury_team_affiliations','jury_team_affiliation','jury_team_affiliation_add','jury_team_affiliation_edit'])
-    or (route starts with 'jury_user' and route != 'jury_generate_passwords')
-    or route in ['xmu_members', 'jury_xmu_awards'] %}
+{% set onDirectory = route starts with 'jury_user' or route in [
+    'jury_teams', 'jury_team', 'jury_team_add', 'jury_team_edit', 'jury_team_delete', 'jury_team_delete_multiple'
+] %}
+{% set onPeople = onDirectory or route in ['xmu_members', 'jury_xmu_awards'] %}
 {% set onMore = route == 'jury_scoreboard' or (jury and not (onContests or onQuestions or onPeople)) %}
 {% set needsContestScope = onLive or route in ['jury_balloons', 'jury_problemset', 'jury_judging_verifier'] or route starts with 'analysis_' %}
 
@@ -16,13 +17,20 @@
     {% if answers %}
       <a href="{{ path('jury_clarifications') }}"{% if onQuestions %} aria-current="{{ route == 'jury_clarifications' ? 'page' : 'location' }}"{% endif %}>答疑</a>
     {% endif %}
-    {% if jury %}
+    {% if jury and (admin or peopleItems is defined) %}
       <details class="ui dropdown xmu-action-menu xjury-people-menu{{ onPeople ? ' is-current' }}">
         <summary>人员<i class="dropdown icon" aria-hidden="true"></i></summary>
         <div class="menu xjury-more-panel">
-          {{ peopleItems }}
+          {% if peopleItems is defined %}
+            <a class="item{{ onDirectory ? ' active' }}" href="{{ path('jury_users') }}"{% if onDirectory %} aria-current="{{ route == 'jury_users' ? 'page' : 'location' }}"{% endif %}>人员管理</a>
+            {{ peopleItems }}
+          {% else %}
+            {% include 'xmu/partials/jury_section_head.html.twig' with {group: 'menu', onDirectory: onDirectory} only %}
+          {% endif %}
         </div>
       </details>
+    {% elseif jury %}
+      <a href="{{ path('jury_users') }}"{% if onDirectory %} aria-current="{{ route == 'jury_users' ? 'page' : 'location' }}"{% endif %}>人员管理</a>
     {% elseif balloon %}
       <a href="{{ path('jury_balloons') }}"{% if route == 'jury_balloons' %} aria-current="page"{% endif %}>气球发放</a>
     {% endif %}

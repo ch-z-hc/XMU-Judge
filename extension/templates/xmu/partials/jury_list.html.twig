@@ -2,7 +2,7 @@
     jury_contests: ['比赛', 'jury_contest_add', '新建比赛', 'contests', '导入比赛'],
     jury_problems: ['题目管理', 'jury_problem_add', '新建题目', 'problemarchive', '导入题包'],
     jury_teams: ['选手与队伍', 'jury_team_add', '添加参赛者', 'teams', '批量导入'],
-    jury_users: ['登录账号', 'jury_user_add', '新建账号'],
+    jury_users: ['人员管理'],
     jury_judgehosts: ['评测机'],
     jury_executables: ['评测脚本', 'jury_executable_add', '添加脚本'],
     jury_team_categories: ['参赛分组', 'jury_team_category_add', '添加分组'],
@@ -16,13 +16,35 @@
   <div class="xjury-list-top">
     <div class="xjury-list-filters">
       {% set searchLabel = '搜索' ~ page[0]|replace({'管理':''}) %}
+      {% if route == 'jury_users' %}
+        {% set searchLabel = admin ? '搜索账号、姓名、学号或学院' : '搜索账号或参赛者' %}
+        {% if solo %}
+          <a class="ui label" href="{{ path('jury_users') }}" aria-label="清除个人组筛选">个人组<i class="delete icon" aria-hidden="true"></i></a>
+        {% endif %}
+      {% endif %}
       {% include 'xmu/partials/list_search.html.twig' with {id:'xjury-search', label:searchLabel, placeholder:searchLabel} only %}
       <label class="form-switch xjury-columns">
         <input class="form-check-input" type="checkbox" role="switch" id="xjury-columns" autocomplete="off">
         全部列
       </label>
     </div>
-    {% if route == 'jury_judgehosts' and is_granted('ROLE_ADMIN') %}
+    {% if route == 'jury_users' and is_granted('ROLE_ADMIN') %}
+      <div class="xjury-list-actions">
+        <a hidden id="delete-selected-users" data-url="{{ path('jury_user_delete_multiple') }}" data-ajax-modal class="btn btn-sm btn-outline-danger">删除账号<span></span></a>
+        <a hidden id="delete-selected-teams" data-url="{{ path('jury_team_delete_multiple') }}" data-ajax-modal class="btn btn-sm btn-outline-danger">删除参赛者<span></span></a>
+        <details class="ui dropdown xmu-action-menu xjury-inline-menu xjury-people-add">
+          <summary class="btn btn-outline-secondary">操作 <i class="dropdown icon" aria-hidden="true"></i></summary>
+          <div class="menu">
+            <a class="item" href="{{ path('jury_team_add') }}">添加参赛者</a>
+            <a class="item" href="{{ path('jury_user_add') }}">新建账号</a>
+            <a class="item" href="{{ path('jury_import_export', {_fragment:'teams'}) }}">批量导入</a>
+            <div class="divider"></div>
+            <a class="item xjury-danger-item" href="{{ path('jury_reset_login_status') }}"
+               onclick="return confirm('重置全部参赛账号的登录状态？')">重置参赛账号登录状态</a>
+          </div>
+        </details>
+      </div>
+    {% elseif route == 'jury_judgehosts' and is_granted('ROLE_ADMIN') %}
       <div class="xjury-list-actions">
         {% include 'xmu/partials/jury_host_actions.html.twig' with {all_checked_in_recently: all_checked_in_recently} only %}
       </div>

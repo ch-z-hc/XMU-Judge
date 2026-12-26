@@ -15,6 +15,18 @@ final class XmuLogin
         private readonly AuthorizationCheckerInterface $auth,
     ) {}
 
+    #[AsEventListener]
+    public function people(ControllerEvent $event): void
+    {
+        $request = $event->getRequest();
+        if ($event->isMainRequest() && $request->attributes->get('_route') === 'jury_teams' &&
+            $request->isMethod('GET') && $this->auth->isGranted('ROLE_JURY')) {
+            $event->setController(fn() => new RedirectResponse(
+                $this->urls->generate('jury_users', $request->query->all())
+            ));
+        }
+    }
+
     // 从比赛进入登录页时，表单与已有会话使用同一条站内路径。
     // 直接访问受限页面时不给表单指定目标，保留 Symfony 保存的原始地址。
     #[AsEventListener]
@@ -61,7 +73,7 @@ final class XmuLogin
         }
 
         // 后退和前进会复用旧的登录表单、用户菜单及 CSRF 令牌，普通的 must-revalidate 不能阻止历史回放。
-        if ($route === 'login' || $route === 'logout' ||
+        if (in_array($route, ['login', 'logout', 'jury_users', 'jury_teams'], true) ||
             (str_starts_with((string)$response->headers->get('Content-Type'), 'text/html') &&
             (str_starts_with($route, 'public_') || str_starts_with($route, 'team_') || str_starts_with($route, 'xmu_')))) {
             $response->setPrivate();

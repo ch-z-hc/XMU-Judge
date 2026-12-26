@@ -1,11 +1,12 @@
 {% set route = app.request.attributes.get('_route') %}
-{% set pages = {jury_teams:'选手与队伍', jury_users:'登录账号'} %}
+{% set pages = {jury_users:'人员管理'} %}
 {% if is_granted('ROLE_ADMIN') %}
   {% set pages = pages|merge({xmu_members:'绑定队员', jury_xmu_awards:'赛季奖项'}) %}
 {% endif %}
 {% if group == 'menu' %}
   {% for target, name in pages %}
-    <a class="item{{ route == target ? ' active' }}" href="{{ path(target) }}"{% if route == target %} aria-current="page"{% endif %}>{{ name }}</a>
+    {% set current = target == 'jury_users' ? onDirectory : route == target %}
+    <a class="item{{ current ? ' active' }}" href="{{ path(target) }}"{% if current %} aria-current="{{ route == target ? 'page' : 'location' }}"{% endif %}>{{ name }}</a>
   {% endfor %}
 {% else %}
   <h1 class="visually-hidden">{{ pages[route] }}</h1>

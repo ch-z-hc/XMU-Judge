@@ -4,7 +4,7 @@ namespace App\Twig;
 
 use App\Form\Extension\XmuContestChoiceExtension;
 use App\Form\Extension\XmuParticipationExtension;
-use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
@@ -61,7 +61,83 @@ final class XmuJuryExtension extends AbstractExtension
 
     public function getFunctions(): array
     {
-        return [new TwigFunction('xmu_jury_schedule', $this->schedule(...))];
+        return [
+            new TwigFunction('xmu_jury_schedule', $this->schedule(...)),
+            new TwigFunction('xmu_jury_people', $this->people(...)),
+        ];
+    }
+
+    /** 每个账号一行，尚未绑定账号的参赛者也单独保留。 */
+    public function people(array $users, array $contests): array
+    {
+        if (!$this->auth->isGranted('ROLE_JURY')) {
+            return [];
+        }
+
+        // 与 Team::isLocked() 一致，直接参赛和通过组别参赛都受锁定限制。
+        $teams = $this->db->fetchAllAssociativeIndexed(
+            'SELECT t.teamid, COALESCE(t.display_name, t.name) AS name, t.enabled, t.label,
+                    t.externalid, t.location, c.externalid AS division, c.name AS category,
+                    entries.locked, COALESCE(entries.total, 0)
+                        + (SELECT COUNT(*) FROM contest WHERE open_to_all_teams = 1) AS contests
+               FROM team t
+               LEFT JOIN team_category c ON c.categoryid = t.categoryid
+               LEFT JOIN (
+                   SELECT e.teamid, MAX(ct.is_locked) AS locked, COUNT(*) AS total
+                     FROM (
+                         SELECT teamid, cid FROM contestteam
+                         UNION
+                         SELECT t.teamid, cc.cid FROM team t
+                           JOIN contestteamcategory cc ON cc.categoryid = t.categoryid
+                     ) e JOIN contest ct ON ct.cid = e.cid
+                    GROUP BY e.teamid
+               ) entries ON entries.teamid = t.teamid'
+        );
+        $stats = $contests ? $this->db->fetchAllAssociativeIndexed(
+            "SELECT s.teamid, COUNT(DISTINCT s.submitid) AS submissions, COUNT(j.judgingid) AS solved
+               FROM submission s LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1 AND j.result = 'correct'
+              WHERE s.cid IN (?)
+              GROUP BY s.teamid",
+            [array_keys($contests)], [ArrayParameterType::INTEGER]
+        ) : [];
+
+        $profiles = $memberships = [];
+        if ($this->auth->isGranted('ROLE_ADMIN')) {
+            // 上游列表只提供原始唯一登录名。资料按 userid 关联并限于个人组，不能从队名或名单推断。
+            $profiles = $this->db->fetchAllAssociativeIndexed(
+                "SELECT u.username, u.userid, u.teamid, p.student_number, p.full_name, p.college, p.grade, p.gender
+                   FROM `user` u
+                   LEFT JOIN team t ON t.teamid = u.teamid
+                   LEFT JOIN team_category c ON c.categoryid = t.categoryid
+                   LEFT JOIN xmu_person p ON p.userid = u.userid AND c.externalid = 'xmu-solo'"
+            );
+            foreach ($this->db->iterateAssociative('SELECT userid, teamid, seat FROM xmu_roster ORDER BY teamid') as $seat) {
+                $id = $seat['teamid'];
+                if (($teams[$id]['division'] ?? null) === 'xmu-team') {
+                    $memberships[$seat['userid']][$id] = ['name' => $teams[$id]['name'], 'seat' => $seat['seat']];
+                }
+            }
+        }
+
+        $rows = $bound = [];
+        foreach ($users as $user) {
+            $data = $user['data'];
+            $id = ($data['teamid']['value'] ?? null)?->getTeamid();
+            $team = $teams[$id] ?? null;
+            $person = $profiles[$data['username']['value']] ?? null;
+            if ($person && $person['teamid'] !== $id) {
+                $person = null;
+            }
+            if ($person && ($team['division'] ?? null) === 'xmu-solo') {
+                $person['memberships'] = $memberships[$person['userid']] ?? [];
+            }
+            $rows[] = ['user' => $user, 'teamId' => $id, 'team' => $team, 'person' => $person, 'stats' => $stats[$id] ?? []];
+            $bound[$id] = true;
+        }
+        foreach (array_diff_key($teams, $bound) as $id => $team) {
+            $rows[] = ['user' => null, 'teamId' => $id, 'team' => $team, 'person' => null, 'stats' => $stats[$id] ?? []];
+        }
+        return $rows;
     }
 
     public function schedule(int $page = 1, int $perPage = 15, ?string $division = null): array

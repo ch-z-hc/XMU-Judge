@@ -4,7 +4,7 @@
 
 {% block content %}
 {% set roles = {1: '队长', 2: '队员一', 3: '队员二'} %}
-{% set directory = players and (teamId or not teams or app.request.query.get('view') == 'players') %}
+{% set directory = teamId and players %}
 <div class="xjury-roster">
     {% if teamId %}
         <div class="xjury-crumb"><a href="{{ path('xmu_members') }}">← 全部队伍</a></div>
@@ -32,12 +32,7 @@
 
     {% if directory or (teams and not teamId) %}
         <div class="xjury-roster-tools">
-            {% if not teamId and teams and players %}
-                <nav class="xmu-segmented" aria-label="名单">
-                    <a href="{{ path('xmu_members') }}"{% if not directory %} aria-current="page"{% endif %}>队伍</a>
-                    <a href="{{ path('xmu_members', {view: 'players'}) }}"{% if directory %} aria-current="page"{% endif %}>个人选手</a>
-                </nav>
-            {% elseif directory %}
+            {% if directory %}
                 <h2>个人选手</h2>
             {% endif %}
             <div class="xjury-roster-filters">

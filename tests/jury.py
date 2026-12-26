@@ -55,6 +55,15 @@ def check_members(page, root):
                 first_seat.set_checked(selected)
         else:
             assert roster.get_by_role('link', name='添加选手').is_visible()
+        if roster.get_by_role('table', name='个人选手').count():
+            extra = roster.locator('tbody [data-label="学院"]').first
+            toggle = roster.get_by_role('switch', name='全部列')
+            assert extra.is_hidden()
+            toggle.press('Space')
+            assert extra.is_visible()
+            check_widths()
+            toggle.press('Space')
+            assert extra.is_hidden()
         check_widths()
         roster.get_by_role('link', name='全部队伍').press('Enter')
         page.wait_for_url(url)
@@ -62,22 +71,11 @@ def check_members(page, root):
         assert roster.get_by_text('暂无队伍').is_visible()
         assert not roster.locator('table:not(:has(tbody tr))').count()
 
-    players = roster.get_by_role('link', name='个人选手')
-    if players.count():
-        players.press('Enter')
-        page.wait_for_url(url + '?view=players')
-    if roster.get_by_role('table', name='个人选手').count():
-        extra = roster.locator('tbody [data-label="学院"]').first
-        toggle = roster.get_by_role('switch', name='全部列')
-        assert extra.is_hidden()
-        toggle.press('Space')
-        assert extra.is_visible()
-        check_widths()
-        toggle.press('Space')
-        assert extra.is_hidden()
-        page.goto(url)
-    else:
-        assert not roster.get_by_role('switch').count()
+    assert not roster.get_by_role('link', name='个人选手').count()
+    page.goto(url + '?view=players')
+    page.wait_for_url(root + '/jury/users?division=xmu-solo')
+    assert page.title() == '人员管理'
+    page.goto(url)
 
 
 def check_awards(page, root):
@@ -128,6 +126,23 @@ def check_awards(page, root):
     page.set_viewport_size({'width': 390, 'height': 844})
 
 
+def check_people_selection(table):
+    # 仅核对链接，不提交删除。多账号共用一个参赛者时，参赛者 ID 必须去重。
+    for kind, field in [('users', 'userId'), ('teams', 'teamId')]:
+        assert table.evaluate("""(table, [kind, field]) => {
+            const ids = new Set([...table.querySelectorAll('tbody input:checked')]
+                .map(item => item.dataset[field]).filter(Boolean));
+            const button = document.querySelector('#delete-selected-' + kind);
+            if (!ids.size) return !button || !button.getClientRects().length;
+            if (!button?.getClientRects().length) return false;
+            const url = new URL(button.href);
+            const selected = url.searchParams.getAll('ids[]');
+            return url.pathname === '/jury/' + kind + '/delete-multiple' &&
+                selected.length === ids.size && new Set(selected).size === ids.size &&
+                selected.every(id => ids.has(id));
+        }""", [kind, field]), kind
+
+
 def check_list(page, path):
     search = page.locator('#xjury-search')
     columns = page.get_by_role('switch', name='全部列', exact=True)
@@ -135,7 +150,11 @@ def check_list(page, path):
     assert search.is_visible() and not page.locator('.table-wrapper .dt-search').count(), path
     assert page.locator('.xmu-list-search #xjury-search').count() == 1, path
     assert not search.get_attribute('placeholder').endswith(('…', '...')), path
-    if path == '/teams':
+    people = path == '/users'
+    if people:
+        assert tables.count() == 1
+        headers = tables.locator('thead th').all_inner_texts()
+        assert {'姓名', '学号', '学院'}.issubset(title.strip() for title in headers)
         assert not tables.locator('thead th', has_text='学校').count()
     if path == '/categories':
         assert not tables.locator('tbody tr[style*="background-color"]').count()
@@ -148,14 +167,20 @@ def check_list(page, path):
 
     # 窄屏只收起次要列。即使横向滚动完整的表格，搜索框仍留在原处。
     page.set_viewport_size({'width': 320, 'height': 820})
-    if path == '/teams':
-        for group, original in [('个人组', 'Individual'), ('团队组', 'Team')]:
-            match = tables.locator(f'.xjury-group[title="{original}"]').first
-            if match.count() and match.inner_text() == group:
-                for term in [original, group]:
-                    search.fill(term)
-                    assert match.is_visible(), term
+    if people:
+        for group in ['个人组', '团队组']:
+            match = tables.locator(f'tbody td[data-search*="{group}"]').first
+            if match.count():
+                search.fill(group)
+                assert match.is_visible(), group
                 search.fill('')
+        assert tables.locator('tbody input[type="checkbox"]').evaluate_all("""boxes => boxes.every(box => {
+            const row = box.closest('tr');
+            const {userId, teamId} = box.dataset;
+            return (userId || teamId) && box.labels.length &&
+                (!userId || row.querySelector('a[href="/jury/users/' + userId + '"]')) &&
+                (!teamId || row.querySelector('a[href="/jury/teams/' + teamId + '"]'));
+        })""")
     wide = tables.locator('thead .xjury-wide-field').first
     wide.wait_for(state='detached')
     search.press('Tab')
@@ -177,25 +202,34 @@ def check_list(page, path):
     assert not tables.locator('thead .xjury-extra, thead .xjury-wide-field').count(), path
 
     # 只变更本页的勾选状态，不触发删除或提交。
-    table = page.locator('[data-jury-table]:has(tbody input[name="ids[]"])').first
+    selector = 'tbody input[type="checkbox"]' if people else 'tbody input[name="ids[]"]'
+    table = tables.filter(has=page.locator(selector)).first
     remove = page.locator('#delete-selected-button')
     if table.count():
-        rows = table.locator('tbody input[name="ids[]"]')
+        rows = table.locator(selector)
         select_all = table.locator('.select-all')
         assert remove.is_hidden(), path
         rows.first.press('Space')
-        assert remove.is_visible() and '（1）' in remove.inner_text(), path
+        if people:
+            check_people_selection(table)
+        else:
+            assert remove.is_visible() and '（1）' in remove.inner_text(), path
         assert select_all.evaluate('box => box.indeterminate') == (rows.count() > 1), path
         select_all.check()
-        assert tables.locator('tbody input:checked[name="ids[]"]').count() == rows.count(), path
+        assert tables.locator(selector + ':checked').count() == rows.count(), path
+        if people:
+            check_people_selection(table)
 
     search.fill('xmu-no-such-record-5acbdb07')
     assert tables.locator('tbody .dt-empty').count() == tables.count(), path
     assert not tables.locator('.select-all:enabled').count() and remove.is_hidden(), path
     search.press('Escape')
-    assert not search.input_value() and not tables.locator('tbody input:checked[name="ids[]"]').count(), path
+    assert not search.input_value() and not tables.locator(selector + ':checked').count(), path
     page.set_viewport_size({'width': 1920, 'height': 1080})
-    wide.wait_for()
+    if people:
+        check_people_selection(tables)
+    else:
+        wide.wait_for()
 
 
 def check_contest_menu(page):
@@ -485,12 +519,14 @@ def check_import_export(page):
 
 
 def check_person(page, visit, kind):
-    visit('/' + kind)
-    href = page.locator('[data-jury-table] .xjury-name a[href]').evaluate_all(
+    visit('/users')
+    href = page.locator(f'[data-jury-table] a[href^="/jury/{kind}/"]').evaluate_all(
         "links => links.map(link => link.pathname).find(href => /\\/[0-9]+$/.test(href))")
     if not href:
         return
     visit(href.removeprefix('/jury'))
+    assert page.locator('.xjury-crumb a[href="/jury/users"]').inner_text().endswith('人员管理')
+    assert page.locator('.xjury-people-menu a[href="/jury/users"]').get_attribute('aria-current') == 'location'
     header = page.locator('.xjury-person-header')
     assert header.locator('a[href$="/edit"]').is_visible()
     heights = header.locator('.button-row .btn:visible').evaluate_all('items => items.map(el => el.offsetHeight)')
@@ -807,11 +843,19 @@ def check(page, root, username, password):
         assert page.evaluate('document.body.scrollWidth <= innerWidth'), width
         columns = nav.locator('section').evaluate_all('items => new Set(items.map(el => el.offsetLeft)).size')
         assert columns == (2 if width < 768 else 4), width
-    nav.get_by_role('link', name='登录账号').click()
+    assert not nav.locator('a[href="/jury/teams"]').count()
+    nav.get_by_role('link', name='人员管理', exact=True).click()
     page.wait_for_url(root + '/jury/users')
-    assert page.title() == '登录账号'
+    assert page.title() == '人员管理'
     assert entry.get_attribute('aria-current') == 'page'
-    heading = page.get_by_role('heading', level=1, name='登录账号', exact=True)
+    assert nav.locator('.xjury-people-menu a[href="/jury/users"]').get_attribute('aria-current') == 'page'
+    add = page.locator('details.xjury-people-add')
+    add.locator('summary').press('Enter')
+    assert add.get_by_role('link', name='添加参赛者').get_attribute('href').endswith('/jury/teams/add')
+    assert add.get_by_role('link', name='新建账号').get_attribute('href').endswith('/jury/users/add')
+    assert add.get_by_role('link', name='批量导入').get_attribute('href').endswith('#teams')
+    page.keyboard.press('Escape')
+    heading = page.get_by_role('heading', level=1, name='人员管理', exact=True)
     assert heading.evaluate("el => el.offsetWidth <= 1 && getComputedStyle(el).position === 'absolute'")
     assert nav.locator('.is-current summary').inner_text().strip() == '人员'
     assert nav.get_by_role('link', name='比赛', exact=True).is_visible()
@@ -845,9 +889,13 @@ def check(page, root, username, password):
         assert page.locator('.xjury-content h1').first.inner_text() == label
         assert page.title() == label
     nav.locator('.xjury-people-menu summary').click()
-    assert nav.get_by_role('link', name='登录账号').is_visible()
+    assert nav.get_by_role('link', name='人员管理').is_visible()
 
-    for path in ['/users', '/teams', '/problems', '/contests', '/categories']:
+    visit('/teams?division=xmu-solo')
+    assert page.url == root + '/jury/users?division=xmu-solo'
+    page.get_by_role('link', name='清除个人组筛选').click()
+    page.wait_for_url(root + '/jury/users')
+    for path in ['/users', '/problems', '/contests', '/categories']:
         visit(path)
         table = page.locator('.table-wrapper .data-table').first
         if not table.count():

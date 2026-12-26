@@ -37,8 +37,7 @@
     people: {
         label: '人员', short: '人员', active: people, visible: jury,
         links: [
-            ['jury_teams', '选手与队伍', 'users'],
-            ['jury_users', '登录账号', 'user'],
+            ['jury_users', '人员管理', 'users'],
             admin ? ['xmu_members', '绑定队员', 'linkify'] : ['jury_team_categories', '参赛分组', 'sitemap'],
             admin ? ['jury_generate_passwords', '参赛密码', 'key']
         ],
@@ -95,7 +94,7 @@
 
 {% if compact %}
   {% set peopleItems %}
-    {% for item in groups.people.links|merge(groups.people.more)|filter(item => item) %}
+    {% for item in groups.people.links|merge(groups.people.more)|filter(item => item and item[0] != 'jury_users') %}
       {{ _self.link(item, alerts, false, true) }}
     {% endfor %}
   {% endset %}
