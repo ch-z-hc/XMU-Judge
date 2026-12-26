@@ -12,7 +12,7 @@ irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex
 
 无需管理员权限。脚本自动校验压缩包与可执行文件的 SHA-256，安装到 `%LOCALAPPDATA%\XMU-Submit\bin`，并加入当前用户的 `PATH`，当前窗口立即可用。
 
-也可在[使用指南](https://xmuxcpc.cn/guide)查看下载链接，或手动下载 `xmu-submit-windows-x64.zip`，解压后双击 `install.cmd`。卸载时先执行 `submit logout`，再双击解压目录中的 `uninstall.cmd`（或执行 `submit --uninstall-user`）。
+更新时重新运行同一条安装命令。也可手动下载 [Windows 安装包](https://xmuxcpc.cn/tools/submit/xmu-submit-windows-x64.zip)，解压后双击 `install.cmd`。卸载时先执行 `submit logout`，再双击解压目录中的 `uninstall.cmd`（或执行 `submit --uninstall-user`）。
 
 ### macOS 与 Linux（终端）
 
@@ -51,7 +51,9 @@ curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh -s -- --uninstall
 
 示例中的 `18` 和 `17` 请替换成实际比赛编号。正式赛需要已报名且正在进行，VP 需要先在网页开始。拿到提交编号就想返回终端时加 `--no-wait`。网络中断后先查[评测记录](https://xmuxcpc.cn/submissions)，避免重复提交。
 
-程序根据扩展名识别 C、C++、Java 和 Python 3。`.cpp` 默认使用 `cpp`，加 `-l cpp23`（或 `--lang cpp23`）可为本次提交选择 GNU C++23，具体以题目和比赛开放的语言为准。其他语言也可用 `-l` / `--lang` 指定语言编号，入口可用 `--entry` 指定。源文件名用英文字母、数字、点、加减号和下划线，首字符用英文字母、数字或下划线。目录名可以包含中文，路径有空格时加双引号。
+题号只能指定一次。例如 `submit -p B main.cpp` 和 `submit b.cpp` 都提交 B 题。若已有绑定，先执行 `submit unbind` 才会自动识别当前场次。场次冲突时请先在网页核对，冲突解除后再提交。
+
+程序根据扩展名识别 C、C++、Java 和 Python 3。`.cpp` 默认使用 `cpp`，加 `-l cpp23`（或 `--lang cpp23`）可为本次提交选择 GNU C++23，具体以题目和比赛开放的语言为准。其他语言也可用 `-l` / `--lang` 指定语言编号，入口可用 `-e` / `--entry` 指定。源文件名用英文字母、数字、点、加减号和下划线，首字符用英文字母、数字或下划线。目录名可以包含中文，路径有空格时加双引号。
 
 登录会话空闲 30 分钟或满 6 小时后需要重新登录。Windows 使用当前用户的 DPAPI，macOS 使用系统钥匙串（Keychain），Linux 使用内核密钥环。无法安全保留会话时可直接执行带题号或场次的提交命令，登录仅对当次操作有效。共用系统账号时务必执行 `submit logout` 再离开。
 
@@ -64,6 +66,7 @@ py -3.13 -m venv ..\..\runtime\submit-build
 ..\..\runtime\submit-build\Scripts\python.exe -m pip install PyInstaller==6.22.3
 ..\..\runtime\submit-build\Scripts\python.exe -m unittest discover -s tests
 ..\..\runtime\submit-build\Scripts\python.exe packaging\build.py ..\..\runtime\submit-dist
+..\..\runtime\submit-build\Scripts\python.exe packaging\build.py --verify ..\..\runtime\submit-dist
 ```
 
-只发布生成的 `install.ps1`、`install.sh`、`SHA256SUMS.txt` 和两个压缩包。在 Linux/macOS 上也可运行 `python3 packaging/build.py --unix-only <输出目录>` 单独更新 `xmu-submit-unix.tar.gz`、`install.sh` 和 `SHA256SUMS.txt`（保留目录内已有的 Windows 发行包）。
+发布时将整个发行目录上传到站点外的空目录，在同一提交的 `cli/submit` 下执行 `python3 -B packaging/build.py --verify <待发布目录>`。通过后备份旧目录，整体切换 `/tools/submit/`，再从站点下载并核对 `SHA256SUMS.txt`、两份安装脚本及两份压缩包。Linux 和 macOS 可用 `python3 packaging/build.py --unix-only <空目录>` 构建本地测试包，单平台目录无法通过发布校验。

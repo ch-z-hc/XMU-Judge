@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'packaging'))
+import build
 import install
 
 
@@ -19,6 +20,8 @@ class InstallTest(unittest.TestCase):
         self.addCleanup(context.close)
         context.enter_context(contextlib.redirect_stdout(io.StringIO()))
         root = Path(context.enter_context(tempfile.TemporaryDirectory()))
+        self.home = root / 'home'
+        self.home.mkdir()
         self.directory = root / '机房 01' / 'bin'
         self.source = root / 'submit.exe'
         self.source.write_bytes(b'v1')
@@ -33,7 +36,7 @@ class InstallTest(unittest.TestCase):
         return self.path
 
     def setup(self, remove=False, windows=True):
-        install.setup(self.source, self.directory, remove, windows)
+        install.setup(self.source, self.directory, remove, windows, home=self.home)
 
     def test_update_uninstall(self):
         self.setup()
@@ -81,10 +84,38 @@ class InstallTest(unittest.TestCase):
         self.directory.mkdir(parents=True)
         other = self.directory / 'print'
         other.write_bytes(b'other')
+        rc = self.home / '.bashrc'
+        rc.write_text('# keep\n', encoding='utf-8')
         self.setup(windows=False)
+        self.assertIn(install.PATH_MARKER, rc.read_text(encoding='utf-8'))
         self.setup(remove=True, windows=False)
+        self.assertEqual(rc.read_text(encoding='utf-8'), '# keep\n')
         self.assertEqual(list(self.directory.iterdir()), [other])
         self.assertEqual(other.read_bytes(), b'other')
+
+    def test_reject_incomplete_and_mixed_releases(self):
+        folder = self.directory
+        build.build_unix_only(folder)
+        with self.assertRaises(SystemExit):
+            build.verify_release(folder)
+        _, core, readme, version = build.read_core()
+        build.windows_archive(folder, self.source, readme, version)
+        for name, data in build.installer_files(folder, core, version).items():
+            (folder / name).write_bytes(data)
+        build.verify_release(folder)
+        with self.assertRaises(SystemExit):
+            build.build_unix_only(folder)
+        build.verify_release(folder)
+        for name in ('install.ps1', 'install.sh', 'SHA256SUMS.txt'):
+            path = folder / name
+            before = path.read_bytes()
+            path.write_bytes(b'stale')
+            with self.assertRaises(SystemExit):
+                build.verify_release(folder)
+            path.write_bytes(before)
+        build.windows_archive(folder, self.source, readme, '1.0.0')
+        with self.assertRaisesRegex(SystemExit, 'Windows'):
+            build.verify_release(folder)
 
 
 if __name__ == '__main__':

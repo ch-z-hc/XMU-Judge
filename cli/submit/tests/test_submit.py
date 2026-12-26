@@ -159,7 +159,7 @@ class CliTest(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temp.name) / "本机 练习"
         cls.root.mkdir()
-        for filename in ("a.cpp", "A.cpp", "13.cpp", "A.java", "aa.cpp", "bad.exe"):
+        for filename in ("a.cpp", "A.cpp", "b.cpp", "main.cpp", "13.cpp", "A.java", "aa.cpp", "bad.exe"):
             (cls.root / filename).write_bytes(CODE)
 
     @classmethod
@@ -271,8 +271,35 @@ class CliTest(unittest.TestCase):
             (409, {"error": "conflict"}, "多个同时进行"),
         ]:
             self.server.responses["/team/current-contest"] = (json.dumps(payload), status)
-            self.assertIn(needle, self.cli("-p", "A", "a.cpp", code=1))
-        self.cli("-p", "A", "B", "a.cpp", code=1)
+            self.server.uploads.clear()
+            message = self.cli("-p", "A", "a.cpp", code=1)
+            self.assertIn(needle, message)
+            self.assertFalse(self.server.uploads)
+            if status == 409:
+                self.assertNotIn("--contest", message)
+                self.assertNotIn("--vp", message)
+
+    def test_reject_ambiguous_or_empty_problem_before_login(self):
+        for args in [("-p", "A", "B"), ("B", "--problem=A"), ("-p", "B", "-p", "A"),
+                     ("-pB", "--problem", "13"), ("--problem=B", "--problem=B"),
+                     ("-p", ""), ("--problem=",), ("--problem", " "), ("",)]:
+            with self.subTest(args=args):
+                self.assertIn("题号", self.cli(*args, "a.cpp", code=1))
+        self.assertFalse(self.server.calls)
+        self.prompt.assert_not_called()
+
+    def test_problem_b_with_explicit_and_inferred_letter(self):
+        self.server.responses["/team/problems?cid=18"] = (HEADER + card(False).replace(">A<", ">B<"),)
+        self.server.responses["/team/submit/13?cid=18&teamId=42"] = (LIVE_FORM.replace("A - ", "B - "),)
+        self.assertIn("Accepted", self.cli("-p", "B", "main.cpp"))
+        self.assertEqual(self.server.uploads[-1]["submit_problem[problem]"], b"13")
+        self.server.responses["/team/current-contest"] = (json.dumps({"mode": "vp", "cid": 17, "teamId": 42}),)
+        self.server.responses["/team/virtual/17"] = (card(True).replace(">A<", ">B<"),)
+        with patch(__name__ + ".VP_FORM", VP_FORM.replace("A. ", "B. ")):
+            self.assertIn("Wrong Answer", self.cli("b.cpp"))
+        self.assertEqual(self.server.uploads[-1]["problem_id"], b"13")
+        log = self.cli("--dry-run", "--practice", "-p", "13", "main.cpp", "-l", "cpp23")
+        self.assertIn("题库  13  main.cpp  cpp23", log)
 
     def test_bare_filename_auto_contest_vp_and_practice(self):
         # Bare numeric filename still targets practice without querying current-contest.
@@ -333,6 +360,8 @@ class CliTest(unittest.TestCase):
         self.assertFalse(self.server.uploads)
         self.cli("13", "A.java", "--no-wait")
         self.assertEqual(self.server.uploads[0]["entry_point"], b"A")
+        self.cli("--practice", "--problem=13", "A.java", "-e", "Main", "--no-wait")
+        self.assertEqual(self.server.uploads[-1]["entry_point"], b"Main")
         self.assertNotIn(("GET", "/team/p/13/submission/23?status_only=1"), self.server.calls)
 
     def test_unsafe_redirects_never_followed(self):
@@ -425,6 +454,7 @@ class StorageTest(unittest.TestCase):
             raise AssertionError(f"unexpected security args: {args}")
 
         with patch.object(sys, "platform", "darwin"), patch.object(os, "name", "posix"), \
+                patch.dict(os.environ, {"USER": "fixture"}), \
                 patch.object(submit.subprocess, "run", side_effect=fake_run):
             store = submit.Store()
             data = {"cookies": ["fixture-session"], "seen": 123}

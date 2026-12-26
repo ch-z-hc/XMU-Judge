@@ -23,7 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 SITE = "https://xmuxcpc.cn"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 SESSION_KEY = b"xmuoj-submit-v1"
 IDLE = 30 * 60
 LIFETIME = 6 * 3600
@@ -430,7 +430,7 @@ def resolve_current(client):
     if code == "switch_account":
         raise Error("当前正在进行的比赛属于你的另一个个人或队伍账号，请切换对应账号重新登录。")
     if status == 409 or code == "conflict":
-        raise Error("检测到多个同时进行的场次，请用 --contest 或 --vp 明确指定场次。")
+        raise Error("检测到多个同时进行的场次，未提交。请在网页核对正式赛和 VP，待场次冲突解除后再试。")
     if status == 403 or code in ("forbidden", "unavailable"):
         raise Error("当前账号暂不能提交到该场次，请检查资料完善状态和比赛设置。")
     raise Error(f"无法查询当前场次（HTTP {status}），请用 --contest 或 --vp 明确指定。")
@@ -636,9 +636,10 @@ def parse(argv):
     targets.add_argument("--contest", type=number, metavar="编号", help="指定正式赛")
     targets.add_argument("--vp", type=number, metavar="编号", help="指定已开始的 VP")
     targets.add_argument("--practice", action="store_true", help="指定题库，忽略绑定")
-    parser.add_argument("-p", "--problem", dest="problem_opt", metavar="题号或字母", help="指定题号或题目字母")
+    parser.add_argument("-p", "--problem", dest="problem_opt", action="append",
+                        metavar="题号或字母", help="指定题号或题目字母")
     parser.add_argument("-l", "--lang", metavar="语言", help="语言编号，如 cpp、cpp23、py3、c、java")
-    parser.add_argument("--entry", metavar="入口", help="程序入口，Java 默认文件名去掉扩展名")
+    parser.add_argument("-e", "--entry", metavar="入口", help="程序入口，Java 默认文件名去掉扩展名")
     parser.add_argument("--dry-run", action="store_true", help="离线核对目标和文件，不登录或上传")
     parser.add_argument("--no-wait", action="store_true", help="获取提交编号后立即返回")
     parser.add_argument("problem", nargs="?", metavar="题号或字母")
@@ -646,12 +647,17 @@ def parse(argv):
     if not argv:
         parser.print_help()
         return None, None
-    return "submit", parser.parse_args(argv)
+    return "submit", parser.parse_intermixed_args(argv)
 
 
 def source(args, binding):
-    if args.problem_opt is not None and args.problem is not None:
-        raise Error("题号不能同时通过 -p 和位置参数重复指定。")
+    problems = args.problem_opt or []
+    if args.problem is not None:
+        problems = [*problems, args.problem]
+    if len(problems) > 1:
+        raise Error("题号只能指定一次，请使用 -p、--problem 或位置参数中的一种。")
+    if problems and not problems[0].strip():
+        raise Error("题号不能为空。要从文件名推断题号，请省略题号参数。")
     path = Path(args.file)
     if not path.is_file() or not re.fullmatch(r"[A-Za-z0-9_][a-zA-Z0-9+_.-]*", path.name):
         raise Error("请指定存在的源文件，文件名使用英文字母、数字、点、下划线或加减号。")
@@ -666,8 +672,7 @@ def source(args, binding):
         raise Error("无法识别语言，请用 --lang 指定语言。")
     if args.entry and not re.fullmatch(r"[A-Za-z0-9_][a-zA-Z0-9+_.-]*", args.entry):
         raise Error("程序入口格式无效。")
-    explicit_problem = args.problem_opt if args.problem_opt is not None else args.problem
-    problem = explicit_problem or path.stem
+    problem = problems[0] if problems else path.stem
     mode, cid = binding or ("practice", None)
     if args.practice:
         mode, cid = "practice", None
