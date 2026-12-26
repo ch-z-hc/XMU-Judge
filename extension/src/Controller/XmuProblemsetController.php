@@ -601,8 +601,12 @@ final class XmuProblemsetController extends AbstractController
                 $sourceContest,
                 fn() => $this->practice->upsolve($cp, $user, $langId, $file, $code, $entry, $isAdmin ? $submitTeam : null)
             );
-            $url = $this->generateUrl('xmu_problemset_submission', ['pid' => $pid, 'submitId' => $sid]);
-            return $request->isXmlHttpRequest() ? $this->json(['url' => $url]) : $this->redirect($url);
+            $detailUrl = $this->generateUrl('xmu_submission', ['submitId' => $sid]);
+            // 保留已安装的 submit 1.1.2 用于确认提交成功的响应字段。
+            return $request->isXmlHttpRequest() ? $this->json([
+                'url' => $this->generateUrl('xmu_problemset_submission', ['pid' => $pid, 'submitId' => $sid]),
+                'detailUrl' => $detailUrl,
+            ]) : $this->redirect($detailUrl);
         } catch (DomainException $e) {
             if ($request->isXmlHttpRequest()) {
                 return $this->json(['error' => $e->getMessage()], 422);
@@ -658,6 +662,25 @@ final class XmuProblemsetController extends AbstractController
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
+    }
+
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    #[Route('/submission/{submitId<\d+>}', name: 'xmu_submission', defaults: ['_xmu_login_required' => true], methods: ['GET'])]
+    public function shortSubmission(Request $request, int $submitId): Response
+    {
+        // 同号历史的显式场次只在保留题号的旧地址上生效。
+        if ($request->query->has('history')) {
+            throw $this->createNotFoundException();
+        }
+        $pid = $this->db->fetchOne('SELECT probid FROM submission WHERE submitid = ? AND valid = 1', [$submitId]);
+        if ($pid === false) {
+            $pid = array_key_first($this->history->uniqueSubmissionCids([$submitId]));
+            if ($pid === null) {
+                throw $this->createNotFoundException();
+            }
+        }
+        $request->attributes->add(['_route' => 'xmu_problemset_submission', 'pid' => (int)$pid]);
+        return $this->submissionDetail($request, (int)$pid, $submitId);
     }
 
     #[IsGranted('IS_AUTHENTICATED_FULLY')]

@@ -102,8 +102,12 @@ final class XmuPracticeSubmitController extends AbstractController
                 $submission = $this->practice->withLockedContest($contest,
                     fn() => $this->practice->queueUpsolve($cp, $user, $language, $files, $entry));
                 $sid = $submission->getSubmitid();
-                $url = $this->generateUrl('xmu_problemset_submission', ['pid' => $cp->getProbid(), 'submitId' => $sid]);
-                return $request->isXmlHttpRequest() ? $this->json(['url' => $url]) : $this->redirect($url);
+                $detailUrl = $this->generateUrl('xmu_submission', ['submitId' => $sid]);
+                // 保留已安装的 submit 1.1.2 用于确认提交成功的响应字段。
+                return $request->isXmlHttpRequest() ? $this->json([
+                    'url' => $this->generateUrl('xmu_problemset_submission', ['pid' => $cp->getProbid(), 'submitId' => $sid]),
+                    'detailUrl' => $detailUrl,
+                ]) : $this->redirect($detailUrl);
             } catch (DomainException|BadRequestHttpException $error) {
                 $form->addError(new FormError($error->getMessage()));
             }

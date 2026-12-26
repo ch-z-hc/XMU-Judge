@@ -2,10 +2,11 @@
 
 namespace App\EventListener;
 
+use App\Controller\{Team\SubmissionController, XmuPracticeController, XmuVirtualController};
 use App\Entity\User;
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice};
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
+use Symfony\Component\HttpKernel\Event\{ControllerArgumentsEvent, RequestEvent};
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -21,6 +22,46 @@ final class XmuSubmissionAccessListener
         private readonly AuthorizationCheckerInterface $auth,
     ) {}
 
+    // 在主请求解析控制器前恢复原路由，角色校验、赛时限制与原生弹窗继续由原入口处理。
+    #[AsEventListener(event: KernelEvents::REQUEST, priority: -8)]
+    public function selectSubmissionView(RequestEvent $event): void
+    {
+        $request = $event->getRequest();
+        if (!$event->isMainRequest() || $request->attributes->get('_route') !== 'xmu_submission'
+            || !$this->auth->isGranted('IS_AUTHENTICATED_FULLY') || !$this->auth->isGranted('ROLE_TEAM')
+            || $this->auth->isGranted('ROLE_JURY') || $this->auth->isGranted('ROLE_ADMIN')
+            || $request->query->has('history') || $request->query->getBoolean('status_only')) {
+            return;
+        }
+        $teamId = $this->dj->getUser()?->getTeamId();
+        $id = $request->attributes->getInt('submitId');
+        $record = $teamId ? $this->practice->teamSubmissionContext($id, $teamId) : null;
+        if (!$record) {
+            return;
+        }
+        $cid = (int)$record['cid'];
+        if ($record['vpid'] !== null) {
+            $route = 'xmu_virtual_submission';
+            $controller = XmuVirtualController::class . '::submission';
+        } elseif ($record['upsolve'] !== null) {
+            return;
+        } elseif (isset($this->dj->getCurrentContests($teamId)[$cid])) {
+            // 原生控制器从请求读取场次，仅本次覆盖选择，不写回浏览器。
+            $request->cookies->set('domjudge_cid', (string)$cid);
+            $route = 'team_submission';
+            $controller = SubmissionController::class . '::viewAction';
+        } elseif ($request->isXmlHttpRequest()) {
+            $route = 'xmu_after_submission';
+            $controller = XmuPracticeController::class . '::submission';
+        } else {
+            return;
+        }
+        $request->attributes->add([
+            '_controller' => $controller, '_route' => $route, 'cid' => $cid,
+            '_route_params' => ['cid' => $cid, 'submitId' => $id],
+        ]);
+    }
+
     // 赛时禁止任何非管理员/评委账号经由 DOMjudge 原生公开、参赛端或只读 API 路由查看他人提交记录。
     #[AsEventListener(event: KernelEvents::CONTROLLER_ARGUMENTS, priority: -8)]
     public function guardLiveSubmissions(ControllerArgumentsEvent $event): void
@@ -35,7 +76,8 @@ final class XmuSubmissionAccessListener
 
         $route = (string)$request->attributes->get('_route');
         $isPublicSub = in_array($route, ['public_submissions', 'public_submissions_data', 'public_submissions_data_cell'], true);
-        $isTeamSub = in_array($route, ['team_submission', 'team_submission_download'], true);
+        $isTeamSub = in_array($route, ['team_submission', 'team_submission_download'], true)
+            || ($route === 'xmu_virtual_submission' && $request->attributes->get('_xmu_login_required') === true);
         $isApiSub = (bool)preg_match('/^(?:v[0-9]+|current)_(?:app_api_(?:submission|judgement)_|submission_files)/', $route);
         if (!$isPublicSub && !$isTeamSub && !$isApiSub) {
             return;

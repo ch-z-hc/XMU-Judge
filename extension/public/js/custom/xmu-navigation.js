@@ -226,9 +226,10 @@ async function xmuPostSubmission(form, send, message) {
             return;
         }
         const data = await response.json();
-        if (response.ok && data.url) {
+        const detailUrl = data.detailUrl || data.url;
+        if (response.ok && detailUrl) {
             accepted = true;
-            location.assign(data.url);
+            location.assign(detailUrl);
         } else {
             message(data.error || '提交未成功，请检查登录状态和提交设置。');
         }

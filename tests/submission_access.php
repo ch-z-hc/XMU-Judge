@@ -7,7 +7,7 @@ use App\EventListener\XmuSubmissionAccessListener;
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice};
 use Doctrine\DBAL\DriverManager;
 use Symfony\Component\HttpFoundation\{Request, Response};
-use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
+use Symfony\Component\HttpKernel\Event\{ControllerArgumentsEvent, RequestEvent};
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\Authentication\Token\{Storage\TokenStorage, UsernamePasswordToken};
@@ -34,7 +34,7 @@ $db = DriverManager::getConnection([
     'user' => $user,
 ]);
 
-foreach (['contest', 'contestproblem', 'problem', 'language', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_roster', 'xmu_problem_author', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
+foreach (['contest', 'contestproblem', 'problem', 'language', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'xmu_roster', 'xmu_problem_author', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -220,12 +220,17 @@ $runGuard = static function (
     string $route,
     array $attrs = [],
     string $method = 'GET',
-    array $query = []
+    array $query = [],
+    ?Request $request = null
 ) use ($registration): ?string {
     $dj = new class($user) extends DOMJudgeService {
         public function __construct(private readonly ?User $u) {}
         public function getUser(): ?User { return $this->u; }
         public function getCurrentContest(?int $teamId = null, bool $onlyPublic = false): ?\App\Entity\Contest { return null; }
+        public function getCurrentContests(?int $onlyOfTeam = null, bool $alsofuture = false, bool $onlyPublic = false, bool $honorCookie = false): array
+        {
+            return $onlyOfTeam === 10 ? [20 => new \App\Entity\Contest()] : [];
+        }
     };
     $auth = new class($roles) implements AuthorizationCheckerInterface {
         public function __construct(private readonly array $roles) {}
@@ -235,7 +240,7 @@ $runGuard = static function (
         }
     };
     $listener = new XmuSubmissionAccessListener($dj, $practice, $registration, $auth);
-    $request = Request::create('/test', $method, $query);
+    $request ??= Request::create('/test', $method, $query);
     $request->attributes->set('_route', $route);
     foreach ($attrs as $k => $v) {
         $request->attributes->set($k, $v);
@@ -246,6 +251,7 @@ $runGuard = static function (
             return new Response();
         }
     };
+    $listener->selectSubmissionView(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
     $event = new ControllerArgumentsEvent($kernel, static fn() => null, [], $request, HttpKernelInterface::MAIN_REQUEST);
     try {
         $listener->guardLiveSubmissions($event);
@@ -257,6 +263,23 @@ $runGuard = static function (
 
 $teamA = $makeUser(10, 't10');
 $noTeam = $makeUser(null, null);
+
+// 只按本次请求定位参赛者自己的比赛，待判时同样可直接访问或打开原生弹窗。
+$db->executeStatement("INSERT INTO submission (submitid, externalid, cid, teamid, probid, langid, submittime, valid)
+                       VALUES (201, 's201', 20, 10, 25, 'cpp', ?, 1), (202, 's202', 20, 20, 25, 'cpp', ?, 1)", [$now, $now]);
+foreach (['-1', '21'] as $selected) {
+    foreach ([false, true] as $xhr) {
+        foreach ([201, 202] as $id) {
+            $request = Request::create("/submission/$id", cookies: ['domjudge_cid' => $selected]);
+            if ($xhr) $request->headers->set('X-Requested-With', 'XMLHttpRequest');
+            $runGuard($practice, ['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, 'xmu_submission', ['submitId' => $id], request: $request);
+            expect($request->attributes->get('_route') === ($id === 201 ? 'team_submission' : 'xmu_submission'),
+                '仅本人提交可以切换到原生比赛视图');
+            expect($request->cookies->get('domjudge_cid') === ($id === 201 ? '20' : $selected), '必须按队伍可参加的场次匹配提交');
+        }
+    }
+}
+$db->executeStatement('DELETE FROM submission WHERE submitid IN (201, 202)');
 
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission', ['submitId' => 101]) === null, '赛时允许查看自己的 team_submission');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission', ['submitId' => 102]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时禁止查看他人 team_submission');
@@ -621,23 +644,88 @@ foreach ([4, 5] as $cid) {
 $psCtrl->submissionDetail($reqDetail, 11, 101);
 expect($rendered['params']['submission']['practice_id'] === null, '同题同号的本地提交仍应可查看');
 $history = $psRef->getProperty('history')->getValue($psCtrl);
-foreach ([4 => [102, 103, 104, 105], 5 => [104]] as $cid => $ids) {
+// #106 是跨题、跨赛的历史重号，#200 与私有比赛中另一题的有效本地提交重号。
+$db->executeStatement("INSERT INTO problem (probid, externalid, name, timelimit, types) VALUES (12, 'p12', 'B', 1, 0)");
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, allow_judge, lazy_eval_results)
+                       VALUES (5, 12, 'B', 1, 1, 0)");
+foreach ([[4, 11, [102, 103, 104, 105, 106, 200]], [5, 11, [104]], [5, 12, [106]]] as [$cid, $pid, $ids]) {
     foreach ($ids as $id) {
-        $db->insert('xmu_history_submission', ['cid' => $cid, 'source_id' => $id, 'slot' => 1, 'probid' => 11,
+        $db->insert('xmu_history_submission', ['cid' => $cid, 'source_id' => $id, 'slot' => 1, 'probid' => $pid,
             'rel_time' => 110, 'result' => 'correct']);
         $db->insert('xmu_history_detail', ['cid' => $cid, 'source_id' => $id, 'language' => 'C++',
             'sourcecode' => "test-$cid-$id", 'score' => 100, 'tests' => '[]']);
     }
 }
-$plain = $history->uniqueSubmissionCids([101, 102, 103, 104, 105]);
+$plain = $history->uniqueSubmissionCids([101, 102, 103, 104, 105, 106, 200]);
+expect(!isset($plain[11][106]) && !isset($plain[12][106]) && !isset($plain[11][200]),
+    '跨题重号时历史链接仍须保留场次和题号');
 expect(!isset($plain[11][101]) && !isset($plain[11][102]) && !isset($plain[11][104]),
     '存在有效本地提交或多场历史同号时须在链接保留场次');
+$short = static function (int $id, bool $poll = false) use ($psCtrl, $reqDetail): Response {
+    $request = Request::create("/submission/$id", 'GET', $poll ? ['status_only' => '1'] : []);
+    $request->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
+    return $psCtrl->shortSubmission($request, $id);
+};
+$missing = static function (int $id) use ($short): void {
+    foreach ([false, true] as $poll) {
+        try {
+            $short($id, $poll);
+            throw new RuntimeException("不可见、不存在或多义的提交 #$id 不能返回详情或判定");
+        } catch (NotFoundHttpException) {
+        }
+    }
+};
 foreach ([103, 105] as $id) {
     expect(($plain[11][$id] ?? null) === 4, '唯一历史提交以及仅与无效本地记录同号的提交应使用无参链接');
     $psCtrl->submissionDetail(Request::create("/team/p/11/submission/$id"), 11, $id);
     expect($rendered['params']['files'][0]['sourcecode'] === "test-4-$id", '无参详情必须命中同一历史记录');
+    $legacy = $rendered;
+    $rendered = [];
+    $short($id);
+    expect($rendered === $legacy, '新旧详情应命中同一历史记录并保留原有权限');
 }
+foreach ([104, 106, 200, 999] as $id) {
+    $missing($id);
+}
+foreach ([11 => 4, 12 => 5] as $pid => $cid) {
+    $psCtrl->submissionDetail(Request::create("/team/p/$pid/submission/106"), $pid, 106);
+    expect($rendered['params']['files'][0]['sourcecode'] === "test-$cid-106", '旧链接仍按题目解析跨题重号');
+}
+$psCtrl->submissionDetail(Request::create('/team/p/11/submission/200?history=4'), 11, 200);
+expect($rendered['params']['files'][0]['sourcecode'] === 'test-4-200', '显式历史链接不应被另一题的私有提交遮挡');
+try {
+    $psCtrl->shortSubmission(Request::create('/submission/101?history=5'), 101);
+    throw new RuntimeException('短链接不允许用场次参数改变提交归属');
+} catch (NotFoundHttpException) {
+}
+$short(101);
+expect($rendered['params']['cases'] === $ownCases, '本地有效提交优先，保留本人运行输出');
+$short(102);
+expect($rendered['params']['cases'] === $otherCases, '他人运行输出仍应隐藏');
+foreach ([102 => 'wrong-answer', 105 => 'correct'] as $id => $result) {
+    $status = $short($id, true);
+    expect(json_decode($status->getContent(), true) === ['result' => $result] && !$status->isCacheable(),
+        '本地与历史短链接轮询均只返回对应判定，不含源码');
+}
+
+$db->executeStatement('UPDATE contest SET freezetime = ? WHERE cid = 4', [$now - 4000]);
+$missing(102);
+$db->executeStatement('UPDATE contest SET freezetime = NULL WHERE cid = 4');
+$db->executeStatement('UPDATE xmu_virtual_participation SET endtime = ? WHERE vpid = 1', [$now + 3600]);
+$short(101);
+expect($rendered['params']['cases'] === $vpCases, '短链接不得在 VP 期间展开测试点');
+foreach ([false, true] as $poll) {
+    try {
+        $short(105, $poll);
+        throw new RuntimeException('同场 VP 期间不可读取历史详情或判定');
+    } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+    }
+}
+$db->executeStatement('UPDATE xmu_virtual_participation SET endtime = ? WHERE vpid = 1', [$now - 1]);
 $db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now + 3600]);
+$missing(105);
+$assertDenied(fn() => $short(102), '赛时短链接不能访问他人提交');
+$assertDenied(fn() => $short(102, true), '赛时短链接不能轮询他人提交');
 try {
     $psCtrl->submissionDetail($historical, 11, 101);
     throw new RuntimeException('赛时不应通过历史深链查看已归档提交');

@@ -300,7 +300,7 @@ final class XmuPracticeController extends AbstractController
             $sid = $this->practice->withLockedContest($contest, fn() =>
                 $this->practice->upsolve($cp, $user, (string)$post->get('language'),
                     $request->files->get('file'), (string)$post->get('code'), trim((string)$post->get('entry'))));
-            return $this->redirectToRoute('xmu_problemset_submission', ['pid' => $pid, 'submitId' => $sid]);
+            return $this->redirectToRoute('xmu_submission', ['submitId' => $sid]);
         } catch (DomainException $e) {
             $this->addFlash('danger', $e->getMessage());
             return $this->redirectToRoute('xmu_after_form', ['cid' => $cid, 'pid' => $pid]);

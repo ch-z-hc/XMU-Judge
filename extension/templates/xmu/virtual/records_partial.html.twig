@@ -27,13 +27,14 @@
                 </thead>
                 <tbody>
                 {% for s in submissions %}
+                    {% set detailUrl = path('xmu_submission', {submitId: s.submitid}) %}
                     {% set rel = s.rel_time|round(0, 'floor') %}
                     {% set h = (rel // 3600)|round(0, 'floor') %}
                     {% set m = ((rel % 3600) // 60)|round(0, 'floor') %}
                     {% set sec = rel % 60 %}
                     {% set st = s.result ? (xmu_verdicts[s.result]|default({cls: 'unknown', label: s.result})) : {cls: 'waiting', label: 'Pending'} %}
                     <tr>
-                        <td><a href="{{ path('xmu_virtual_submission', {cid: contest.cid, submitId: s.submitid}) }}">#{{ s.submitid }}</a></td>
+                        <td><a href="{{ detailUrl }}">#{{ s.submitid }}</a></td>
                         <td>{{ '%d:%02d:%02d'|format(h, m, sec) }}</td>
                         <td>
                             <a href="{{ path('xmu_virtual_problem', {cid: contest.cid, pid: s.probid}) }}">
@@ -42,7 +43,7 @@
                         </td>
                         <td>{{ s.lang_name }}</td>
                         <td>
-                            <a href="{{ path('xmu_virtual_submission', {cid: contest.cid, submitId: s.submitid}) }}"
+                            <a href="{{ detailUrl }}"
                                class="badge text-decoration-none {{ s.result == 'correct' ? 'text-bg-success' : (s.result ? 'text-bg-danger' : 'text-bg-info') }}">
                                 {{ st.label }}
                             </a>

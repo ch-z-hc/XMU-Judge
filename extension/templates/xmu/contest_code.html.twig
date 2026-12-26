@@ -9,13 +9,17 @@
         {% endif %}
         <div class="d-flex flex-wrap align-items-center gap-2 column-gap-3">
             <strong class="text-break">{{ selected.name }}</strong>
+            {% set detailLink %}
+                <a href="{{ path('xmu_submission', {submitId: selected.submitid}) }}" target="_blank" rel="noopener"
+                   aria-current="true" title="查看评测 #{{ selected.submitid }}">#{{ selected.submitid }}</a>
+            {% endset %}
             {% if versions|length == 1 %}
-                <span>#{{ selected.submitid }}</span>
+                {{ detailLink }}
             {% else %}
                 <nav class="d-flex flex-wrap gap-1" aria-label="通过记录">
                     {% for id, version in versions %}
                         {% if id == selected.submitid %}
-                            <strong class="px-1" aria-current="true" tabindex="-1">#{{ id }}</strong>
+                            <strong class="px-1">{{ detailLink }}</strong>
                         {% else %}
                             <a class="px-1" data-xmu-version href="{{ path('xmu_after_code', params|merge({submitId:id})) }}"
                                title="{% if version.submittime < event.endtime %}开赛后 {% endif %}{% include 'xmu/partials/submission_time.html.twig' with {contest:event, submittedAt:version.submittime} only %} 使用 {{ version.language }} 提交">#{{ id }}</a>

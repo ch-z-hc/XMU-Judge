@@ -45,6 +45,19 @@ final class XmuPractice
         return $row === false ? null : ['teamid' => (int)$row['teamid'], 'cid' => (int)$row['cid']];
     }
 
+    /** 仅查询当前队伍的提交类型，供短链接选择原有的详情页。 */
+    public function teamSubmissionContext(int $submitId, int $teamId): ?array
+    {
+        return $this->em->getConnection()->fetchAssociative(
+            'SELECT s.cid, v.vpid, u.submitid AS upsolve
+               FROM submission s
+               LEFT JOIN xmu_virtual_submission v ON v.submitid = s.submitid AND v.cid = s.cid
+               LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
+              WHERE s.submitid = ? AND s.teamid = ? AND s.valid = 1',
+            [$submitId, $teamId]
+        ) ?: null;
+    }
+
     /** @return array{teamid: int, cid: int}|null */
     public function submissionMetaByApiId(string $id): ?array
     {

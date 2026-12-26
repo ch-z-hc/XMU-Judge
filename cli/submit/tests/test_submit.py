@@ -200,15 +200,25 @@ class CliTest(unittest.TestCase):
     def test_implicit_login_upload_poll_status_logout(self):
         self.server.results = [None, "correct"]
         with patch("time.sleep"):
-            self.assertIn("Accepted", self.cli("13", "a.cpp"))
+            log = self.cli("13", "a.cpp")
+        self.assertIn("Accepted", log)
+        self.assertIn(f"#23  {submit.SITE}/submission/23", log.splitlines())
+        self.assertEqual(self.server.calls.count(("GET", "/team/p/13/submission/23?status_only=1")), 2)
         self.assertEqual(self.server.uploads, [{"answer": CODE, "language": b"cpp", "_token": b"practice-csrf",
                                                  "entry_point": b""}])
         self.assertNotIn("test-only", json.dumps(self.store.state))
-        self.assertIn("#23", self.cli("status"))
+        self.assertIn(f"#23  {submit.SITE}/submission/23", self.cli("status").splitlines())
         self.prompt.assert_called_once()
         self.cli("logout")
         self.assertFalse(self.server.active)
         self.assertIsNone(self.store.state)
+
+    def test_practice_response_with_detail_url(self):
+        reply = {"url": "/team/p/13/submission/23", "detailUrl": "/submission/23"}
+        self.server.responses["/team/p/13/submit"] = (json.dumps(reply),)
+        self.assertIn(f"#23  {submit.SITE}/submission/23", self.cli("--no-wait", "13.cpp").splitlines())
+        self.assertEqual(len(self.server.uploads), 1)
+        self.assertNotIn(("GET", "/team/p/13/submission/23?status_only=1"), self.server.calls)
 
     def test_login_failure(self):
         self.prompt.return_value = "incorrect"
@@ -244,7 +254,10 @@ class CliTest(unittest.TestCase):
         self.assertIn("手动绑定不符", self.cli("a.cpp", code=1))
         self.assertFalse(self.server.uploads)
         self.server.responses["/team/current-contest"] = (json.dumps({"mode": "vp", "cid": 17, "teamId": 42}),)
-        self.assertIn("Wrong Answer", self.cli("a.cpp"))
+        log = self.cli("a.cpp")
+        self.assertIn("Wrong Answer", log)
+        self.assertIn(f"#24  {submit.SITE}/submission/24", log.splitlines())
+        self.assertIn(("GET", "/team/virtual/17/submission/24"), self.server.calls)
         self.assertEqual(self.server.calls.count(("GET", "/team/current-contest")), 3)
         self.assertEqual(self.server.uploads[0]["file"], CODE)
         self.assertEqual(self.server.uploads[0]["problem_id"], b"13")
@@ -257,7 +270,10 @@ class CliTest(unittest.TestCase):
         self.assertIn("当前场次  A", self.cli("--dry-run", "a.cpp"))
 
     def test_live_contest(self):
-        self.assertIn("Accepted", self.cli("--contest", "18", "A", "a.cpp"))
+        log = self.cli("--contest", "18", "A", "a.cpp")
+        self.assertIn("Accepted", log)
+        self.assertIn(f"#25  {submit.SITE}/submission/25", log.splitlines())
+        self.assertIn(("GET", "/team?cid=18"), self.server.calls)
         self.assertEqual(self.server.uploads, [{"submit_problem[code][]": CODE,
                                                 "submit_problem[_token]": b"live-csrf",
                                                 "submit_problem[language]": b"cpp",
@@ -418,7 +434,8 @@ class CliTest(unittest.TestCase):
 
     def test_no_retry_after_unconfirmed_upload(self):
         for i, reply in enumerate([None, ("", 307, "/retry"), ("", 302, "https://example.invalid"),
-                                  ("", 503), ('{"url":"/team/p/14/submission/23"}',)], start=1):
+                                  ("", 503), ('{"url":"/team/p/14/submission/23"}',),
+                                  ('{"url":"/team/p/14/submission/23","detailUrl":"/submission/23"}',)], start=1):
             self.server.responses["/team/p/13/submit"] = reply
             self.assertIn("避免重复提交", self.cli("13.cpp", code=1))
             self.assertEqual(len(self.server.uploads), i)

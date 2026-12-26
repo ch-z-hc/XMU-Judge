@@ -63,7 +63,9 @@
         </thead>
         <tbody>
           {% for item in items %}
-            {% set detailUrl = path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid, history: item.detail_cid}) %}
+            {% set detailUrl = item.detail_cid is null
+              ? path('xmu_submission', {submitId: item.submitid})
+              : path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid, history: item.detail_cid}) %}
             {% set st = item.result ? (xmu_verdicts[item.result]|default({cls: 'unknown', label: item.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
             {% set canView = isAdmin|default(false) or not liveRestricted|default(false) or (myTeamId and myTeamId == item.teamid) %}
             <tr>

@@ -23,7 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 SITE = "https://xmuxcpc.cn"
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 SESSION_KEY = b"xmuoj-submit-v1"
 IDLE = 30 * 60
 LIFETIME = 6 * 3600
@@ -583,8 +583,8 @@ def verdict(client, mode, cid, pid, sid):
 
 
 def show_result(client, submission, wait=0):
-    mode, cid, pid, sid = submission
-    print(f"#{sid}  {SITE}{details(mode, cid, pid, sid)}", flush=True)
+    sid = submission[3]
+    print(f"#{sid}  {SITE}/submission/{sid}", flush=True)
     if wait is None:
         return
     deadline = time.monotonic() + wait

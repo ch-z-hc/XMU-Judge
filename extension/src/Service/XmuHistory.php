@@ -64,7 +64,7 @@ final class XmuHistory
     }
 
     /**
-     * 无参详情优先匹配同题的有效本地提交，其次只认全库唯一的历史场次。
+     * 短链接优先匹配有效本地提交，历史编号必须在全部题目和场次中唯一。
      * 仅为当前页的历史提交生成链接，不改变记录本身的场次或可见范围。
      * @return array<int, array<int, int>> 题号 => 提交号 => 场次
      */
@@ -74,11 +74,11 @@ final class XmuHistory
             return [];
         }
         $rows = $this->db->fetchAllAssociative(
-            'SELECT h.probid, h.source_id, MIN(h.cid) AS cid
+            'SELECT MIN(h.probid) AS probid, h.source_id, MIN(h.cid) AS cid
                FROM xmu_history_submission h
-               LEFT JOIN submission s ON s.submitid = h.source_id AND s.probid = h.probid AND s.valid = 1
+               LEFT JOIN submission s ON s.submitid = h.source_id AND s.valid = 1
               WHERE h.source_id IN (?)
-              GROUP BY h.probid, h.source_id
+              GROUP BY h.source_id
              HAVING COUNT(*) = 1 AND COUNT(s.submitid) = 0',
             [$submitIds], [ArrayParameterType::INTEGER]
         );

@@ -204,9 +204,7 @@ TWIG,
         '<tr class="{{ classes }}">' =>
             '<tr id="s{{ submission.submitid }}" data-problem="{{ submission.problem.probid }}" class="{{ classes }}">',
         "{% set link = path('team_submission', {submitId: submission.submitid}) %}" => <<<'TWIG'
-{% set link = xmuArchive|default(false)
-                    ? path('xmu_after_submission', {cid:contest.cid, submitId:submission.submitid})
-                    : path('team_submission', {submitId:submission.submitid}) %}
+{% set link = path(submission.valid ? 'xmu_submission' : 'team_submission', {submitId:submission.submitid}) %}
 TWIG,
         '{{ submission.submittime | printtime(null, submission.contest) }}' =>
             "{% include 'xmu/partials/submission_time.html.twig' with {contest:submission.contest, submittedAt:submission.submittime, inList:true} only %}",
