@@ -14,6 +14,23 @@ final class XmuRating
     ];
 
     /**
+     * 结算后再补入未上榜的个人账号，不参与计分、名次和分场明细。
+     *
+     * @param list<array> $ratings
+     * @param array<int, array> $players 以 teamid 为键，按选手昵称和编号排序。
+     * @return list<array>
+     */
+    public static function withPlayers(array $ratings, array $players): array
+    {
+        $rows = array_column($ratings, null, 'id');
+        foreach ($players as $id => $player) {
+            $rows[$id] ??= ['id' => $id, 'name' => $player['name'], 'rank' => null, 'rating' => null];
+            $rows[$id]['person'] = $player;
+        }
+        return array_values($rows);
+    }
+
+    /**
      * 同一年度、同一组别的正式成绩，按开赛时间从新到旧传入。
      * 场内保留原生 ICPC 名次，仅为积分计算剔除无效名次并取并列名次的平均值。
      *

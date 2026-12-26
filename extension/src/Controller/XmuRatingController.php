@@ -72,9 +72,30 @@ final class XmuRatingController extends AbstractController
         }
         krsort($years);
         $result = XmuRating::calculate($stages);
+        if ($type === 'solo' && $year === (int)$now->format('Y')) {
+            $result['ratings'] = XmuRating::withPlayers($result['ratings'], $this->players($db));
+        }
         return $this->render('public/xmu_rating.html.twig', $result + [
             'type' => $type, 'year' => $year, 'years' => array_keys($years),
         ]);
+    }
+
+    /** 个人资料按账号关联。与赛季成绩页一样，排除共用账号和兼任其他角色的选手。 */
+    private function players(Connection $db): array
+    {
+        return $db->fetchAllAssociativeIndexed(
+            "SELECT t.teamid, COALESCE(t.display_name, t.name) AS name, p.full_name, p.college, p.gender
+             FROM `user` u
+             JOIN team t ON t.teamid = u.teamid AND t.enabled = 1 AND u.enabled = 1
+             JOIN team_category c ON c.categoryid = t.categoryid AND c.visible = 1 AND c.externalid = 'xmu-solo'
+             JOIN userrole ur ON ur.userid = u.userid
+             JOIN `role` r ON r.roleid = ur.roleid AND r.`role` = 'team'
+             LEFT JOIN xmu_person p ON p.userid = u.userid
+             WHERE (t.externalid IS NULL OR t.externalid NOT LIKE 'xmu-demo-%')
+               AND NOT EXISTS (SELECT 1 FROM `user` u2 WHERE u2.teamid = t.teamid AND u2.userid <> u.userid AND u2.enabled = 1)
+               AND NOT EXISTS (SELECT 1 FROM userrole ur2 WHERE ur2.userid = u.userid AND ur2.roleid <> ur.roleid)
+             ORDER BY name, t.teamid"
+        );
     }
 
     private function readStage(

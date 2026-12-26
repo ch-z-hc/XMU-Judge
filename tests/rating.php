@@ -135,4 +135,23 @@ $ties = XmuRating::calculate([
 ]);
 check(array_column($ties['ratings'], 'rank') === [1, 1, 1, 4], '浮点并列应保留竞赛名次');
 near($ties['ratings'][0]['rating'], 280 / 3);
+// 无积分赛时照常显示已注册选手。同名选手只按参赛编号匹配。
+$players = [
+    9 => ['name' => '示例', 'full_name' => null],
+    5 => ['name' => '示例', 'full_name' => '甲'],
+    2 => ['name' => '示例', 'full_name' => '乙'],
+];
+$directory = XmuRating::withPlayers([], $players);
+check(array_column($directory, 'id') === [9, 5, 2], '无积分赛时应保留名单顺序');
+check($directory[0]['rank'] === null && $directory[0]['rating'] === null && !isset($directory[0]['scores']),
+    '未计分者不能获得虚构成绩');
+$merged = XmuRating::withPlayers($ratings, $players);
+check(array_column($merged, 'id') === [...array_column($ratings, 'id'), 9], '参赛者不重复，未计分者排在最后');
+foreach ($ratings as $i => $original) {
+    $entry = $merged[$i];
+    check(($entry['person'] ?? null) === ($players[$original['id']] ?? null), '按编号匹配公开资料');
+    unset($entry['person']);
+    check($entry === $original, '合并名单不得改变已有成绩、并列名次或零分记录');
+}
+
 echo "XMU 训练积分测试通过。\n";

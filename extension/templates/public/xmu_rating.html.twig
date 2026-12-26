@@ -50,6 +50,7 @@
     </div>
 
     {% set single = stages|length == 1 %}
+    {% set directory = type == 'solo' and not stages %}
     {% set xmuImages = ratings ? xmu_images(ratings|map(row => row.id)) : {} %}
     {% if not ratings %}
       <div class="ui placeholder segment">
@@ -68,7 +69,11 @@
                 <tr>
                     <th scope="col">排名</th><th scope="col" class="text-start">{{ type == 'solo' ? '选手' : '队伍' }}</th>
                     <th scope="col">赛季积分</th>
-                    {% if single %}
+                    {% if directory %}
+                        {% for label in ['姓名', '学院', '性别'] %}
+                            <th scope="col" class="d-none d-lg-table-cell {{ loop.index == 2 ? 'text-start w-25' : 'text-center' }}">{{ label }}</th>
+                        {% endfor %}
+                    {% elseif single %}
                         {% for label in ['解题数', '罚时', '解题分', '名次分'] %}
                             <th class="d-none d-lg-table-cell">{{ label }}</th>
                         {% endfor %}
@@ -82,19 +87,37 @@
             </thead>
             <tbody>
             {% for row in ratings %}
+                {% set rated = row.rating is not null %}
+                {% set person = row.person|default(null) %}
+                {% set details = [person.full_name|default('—'), person.college|default('—'), person.gender|default('—')] %}
                 <tr class="xmu-rating-row{{ app.request.attributes.get('xmu').teamId|default(null) == row.id ? ' xmu-current' }}">
-                    <td>{{ row.rank }}</td>
+                    <td>{{ row.rank ?? '—' }}</td>
                     <td class="text-start">
                         <div class="d-flex align-items-center gap-2">
                             {% include 'xmu/partials/board_image.html.twig' with {id: row.id, name: row.name, linked: true} %}
-                            <button class="btn btn-link text-start text-decoration-none p-0 d-flex align-items-center gap-2" type="button" data-bs-toggle="collapse"
-                                    data-bs-target="#detail-{{ row.id }}" aria-controls="detail-{{ row.id }}" aria-expanded="false">
-                                <span class="text-truncate">{{ row.name }}</span><i class="fas fa-chevron-down" aria-hidden="true"></i>
-                            </button>
+                            {% if rated %}
+                                <button class="btn btn-link text-start text-decoration-none p-0 d-flex align-items-center gap-2" type="button" data-bs-toggle="collapse"
+                                        data-bs-target="#detail-{{ row.id }}" aria-controls="detail-{{ row.id }}" aria-expanded="false">
+                                    <span class="text-truncate">{{ row.name }}</span><i class="fas fa-chevron-down" aria-hidden="true"></i>
+                                </button>
+                            {% else %}
+                                <a href="{{ path('public_team', {teamId: row.id}) }}" data-ajax-modal class="text-wrap text-break">{{ row.name }}</a>
+                            {% endif %}
                         </div>
+                        {% if person and (person.full_name or person.college or person.gender) %}
+                            <div class="small text-muted text-wrap text-break{{ directory ? ' d-lg-none' }}">{{ details|join(' · ') }}</div>
+                        {% endif %}
                     </td>
-                    <td><strong>{{ row.rating|number_format(2) }}</strong></td>
-                    {% if single %}
+                    <td>{% if rated %}<strong>{{ row.rating|number_format(2) }}</strong>{% else %}—{% endif %}</td>
+                    {% if directory %}
+                        {% for value in details %}
+                            <td class="d-none d-lg-table-cell text-wrap text-break {{ loop.index == 2 ? 'text-start' : 'text-center' }}">{{ value }}</td>
+                        {% endfor %}
+                    {% elseif not rated %}
+                        {% for i in 1..(single ? 4 : 2 + stages|length) %}
+                            <td class="d-none d-lg-table-cell">—</td>
+                        {% endfor %}
+                    {% elseif single %}
                         {% set item = row.scores[stages[0].cid] %}
                         <td class="d-none d-lg-table-cell">{{ item.participated ? item.solved : '缺席' }}</td>
                         <td class="d-none d-lg-table-cell">{{ item.participated ? item.penalty : '—' }}</td>
@@ -109,6 +132,7 @@
                         {% endfor %}
                     {% endif %}
                 </tr>
+                {% if rated %}
                 <tr class="collapse" id="detail-{{ row.id }}">
                     <td colspan="{{ single ? 7 : 5 + stages|length }}" class="table-light p-1">
                         <table class="table table-sm text-end mb-0 xmu-stage-detail" aria-label="{{ row.name }} 的单场成绩">
@@ -140,6 +164,7 @@
                         </table>
                     </td>
                 </tr>
+                {% endif %}
             {% endfor %}
             </tbody>
         </table>

@@ -793,7 +793,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
     .xmu-rating-nav :is(a, select) { padding-inline: 0; }
 }
 @media (max-width: 359.98px) {
-    .xmu-rating-nav, .xmu-rating-nav nav { column-gap: .5rem; }
+    .xmu-rating-nav, .xmu-rating-nav nav { column-gap: .375rem; }
     .xmu-rating-nav :is(a, select, summary, .xmu-rating-year) { font-size: .92rem; }
 }
 .xmu-rating table { font-variant-numeric: tabular-nums; font-size: .9375rem; --bs-table-border-color: var(--xmu-line); }
