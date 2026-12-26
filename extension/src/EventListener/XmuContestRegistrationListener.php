@@ -4,14 +4,16 @@ namespace App\EventListener;
 
 use App\Entity\{Contest, User};
 use App\Service\{DOMJudgeService, XmuContestRegistration};
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\{InputBag, JsonResponse, RedirectResponse, Response};
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Csrf\{CsrfToken, CsrfTokenManagerInterface};
 
 final class XmuContestRegistrationListener
 {
@@ -22,40 +24,78 @@ final class XmuContestRegistrationListener
         private readonly EntityManagerInterface $em,
         private readonly XmuContestRegistration $registration,
         private readonly AuthorizationCheckerInterface $auth,
+        private readonly CsrfTokenManagerInterface $csrf,
     ) {}
 
-    // 自助接受邀请与评委修改名单使用相同的成员锁，持有到原控制器完成事务。
+    // 先锁定队伍，授权检查和原控制器的名单变更在同一个事务内完成。
     #[AsEventListener(event: KernelEvents::CONTROLLER_ARGUMENTS, priority: -9)]
-    public function checkInvitation(ControllerArgumentsEvent $event): void
+    public function guardRosterUpdate(ControllerArgumentsEvent $event): void
     {
         $request = $event->getRequest();
         if (!$event->isMainRequest() || $request->attributes->get('_route') !== 'xmu_teams'
-            || !$request->isMethod('POST') || $request->request->get('action') !== 'accept') {
+            || !$request->isMethod('POST')) {
             return;
         }
+        $form = $request->request;
+        $action = $form->get('action');
         $identity = $request->attributes->get('xmu');
-        $teamId = $request->request->getInt('teamid');
-        if (!$identity || !$teamId || $identity['category'] !== 'xmu-solo') {
+        if (!in_array($action, ['accept', 'leave', 'remove'], true)
+            || ($identity['category'] ?? null) !== 'xmu-solo' || $this->dj->getUser()?->getRoleList() !== ['team']) {
             return;
         }
         $uid = $identity['userId'];
-        if (!$this->em->getConnection()->fetchOne(
-            'SELECT 1 FROM xmu_team_invite WHERE inviteid = ? AND teamid = ? AND userid = ?',
-            [$request->request->getInt('inviteid'), $teamId, $uid]
-        )) {
-            return;
+        if (!$this->csrf->isTokenValid(new CsrfToken('xmu_teams_' . $uid, $form->getString('_token')))) {
+            throw new AccessDeniedException();
         }
         $controller = $event->getController();
-        $event->setController(function (...$args) use ($controller, $teamId, $uid) {
+        $event->setController(function (...$args) use ($controller, $request, $uid) {
+            $db = $this->em->getConnection();
+            $level = $db->getTransactionNestingLevel();
+            $db->beginTransaction();
             try {
-                return $this->em->getConnection()->transactional(function () use ($controller, $teamId, $uid, $args) {
-                    $this->registration->checkJoining($teamId, [$uid]);
-                    return $controller(...$args);
-                });
-            } catch (\DomainException $e) {
-                throw new ConflictHttpException($e->getMessage());
+                $this->checkRosterChange($db, $request->request, $uid);
+                $response = $controller(...$args);
+                // 原控制器已捕获名单失效等错误并给出提示，内层回滚时不能再提交。
+                if (!$db->isRollbackOnly()) {
+                    $db->commit();
+                }
+                return $response;
+            } catch (\DomainException|RetryableException $e) {
+                $request->getSession()->getFlashBag()->add('danger',
+                    $e instanceof \DomainException ? $e->getMessage() : '参赛信息正在更新，请重试。'
+                );
+                return new RedirectResponse($request->getBaseUrl() . $request->getPathInfo(), Response::HTTP_SEE_OTHER);
+            } finally {
+                if ($db->getTransactionNestingLevel() > $level) {
+                    $db->rollBack();
+                }
             }
         });
+    }
+
+    private function checkRosterChange(Connection $db, InputBag $form, int $uid): void
+    {
+        $teamId = $form->getInt('teamid');
+        $action = $form->getString('action');
+        $db->fetchOne('SELECT teamid FROM team WHERE teamid = ? FOR UPDATE', [$teamId]);
+        if ($action === 'accept') {
+            if ($db->fetchOne(
+                'SELECT 1 FROM xmu_team_invite WHERE inviteid = ? AND teamid = ? AND userid = ? FOR UPDATE',
+                [$form->getInt('inviteid'), $teamId, $uid]
+            )) {
+                $this->registration->checkJoining($teamId, [$uid]);
+            }
+            return;
+        }
+
+        $seats = array_map('intval', $db->fetchAllKeyValue(
+            'SELECT seat, userid FROM xmu_roster WHERE teamid = ? LOCK IN SHARE MODE', [$teamId]
+        ));
+        $captain = $seats[1] ?? null;
+        $member = $action === 'leave' ? $uid : $form->getInt('userid');
+        if (($action === 'leave' || $uid === $captain) && $member !== $captain && in_array($member, $seats, true)) {
+            $this->registration->checkLeaving($teamId);
+        }
     }
 
     // 比赛结束前，普通用户仅可进入自己已报名的比赛界面；管理员和评委不受限制。

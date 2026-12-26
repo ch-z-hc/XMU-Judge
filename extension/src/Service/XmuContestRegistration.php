@@ -12,10 +12,10 @@ final class XmuContestRegistration
 
     public function __construct(private readonly Connection $db) {}
 
-    public function isRegistered(int $cid, int $teamId): bool
+    public function isRegistered(int $cid, int $teamId, bool $lock = false): bool
     {
         return (bool)$this->db->fetchOne(
-            'SELECT 1 FROM xmu_contest_registration WHERE cid = ? AND teamid = ?',
+            'SELECT 1 FROM xmu_contest_registration WHERE cid = ? AND teamid = ?' . ($lock ? ' LOCK IN SHARE MODE' : ''),
             [$cid, $teamId]
         );
     }
@@ -56,7 +56,13 @@ final class XmuContestRegistration
         return $this->readSchedule($teamId, $lock, $joining, false);
     }
 
-    private function readSchedule(int $teamId, bool $lock, array $joining, bool $rescheduling): array
+    /** 报名和 VP 预约都在各自的事务内先锁比赛，再进入这里。 */
+    public function bookingSchedule(int $teamId): array
+    {
+        return $this->readSchedule($teamId, true, [], false, $this->db->getTransactionNestingLevel() === 1);
+    }
+
+    private function readSchedule(int $teamId, bool $lock, array $joining, bool $rescheduling, bool $fresh = false): array
     {
         if ($lock) {
             if (!$this->db->isTransactionActive()) {
@@ -67,21 +73,27 @@ final class XmuContestRegistration
                 throw new \DomainException('参赛账号已停用。');
             }
         }
+        // 队伍行已锁定，名单只需共享读，避免不同队伍在反查共同成员时互等。
+        $read = $lock ? ' LOCK IN SHARE MODE' : '';
         $suffix = $lock ? ' FOR UPDATE' : '';
         $members = $joining ?: $this->db->fetchFirstColumn(
-            'SELECT userid FROM xmu_roster WHERE teamid = ?' . $suffix, [$teamId]
+            'SELECT userid FROM xmu_roster WHERE teamid = ?' . $read, [$teamId]
         );
-        $users = $members
-            ? $this->db->fetchAllKeyValue(
-                'SELECT userid, teamid FROM `user` WHERE teamid = ? OR userid IN (?) ORDER BY userid' . $suffix,
-                [$teamId, $members], [1 => ArrayParameterType::INTEGER]
-            )
-            : $this->db->fetchAllKeyValue(
-                'SELECT userid, teamid FROM `user` WHERE teamid = ? ORDER BY userid' . $suffix,
-                [$teamId]
+        // 分别按队伍索引和用户主键加锁，避免 OR 条件扫描并锁定无关账号。
+        $users = $this->db->fetchAllKeyValue(
+            'SELECT userid, teamid FROM `user` WHERE teamid = ? ORDER BY userid' . $suffix, [$teamId]
+        );
+        if ($members) {
+            $users += $this->db->fetchAllKeyValue(
+                'SELECT userid, teamid FROM `user` WHERE userid IN (?) ORDER BY userid' . $suffix,
+                [$members], [ArrayParameterType::INTEGER]
             );
-        // 改期时 ORM 可能在等待成员锁前已读过其他表，必须读取锁等待之后的最新赛程。
-        $read = $rescheduling ? ' LOCK IN SHARE MODE' : '';
+        }
+        // 新事务到此才第一次普通读取，避免给空的赛程范围加间隙锁。
+        // 外层事务和改期流程可能已有旧快照，等到成员锁后仍使用当前读。
+        if ($fresh) {
+            $read = '';
+        }
         $others = $users ? $this->db->fetchFirstColumn(
             'SELECT teamid FROM xmu_roster WHERE userid IN (?)' . $read, [array_keys($users)], [ArrayParameterType::INTEGER]
         ) : [];
@@ -160,6 +172,18 @@ final class XmuContestRegistration
         }
     }
 
+    /** 只在实际移除成员时调用。未来预约和其他队伍的参赛不影响当前队伍调整名单。 */
+    public function checkLeaving(int $teamId): void
+    {
+        $schedule = $this->readSchedule($teamId, true, [], true);
+        $now = Utils::now();
+        foreach ($schedule as $slot) {
+            if ($slot['teamid'] === $teamId && $slot['starttime'] <= $now && $now < $slot['endtime']) {
+                throw new \DomainException('比赛或虚拟参赛进行中，暂不能退队或移除队员。');
+            }
+        }
+    }
+
     public function running(int $teamId, ?float $now = null): array
     {
         $now ??= Utils::now();
@@ -182,8 +206,8 @@ final class XmuContestRegistration
                 'SELECT starttime, endtime, starttime_enabled FROM contest WHERE cid = ? AND enabled = 1 LOCK IN SHARE MODE',
                 [$cid]
             );
-            $schedule = $this->schedule($teamId, true);
-            if ($this->isRegistered($cid, $teamId)) {
+            $schedule = $this->bookingSchedule($teamId);
+            if ($this->isRegistered($cid, $teamId, $this->db->getTransactionNestingLevel() > 1)) {
                 return;
             }
             $now = Utils::now();

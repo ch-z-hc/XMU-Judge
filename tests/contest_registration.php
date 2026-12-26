@@ -261,7 +261,9 @@ $runGuard = static function (
     array $query = [],
     string $method = 'GET'
 ) use ($makeDj, $fakeEm, $reg, $makeAuth, $dummyKernel): array {
-    $listener = new XmuContestRegistrationListener($makeDj($user, $current), $fakeEm, $reg, $makeAuth($roles));
+    $listener = new XmuContestRegistrationListener(
+        $makeDj($user, $current), $fakeEm, $reg, $makeAuth($roles), new \Symfony\Component\Security\Csrf\CsrfTokenManager()
+    );
     $req = Request::create($path, $method, $query);
     $req->attributes->set('_route', $route);
     foreach ($attrs as $k => $v) {

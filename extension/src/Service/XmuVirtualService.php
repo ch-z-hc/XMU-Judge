@@ -51,14 +51,15 @@ final class XmuVirtualService
     /** @return array{vpid:int, cid:int, teamid:int, userid:int, starttime:float, endtime:float}|null */
     public function find(int $cid, int $teamId, ?float $now = null): ?array
     {
-        $this->pruneEmptyFinished($cid, $teamId, $now);
+        $now ??= Utils::now();
         $row = $this->db->fetchAssociative(
             'SELECT vpid, cid, teamid, userid, starttime, endtime
                FROM xmu_virtual_participation
               WHERE cid = ? AND teamid = ?',
             [$cid, $teamId]
         );
-        if (!$row) {
+        // 不存在的场次无需删除，避免两个无关预约在同一索引间隙互相阻塞。
+        if (!$row || ((float)$row['endtime'] <= $now && $this->pruneEmptyFinished($cid, $teamId, $now) > 0)) {
             return null;
         }
         return [
@@ -182,7 +183,7 @@ final class XmuVirtualService
         $duration = max(60.0, (float)$contest->getEndtime() - (float)$contest->getStarttime());
         try {
             $this->practice->withLockedContest($contest, function () use ($contest, $team, $user, $startTime, $duration, $now): void {
-                $schedule = $this->registration->schedule($team->getTeamid(), true);
+                $schedule = $this->registration->bookingSchedule($team->getTeamid());
                 if ($error = $this->eligibilityError($contest, $team, $now)) {
                     throw new DomainException($error);
                 }

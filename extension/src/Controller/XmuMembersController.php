@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Service\XmuContestRegistration;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\DBAL\Exception\{RetryableException, UniqueConstraintViolationException};
 use DomainException;
@@ -37,14 +38,16 @@ final class XmuMembersController extends AbstractController
                         throw $this->createNotFoundException('找不到这支队伍。');
                     }
                     $before = array_map('intval', $db->fetchAllKeyValue(
-                        'SELECT seat, userid FROM xmu_roster WHERE teamid = ? ORDER BY seat FOR UPDATE', [$teamId]
+                        'SELECT seat, userid FROM xmu_roster WHERE teamid = ? ORDER BY seat LOCK IN SHARE MODE', [$teamId]
                     ));
                     if ($revision !== $this->revision($before)) {
                         throw new DomainException('名单已被其他管理员更新。请核对后重新保存。');
                     }
-                    (new \App\Service\XmuContestRegistration($db))->checkJoining(
-                        $teamId, array_values(array_diff($seats, $before))
-                    );
+                    $registration = new XmuContestRegistration($db);
+                    if (array_diff($before, $seats)) {
+                        $registration->checkLeaving($teamId);
+                    }
+                    $registration->checkJoining($teamId, array_values(array_diff($seats, $before)));
                     if ($seats && count($this->eligible($db, array_values($seats))) !== count($seats)) {
                         throw new DomainException('只能选择已启用且仅有选手权限的个人赛账号。');
                     }

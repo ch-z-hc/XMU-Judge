@@ -229,6 +229,80 @@ $immediate = $virtual->create($contest, $uFresh, null, $now);
 assertOk($immediate['starttime'] === $now && !$virtual->cancel(50, 106, $now), '只有立即开始按当前时刻开赛');
 $conn->delete('xmu_virtual_participation', ['vpid' => $immediate['vpid']]);
 
+// 两支队伍共用一名普通队员。队长和队员的个人账号与队伍共用赛程，队员之间不互相占用。
+$actors = [];
+foreach ([120, 121, 122, 123, 124] as $tid) {
+    $category = $tid < 123 ? $catSolo : $catTeam;
+    $conn->insert('team', ['teamid' => $tid, 'name' => "T$tid", 'categoryid' => $category->getCategoryid(), 'enabled' => 1]);
+    $conn->insert('user', ['userid' => $tid + 100, 'username' => "u$tid", 'name' => "U$tid", 'teamid' => $tid]);
+    $actors[$tid] = $makeUser($tid + 100, $makeTeam($tid, "T$tid", $category));
+}
+foreach ([123 => [220, 221], 124 => [222, 221]] as $tid => $members) {
+    foreach ($members as $index => $uid) {
+        $conn->insert('xmu_roster', ['teamid' => $tid, 'seat' => $index + 1, 'userid' => $uid]);
+    }
+}
+foreach ([51 => $cStart, 52 => $now + 1800] as $cid => $at) {
+    $conn->insert('contest', [
+        'cid' => $cid, 'shortname' => "c$cid", 'name' => "团队赛 $cid",
+        'activatetime' => $at - 3600, 'starttime' => $at, 'endtime' => $at + 3600,
+        'activatetime_string' => '-1:00:00', 'starttime_string' => date(DATE_ATOM, (int)$at), 'endtime_string' => '+1:00:00',
+        'enabled' => 1, 'starttime_enabled' => 1, 'public' => 1, 'open_to_all_teams' => 0,
+    ]);
+    $conn->insert('contestteamcategory', ['cid' => $cid, 'categoryid' => 7]);
+}
+$teamRace = $em->find(Contest::class, 51);
+$book = static fn(int $tid, ?float $at = null) =>
+    $virtual->create($tid < 123 ? $contest : $teamRace, $actors[$tid], $at, $now);
+$conflict = static function (callable $action): void {
+    try {
+        $action();
+        assertOk(false, '跨账号时间冲突应被拒绝');
+    } catch (DomainException $e) {
+        assertOk($e->getMessage() === XmuContestRegistration::CONFLICT, '应明确提示比赛时间冲突');
+    }
+};
+$solo = $book(120);
+$conflict(fn() => $book(123));
+$conflict(fn() => $reg->register(52, 123));
+$peer = $book(121);
+assertOk($reg->isCurrent(121, 'vp', 50, $now), '同一队伍的两人仍可各自参加个人赛');
+$conflict(fn() => $book(124));
+foreach ([$solo, $peer] as $slot) {
+    $conn->delete('xmu_virtual_participation', ['vpid' => $slot['vpid']]);
+}
+$reserved = $book(123, $now + 600);
+$conflict(fn() => $book(121, $reserved['endtime'] - 1));
+$book(121, $reserved['endtime']);
+assertOk($virtual->cancel(50, 121, $now) && $virtual->cancel(51, 123, $now), '首尾相邻的两场预约均可独立取消');
+$active = $book(123);
+foreach ([120, 121, 124] as $tid) {
+    $conflict(fn() => $book($tid));
+}
+assertOk($book(122)['teamid'] === 122, '不在参赛队伍中的人不受共同队友影响');
+$conflict(fn() => $conn->transactional(fn() => $reg->checkJoining(123, [222])));
+$book(120, $active['endtime']);
+assertOk($reg->isCurrent(120, 'vp', 50, $active['endtime']), '队伍虚拟赛结束即解除个人限制');
+$leaving = static function (int $tid, bool $blocked) use ($reg, $conn): void {
+    try {
+        $conn->transactional(fn() => $reg->checkLeaving($tid));
+        assertOk(!$blocked, '正在参赛的队伍不能移除成员');
+    } catch (DomainException $e) {
+        assertOk($blocked && str_contains($e->getMessage(), '移除'), '仅参赛队伍自身的正在进行场次阻止移除');
+    }
+};
+$leaving(123, true);
+$leaving(124, false);
+$conn->executeStatement('DELETE FROM xmu_virtual_participation WHERE teamid BETWEEN 120 AND 124');
+$reg->register(52, 123);
+$conflict(fn() => $book(121));
+$leaving(123, false);
+$conn->update('contest', ['starttime' => $now - 1], ['cid' => 52]);
+$leaving(123, true);
+$conn->update('contest', ['endtime' => $now - 1], ['cid' => 52]);
+$leaving(123, false);
+$conn->delete('xmu_contest_registration', ['cid' => 52, 'teamid' => 123]);
+
 // 2. 构造正式提交 + 历史虚拟提交 + 并发虚拟提交 + 未开始虚拟参赛
 $addSub = static function (int $sid, int $teamId, int $probId, float $subTime, ?string $result, ?int $vpid = null, ?float $rel = null) use ($conn): void {
     $conn->insert('submission', [
