@@ -615,7 +615,7 @@ body:has(.xjury-shell) .modal .btn {
 @media (max-width: 359.98px) {
     .xjury-shell .xmu-contest-toolbar .ui.button { font-size: .82rem; }
 }
-.xjury-shell .ui.very.basic.table.xmu-contest-table thead th {
+.xjury-shell.xjury-home .ui.very.basic.table.xmu-contest-table thead th {
     padding-block: .7rem;
     color: #475a6d;
     background: var(--jury-head-bg, #f4f7fa);
