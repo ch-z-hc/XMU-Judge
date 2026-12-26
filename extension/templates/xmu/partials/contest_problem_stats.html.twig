@@ -11,7 +11,7 @@
                 {% set label = frozen ? noun ~ ' in freeze' : verdict ~ ' ' ~ noun %}
                 <div class="problem-stats-item {{ frozen ? 'frozen' : verdict }}-{{ level }}"
                      data-bs-toggle="tooltip" data-bs-placement="top" data-bs-html="true"
-                     title="Between {{ stat.start.timestamp|printtime(null, contest) }} and {{ stat.end.timestamp|printtime(null, contest) }}:<br/>{{ stat.count }} {{ label }}"></div>
+                     title="Between {{ (stat.start.timestamp + (replayOffset ?? 0))|printtime(null, contest) }} and {{ (stat.end.timestamp + (replayOffset ?? 0))|printtime(null, contest) }}:<br/>{{ stat.count }} {{ label }}"></div>
             {% endfor %}
         </div>
     {% endfor %}

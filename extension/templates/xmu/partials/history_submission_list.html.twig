@@ -1,4 +1,4 @@
-{# 历史回放和虚拟参赛都用相对赛时，提交详情只链接到各自的记录。 #}
+{# 原站的历史提交使用相对赛时和原站编号。 #}
 {% if historySubmissions is empty %}
     <div class="alert alert-warning">No submissions</div>
 {% else %}
@@ -13,10 +13,8 @@
         </thead>
         <tbody>
         {%- for submission in historySubmissions %}
-            {% set link = vp is defined
-                ? path('xmu_submission', {submitId:submission.submitid})
-                : path('xmu_after_history', {cid:contest.cid, pid:submission.probid, submitId:submission.source_id}) %}
-            <tr id="{{ vp is defined ? 's' ~ submission.submitid : 'hs' ~ submission.source_id }}" data-problem="{{ submission.probid }}">
+            {% set link = path('xmu_after_history', {cid:contest.cid, pid:submission.probid, submitId:submission.source_id}) %}
+            <tr id="hs{{ submission.source_id }}" data-problem="{{ submission.probid }}">
                 <td>
                     <a data-ajax-modal href="{{ link }}">
                         {{- '%08s'|format(submission.rel_time|round(0, 'floor')|printTimeRelative) -}}

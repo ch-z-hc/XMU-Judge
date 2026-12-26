@@ -141,7 +141,25 @@ TWIG,
         "Contest problems {{ current_public_contest.shortname | default('') }} - {{ parent() }}" => '题单',
     ],
     'team/partials/index_content' => [
-        '<div class="m-1">' => '<div class="xmu-clarify">',
+        '<div id="teamscoresummary">' => '{% if vp is not defined or not state.official %}<div id="teamscoresummary">',
+        '<div class="mt-4" data-flash-messages>' => '{% endif %}<div class="mt-4" data-flash-messages>',
+        '<div class="m-1">' => '{% if vp is not defined %}<div class="xmu-clarify">',
+        "Request clarification\n                </a>\n            </div>" =>
+            "Request clarification\n                </a>\n            </div>{% endif %}",
+    ],
+    'team/partials/clarification_list' => [
+        '<div class="table-wrapper">' => '<div class="table-wrapper table-responsive xmu-clarifications">',
+        'data-ajax-modal-after="markSeen"' =>
+            '{% if app.request.attributes.get(\'_route\') == \'team_index\' %}data-ajax-modal-after="markSeen"{% endif %}',
+        "path('team_clarification', {clarId: clarification.clarid})" =>
+            "vp is defined ? path('xmu_virtual_clarification', {cid: contest.cid, clarId: clarification.clarid}) : path('team_clarification', {clarId: clarification.clarid})",
+        'team.unreadClarifications.contains(clarification)' => 'vp is not defined and team.unreadClarifications.contains(clarification)',
+        'clarification.submittime | printtime(null, clarification.contest)' =>
+            '(clarification.submittime + (replayOffset ?? 0)) | printtime(null, vp is defined ? contest : clarification.contest)',
+    ],
+    'team/partials/clarification' => [
+        'clarification.submittime | printtimeHover(clarification.contest)' =>
+            '(clarification.submittime + (replayOffset ?? 0)) | printtimeHover(vp is defined ? contest : clarification.contest)',
     ],
     'team/index' => [
         '{{ team.effectiveName }} - {{ parent() }}' => '提交记录',
@@ -164,6 +182,7 @@ TWIG,
     ],
     'team/clarifications_by_problem' => [
         'View clarifications for problem {{ problem.name }}' => '题目答疑',
+        'problem | problemBadgeForContest' => 'problem | problemBadgeForContest(vp is defined ? contest : null)',
     ],
     'public/team_submissions' => [
         '{% if team is not empty %}Submissions for team {{ team.effectiveName }} on problem {{ problem.problem.name }} - {% endif %}{{ parent() }}' => '提交记录',
@@ -198,6 +217,8 @@ TWIG,
             "{% endfor %}\n" . '<script type="text/template" id="submission-list-item">',
     ],
     'team/partials/submission_list' => [
+        "path('team_submission_download', {'submitId': submission.submitid})" =>
+            "path('team_submission_download', {submitId:submission.submitid}|merge(vp is defined ? {cid:contest.cid} : {}))",
         ' title="{{ submission.problem.name }}"' => ' title="{{ submission.problem.name }}" data-problem-name="{{ submission.problem.name }}"',
         '<table class="data-table table table-hover table-striped table-sm submissions-table">' =>
             '<div class="table-responsive"><table id="xmu-submissions" aria-label="Submissions" class="data-table table table-hover table-striped table-sm submissions-table xmu-submissions">',
@@ -207,7 +228,7 @@ TWIG,
 {% set link = path(submission.valid ? 'xmu_submission' : 'team_submission', {submitId:submission.submitid}) %}
 TWIG,
         '{{ submission.submittime | printtime(null, submission.contest) }}' =>
-            "{% include 'xmu/partials/submission_time.html.twig' with {contest:submission.contest, submittedAt:submission.submittime, inList:true} only %}",
+            "{% include 'xmu/partials/submission_time.html.twig' with {contest:submission.contest, submittedAt:submission.submittime, relativeTime:relativeTimes[submission.submitid] ?? null, inList:true} only %}",
         // 归档列表只接纳有补题标记的赛后提交，原生赛时列表仍保留 too-late。
         '{%- if submission.submittime >= submission.contest.endtime %}' =>
             '{%- if not xmuArchive|default(false) and submission.submittime >= submission.contest.endtime %}',
@@ -218,6 +239,8 @@ TWIG,
 TWIG,
     ],
     'team/partials/submission' => [
+        "path('team_submission_download', {'submitId': judging.submission.submitid})" =>
+            "path('team_submission_download', {submitId:judging.submission.submitid}|merge(vp is defined ? {cid:contest.cid} : {}))",
         '{% if judging is empty or' => <<<'TWIG'
 {% if xmuSourceOnly is defined %}
     {% include 'xmu/partials/submission_source.html.twig' with {submission: xmuSourceOnly} %}
@@ -277,11 +300,8 @@ TWIG,
     'partials/scoreboard' => [
         '{% if current_contest.finalizetime is empty %}' =>
             '{% if current_contest.finalizetime is empty and not xmuHistory|default(false) %}',
-        '{% elseif scoreboard.freezeData.showFinal(jury) %}' => <<<'TWIG'
-{% elseif vp is defined and stage == 'live' %}
-                        {{ vp.starttime | printelapsedminutes(nowTs) }}
-                    {% elseif scoreboard.freezeData.showFinal(jury) %}
-TWIG,
+        'scoreboard.freezeData.showFinal(jury)' => '(vp is defined ? current_contest : scoreboard).freezeData.showFinal(jury)',
+        'scoreboard.freezeData.stopped' => '(vp is defined ? current_contest : scoreboard).freezeData.stopped',
         '>No active contest</p>' => ">{{ jury ? '暂无进行中的比赛' : 'No active contest' }}</p>",
         'preliminary results - not final' => "{{ jury ? '成绩待确认' : 'preliminary results - not final' }}",
         'final standings' => "{{ jury ? '最终成绩' : 'final standings' }}",
@@ -509,6 +529,8 @@ foreach ($changes as $view => $replacements) {
             '<a href="{{ link }}"' => $view === 'jury/partials/submission_list' ? 13 : 12,
             $nameHeading, "path('team_team', {teamId: score.team.teamid})", '{%- if submission.submittime >= submission.contest.endtime %}' => 2,
             '<div class="d-flex flex-row">' => 3,
+            '<span class="badge text-bg-' => 4,
+            'data-ajax-modal-after="markSeen"' => 5,
             ' by the external CCS', '| max:', '| sum:', 'key: "Runtime"' => 2,
             '                            Local', '                            External' => 2,
             '</i> Download', '</i> Edit' => 3,

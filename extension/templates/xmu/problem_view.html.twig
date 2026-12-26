@@ -1,4 +1,4 @@
-{% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
+{% extends vp is defined ? 'xmu/virtual/base.html.twig' : (teamView ? 'team/base.html.twig' : 'public/base.html.twig') %}
 {% set item = cp.problem %}
 {% set hasSamples = samplesUrl|default(null) and not item.interactiveProblem and samples[cp.probid]|default(0) > 0 %}
 {% set isPreview = managePreview|default(false) %}

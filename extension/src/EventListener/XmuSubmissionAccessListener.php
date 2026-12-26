@@ -76,10 +76,10 @@ final class XmuSubmissionAccessListener
 
         $route = (string)$request->attributes->get('_route');
         $isPublicSub = in_array($route, ['public_submissions', 'public_submissions_data', 'public_submissions_data_cell'], true);
-        $isTeamSub = in_array($route, ['team_submission', 'team_submission_download'], true)
-            || ($route === 'xmu_virtual_submission' && $request->attributes->get('_xmu_login_required') === true);
+        $isTeamSub = in_array($route, ['team_submission', 'team_submission_download', 'xmu_virtual_submission'], true);
+        $isVirtualHome = $route === 'xmu_virtual_view' && $request->attributes->get('tab') === 'records';
         $isApiSub = (bool)preg_match('/^(?:v[0-9]+|current)_(?:app_api_(?:submission|judgement)_|submission_files)/', $route);
-        if (!$isPublicSub && !$isTeamSub && !$isApiSub) {
+        if (!$isPublicSub && !$isTeamSub && !$isVirtualHome && !$isApiSub) {
             return;
         }
         if ($isApiSub && ($this->auth->isGranted('ROLE_JUDGEHOST') || $this->auth->isGranted('ROLE_API_READER'))) {
@@ -94,6 +94,13 @@ final class XmuSubmissionAccessListener
         $myTeamId = $team?->getTeamid();
         $myTeamExt = $team?->getExternalid();
         $liveCids = $myTeamId !== null ? $this->registration->registeredLiveContestIds($myTeamId) : [];
+
+        if ($isVirtualHome) {
+            if ($liveCids !== []) {
+                throw new AccessDeniedException(self::DENIED_MESSAGE);
+            }
+            return;
+        }
 
         if ($isPublicSub) {
             if ($route === 'public_submissions_data') {

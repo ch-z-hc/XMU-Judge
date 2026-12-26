@@ -25,7 +25,7 @@
         {% endif %}
         <a href="{{ path(juryList ? 'jury_contest_add' : 'xmu_manage_add') }}" class="ui mini labeled icon button">
           <i class="write icon" aria-hidden="true"></i>
-          {{ juryList ? '新建比赛' : '添加比赛' }}
+          新建比赛
         </a>
       {% endif %}
     </div>
@@ -79,18 +79,14 @@
         <td>
           {% if canEnter %}
             <a href="{{ url }}"{% if juryList %} title="管理比赛"{% endif %}>
-              {% if entry.draft is defined %}
-                {{ c.name }}
-              {% else %}
-                {% include 'xmu/partials/contest_name.html.twig' with {contest:c, group:group} only %}
-              {% endif %}
+              {% include 'xmu/partials/contest_name.html.twig' with {contest:c, group:group} only %}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
               {% if registrationOpen and isRegistered %}
                 <span class="ui mini green basic label">已报名</span>
               {% endif %}
             </a>
           {% else %}
-            <span class="xmu-contest-locked" title="{{ isRegistered ? '账号与比赛组别不符。' : '请先报名后再进入比赛' }}">
+            <span class="xmu-contest-locked">
               {% include 'xmu/partials/contest_name.html.twig' with {contest:c, group:group} only %}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
               {% if isRegistered %}
@@ -98,6 +94,8 @@
               {% endif %}
               {% if mismatched %}
                 <span class="xmu-contest-reg-mismatch">仅限{{ label }}</span>
+              {% elseif registrationOpen and not isRegistered %}
+                <span class="xmu-contest-reg-mismatch">报名后可进入</span>
               {% endif %}
             </span>
           {% endif %}
@@ -114,9 +112,16 @@
         {% if participant %}
           {% set vpInfo = virtualStates[id]|default(null) %}
           {% set isOfficialEnded = officialEnded is defined and officialEnded[id] is defined %}
+          {% set canStart = entry.draft is not defined and stage == 'finished' and archive[id] is defined
+              and not hasLiveContest|default(false) and accountGroup == group and not isOfficialEnded and not vpInfo %}
+          {% set conflict = canStart ? virtualConflicts[id]|default(null)
+              : (registrationOpen and not isRegistered and accountGroup == group ? registrationConflicts[id]|default(null) : null) %}
           <td class="xmu-contest-action-cell">
-            {% if registrationOpen and not isRegistered and accountGroup == group and registrationConflicts[id]|default(false) %}
-              <span class="xmu-contest-reg-mismatch" title="{{ registrationConflicts[id] }}" aria-label="{{ registrationConflicts[id] }}">时间冲突</span>
+            {% if conflict %}
+              <details class="xmu-contest-conflict">
+                <summary>时间冲突</summary>
+                <span>{{ conflict }}</span>
+              </details>
             {% elseif registrationOpen and not isRegistered and accountGroup == group %}
               <form method="post" action="{{ path('xmu_contest_register', {cid: id}) }}" class="xmu-contest-register-form">
                 <input type="hidden" name="_token" value="{{ csrf_token('contest-register-' ~ id) }}">
@@ -129,12 +134,11 @@
                 <a href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming'
                     ? (accountGroup == group ? '等待虚拟赛' : '查看预约')
                     : (accountGroup == group ? '进入虚拟赛' : '查看虚拟赛') }}</a>
-              {% elseif not hasLiveContest|default(false) and accountGroup == group and not isOfficialEnded and not vpInfo %}
-                {% if virtualConflicts[id]|default(false) %}
-                  <a href="{{ path('xmu_virtual_setup', {cid: id}) }}" title="{{ virtualConflicts[id] }}">预约虚拟赛</a>
-                {% else %}
-                  <a href="{{ path('xmu_virtual_setup', {cid: id}) }}">虚拟参赛</a>
-                {% endif %}
+              {% elseif canStart %}
+                <form method="post" action="{{ path('xmu_virtual_start', {cid: id}) }}" class="xmu-virtual-start-form">
+                  <input type="hidden" name="_token" value="{{ csrf_token('virtual-start-' ~ id) }}">
+                  <button type="submit" class="ui mini blue button" aria-label="虚拟参赛，立即开始 {{ c.name|xmu_contest_label }}">虚拟参赛</button>
+                </form>
               {% elseif vpInfo and vpInfo.state == 'finished' %}
                 <a href="{{ path('xmu_virtual_view', {cid: id, tab: 'records'}) }}" title="查看虚拟参赛记录">已虚拟参赛</a>
               {% endif %}

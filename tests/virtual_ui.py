@@ -1,9 +1,33 @@
-"""检查隔离实例中已登录选手的进行中虚拟赛。仅打开已有场次，不预约或提交。"""
+"""检查隔离实例中选手的虚拟赛。默认仅打开已有场次，不提交代码。"""
 import argparse
+import re
+from datetime import datetime
 from getpass import getpass
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from playwright.sync_api import sync_playwright
+
+
+def start_virtual(page, root, cid):
+    """仅在调用者指定了隔离实例的测试场次时，验证列表可以一键开赛。"""
+    path = f'/team/virtual/{cid}'
+    assert page.goto(root + '/contests').ok
+    form = page.locator(f'form[action="{path}/start"]')
+    assert form.get_attribute('method').lower() == 'post'
+    assert not page.locator('a[href$="/setup"], [name=start_mode], [name=start_time]').count()
+    assert page.request.get(root + path + '/setup').url == root + '/contests'
+    assert page.request.post(root + path + '/start', form={'_token': 'invalid'}).status == 403
+    token = form.locator('[name=_token]').input_value()
+    with page.expect_response(root + path + '/start') as response:
+        form.locator('button').press('Enter')
+    assert response.value.status == 303
+    page.wait_for_url(root + path)
+    page.locator('.problem-list .card').first.wait_for()
+    times = page.evaluate('[starttime, endtime]')
+    repeated = page.request.post(root + path + '/start', form={'_token': token})
+    assert repeated.url == root + path
+    assert page.reload().ok and page.evaluate('[starttime, endtime]') == times
 
 
 def check_virtual(page, root):
@@ -20,17 +44,20 @@ def check_virtual(page, root):
     clock = page.locator('#timeleft')
     cards = page.locator('.problem-list .card')
     submit_button = 'a.btn-success[data-ajax-modal-after="initSubmitModal"]'
-    ready = cards.filter(has=page.locator(submit_button))
+    statement_link = '.xmu-problem-files a:has-text("statement")'
+    ready = cards.filter(has=page.locator(submit_button)).filter(has=page.locator(statement_link))
 
-    def check_nav(active):
-        brand = page.locator('.xmu-dj-header .navbar-brand')
-        assert 'XMU' in brand.inner_text() and '虚拟赛' not in page.locator('.xmu-dj-header').inner_text()
-        assert not page.locator('.xmu-vp-badge, [data-current-contest], #menuDefault[data-update-url]').count()
-        assert menu.locator('.nav-link.active').inner_text().strip() == active
-        assert menu.locator('a[data-ajax-modal]').get_attribute('href') == contest + '/submit'
-        assert menu.get_by_role('link', name='Back').get_attribute('href') == '/contests'
-        assert clock.is_visible() and ':' in clock.inner_text()
-        assert page.locator('[data-progress-bar] [role=progressbar]').count() == 1
+    def check_nav(active, current=page):
+        header = current.locator('.xmu-dj-header')
+        nav = header.locator('#menuDefault')
+        timer = header.locator('#timeleft')
+        assert 'XMU' in header.locator('.navbar-brand').inner_text() and '虚拟赛' not in header.inner_text()
+        assert not current.locator('.xmu-vp-badge, [data-current-contest], #menuDefault[data-update-url]').count()
+        assert nav.locator('.nav-link.active').inner_text().strip() == active
+        assert nav.locator('a[data-ajax-modal]').get_attribute('href') == contest + '/submit'
+        assert nav.get_by_role('link', name='Back').get_attribute('href') == '/contests'
+        assert timer.is_visible() and ':' in timer.inner_text()
+        assert current.locator('[data-progress-bar] [role=progressbar]').count() == 1
 
     page.set_viewport_size({'width': 1440, 'height': 900})
     check_nav('Problemset')
@@ -87,37 +114,91 @@ def check_virtual(page, root):
         assert problem.input_value() == pid
         assert problem.locator('option:checked').inner_text().startswith(letter + separator)
         assert form.locator('#submit_problem_language[name=language]').is_visible()
-        assert form.locator('input[type=file][name=file]').is_visible()
+        assert form.locator('#submit_problem_code[type=file][name=file]').is_visible()
+        assert not form.locator('[data-xmu-paste], .xmu-source-methods, [name=source_mode]').count()
+        assert 'Paste code' not in form.inner_text()
         assert form.locator('[name=entry_point]').count() == 1
         assert form.locator('input[type=hidden][name=_token]').input_value()
 
-    link.press('Enter')
-    modal = page.locator('.modal.show')
-    modal.locator('form').wait_for()
-    assert modal.locator('.modal-title').inner_text().strip() == 'Submit'
-    check_form(modal.locator('form'), ' - ')
-    assert modal.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
-    page.locator('.modal.show:focus-within').wait_for()
-    page.keyboard.press('Escape')
-    page.locator('.modal').wait_for(state='hidden')
+    def check_modal(current, trigger):
+        previous = current.url
+        assert trigger.get_attribute('href') == action
+        trigger.press('Enter')
+        modal = current.locator('.modal.show')
+        modal.locator('form').wait_for()
+        assert modal.locator('.modal-title').inner_text().strip() == 'Submit'
+        check_form(modal.locator('form'), ' - ')
+        assert modal.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        current.locator('.modal.show:focus-within').wait_for()
+        current.keyboard.press('Escape')
+        current.locator('.modal').wait_for(state='hidden')
+        assert current.url == previous
+
+    check_modal(page, link)
     assert page.url == root + contest
     page.set_viewport_size({'width': 1440, 'height': 900})
-    # 普通 GET 仍可由命令行工具解析。保留虚拟赛字段名和题号分隔符。
+    # 网页弹窗和整页一致，已发布的命令行客户端仍能识别原字段和题号。
     assert page.goto(root + action).ok
-    check_form(page.locator('.submitform form'), '. ')
+    check_form(page.locator('.submitform form'), ' - ')
+    client_form = page.request.get(root + action, headers={'User-Agent': 'XMUOJ-Submit/test'})
+    assert client_form.ok and f'value="{pid}" selected="selected">{letter}. ' in client_form.text()
     menu.get_by_role('link', name='Problemset').click()
     page.wait_for_url(root + contest)
-    statement = cards.locator('.xmu-problem-files a:has-text("statement")').first
-    assert statement.get_attribute('href').startswith(contest + '/problem/')
+    notices = cards.locator('a[href$="/clarifications"]')
+    if notices.count():
+        notices.first.press('Enter')
+        listing = page.locator('.modal.show:focus-within')
+        detail = listing.locator('a[href*="/clarification/"]').first
+        detail.wait_for()
+        assert detail.get_attribute('href').startswith(contest + '/clarification/')
+        detail.press('Enter')
+        page.locator('.modal.show:focus-within .clarificationform').wait_for()
+        assert page.locator('.modal-backdrop').count() == 1
+        assert not page.locator('.modal.show form, #clarification-reply-button').count()
+        page.keyboard.press('Escape')
+        page.locator('.modal-backdrop').wait_for(state='hidden')
+    # 题卡打开独立题面，榜单的题号打开带导航、切题和提交入口的比赛题面。
+    statement = ready.first.locator(statement_link)
+    first_pid = ready.first.locator(submit_button).get_attribute('href').rsplit('/', 1)[1]
+    first_path = contest + '/problem/' + first_pid
+    second_path = contest + '/problem/' + pid
+    assert statement.get_attribute('href') == first_path + '?statement=1'
     statement.press('Enter')
-    page.get_by_role('link', name='返回比赛', exact=True).click()
+    back = page.get_by_role('link', name='返回比赛', exact=True)
+    back.wait_for()
+    assert back.get_attribute('href') == contest and not page.locator('#menuDefault').count()
+    assert page.title() == page.locator('header h1').inner_text().strip()
+    back.click()
     page.wait_for_url(root + contest)
+
+    def check_section(label):
+        if label == 'Home':
+            assert page.locator('[data-flash-messages]').count() == 1
+            assert not page.locator('#teamscoresummary .scorethisisme, .xmu-clarify').count()
+            headings = page.locator('[data-ajax-refresh-target] h1.teamoverview')
+            assert headings.all_inner_texts() == ['Submissions', 'Clarifications', 'Clarification Requests']
+            assert headings.evaluate_all("""([left, right, requests]) =>
+                left.getBoundingClientRect().left < right.getBoundingClientRect().left &&
+                right.closest('.col') === requests.closest('.col')""")
+        else:
+            timer = page.locator('.card-header #contesttimer')
+            assert timer.locator('.fa-clock').is_visible()
+            times = re.findall(r'\b\d{1,2}:\d{2}(?::\d{2})?\b', timer.inner_text())
+            assert len(times) == 2 and '–' in timer.inner_text()
+            # 导航向上取整，榜单显示时间可能早一秒。两处均应采用本次虚拟赛时间。
+            for text, seconds in zip(times, page.evaluate('[starttime, endtime]')):
+                fmt = '%H:%M:%S' if text.count(':') == 2 else '%H:%M'
+                assert text.zfill(8 if text.count(':') == 2 else 5) in {
+                    datetime.fromtimestamp(seconds - delta, ZoneInfo('Asia/Shanghai')).strftime(fmt)
+                    for delta in (0, 1)
+                }
 
     for label, suffix, body in [('Home', '/records', 'h1.teamoverview'), ('Scoreboard', '/board', 'table.scoreboard')]:
         target = root + contest + suffix
         menu.get_by_role('link', name=label).click()
         page.wait_for_url(target)
         check_nav(label)
+        check_section(label)
         page.wait_for_function('window.refreshEnabled')
         content = page.locator('[data-ajax-refresh-target]').locator(body).first
         content.wait_for()
@@ -128,7 +209,29 @@ def check_virtual(page, root):
         before.wait_for_element_state('hidden')
         content.wait_for()
         check_nav(label)
+        check_section(label)
         assert page.url == target
+
+    heading = page.locator(f'table.desktop-scoreboard .scoreheader a[href="{first_path}"]')
+    with page.expect_popup() as opened:
+        heading.press('Enter')
+    problem = opened.value
+    try:
+        problem.set_viewport_size({'width': 1440, 'height': 900})
+        problem.wait_for_url(root + first_path)
+        check_nav('Problemset', problem)
+        switcher = problem.get_by_role('group', name='Problems', exact=True)
+        active = switcher.locator('a[aria-current=page]')
+        assert active.get_attribute('href') == first_path
+        switcher.locator(f'a[href="{second_path}"]').press('Enter')
+        problem.wait_for_url(root + second_path)
+        check_nav('Problemset', problem)
+        assert active.get_attribute('href') == second_path
+        assert problem.locator('main h1 .problem-badge').inner_text().strip() == letter
+        check_modal(problem, problem.locator('main .card-header').locator(submit_button))
+    finally:
+        problem.close()
+    assert page.url == root + contest + '/board'
     menu.get_by_role('link', name='Problemset').click()
     page.wait_for_url(root + contest)
     check_nav('Problemset')
@@ -142,6 +245,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--isolated-url', required=True, help='已有虚拟参赛的隔离实例地址')
     parser.add_argument('--username', required=True, help='隔离实例测试账号')
+    parser.add_argument('--start', type=int, metavar='CID', help='先在隔离实例中开始指定测试场次')
     args = parser.parse_args()
     root = args.isolated_url.rstrip('/')
     parsed = urlsplit(root)
@@ -157,6 +261,8 @@ if __name__ == '__main__':
         page.fill('#inputPassword', password)
         page.click('#login')
         page.wait_for_url(root + '/contests')
+        if args.start is not None:
+            start_virtual(page, root, args.start)
         check_virtual(page, root)
         browser.close()
-    print('虚拟参赛导航、题单、提交表单、提交记录和榜单检查通过。')
+    print('虚拟参赛导航、题单、题面、提交表单、提交记录和榜单检查通过。')

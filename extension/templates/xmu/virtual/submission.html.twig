@@ -1,31 +1,12 @@
-{% set modal = app.request.xmlHttpRequest %}
-{% extends modal ? 'partials/modal.html.twig' : 'xmu/virtual/base.html.twig' %}
-{% block title %}{{ modal ? 'Submission details' : '提交 #' ~ submission.submitid }}{% endblock %}
+{% extends 'team/submission.html.twig' %}
+
 {% block content %}
-    {% set st = submission.result ? (xmu_verdicts[submission.result]|default({label: submission.result})) : {label: 'Pending'} %}
-    <div class="container{{ not modal ? ' col-xl-8 mt-4' }}">
-        <div class="d-flex flex-wrap">
-            <div class="p-2 text-break">Problem: <b>{{ submission.shortname }} - {{ submission.prob_name }}</b></div>
-            <div class="p-2">Submitted:
-                <b title="{{ submission.submittime|printtime('Y-m-d H:i:s') }}">{{ submission.rel_time|round(0, 'floor')|printTimeRelative }}</b>
-            </div>
-            <div class="p-2">Language: <b>{{ submission.lang_name }}</b></div>
-        </div>
-        <div class="d-flex flex-wrap align-items-center">
-            <div class="p-2">Result:
-                <span class="badge {{ submission.result == 'correct' ? 'text-bg-success' : (submission.result ? 'text-bg-danger' : 'text-bg-info') }}">{{ st.label }}</span>
-            </div>
-            {% if not modal %}
-                <a class="ms-auto" href="{{ path('xmu_virtual_view', {cid:contest.cid, tab:'records'}) }}">Submissions</a>
-            {% endif %}
-        </div>
-        {% if showCompile and submission.output_compile %}
-            <hr>
-            <h6 class="text-center">Compilation</h6>
-            <pre class="output_text pre-scrollable" tabindex="0">{{ submission.output_compile }}</pre>
-        {% endif %}
-        {% if files %}
-            {% include 'xmu/partials/source_files.html.twig' with {files:files, language:submission.langid} only %}
-        {% endif %}
-    </div>
+    {% if submitClient %}
+        {% set result = judging.result|default(null) %}
+        <span class="badge text-bg-{{ result == 'correct' ? 'success' : (result ? 'danger' : 'info') }}">{{ result ? xmu_verdicts[result].label|default(result) : 'Pending' }}</span>
+    {% else %}
+        {{ parent() }}
+    {% endif %}
 {% endblock %}
+
+{% block footer %}{{ block('footer', 'xmu/virtual/base.html.twig') }}{% endblock %}

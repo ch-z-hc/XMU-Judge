@@ -3,7 +3,7 @@
 namespace App\Service;
 
 use App\Controller\Team\SubmissionController;
-use App\Entity\{Contest, ContestProblem, JudgeTask, Language, ScoreboardType, Submission, SubmissionSource, Team, User};
+use App\Entity\{Clarification, Contest, ContestProblem, JudgeTask, Language, ScoreboardType, Submission, SubmissionSource, Team, User};
 use App\Utils\Scoreboard\{Scoreboard, TeamScore};
 use App\Utils\Utils;
 use Doctrine\DBAL\ArrayParameterType;
@@ -253,7 +253,7 @@ final class XmuPractice
         return array_column($rows, 'total', 'probid');
     }
 
-    public function languages(ContestProblem $problem): array
+    public function languages(ContestProblem $problem, bool $contestOrder = false): array
     {
         $list = $problem->getProblem()->getLanguages()->toArray() ?: $this->dj->getAllowedLanguagesForContest($problem->getContest());
         $result = [];
@@ -261,6 +261,9 @@ final class XmuPractice
             if ($lang->getAllowSubmit() && $lang->getAllowJudge()) {
                 $result[$lang->getLangid()] = $lang;
             }
+        }
+        if ($contestOrder) {
+            return $result;
         }
         $common = [];
         foreach (['cpp', 'cpp23', 'py3', 'c', 'java'] as $id) {
@@ -272,12 +275,12 @@ final class XmuPractice
     }
 
     /** @param ContestProblem[] $problems */
-    public function submissionLanguages(array $problems): array
+    public function submissionLanguages(array $problems, bool $contestOrder = false): array
     {
         $languages = [];
         foreach ($problems as $cp) {
             if ($cp->getAllowJudge()) {
-                $languages += $this->languages($cp);
+                $languages += $this->languages($cp, $contestOrder);
             }
         }
         return $languages;
@@ -380,24 +383,48 @@ final class XmuPractice
         return $accepted;
     }
 
-    // DOMjudge 赛后视图仅展示赛时正式提交，补题记录统一归属题库（YbtOJ）查看。
-    public function submissionData(Contest $contest, int $teamId, ?int $submitId = null, bool $sourceOnly = false): array
+    /** @return array<int, Clarification> 仅回放该时刻前评委发给所有队伍的公告。 */
+    public function publicClarifications(Contest $contest, float $elapsed): array
     {
-        $upsolveIds = $this->em->getConnection()->fetchFirstColumn(
-            'SELECT u.submitid FROM xmu_upsolve u JOIN submission s USING (submitid)
-              WHERE s.cid = ? AND s.teamid = ?', [$contest->getCid(), $teamId]
-        );
+        return $this->em->createQueryBuilder()
+            ->select('c', 'p')->from(Clarification::class, 'c', 'c.clarid')->leftJoin('c.problem', 'p')
+            ->where('c.contest = :contest AND c.sender IS NULL AND c.recipient IS NULL')
+            ->andWhere('c.submittime <= :cutoff AND (c.problem IS NULL OR p.probid IN (:ids))')
+            ->setParameter('contest', $contest)->setParameter('ids', array_keys($this->problems($contest)))
+            ->setParameter('cutoff', min($contest->getEndtime(), $contest->getStarttime() + $elapsed))
+            ->orderBy('c.submittime', 'DESC')->addOrderBy('c.clarid', 'DESC')
+            ->getQuery()->getResult();
+    }
+
+    // 赛后记录仅取正式提交。虚拟赛只取本队本次参赛的提交，共用判定可见性和下载配置。
+    public function submissionData(
+        Contest $contest, int $teamId, ?int $submitId = null, bool $sourceOnly = false, ?int $vpid = null,
+        bool $markSeen = true
+    ): array {
+        $db = $this->em->getConnection();
         $query = $this->em->createQueryBuilder()
             ->select('s', 'j', 'cp', 'p', 'l')->from(Submission::class, 's')
             ->join('s.contest_problem', 'cp')->join('cp.problem', 'p')->join('s.language', 'l')
             ->leftJoin('s.judgings', 'j', 'WITH', 'j.valid = 1')
             ->where('s.contest = :contest AND s.team = :team AND s.valid = 1')
-            ->andWhere('s.submittime < :end')
             ->setParameter('contest', $contest)->setParameter('team', $teamId)
-            ->setParameter('end', $contest->getEndtime())
             ->orderBy('s.submittime', 'DESC')->addOrderBy('s.submitid', 'DESC');
-        if ($upsolveIds) {
-            $query->andWhere('s.submitid NOT IN (:upsolves)')->setParameter('upsolves', $upsolveIds);
+        $relativeTimes = [];
+        if ($vpid !== null) {
+            $relativeTimes = $db->fetchAllKeyValue(
+                'SELECT submitid, rel_time FROM xmu_virtual_submission WHERE vpid = ? AND cid = ? AND teamid = ?',
+                [$vpid, $contest->getCid(), $teamId]
+            );
+            $query->andWhere('s.submitid IN (:ids)')->setParameter('ids', array_keys($relativeTimes));
+        } else {
+            $query->andWhere('s.submittime < :end')->setParameter('end', $contest->getEndtime());
+            $upsolveIds = $db->fetchFirstColumn(
+                'SELECT u.submitid FROM xmu_upsolve u JOIN submission s USING (submitid)
+                  WHERE s.cid = ? AND s.teamid = ?', [$contest->getCid(), $teamId]
+            );
+            if ($upsolveIds) {
+                $query->andWhere('s.submitid NOT IN (:upsolves)')->setParameter('upsolves', $upsolveIds);
+            }
         }
         if ($submitId !== null) {
             $query->andWhere('s.submitid = :sid')->setParameter('sid', $submitId);
@@ -410,7 +437,7 @@ final class XmuPractice
             'allowDownload' => (bool)$this->config->get('allow_team_submission_download'),
         ];
         if ($submitId === null) {
-            return $data + ['submissions' => $rows];
+            return $data + ['submissions' => $rows, 'relativeTimes' => $relativeTimes];
         }
         if ($sourceOnly) {
             if (!$data['allowDownload'] || !$rows) {
@@ -421,9 +448,13 @@ final class XmuPractice
 
         $judging = ($rows[0] ?? null)?->getValidJudging();
         if (!$judging?->getResult() || ($verify && !$judging->getVerified())) {
+            if ($vpid !== null && $rows) {
+                // 命令行客户端也会在评测和审核期间轮询本人详情。
+                return $data + ['judging' => null, 'showCompile' => false, 'showSampleOutput' => false];
+            }
             throw new NotFoundHttpException();
         }
-        if (!$judging->getSeen()) {
+        if ($markSeen && !$judging->getSeen()) {
             $judging->setSeen(true);
             $this->em->flush();
         }

@@ -1,4 +1,6 @@
-{%- if submittedAt < contest.endtime -%}
+{%- if relativeTime is defined and relativeTime is not null -%}
+    {{- '%08s'|format(relativeTime|round(0, 'floor')|printTimeRelative) -}}
+{%- elseif submittedAt < contest.endtime -%}
     {{- '%08s'|format(contest.getContestTime(submittedAt + 0)|printTimeRelative) -}}
 {%- elseif inList|default(false) -%}
     <time class="xmu-after-time" datetime="{{ submittedAt|printtime('c') }}">

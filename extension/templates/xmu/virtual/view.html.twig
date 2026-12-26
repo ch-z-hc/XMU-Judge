@@ -1,38 +1,8 @@
 {% extends 'xmu/virtual/base.html.twig' %}
-{% block title %}{{ {problems:'题单', board:'榜单', records:'提交记录'}[tab] }}{% endblock %}
+{% block title %}{{ stage == 'upcoming' ? '等待开赛' : {problems:'题单', board:'榜单', records:'提交记录'}[tab] }}{% endblock %}
 
 {% block content %}
-    {% if stage == 'upcoming' %}
-        <div class="card mx-auto my-5 text-center" style="max-width: 560px;">
-            <div class="card-body py-5">
-                <span class="xmu-vp-status-pill mb-2">虚拟参赛已预约</span>
-                <h1 class="h4 mb-3 xmu-vp-title">{{ contest.name|xmu_contest_label }}</h1>
-                <p class="text-muted mb-2">开赛时间：{{ vp.starttime|printtime('Y-m-d H:i:s') }}（北京时间）</p>
-                {% if not state.participationError|default(false) %}
-                    <div id="xmu-vp-big-countdown" class="display-5 fw-bold my-3 xmu-vp-countdown">--:--:--</div>
-                    <p class="small text-muted mb-4">倒计时结束后将自动刷新并开放题单与实时榜单。</p>
-                {% endif %}
-                <form method="post" action="{{ path('xmu_virtual_cancel', {cid: contest.cid}) }}" class="d-inline"
-                      onsubmit="return confirm('确认取消本场虚拟参赛预约吗？')">
-                    <input type="hidden" name="_token" value="{{ csrf_token('virtual-cancel-' ~ contest.cid) }}">
-                    <button type="submit" class="btn btn-outline-danger btn-sm">取消预约</button>
-                </form>
-                <a class="btn btn-outline-secondary btn-sm ms-2" href="{{ path('xmu_contests') }}">返回比赛列表</a>
-            </div>
-        </div>
-
-    {% elseif tab == 'problems' %}
-        {% if stage == 'finished' %}
-            <div class="alert alert-secondary d-flex justify-content-between align-items-center flex-wrap gap-2">
-                {% if state.official %}
-                    <span>本场比赛按正式参赛成绩排名，虚拟参赛的提交记录仍可查看。</span>
-                {% else %}
-                    <span>本场虚拟参赛已结束，你的虚拟成绩已保留在终榜中（带 <code>*</code> 标记）。</span>
-                {% endif %}
-                <a class="btn btn-sm btn-outline-primary" href="{{ path('xmu_after_view', {cid: contest.cid, tab: 'board'}) }}">查看完整终榜</a>
-            </div>
-        {% endif %}
-
+    {% if tab == 'problems' %}
         {% include 'xmu/partials/contest_problems.html.twig' with {
             xmuArchive: true,
             show_submit_button: stage == 'live' and state.canSubmit|default(false),
@@ -42,12 +12,14 @@
             problem_sample_zip_path: 'xmu_after_samples',
             problem_attachment_path: 'xmu_after_attachment'
         } %}
-    {% elseif tab == 'records' %}
-        {% include 'partials/messages.html.twig' %}
-        <div data-ajax-refresh-target data-ajax-refresh-after="pinScoreheader">
-            {% include 'xmu/virtual/records_partial.html.twig' %}
-        </div>
     {% else %}
         {{ parent() }}
+    {% endif %}
+    {% if stage == 'upcoming' %}
+        <form method="post" action="{{ path('xmu_virtual_cancel', {cid: contest.cid}) }}" class="text-center mt-3"
+              onsubmit="return confirm('确认取消本场虚拟参赛预约吗？')">
+            <input type="hidden" name="_token" value="{{ csrf_token('virtual-cancel-' ~ contest.cid) }}">
+            <button type="submit" class="btn btn-outline-danger btn-sm">取消预约</button>
+        </form>
     {% endif %}
 {% endblock %}

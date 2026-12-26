@@ -236,28 +236,6 @@ final class XmuVirtualService
         ]);
     }
 
-    /**
-     * 读取某场虚拟参赛中的提交记录（按时间倒序）。
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function submissionsForVirtual(int $vpid): array
-    {
-        return $this->db->fetchAllAssociative(
-            'SELECT vs.submitid, vs.rel_time, s.probid, cp.shortname, p.name AS prob_name,
-                    s.langid, l.name AS lang_name, s.submittime, j.judgingid, j.result
-               FROM xmu_virtual_submission vs
-               JOIN submission s ON s.submitid = vs.submitid
-               JOIN contestproblem cp ON cp.cid = vs.cid AND cp.probid = s.probid
-               JOIN problem p ON p.probid = s.probid
-               JOIN language l ON l.langid = s.langid
-               LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
-              WHERE vs.vpid = ? AND s.valid = 1
-              ORDER BY vs.rel_time DESC, vs.submitid DESC',
-            [$vpid]
-        );
-    }
-
     /** @return array<int, true> 已开赛的打星队，不重复列出正式队。 */
     public function starredTeams(int $cid, float $now): array
     {
@@ -387,7 +365,7 @@ final class XmuVirtualService
      * 按相对时间重建榜单，结果只在本次请求内有效。历史赛的正式队与打星队采用同一计分规则。
      * @param array<int, Team> $teams
      * @param array<int, true> $stars
-     * @return array{list<ScoreCache>, array<int, RankCache>}
+     * @return array{list<ScoreCache>, array<int, RankCache>, bool} 逐题记录、排名与当前封榜状态
      */
     public function replayScores(
         Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now,
@@ -399,10 +377,10 @@ final class XmuVirtualService
         $penalty = $history ? self::HISTORY_PENALTY : (int)$this->config->get('penalty_time');
         $compilePenalty = $history || (bool)$this->config->get('compile_penalty');
         $seconds = $history || (bool)$this->config->get('score_in_seconds');
-        $freeze = null;
-        if ($history && $limit < $duration && $contest->getFreezetime() !== null) {
-            $freeze = $contest->getFreezetime() - $contest->getStarttime();
-        }
+        $verificationRequired = (bool)$this->config->get('verification_required');
+        $freeze = $contest->getFreezetime();
+        $freeze = $freeze === null ? null : $freeze - $contest->getStarttime();
+        $frozen = $freeze !== null && $limit >= $freeze && $limit < $duration;
 
         $cells = $ranks = $lastSolve = $first = [];
         foreach ($this->replayEvents($contest, $teams, $stars, $elapsedLimit, $now, $history) as $sub) {
@@ -412,7 +390,10 @@ final class XmuVirtualService
                 continue;
             }
             $result = $sub['result'];
-            if ($result === 'compiler-error' && !$compilePenalty) {
+            // 封榜期间连免罚的编译错误也显示为待定，避免从次数推断判定。本人仍需等待审核。
+            $pending = !$result || ($verificationRequired && !$sub['verified'])
+                || ($frozen && $tid !== $viewer && $sub['rel_time'] >= $freeze);
+            if (!$pending && $result === 'compiler-error' && !$compilePenalty) {
                 continue;
             }
             $cell = $cells[$tid][$pid] ??= (new ScoreCache())->setContest($contest)
@@ -420,8 +401,7 @@ final class XmuVirtualService
             if ($cell->getIsCorrectRestricted()) {
                 continue;
             }
-            // 封榜期间看得到别人的提交次数，看不到判定。自己的打星成绩照常更新。
-            if (!$result || ($freeze !== null && $tid !== $viewer && $sub['rel_time'] >= $freeze)) {
+            if ($pending) {
                 $cell->setPendingRestricted($cell->getPendingRestricted() + 1);
                 continue;
             }
@@ -449,6 +429,6 @@ final class XmuVirtualService
             ));
         }
 
-        return [array_merge(...array_values($cells)), $ranks];
+        return [array_merge(...array_values($cells)), $ranks, $frozen];
     }
 }

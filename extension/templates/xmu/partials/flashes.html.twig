@@ -1,0 +1,7 @@
+{% for type, messages in app.flashes %}
+    {% for message in messages %}
+        <div class="ui {{ {success:'positive', warning:'warning', info:'info'}[type]|default('error') }} message" role="status">
+            {{ message }}
+        </div>
+    {% endfor %}
+{% endfor %}

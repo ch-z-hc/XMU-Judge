@@ -46,16 +46,20 @@ final class XmuScoreboardService extends ScoreboardService
 
     /** @return array<string, mixed> */
     public function getPracticeTwigData(
-        Contest $contest, XmuVirtualService $virtual, ?int $teamId, ?float $elapsedLimit = null, ?float $now = null
+        Contest $contest, XmuVirtualService $virtual, ?int $teamId, ?float $elapsedLimit = null, ?float $now = null,
+        ?Filter $filter = null
     ): array {
-        $data = $this->getPracticeScoreboard($contest, $virtual, $elapsedLimit, $now, $teamId);
+        $data = $this->getPracticeScoreboard($contest, $virtual, $elapsedLimit, $now, $teamId, $filter);
         $data += $this->getScoreboardTwigData(null, null, '', false, false, false, $contest, $data['scoreboard']);
         unset($data['refresh']);
         if (!empty($data['xmuHistory'])) {
             $data['showPending'] = true;
         }
-        // 归档赛只有一个组别，不能使用全站组别筛选。
-        $data['filterValues'] = ['categories' => [], 'affiliations' => [], 'countries' => []];
+        if ($filter !== null) {
+            $data['scoreFilter'] = $filter;
+        } else {
+            $data['filterValues'] = ['categories' => [], 'affiliations' => [], 'countries' => []];
+        }
         return $data + [
             'current_contest' => $contest, 'jury' => false, 'public' => false,
             'xmuArchive' => true, 'myTeamId' => $teamId,
@@ -97,27 +101,39 @@ final class XmuScoreboardService extends ScoreboardService
      */
     public function getPracticeScoreboard(
         Contest $contest, XmuVirtualService $virtual, ?float $elapsedLimit = null, ?float $now = null,
-        ?int $viewer = null
+        ?int $viewer = null, ?Filter $filter = null
     ): array {
         $now ??= Utils::now();
         $stars = $virtual->starredTeams($contest->getCid(), $now);
         $historicalTeams = $virtual->historicalTeams($contest);
         $history = (bool)$historicalTeams;
         if (!$stars && !$history && $elapsedLimit === null) {
-            return ['scoreboard' => $this->getScoreboard($contest), 'xmuStars' => []];
+            return ['scoreboard' => $this->getScoreboard($contest, filter: $filter), 'xmuStars' => []];
         }
 
         [$teams, $stars] = $this->replayTeams($contest, $historicalTeams, $stars);
-        [$cells, $ranks] = $virtual->replayScores($contest, $teams, $stars, $elapsedLimit, $now, $history, $viewer);
+        // 首解取决于全场时间轴。筛选只能改变榜单中显示的队伍。
+        [$cells, $ranks, $frozen] = $virtual->replayScores($contest, $teams, $stars, $elapsedLimit, $now, $history, $viewer);
+        if ($filter && $filter->getFilteredOn()) {
+            $teams = array_filter($teams, static fn(Team $team) =>
+                (!$filter->categories || in_array($team->getCategory()?->getCategoryid(), $filter->categories, true))
+                && (!$filter->affiliations || in_array($team->getAffiliation()?->getAffilid(), $filter->affiliations, true))
+                && (!$filter->countries || in_array($team->getAffiliation()?->getCountry(), $filter->countries, true))
+            );
+            $stars = array_intersect_key($stars, $teams);
+            $cells = array_filter($cells, static fn($cell) => isset($teams[$cell->getTeam()->getTeamid()]));
+            $ranks = array_intersect_key($ranks, $teams);
+        }
         if (!$history && $elapsedLimit === null) {
             foreach ($this->getScorecache($contest) as $cell) {
-                if (!isset($stars[$cell->getTeam()->getTeamid()])) {
+                $id = $cell->getTeam()->getTeamid();
+                if (isset($teams[$id]) && !isset($stars[$id])) {
                     $cells[] = $cell;
                 }
             }
             foreach ($this->getRankcache($contest) as $rank) {
                 $id = $rank->getTeam()->getTeamid();
-                if (!isset($stars[$id])) {
+                if (isset($teams[$id]) && !isset($stars[$id])) {
                     $ranks[$id] = $rank;
                 }
             }
@@ -138,16 +154,21 @@ final class XmuScoreboardService extends ScoreboardService
             }
             return strnatcasecmp($teams[$a]->getEffectiveName(), $teams[$b]->getEffectiveName());
         });
+        $freezeData = new FreezeData($contest);
+        if ($elapsedLimit !== null) {
+            // 回放的成绩已按观看者过滤，只调整封榜提示，保留原赛的终榜读取方式。
+            $freezeData->setForceValue(FreezeData::KEY_SHOW_FROZEN, $frozen);
+        }
         $board = new Scoreboard(
             $contest, $teams, $this->getCategories(false), $this->getProblems($contest),
-            $cells, $ranks, new FreezeData($contest), false,
+            $cells, $ranks, $freezeData, false,
             $history ? XmuVirtualService::HISTORY_PENALTY : (int)$this->config->get('penalty_time'),
             $history || (bool)$this->config->get('score_in_seconds')
         );
 
         // 没有正式队时保留 DOMjudge 的自然名次，避免所有打星队都显示为 *1。
         if (count($stars) === count($teams)) {
-            return ['scoreboard' => $board, 'xmuStars' => $stars];
+            return ['scoreboard' => $board, 'xmuStars' => $stars, 'xmuHistory' => $history];
         }
 
         // 同分同名次。每支打星队只与成绩更好的正式队比较。

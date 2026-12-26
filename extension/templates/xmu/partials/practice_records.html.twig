@@ -1,15 +1,11 @@
-{% if vp is not defined or not state.official %}
 <div id="teamscoresummary">
     {% include 'partials/scoreboard_table.html.twig' with {displayRank:true} %}
 </div>
-{% endif %}
 
 <div class="row mt-4">
     <div class="col">
-        <h1 class="teamoverview">{{ vp is defined ? 'Submissions' : 'Contest submissions' }}</h1>
-        {% if vp is defined %}
-            {% include 'xmu/partials/history_submission_list.html.twig' with {historySubmissions:submissions} %}
-        {% elseif submissions is empty and historySubmissions|default([]) is not empty %}
+        <h1 class="teamoverview">Contest submissions</h1>
+        {% if submissions is empty and historySubmissions|default([]) is not empty %}
             {% include 'xmu/partials/history_submission_list.html.twig' %}
         {% else %}
             {% include 'team/partials/submission_list.html.twig' %}

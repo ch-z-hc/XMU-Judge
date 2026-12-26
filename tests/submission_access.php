@@ -392,7 +392,19 @@ try {
 expect($caught === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时访问他人赛中题提交必须返回「赛时没有访问权限。」');
 
 // 4. 报名参赛者在比赛中：不能查看自己非当场比赛（如归档赛 4 的 101）的提交记录，只能看当场比赛（20 的 201）。
+$virtualHome = ['cid' => 4, 'tab' => 'records'];
+$virtualSubmission = ['cid' => 4, 'submitId' => 101];
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'xmu_virtual_view', $virtualHome) === null,
+    '未报名当场正式赛时可查看自己的虚拟参赛记录');
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'xmu_virtual_submission', $virtualSubmission) === null,
+    '未报名当场正式赛时可查看自己的虚拟参赛详情');
 $registration->register(20, 10);
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'xmu_virtual_view', $virtualHome) === XmuSubmissionAccessListener::DENIED_MESSAGE,
+    '已报名参赛者赛时不能通过虚拟赛 Home 查看旧提交');
+foreach ([$virtualSubmission, $virtualSubmission + ['_xmu_login_required' => true]] as $attrs) {
+    expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'xmu_virtual_submission', $attrs) === XmuSubmissionAccessListener::DENIED_MESSAGE,
+        '已报名参赛者赛时不能通过直达或短链接查看旧虚拟赛提交');
+}
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission', ['submitId' => 101]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能通过 team_submission 查看自己非当场比赛的提交');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission_download', ['submitId' => 101]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能下载自己非当场比赛的提交源码');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'v4_app_api_submission_single', ['id' => 's101']) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能通过 API 查看自己非当场比赛的提交');
@@ -829,6 +841,17 @@ $checkArchive = static function (
         && str_contains($list, '仅限') === ($account !== null && $account !== $group)
         && str_contains($list, 'action="/xmu_contest_register"') === ($account === $group),
         "比赛列表身份与报名入口不符 $label");
+    $available = array_replace($rows, ['virtualStates' => [], 'officialEnded' => [5 => true]]);
+    $start = $views->render('xmu/partials/contest_list.html.twig', $available);
+    expect(substr_count($start, 'method="post" action="/xmu_virtual_start"') === (int)($account === $group)
+        && str_contains($start, 'value="/virtual-start-4"') === ($account === $group)
+        && !str_contains($start, '/virtual-start-5') && !str_contains($start, 'xmu_virtual_setup'),
+        "只有未正式参赛的同组选手能一键开始虚拟参赛 $label");
+    foreach ([['hasLiveContest' => true], ['virtualConflicts' => [4 => XmuContestRegistration::CONFLICT]]] as $block) {
+        $blocked = $views->render('xmu/partials/contest_list.html.twig', $available + $block);
+        expect(!str_contains($blocked, 'xmu_virtual_start') && !str_contains($blocked, '预约虚拟赛'),
+            "正式赛或赛程冲突时不能开赛或预约 $label");
+    }
     if ($account !== null && $account !== $group) {
         expect(str_contains($list, '查看预约') && str_contains($list, '查看虚拟赛'), '改组后既有虚拟赛应可查看');
         $rows['registered'] = [3 => true];

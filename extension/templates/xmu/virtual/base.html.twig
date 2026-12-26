@@ -10,23 +10,35 @@
 {% block footer %}
     {# 沿用正式赛的语言识别和提交确认，不订阅当前正式比赛的答疑。 #}
     {% include 'team/partials/submit_scripts.html.twig' %}
-    {% if stage != 'finished' %}
-        <script>
-            (function () {
-                const countdown = document.getElementById('xmu-vp-big-countdown');
-                const bar = document.querySelector('[data-progress-bar] .progress-bar');
-                function tick() {
-                    if (countdown) countdown.textContent = timeleftelt.textContent.replace(/^time to start: /, '');
-                    if (bar) {
-                        const now = (Date.now() - clientOffset) / 1000;
-                        const progress = Math.min(100, Math.max(0, 100 * (now - starttime) / (endtime - starttime))).toFixed(2);
-                        bar.style.width = progress + '%';
-                        bar.setAttribute('aria-valuenow', progress);
-                    }
+    <script>
+        $(function () {
+            if ('Notification' in window) {
+                $('#notify_disable').click(disableNotifications);
+                $('#notify_enable').click(enableNotifications);
+                {% if stage == 'live' %}
+                function checkNotices() {
+                    if (getCookie('domjudge_notify') != 1 || Notification.permission !== 'granted') return;
+                    $.getJSON('{{ path('xmu_virtual_updates', {cid:contest.cid}) }}', function (items) {
+                        for (const item of items) {
+                            sendNotification('New clarification', {
+                                tag: 'vp_{{ vp.vpid }}_' + item.id, link: item.url, body: item.body
+                            });
+                        }
+                    });
                 }
-                tick();
-                setInterval(tick, 1000);
-            })();
-        </script>
-    {% endif %}
+                checkNotices();
+                setInterval(checkNotices, 20000);
+                {% endif %}
+            }
+            const bar = document.querySelector('[data-progress-bar] .progress-bar');
+            if (bar) {
+                setInterval(function () {
+                    const now = (Date.now() - clientOffset) / 1000;
+                    const progress = Math.min(100, Math.max(0, 100 * (now - starttime) / (endtime - starttime))).toFixed(2);
+                    bar.style.width = progress + '%';
+                    bar.setAttribute('aria-valuenow', progress);
+                }, 1000);
+            }
+        });
+    </script>
 {% endblock %}

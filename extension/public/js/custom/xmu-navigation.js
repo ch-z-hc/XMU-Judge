@@ -189,12 +189,20 @@ function formatPublicLanguages(container) {
 document.addEventListener('DOMContentLoaded', () => {
     // 原生榜单只局部刷新表格。到结束或解冻时间后同步导航，避开正在填写的弹窗。
     const remaining = Number(document.querySelector('[data-phase-change]')?.dataset.phaseChange);
-    if (remaining > 0 && remaining < 2147480) {
-        setTimeout(() => {
+    if (remaining > 0) {
+        // 预约最长 30 天，可能超出单次 setTimeout 能表示的毫秒数。
+        const due = Date.now() + (remaining + 1) * 1000;
+        const refresh = () => {
+            const delay = due - Date.now();
+            if (delay > 0) {
+                setTimeout(refresh, Math.min(delay, 2147483647));
+                return;
+            }
             const modal = document.querySelector('.modal.show');
             if (modal) modal.addEventListener('hidden.bs.modal', () => location.reload(), {once:true});
             else location.reload();
-        }, (remaining + 1) * 1000);
+        };
+        refresh();
     }
     formatPublicLanguages(document.querySelector('#submission-list-item')?.closest('[data-submissions-url]'));
 });
@@ -350,8 +358,10 @@ document.addEventListener('click', event => {
     list.append(table.tHead.cloneNode(true));
     const body = list.createTBody();
     const problem = rows[0].querySelector('.probid a');
-    dialog.querySelector('.modal-title').textContent = problem.querySelector('strong').textContent + '. ' + problem.dataset.problemName;
-    dialog.querySelector('.modal-body').append(list);
+    dialog.querySelector('.modal-title').textContent = problem.textContent.trim() + '. ' + problem.dataset.problemName;
+    const content = dialog.querySelector('.modal-body');
+    content.classList.add('table-responsive');
+    content.append(list);
     document.body.append(dialog);
     const modal = new bootstrap.Modal(dialog);
     for (const row of rows) {
@@ -378,6 +388,23 @@ document.addEventListener('click', event => {
     }, {once:true});
     modal.show();
 });
+
+// 题卡的答疑列表本身是弹窗。关闭后再让 DOMjudge 打开详情，避免两层弹窗抢占焦点。
+document.addEventListener('click', event => {
+    const link = event.target.closest('.modal.show .xmu-clarifications a[data-ajax-modal][href]');
+    if (!link) return;
+    const dialog = link.closest('.modal');
+    event.preventDefault();
+    event.stopPropagation();
+    dialog.addEventListener('hidden.bs.modal', () => {
+        // 原列表已从文档移除，临时挂回链接以触发 body 上的原生事件委托。
+        link.hidden = true;
+        document.body.append(link);
+        link.click();
+        link.remove();
+    }, {once:true});
+    bootstrap.Modal.getInstance(dialog).hide();
+}, true);
 
 function closeCompetitionMenu() {
     const menu = document.querySelector('.xmu-dj-header .navbar-collapse.show');

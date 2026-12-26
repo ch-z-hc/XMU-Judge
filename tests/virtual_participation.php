@@ -10,6 +10,7 @@ use App\Doctrine\XmuParticipationGuard;
 use App\Entity\{Contest, Team, TeamCategory, User};
 use App\Kernel;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
+use App\Utils\Scoreboard\Filter;
 use App\Utils\Utils;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\{EntityManager, Events};
@@ -36,7 +37,7 @@ $conn = DriverManager::getConnection($params);
 foreach ([
     'team_category', 'team', 'team_affiliation', 'contest', 'removed_interval', 'problem', 'contestproblem',
     'contestteam', 'contestteamcategory', 'rankcache', 'scorecache',
-    'submission', 'judging', 'xmu_upsolve', 'xmu_contest_registration',
+    'submission', 'judging', 'language', 'clarification', 'xmu_upsolve', 'xmu_contest_registration',
     'xmu_virtual_participation', 'xmu_virtual_submission',
     'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person', 'user', 'xmu_roster',
 ] as $table) {
@@ -113,6 +114,8 @@ $practice = $practiceRef->newInstanceWithoutConstructor();
 $practiceRef->getProperty('em')->setValue($practice, $em);
 
 $config = new class extends ConfigurationService {
+    public bool $showPending = false;
+    public bool $verificationRequired = false;
     public function __construct() {}
     public function get(string $name, bool $onlyIfPublic = false): mixed
     {
@@ -121,11 +124,14 @@ $config = new class extends ConfigurationService {
             'compile_penalty' => false,
             'score_in_seconds' => false,
             'show_public_stats' => true,
+            'show_pending' => $this->showPending,
+            'verification_required' => $this->verificationRequired,
             default => null,
         };
     }
 };
 
+$practiceRef->getProperty('config')->setValue($practice, $config);
 $reg = new XmuContestRegistration($conn);
 $virtual = new XmuVirtualService($conn, $practice, $reg, $config);
 $dj = (new ReflectionClass(DOMJudgeService::class))->newInstanceWithoutConstructor();
@@ -351,6 +357,35 @@ $conn->insert('xmu_virtual_participation', [
 $addSub(1021, 103, 501, $currAStart + 720, 'correct', 2, 720);
 $addSub(1022, 103, 502, $currAStart + 1080, null, 2, 1080);
 
+// Home 使用正式赛的提交列表，但只能载入本队、本次虚拟参赛的提交和已公开公告。
+$conn->insert('language', ['langid' => 'cpp', 'name' => 'C++', 'extensions' => '["cpp"]']);
+$home = $practice->submissionData($contest, 103, vpid: 2);
+assertOk(array_map(static fn($submission) => $submission->getSubmitid(), $home['submissions']) === [1022, 1021]
+    && (int)$home['relativeTimes'][1021] === 720, '虚拟提交应倒序排列且保留相对时间');
+assertOk(!$practice->submissionData($contest, 103, vpid: 1)['submissions']
+    && !$practice->submissionData($contest, 103)['submissions'], '不能跨队或在赛后记录中读取虚拟参赛提交');
+assertOk($practice->submissionData($contest, 103, 1022, vpid: 2)['judging'] === null, '待评测时不显示判定');
+$config->verificationRequired = true;
+assertOk($practice->submissionData($contest, 103, 1021, vpid: 2)['judging'] === null,
+    '开启审核时，虚拟赛详情不得提前显示判定');
+$config->verificationRequired = false;
+$poll = $practice->submissionData($contest, 103, 1021, vpid: 2, markSeen: false);
+assertOk($poll['judging']->getResult() === 'correct' && !$poll['judging']->getSeen(), '命令行轮询不能清除未读状态');
+assertOk($practice->submissionData($contest, 103, 1021, vpid: 2)['judging']->getResult() === 'correct',
+    '本队可以从虚拟赛详情查看可见判定');
+assertOk($poll['judging']->getSeen(), '网页查看详情时应标记已读');
+
+foreach ([[1, 50, null, null, null], [2, 50, null, null, 501], [3, 50, 103, null, null],
+          [4, 50, null, 103, null], [5, 52, null, null, null], [6, 50, null, null, 599]] as [$id, $cid, $from, $to, $pid]) {
+    $conn->insert('clarification', [
+        'clarid' => $id, 'cid' => $cid, 'submittime' => $cStart + 10 * $id, 'body' => 'Test',
+        'sender' => $from, 'recipient' => $to, 'probid' => $pid,
+    ]);
+}
+assertOk(array_keys($practice->publicClarifications($contest, 19.9)) === [1]
+    && array_keys($practice->publicClarifications($contest, 100)) === [2, 1],
+    '回放仅展示当前时刻前的本场公开答疑，不显示私信、请求或不可见题目的公告');
+
 // 同时进行中的虚拟参赛者 CurrVirtualB（15 分钟前开赛，当前已进行 15m）：A 题 6m AC（墙钟 9m 前已交）
 $currBStart = $now - 900;
 $conn->insert('xmu_virtual_participation', [
@@ -381,6 +416,38 @@ $scores = $sim45['scoreboard']->getScores();
 assertOk(array_keys($scores) === [102, 101, 104, 103], '45 分钟时应已看到两队的 B 题');
 assertOk([$scores[102]->rank, $scores[101]->rank, $scores[104]->rank, $scores[103]->rank] === [1, 1, 2, 2],
     '两支打星队排在同一支正式队之后时，参考名次应相同');
+
+// 本站赛回放在第 12 分钟封榜，提示与提交可见性同步切换，不改变原赛状态。
+$conn->beginTransaction();
+$contest->setFreezetime(sprintf('%.9f', $contest->getStarttime() + 720))->setUnfreezetime((string)$cEnd);
+$addSub(1032, 104, 502, $currBStart + 765, 'compiler-error', 3, 765);
+$addSub(1033, 104, 502, $currBStart + 800, 'correct', 3, 800);
+$replayData = static fn(float $limit, int $viewer = 103) =>
+    $boards->getPracticeTwigData($contest, $virtual, $viewer, $limit, $now);
+assertOk(!$replayData(719.99)['scoreboard']->getFreezeData()->showFrozen(), '封榜前不应提前显示提示');
+$edge = $replayData(720, 104);
+assertOk($edge['scoreboard']->getFreezeData()->showFrozen() && !$edge['showPending']
+    && $edge['scoreboard']->getMatrix()[103][501]->numSubmissionsPending === 1
+    && !$contest->getFreezeData()->showFrozen(), '封榜点即隐藏他人结果，待定显示遵循本站配置，原赛保持解冻');
+$config->showPending = true;
+$live = $replayData(2700);
+$cells = $live['scoreboard']->getMatrix();
+assertOk($live['showPending'] && $cells[103][501]->isCorrect && $cells[101][501]->isFirst
+    && $cells[101][502]->numSubmissionsPending === 1 && !$cells[101][502]->isFirst
+    && $cells[102][502]->numSubmissionsPending === 1 && $cells[104][502]->numSubmissionsPending === 2
+    && !$cells[104][502]->isCorrect, '本人即时更新，其他正式队与打星队的封榜提交均待定，编译错误也计次');
+$config->verificationRequired = true;
+$review = $replayData(900, 104)['scoreboard'];
+assertOk($review->getScores()[104]->numPoints === 0 && $review->getMatrix()[104][502]->numSubmissionsPending === 2
+    && $review->getMatrix()[101][501]->numSubmissionsPending === 2, '本人及封榜前的未审核提交都不显示判定');
+$conn->executeStatement('UPDATE judging SET verified = 1 WHERE submitid IN (1032, 1033)');
+$approved = $replayData(900, 104)['scoreboard']->getMatrix()[104][502];
+assertOk($approved->isCorrect && $approved->numSubmissions === 1, '审核后本人可见判定，免罚编译错误不计次');
+$config->verificationRequired = $config->showPending = false;
+$unfrozen = $replayData(18000)['scoreboard'];
+assertOk(!$unfrozen->getFreezeData()->showFrozen() && $unfrozen->getMatrix()[101][502]->isFirst
+    && $unfrozen->getMatrix()[104][502]->isCorrect, '结束时恢复正式首解和打星判定');
+$conn->rollBack();
 
 // 4. 终榜从 DOMjudge 缓存读取正式成绩。两支正式队与一支打星队同分，下一支正式队排第三。
 $conn->insert('xmu_contest_registration', ['cid' => 50, 'teamid' => 108]);
@@ -441,7 +508,7 @@ assertOk($vpRetry['vpid'] > $vpEmpty['vpid'], '自动视为未参加后应能成
 // 7. 历史参赛资格按完整学号匹配，成绩仍按原站的独立时间轴回放。
 $conn->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 50');
 $conn->executeStatement('UPDATE submission SET valid = 0 WHERE cid = 50 AND teamid = 101');
-$contest->setFreezetime((string)($cStart + 14400))->setUnfreezetime((string)$cEnd);
+$contest->setFreezetime(sprintf('%.9f', $contest->getStarttime() + 14400))->setUnfreezetime((string)$cEnd);
 $conn->insert('xmu_history_player', ['cid' => 50, 'slot' => 1, 'student_number' => 'test0071', 'display_order' => 1]);
 foreach ([220 => 'test0071', 221 => 'other0071'] as $uid => $number) {
     $conn->insert('xmu_person', ['userid' => $uid, 'student_number' => $number,
@@ -509,11 +576,16 @@ assertOk($ac->getScores()[-1]->team->getName() === 'registered' &&
     '动态匹配用户名，精确到秒计分，打星队不抢首解');
 assertOk($ac->getScores()[104]->totalTime === 360 && $ac->getScores()[-1]->rank === 1,
     '同场打星选手按秒计分且不影响原排名');
+$historyEdge = $replayData(14400);
+assertOk($boards->getPracticeScoreboard($contest, $virtual, 14400, $now, 103, new Filter(categories: [7]))['xmuHistory'],
+    '历史赛筛选后即使榜单为空也保留历史赛的时间单位');
+assertOk(!$replay(14399.99)->getFreezeData()->showFrozen() && $historyEdge['scoreboard']->getFreezeData()->showFrozen()
+    && $historyEdge['showPending'], '历史赛到点显示封榜提示和待定次数');
 $frozen = $replay(14450);
 assertOk($frozen->getMatrix()[-1][502]->numSubmissionsPending === 2 &&
     $frozen->getScores()[-1]->numPoints === 1, '封榜后对他人只显示待定次数');
 $end = $replay(null);
-assertOk($end->getScores()[-1]->numPoints === 2 && $end->getScores()[-1]->totalTime === 17311 &&
+assertOk(!$end->getFreezeData()->showFrozen() && $end->getScores()[-1]->numPoints === 2 && $end->getScores()[-1]->totalTime === 17311 &&
     $end->getMatrix()[-1][501]->numSubmissions === 2 && $end->getMatrix()[-1][502]->isFirst,
     '终榜解冻，忽略通过后的重复提交');
 assertOk((int)$conn->fetchOne('SELECT COUNT(*) FROM rankcache') === 2, '历史回放不写正式排名缓存');

@@ -50,7 +50,9 @@
 {% endif %}
 <header class="xmu-navigation xmu-dj-header"{% if official %} data-current-contest="{{ cid }}"{% endif %}
     {% if virtual and not finished %}
-        data-phase-change="{{ (started ? vp.endtime : vp.starttime) - nowTs }}"
+        {% set freeze = activeContest.freezetime %}
+        {% set next = not started ? vp.starttime : (section in ['board','records'] and freeze and freeze > nowTs ? freeze : vp.endtime) %}
+        data-phase-change="{{ next - nowTs }}"
     {% elseif official and not jury %}
         {% set freeze = activeContest.freezetime %}
         {% set next = not started ? activeContest.starttime : (finished ? activeContest.unfreezetime :
@@ -59,7 +61,7 @@
     {% endif %}>
 <nav class="navbar navbar-expand-{{ expand }} {{ teamView ? 'navbar-dark bg-dark' : 'navbar-light bg-light' }} fixed-top">
   <div class="container-fluid">
-    <a class="navbar-brand hidden-sm-down" href="{{ member ? recordsUrl : boardUrl }}">XMU Judge</a>
+    <a class="navbar-brand hidden-sm-down" href="{{ member and (matching or virtual) ? recordsUrl : boardUrl }}">XMU Judge</a>
     <button class="navbar-toggler order-1" type="button" data-bs-toggle="collapse" data-bs-target="#menuDefault"
             aria-controls="menuDefault" aria-expanded="false" aria-label="Toggle navigation">
         <span class="navbar-toggler-icon"></span>
@@ -142,7 +144,7 @@
         </ul>
 
         {% if teamView %}
-            {% if official %}
+            {% if official or (virtual and not finished) %}
                 <div class="ml-auto me-3">
                     <button type="button" class="btn btn-warning btn-sm d-none" id="notify_enable">
                         <i class="fas fa-bell fa-fw"></i> Enable Notifications
@@ -207,7 +209,7 @@
         <a class="header item" href="{{ path(homeRoute) }}">
             <span style="font-size: 1.5em; font-weight: 600;">XMU Judge</span>
         </a>
-        {% set contestTab = managing or route in ['xmu_contests', 'xmu_virtual_setup'] %}
+        {% set contestTab = managing or route == 'xmu_contests' %}
         <a class="item{{ contestTab ? ' active' }}" href="{{ path('xmu_contests') }}"{% if contestTab %} aria-current="page"{% endif %}>
             <i class="calendar icon" aria-hidden="true"></i> 比赛
         </a>

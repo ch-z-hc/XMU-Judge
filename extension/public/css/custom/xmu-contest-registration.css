@@ -25,14 +25,32 @@
     margin: 0;
 }
 
-.xmu-contest-register-form {
+.xmu-contest-register-form,
+.xmu-virtual-start-form {
     display: inline-block;
     margin: 0;
 }
 
+.xmu-contest-conflict {
+    max-width: 12rem;
+    color: #526477;
+    font-size: .93rem;
+}
+
+.xmu-contest-conflict summary {
+    cursor: pointer;
+    white-space: nowrap;
+}
+
 .xmu-contest-action-cell .ui.button {
     margin: 0;
+    min-height: var(--xmu-control-height, 38px);
+    font-size: .93rem;
     white-space: nowrap;
+}
+
+.xmu-contests .ui.blue.button:not(:hover, :focus, :active) {
+    background-color: #1979bd;
 }
 
 .xmu-contest-action-cell > a {
@@ -45,341 +63,6 @@
     color: #526477;
     font-size: .93rem;
     white-space: nowrap;
-}
-
-/* 虚拟参赛设置页 */
-.xmu-virtual-setup-page > .padding {
-    max-width: 40rem;
-    margin-inline: auto;
-}
-
-.xmu-virtual-setup-page [hidden] {
-    display: none !important;
-}
-
-.xmu-vp-back {
-    display: inline-flex;
-    align-items: center;
-    padding-block: .4rem;
-    margin-block: -.4rem;
-    color: #1769aa;
-    font-size: .93rem;
-    white-space: nowrap;
-    text-decoration: none;
-}
-
-.xmu-vp-back:hover {
-    color: #145d94;
-}
-
-.xmu-vp-back i.icon {
-    width: auto;
-    height: auto;
-    margin: 0 .15em 0 0;
-    line-height: 1;
-}
-
-.xmu-vp-contest {
-    margin-bottom: 1.25rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid #e6edf3;
-}
-
-.xmu-vp-contest-name {
-    margin: 0 0 .45rem;
-    color: #1d3550;
-    font: 600 1.18rem/1.4 var(--xmu-font);
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-}
-
-.xmu-vp-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: .3rem 1.15rem;
-    color: #526477;
-    font-size: .93rem;
-    font-variant-numeric: tabular-nums;
-}
-
-.xmu-vp-meta > span {
-    display: inline-flex;
-    align-items: center;
-    gap: .32rem;
-    white-space: nowrap;
-}
-
-.xmu-vp-meta i.icon {
-    width: auto;
-    height: auto;
-    margin: 0;
-    color: #7997b0;
-    line-height: 1;
-}
-
-.xmu-virtual-setup-page .xmu-vp-message {
-    margin: 0 0 1rem;
-}
-
-.xmu-virtual-setup-page .xmu-vp-message a {
-    color: inherit;
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: .16em;
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-vp-time-field {
-    max-width: 21rem;
-    margin-bottom: 0;
-}
-
-.xmu-vp-time-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: .25rem .75rem;
-    margin-bottom: .45rem;
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-vp-time-head > label {
-    display: block;
-    margin: 0;
-    color: #243d55;
-    font-size: .93rem;
-    font-weight: 700;
-    line-height: 1.4;
-}
-
-.xmu-vp-end-hint {
-    color: #526477;
-    font-size: .88rem;
-    line-height: 1.4;
-    font-variant-numeric: tabular-nums;
-}
-
-.xmu-vp-dt-inputs {
-    display: flex;
-    align-items: stretch;
-    gap: .45rem;
-}
-
-.xmu-vp-date {
-    display: flex;
-    align-items: stretch;
-    gap: .35rem;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"],
-.xmu-virtual-setup-page .ui.form #vp_time {
-    height: var(--xmu-control-height, 38px);
-    padding-block: 0;
-    border: 1px solid rgba(34, 36, 38, .18);
-    border-radius: .28571429rem;
-    background: #fff;
-    color: #1d3550;
-    font: 400 .95rem/1.25 var(--xmu-font);
-    font-variant-numeric: tabular-nums;
-    transition: border-color .15s ease, box-shadow .15s ease;
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"] {
-    flex: 1 1 auto;
-    min-width: 0;
-    width: auto;
-    padding-inline: .75rem;
-}
-
-.xmu-virtual-setup-page .ui.form #vp_time {
-    flex: 0 0 auto;
-    width: 5.75rem;
-    padding-inline: .45rem;
-    text-align: center;
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"]:hover,
-.xmu-virtual-setup-page .ui.form #vp_time:hover {
-    border-color: #85b7d9;
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"]:focus,
-.xmu-virtual-setup-page .ui.form #vp_time:focus {
-    border-color: #85b7d9;
-    box-shadow: 0 0 0 2px rgba(33, 133, 208, .15);
-}
-
-.xmu-virtual-setup-page .ui.form .xmu-vp-date input[type="text"]:user-invalid,
-.xmu-virtual-setup-page .ui.form #vp_time:user-invalid {
-    border-color: #e0b4b4;
-    background: #fff6f6;
-    color: #9f3a38;
-}
-
-.xmu-virtual-setup-page .xmu-vp-date .ui.icon.button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    min-width: var(--xmu-control-height, 38px);
-    height: var(--xmu-control-height, 38px);
-    margin: 0;
-    padding: 0 .65rem;
-    border: 1px solid rgba(34, 36, 38, .18);
-    border-radius: .28571429rem;
-    background: #f8fafc;
-    color: #364d64;
-    box-shadow: none;
-    transition: border-color .12s ease, background-color .12s ease, color .12s ease;
-}
-
-.xmu-virtual-setup-page .xmu-vp-date .ui.icon.button:hover {
-    border-color: #85b7d9;
-    background: #eef5fb;
-    color: #1678c2;
-}
-
-.xmu-virtual-setup-page .xmu-vp-date .ui.icon.button[aria-expanded="true"] {
-    border-color: #2185d0;
-    background: #eef5fb;
-    color: #1678c2;
-}
-
-.xmu-virtual-setup-page .xmu-vp-date .ui.icon.button > i.icon {
-    width: auto;
-    height: auto;
-    line-height: 1;
-    opacity: 1;
-}
-
-.xmu-vp-calendar {
-    padding: .75rem;
-    margin-top: .55rem;
-    width: 100%;
-    border: 1px solid rgba(34, 36, 38, .15);
-    border-radius: .28571429rem;
-    box-shadow: 0 2px 8px rgba(34, 36, 38, .08);
-    text-align: center;
-    background: #fff;
-    font-variant-numeric: tabular-nums;
-}
-
-.xmu-vp-cal-nav {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: .4rem;
-}
-
-.xmu-vp-cal-nav strong {
-    color: #1d3550;
-    font-size: .93rem;
-    font-weight: 600;
-}
-
-.xmu-vp-cal-days {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 2px;
-}
-
-.xmu-vp-cal-days[aria-hidden="true"] span {
-    font-size: .82rem;
-    font-weight: 600;
-    color: #606a72;
-    padding-bottom: .3rem;
-}
-
-.xmu-vp-calendar button {
-    border: 0;
-    padding: 0;
-    background: transparent;
-    color: #1d3550;
-    min-height: 2rem;
-    font: 400 .9rem/1 var(--xmu-font);
-    cursor: pointer;
-    border-radius: 3px;
-    transition: background-color .12s ease, color .12s ease;
-}
-
-.xmu-vp-cal-nav button {
-    width: 2rem;
-    font-weight: 600;
-    color: #424c55;
-}
-
-.xmu-vp-calendar button:enabled:hover:not([aria-pressed="true"]) {
-    background: #eef5fb;
-    color: #1678c2;
-}
-
-.xmu-vp-calendar button:focus-visible {
-    outline: 2px solid #2185d0;
-    outline-offset: 1px;
-}
-
-.xmu-vp-calendar button[aria-current="date"]:not([aria-pressed="true"]) {
-    font-weight: 700;
-    color: #1678c2;
-    box-shadow: inset 0 0 0 1px #85b7d9;
-}
-
-.xmu-vp-calendar button[aria-pressed="true"] {
-    background: #2185d0;
-    color: #fff;
-    font-weight: 600;
-}
-
-.xmu-vp-calendar button:disabled {
-    color: #b7c3cf;
-    cursor: default;
-}
-
-.xmu-virtual-setup-actions {
-    margin-top: 1.35rem;
-}
-
-/* 预约等待页 */
-.xmu-vp-title {
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-}
-
-.xmu-vp-countdown {
-    color: #1678c2;
-    font-variant-numeric: tabular-nums;
-}
-
-.xmu-vp-status-pill {
-    display: inline-block;
-    padding: .24rem .65rem;
-    border-radius: 999px;
-    font-size: .82rem;
-    font-weight: 600;
-    color: #1465a3;
-    background: #e8f3fc;
-}
-
-@media (pointer: coarse) {
-    .xmu-vp-calendar button {
-        min-height: 2.35rem;
-    }
-}
-
-@media (max-width: 575.98px) {
-    .xmu-vp-contest-name {
-        font-size: 1.1rem;
-    }
-    .xmu-virtual-setup-page .ui.form .xmu-vp-time-field {
-        max-width: 100%;
-    }
-    .xmu-virtual-setup-actions .ui.button {
-        flex: 1 1 auto;
-        padding-inline: .65rem;
-        white-space: nowrap;
-    }
 }
 
 @media (max-width: 767.98px) {
@@ -395,6 +78,12 @@
             grid-area: 2 / 2 / 4 / 4;
             align-self: center;
             justify-self: end;
+        }
+        & .xmu-contest-conflict {
+            max-width: 7rem;
+        }
+        & .xmu-contest-conflict summary {
+            line-height: 44px;
         }
         & .xmu-contest-action-cell > a {
             margin-block: 0;

@@ -31,7 +31,7 @@
                 {% set params = archived ? {cid:contest.cid, pid:id} : {cid:contest.cid, probId:id} %}
                 {% set numsamples = item.interactiveProblem ? 0 : samples[id]|default(0) %}
                 {% set viewUrl = item.problemstatementType ? (archived
-                    ? path(problem_statement_path, params)
+                    ? path(problem_statement_path, vp is defined ? params|merge({statement:1}) : params)
                     : path(problem_statement_path == 'team_problem_statement' ? 'xmu_team_problem' : 'xmu_public_problem',
                         {cid:contest.cid, pid:id, statement:1})) : null %}
                 <div class="col">
@@ -65,9 +65,9 @@
                                         <i class="fas fa-cloud-upload-alt"></i> Submit
                                     </a>
                                 {% endif %}
-                                {% if not archived and team|default(null) and clarifications[id]|default([]) %}
-                                    {% set unread = clarifications[id]|filter(c => team.unreadClarifications.contains(c))|length %}
-                                    <a data-ajax-modal class="btn btn-secondary" role="button" href="{{ path('team_clarification_by_prob', params) }}">
+                                {% if (not archived or vp is defined) and team|default(null) and clarifications[id]|default([]) %}
+                                    {% set unread = vp is defined ? 0 : clarifications[id]|filter(c => team.unreadClarifications.contains(c))|length %}
+                                    <a data-ajax-modal class="btn btn-secondary" role="button" href="{{ path(vp is defined ? 'xmu_virtual_problem_clarifications' : 'team_clarification_by_prob', params) }}">
                                         <i class="fas fa-question-circle"></i>
                                         <span class="badge {{ unread ? 'text-bg-danger' : 'text-bg-info' }}">{{ clarifications[id]|length }}</span>
                                         clarifications

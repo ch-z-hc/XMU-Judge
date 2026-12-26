@@ -1,0 +1,26 @@
+{% set modal = app.request.xmlHttpRequest %}
+{% extends problem is defined
+    ? (modal ? 'team/clarifications_by_problem_modal.html.twig' : 'team/clarifications_by_problem.html.twig')
+    : (modal ? 'team/clarification_modal.html.twig' : 'team/clarification.html.twig') %}
+
+{% block title %}
+    {% if problem is defined and modal %}
+        View clarifications for problem {{ problem|problemBadgeForContest(contest) }} {{ problem.name }}
+    {% else %}
+        {{ parent() }}
+    {% endif %}
+{% endblock %}
+{% block content %}
+    {% if problem is defined %}
+        {{ parent() }}
+    {% else %}
+        {% if not modal %}<h1 class="text-center mt-4">Clarification</h1>{% endif %}
+        <div class="container clarificationform">
+            {% include 'team/partials/clarification.html.twig' %}
+        </div>
+    {% endif %}
+{% endblock %}
+{# 回放只读，不能加载当前正式赛的回复表单和订阅。 #}
+{% block extraButton %}{% endblock %}
+{% block extrafooter %}{% endblock %}
+{% block footer %}{{ block('footer', 'xmu/virtual/base.html.twig') }}{% endblock %}
