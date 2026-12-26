@@ -63,17 +63,24 @@
     max-height: calc(100% - 2rem);
     margin: auto;
     padding: 0;
-    border: 1px solid var(--vp-blue);
-    border-radius: .3rem;
+    border: 0;
+    border-radius: .7rem;
+    box-shadow: 0 2px 8px #142c4612, 0 14px 40px #142c4626;
     color: #13283f;
     background: #fff;
-    text-align: left;
+    text-align: center;
     white-space: normal;
     overflow-wrap: anywhere;
     font-size: 1rem;
     line-height: 1.5;
 }
-.xmu-virtual-confirm::backdrop { background: #10283e40; }
+.xmu-virtual-confirm::backdrop {
+    background: #192d452e;
+    backdrop-filter: blur(2px);
+}
+@media (forced-colors: active) {
+    .xmu-virtual-confirm { border: 1px solid CanvasText; }
+}
 .xmu-virtual-start-form { margin: 0; }
 .xmu-virtual-confirm h2 {
     margin: 0;
@@ -84,16 +91,21 @@
     font-weight: 700;
 }
 .xmu-virtual-body { padding: 1.25rem; }
-.xmu-virtual-confirm dl { display: flex; gap: 1.5rem; margin: 0; }
+.xmu-virtual-confirm dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 6.5rem));
+    justify-content: center;
+    margin: 0;
+}
 .xmu-virtual-confirm dt { color: #5c6876; font-size: .8rem; font-weight: 400; }
 .xmu-virtual-confirm dd { margin: 0; font-family: system-ui, sans-serif; font-weight: 500; }
-.xmu-virtual-confirm p { margin: 1.5rem 0 1rem; color: #415165; line-height: inherit; }
+.xmu-virtual-confirm p { margin: 1.5rem 0 1rem; color: #415165; line-height: inherit; text-wrap: balance; }
 .xmu-virtual-start {
     display: block;
     width: 100%;
     min-height: 3rem;
     border: 1px solid transparent;
-    border-radius: .3rem;
+    border-radius: .4rem;
     color: #fff;
     background: var(--vp-blue);
     font: inherit;
