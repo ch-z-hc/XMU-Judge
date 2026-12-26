@@ -133,6 +133,19 @@ final class XmuVirtualService
         return $set;
     }
 
+    public function categoryError(Contest $contest, Team $team): ?string
+    {
+        if ($this->practice->matchesCategory($contest, $team)) {
+            return null;
+        }
+        $groups = $contest->getTeamCategories();
+        return match ($groups->count() === 1 ? $groups->first()->getExternalid() : null) {
+            'xmu-team' => '该比赛为团队赛，仅限队伍账号参赛。',
+            'xmu-solo' => '该比赛为个人赛，仅限个人账号参赛。',
+            default => '该比赛的参赛组别无效。',
+        };
+    }
+
     /**
      * 判断当前账号是否有资格对指定已结束比赛发起虚拟参赛；可发起时返回 null，否则返回原因。
      */
@@ -145,10 +158,8 @@ final class XmuVirtualService
         if (!$this->practice->available($contest)) {
             return '只有已结束的公开比赛支持虚拟参赛。';
         }
-        $groups = $contest->getTeamCategories();
-        $group = $groups->count() === 1 ? $groups->first()->getExternalid() : null;
-        if (!in_array($group, ['xmu-solo', 'xmu-team'], true) || $team->getCategory()?->getExternalid() !== $group) {
-            return $group === 'xmu-team' ? '该比赛为团队赛，请使用队伍账号发起虚拟参赛。' : '该比赛为个人赛，请使用个人账号发起虚拟参赛。';
+        if ($error = $this->categoryError($contest, $team)) {
+            return $error;
         }
         $cid = $contest->getCid();
         $teamId = $team->getTeamid();

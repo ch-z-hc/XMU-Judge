@@ -50,7 +50,7 @@
         </ul>
 
         <div class="ml-auto me-3">
-            {% if stage == 'live' %}
+            {% if stage == 'live' and not state.categoryError|default(false) %}
                 {% if state.canSubmit|default(false) %}
                     <a class="nav-link" href="{{ path('xmu_virtual_submit', {cid: contest.cid}) }}">
                         <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt"></i> Submit</span>
@@ -92,6 +92,9 @@
     <div id="xmu-vp-progress" class="progress-bar {{ stage == 'finished' ? 'bg-secondary' : 'bg-info' }}"
          role="progressbar" style="width: {{ pct }}%;" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100"></div>
 </div>
+{% if stage != 'finished' and state.categoryError|default(false) %}
+    <div class="alert alert-warning mx-3 mt-3" role="status">{{ state.categoryError }}</div>
+{% endif %}
 {% endblock %}
 
 {% block footer %}

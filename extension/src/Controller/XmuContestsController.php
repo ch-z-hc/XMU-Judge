@@ -189,7 +189,11 @@ final class XmuContestsController extends AbstractController
         $categories = $contest->getTeamCategories();
         $group = $categories->count() === 1 ? $categories->first()->getExternalid() : null;
         $accountGroup = $team->getCategory()?->getExternalid();
-        if (!in_array($group, ['xmu-solo', 'xmu-team'], true) || $accountGroup !== $group) {
+        if (!in_array($group, ['xmu-solo', 'xmu-team'], true)) {
+            $this->addFlash('danger', '该比赛未设置有效的参赛组别。');
+            return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+        }
+        if ($accountGroup !== $group) {
             $this->addFlash(
                 'danger',
                 $group === 'xmu-team' ? '该比赛为团队赛，请使用队伍账号报名。' : '该比赛为个人赛，请使用个人账号报名。'

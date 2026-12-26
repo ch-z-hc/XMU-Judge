@@ -135,7 +135,9 @@ $conn->insert('xmu_contest_registration', ['cid' => 50, 'teamid' => 101]);
 
 // 1. 资格校验：未报名个人账号允许，已报名拒绝，队伍账号（组别不符）拒绝
 $tOfficial = $makeTeam(101, 'OfficialOne', $catSolo);
-$tFresh = $makeTeam(106, 'FreshSolo', $catSolo);
+// 比赛与账号通过不同的实体管理器加载同一组别。
+$another = new EntityManager($conn, $realEm->getConfiguration());
+$tFresh = $makeTeam(106, 'FreshSolo', $another->find(TeamCategory::class, 6));
 $tWrongGroup = $makeTeam(107, 'TeamAccount', $catTeam);
 
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) === null, '未报名且无正式赛进行时应允许虚拟参赛');
@@ -157,7 +159,15 @@ $uFresh = $makeUser(206, $tFresh);
 $vpFutureBooked = $virtual->create($contest, $uFresh, $now + 600, $now);
 assertOk($vpFutureBooked['starttime'] > $now, '应支持预约未来时间开始虚拟参赛');
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) !== null, '重复预约应被拒绝');
-assertOk($virtual->cancel(50, 106, $now) === true, '开赛前应允许取消预约');
+$teamEvent = (new Contest())->addTeamCategory($another->find(TeamCategory::class, 7));
+assertOk($virtual->categoryError($teamEvent, $tWrongGroup) === null
+    && $virtual->categoryError($teamEvent, $tFresh) !== null, '团队赛仅队伍账号组别匹配');
+assertOk($virtual->categoryError($contest, $tFresh) === null, '已预约的同组个人仍匹配本场组别');
+$tFresh->setCategory($catTeam);
+assertOk($virtual->categoryError($contest, $tFresh) !== null && $virtual->find(50, 106, $now) !== null,
+    '预约后改组不能参赛，已有预约仍可查到');
+assertOk(!$virtual->cancel(50, 107, $now) && $virtual->cancel(50, 106, $now), '只有原队伍可在开赛前取消预约');
+$tFresh->setCategory($catSolo);
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) === null, '取消预约后应可重新选择时间');
 
 // 同一人使用个人账号预约，队伍账号报名。恢复倒计时、改期和提前开赛都要复查原报名。
@@ -171,6 +181,8 @@ $conn->insert('contest', [
     'enabled' => 1, 'starttime_enabled' => 0, 'public' => 1, 'open_to_all_teams' => 0,
 ]);
 $reg->register(98, 107);
+assertOk($virtual->categoryError($contest, $tFresh) === null && $virtual->categoryError($teamEvent, $tFresh) !== null,
+    '加入队伍不改变个人参赛账号的组别');
 foreach ([$now - 1, $now] as $expired) {
     try {
         $virtual->create($contest, $uFresh, $expired, $now);

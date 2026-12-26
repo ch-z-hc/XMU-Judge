@@ -78,18 +78,21 @@ final class XmuContestRegistrationListener
 
         $isTeamRoute = (str_starts_with($route, 'team_') && $route !== 'team_team') || $route === 'xmu_team_source';
         $isPublicRoute = str_starts_with($route, 'public_') && $route !== 'public_team';
-        if (!$isTeamRoute && !$isPublicRoute && !$isApi) {
+        $isProblemView = in_array($route, ['xmu_team_problem', 'xmu_public_problem'], true);
+        if (!$isTeamRoute && !$isPublicRoute && !$isProblemView && !$isApi) {
             return;
         }
 
         $user = $this->dj->getUser();
         $myTeamId = $user instanceof User ? $user->getTeamId() : null;
+        $accountGroup = $request->attributes->get('xmu')['category'] ?? null;
 
         // 赛外页面（如比赛列表、题库）也会定期轮询 team_ajax_updates；未报名时不返回未读澄清也不报 403。
         if ($route === 'team_ajax_updates') {
             $contest = $myTeamId !== null ? $this->dj->getCurrentContest($myTeamId) : null;
             if ($contest && !$contest->getFreezeData()->stopped()
-                && ($myTeamId === null || !$this->registration->isRegistered($contest->getCid(), $myTeamId))) {
+                && ($myTeamId === null || !$this->registration->isRegistered($contest->getCid(), $myTeamId)
+                    || self::mismatched($contest, $accountGroup))) {
                 $event->setArguments([]);
                 $event->setController(static fn() => new JsonResponse(['unread_clarifications' => []]));
             }
@@ -101,9 +104,33 @@ final class XmuContestRegistrationListener
             return;
         }
 
+        // 自定义题面沿用同场题单的报名要求，其他赛制的浏览方式不变。
+        if ($isProblemView && self::division($contest) === null) {
+            return;
+        }
         if ($myTeamId === null || !$this->registration->isRegistered($contest->getCid(), $myTeamId)) {
             throw new AccessDeniedException(self::DENIED_MESSAGE);
         }
+
+        // 报名后组别可能被调整。保留报名和赛程，只限制参赛入口与赛题，不影响公开榜单。
+        if (($isTeamRoute || $isProblemView || str_starts_with($route, 'public_problem')
+                || $route === 'public_contest_problemset' || ($isApi && str_contains($route, '_problem')))
+            && self::mismatched($contest, $accountGroup)) {
+            throw new AccessDeniedException('账号与比赛组别不符。');
+        }
+    }
+
+    private static function division(Contest $contest): ?string
+    {
+        $groups = $contest->getTeamCategories();
+        $group = $groups->count() === 1 ? $groups->first()->getExternalid() : null;
+        return in_array($group, ['xmu-solo', 'xmu-team'], true) ? $group : null;
+    }
+
+    private static function mismatched(Contest $contest, ?string $accountGroup): bool
+    {
+        $group = self::division($contest);
+        return $group !== null && in_array($accountGroup, ['xmu-solo', 'xmu-team'], true) && $accountGroup !== $group;
     }
 
     private function resolveContest(
@@ -125,7 +152,7 @@ final class XmuContestRegistrationListener
             return $contest;
         }
 
-        if ($route === 'xmu_team_source') {
+        if (in_array($route, ['xmu_team_source', 'xmu_team_problem', 'xmu_public_problem'], true)) {
             $cid = (int)$request->attributes->get('cid');
             return $cid > 0 ? $this->dj->getContest($cid) : null;
         }

@@ -105,7 +105,7 @@ final class XmuParticipationExtension extends AbstractTypeExtension
                     $team->setAffiliation($this->em->getRepository(TeamAffiliation::class)->findOneBy(['externalid' => 'xmu']));
                 }
                 foreach ($team->getContests() as $contest) {
-                    if ($contest->isOpenToAllTeams() || self::contestCategory($contest) !== $team->getCategory()) {
+                    if ($contest->isOpenToAllTeams() || !self::sameCategory(self::contestCategory($contest), $team->getCategory())) {
                         $event->getForm()->get('contests')->addError(new FormError(
                             sprintf('参赛组别与「%s」不符，请在比赛列表中取消选择这场比赛。', $contest->getName())
                         ));
@@ -143,7 +143,10 @@ final class XmuParticipationExtension extends AbstractTypeExtension
                 $contest->setOpenToAllTeams(false)
                     ->setScoreboardType(ScoreboardType::PASS_FAIL)
                     ->setRuntimeAsScoreTiebreaker(false);
-                // Keep the Doctrine collection and its snapshot for DOMjudge's event feed.
+                // 组别未变时保留原关联和 Doctrine 集合快照。
+                if (self::sameCategory(self::contestCategory($contest), $selected)) {
+                    return;
+                }
                 foreach ($contest->getTeamCategories()->toArray() as $category) {
                     if ($category !== $selected) {
                         $contest->getTeamCategories()->removeElement($category);
@@ -169,7 +172,7 @@ final class XmuParticipationExtension extends AbstractTypeExtension
                 return;
             }
             foreach ($contest->getTeams() as $team) {
-                if ($team->getCategory()?->getVisible() !== false && $team->getCategory() !== $selected) {
+                if ($team->getCategory()?->getVisible() !== false && !self::sameCategory($team->getCategory(), $selected)) {
                     $form->get('teams')->addError(new FormError(
                         sprintf('「%s」的组别与本场比赛不符，请在参赛名单中取消选择。', $team->getEffectiveName())
                     ));
@@ -183,6 +186,12 @@ final class XmuParticipationExtension extends AbstractTypeExtension
         $roles = $user->getRoleList();
         return $user->getEnabled() && in_array('team', $roles, true)
             && !array_intersect($roles, ['admin', 'jury', 'judgehost']);
+    }
+
+    private static function sameCategory(?TeamCategory $a, ?TeamCategory $b): bool
+    {
+        $group = $a?->getExternalid();
+        return in_array($group, self::CATEGORIES, true) && $group === $b?->getExternalid();
     }
 
     private static function contestCategory(Contest $contest): ?TeamCategory

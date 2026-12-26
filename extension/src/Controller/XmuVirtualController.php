@@ -127,11 +127,22 @@ final class XmuVirtualController extends AbstractController
         return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
     }
 
+    // 预约后组别可能改变。保留原账号的查看和取消权限，仅按当前组别开放提交。
+    private function participation(Request $request, int $cid): array
+    {
+        [$user, $team, $state] = $this->requireTeam($request);
+        $contest = $this->practice->contest($cid);
+        if ($error = $this->virtual->categoryError($contest, $team)) {
+            $state['categoryError'] = $error;
+            $state['canSubmit'] = false;
+        }
+        return [$user, $team, $state, $contest];
+    }
+
     #[Route('/{tab<problems|board|records>}', name: 'view', methods: ['GET'])]
     public function view(Request $request, int $cid, string $tab = 'problems'): Response
     {
-        [, $team, $state] = $this->requireTeam($request);
-        $contest = $this->practice->contest($cid);
+        [, $team, $state, $contest] = $this->participation($request, $cid);
         $teamId = $team->getTeamid();
         $pruned = $this->virtual->pruneEmptyFinished($cid, $teamId);
         $vp = $this->virtual->find($cid, $teamId);
@@ -240,8 +251,7 @@ final class XmuVirtualController extends AbstractController
     #[Route('/submit/{pid<\d+>}', name: 'submit', methods: ['GET', 'POST'])]
     public function submit(Request $request, int $cid, ?int $pid = null): Response
     {
-        [$user, $team, $state] = $this->requireTeam($request);
-        $contest = $this->practice->contest($cid);
+        [$user, $team, $state, $contest] = $this->participation($request, $cid);
         $teamId = $team->getTeamid();
         $pruned = $this->virtual->pruneEmptyFinished($cid, $teamId);
         $vp = $this->virtual->find($cid, $teamId);
@@ -260,6 +270,9 @@ final class XmuVirtualController extends AbstractController
         }
         if ($now >= $vp['endtime']) {
             throw $this->createAccessDeniedException('本场虚拟参赛已结束，请前往题库进行补题。');
+        }
+        if (isset($state['categoryError'])) {
+            throw $this->createAccessDeniedException($state['categoryError']);
         }
         if (!$this->registration->isCurrent($teamId, 'vp', $cid, $now)) {
             throw $this->createAccessDeniedException(XmuContestRegistration::CONFLICT);
@@ -337,8 +350,7 @@ final class XmuVirtualController extends AbstractController
     #[Route('/submission/{submitId<\d+>}', name: 'submission', methods: ['GET'])]
     public function submission(Request $request, int $cid, int $submitId): Response
     {
-        [, $team] = $this->requireTeam($request);
-        $contest = $this->practice->contest($cid);
+        [, $team, $state, $contest] = $this->participation($request, $cid);
         $vp = $this->virtual->find($cid, $team->getTeamid());
         if (!$vp) {
             throw $this->createAccessDeniedException();
@@ -388,7 +400,7 @@ final class XmuVirtualController extends AbstractController
             'remaining' => max(0.0, $vp['endtime'] - $now),
             'untilStart' => max(0.0, $vp['starttime'] - $now),
             'nowTs' => $now,
-            'state' => $request->attributes->get('xmu'),
+            'state' => $state,
             'submission' => $row,
             'files' => $files,
             'showCompile' => $showCompile,

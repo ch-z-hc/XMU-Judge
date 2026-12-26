@@ -33,7 +33,7 @@
 {% endif %}
 
 {% if entries %}
-  {% set participant = not juryList and not isAdmin|default(false) %}
+  {% set participant = not juryList and not isAdmin|default(false) and accountGroup|default(null) in ['xmu-solo', 'xmu-team'] %}
   {% set stages = {
     live: ['进行中', 'green'], upcoming: ['未开始', 'red'], finished: ['已结束', 'grey'],
     frozen: ['封榜中', 'orange'], paused: ['延期开赛', 'yellow'],
@@ -72,7 +72,8 @@
       {% set label = xmu_divisions[group]|default(c.open_to_all_teams|default(false) ? '不限' : '其他') %}
       {% set isRegistered = registered is defined and registered[id] is defined %}
       {% set registrationOpen = participant and entry.draft is not defined and stage in ['live', 'upcoming'] %}
-      {% set canEnter = juryList or entry.draft is defined or archive[id] is defined or isAdmin|default(false) or isRegistered %}
+      {% set mismatched = registrationOpen and accountGroup != group %}
+      {% set canEnter = juryList or entry.draft is defined or archive[id] is defined or isAdmin|default(false) or (isRegistered and not mismatched) %}
       <tr data-xmu-contest-row data-xmu-division="{{ group }}">
         <td>{{ label }}</td>
         <td>
@@ -89,10 +90,13 @@
               {% endif %}
             </a>
           {% else %}
-            <span class="xmu-contest-locked" title="请先报名后再进入比赛">
+            <span class="xmu-contest-locked" title="{{ isRegistered ? '账号与比赛组别不符。' : '请先报名后再进入比赛' }}">
               {% include 'xmu/partials/contest_name.html.twig' with {contest:c, group:group} only %}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
-              {% if registrationOpen and accountGroup != group %}
+              {% if isRegistered %}
+                <span class="ui mini green basic label">已报名</span>
+              {% endif %}
+              {% if mismatched %}
                 <span class="xmu-contest-reg-mismatch">仅限{{ label }}</span>
               {% endif %}
             </span>
@@ -120,7 +124,9 @@
               </form>
             {% elseif entry.draft is not defined and stage == 'finished' and archive[id] is defined %}
               {% if vpInfo and vpInfo.state in ['upcoming', 'live'] %}
-                <a href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming' ? '等待虚拟赛' : '进入虚拟赛' }}</a>
+                <a href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming'
+                    ? (accountGroup == group ? '等待虚拟赛' : '查看预约')
+                    : (accountGroup == group ? '进入虚拟赛' : '查看虚拟赛') }}</a>
               {% elseif not hasLiveContest|default(false) and accountGroup == group and not isOfficialEnded and not vpInfo %}
                 {% if virtualConflicts[id]|default(false) %}
                   <a href="{{ path('xmu_virtual_setup', {cid: id}) }}" title="{{ virtualConflicts[id] }}">预约虚拟赛</a>

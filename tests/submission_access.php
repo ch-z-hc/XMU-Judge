@@ -738,7 +738,7 @@ $views = new \Twig\Environment(new \Twig\Loader\ChainLoader([
     new \Twig\Loader\ArrayLoader(['team/base.html.twig' => $baseView, 'public/base.html.twig' => $baseView]),
     new \Twig\Loader\FilesystemLoader($webapp . '/templates'),
 ]));
-foreach (['path', 'asset'] as $fn) {
+foreach (['path', 'asset', 'csrf_token'] as $fn) {
     $views->addFunction(new \Twig\TwigFunction($fn, static fn($s) => '/' . $s));
 }
 $views->addFunction(new \Twig\TwigFunction('is_granted', static fn(array $ctx, string $role) =>
@@ -812,6 +812,30 @@ $checkArchive = static function (
             expect(!$submit, "个人组别匹配却不能补题 $label");
         }
     }
+    // 已登录但没有参赛身份时，不应出现要求切换账号的提示或报名操作。
+    $account = $state['category'] ?? null;
+    $rows = [
+        'juryList' => false, 'accountGroup' => $account, 'isAdmin' => (bool)array_intersect($roles, ['admin', 'jury']),
+        'xmu_divisions' => ['xmu-solo' => '个人赛', 'xmu-team' => '团队赛'],
+        'archive' => [4 => true, 5 => true], 'virtualStates' => [4 => ['state' => 'upcoming'], 5 => ['state' => 'live']],
+        'entries' => [
+            3 => ['group' => $group, 'contest' => ['cid' => 3, 'freezeData' => ['started' => false]]],
+            4 => ['group' => $group, 'contest' => ['cid' => 4, 'freezeData' => ['started' => true, 'stopped' => true]]],
+            5 => ['group' => $group, 'contest' => ['cid' => 5, 'freezeData' => ['started' => true, 'stopped' => true]]],
+        ],
+    ];
+    $list = $views->render('xmu/partials/contest_list.html.twig', $rows);
+    expect(str_contains($list, 'xmu-contest-action-col') === ($account !== null)
+        && str_contains($list, '仅限') === ($account !== null && $account !== $group)
+        && str_contains($list, 'action="/xmu_contest_register"') === ($account === $group),
+        "比赛列表身份与报名入口不符 $label");
+    if ($account !== null && $account !== $group) {
+        expect(str_contains($list, '查看预约') && str_contains($list, '查看虚拟赛'), '改组后既有虚拟赛应可查看');
+        $rows['registered'] = [3 => true];
+        $listed = $views->render('xmu/partials/contest_list.html.twig', $rows);
+        expect(str_contains($listed, '已报名') && str_contains($listed, '仅限')
+            && !str_contains($listed, 'href="/public_problems"'), '改组后保留报名状态，不显示入场链接');
+    }
     foreach (['登录后补题', '完善资料后补题', '请使用个人账号补题', '请使用队伍账号补题'] as $text) {
         expect(str_contains($html, $text) === ($text === $prompt), "归档页提示异常 $label $text");
     }
@@ -824,6 +848,7 @@ $checkArchive(['team'], 'xmu-solo', 'xmu-solo', false, '完善资料后补题', 
 $checkArchive(['team'], 'xmu-team', 'xmu-solo', false, '请使用个人账号补题');
 $checkArchive(['team'], 'xmu-solo', 'xmu-team', false, '请使用队伍账号补题');
 $checkArchive(['admin'], null, 'xmu-solo', false);
+$checkArchive(['balloon'], null, 'xmu-solo', false);
 foreach (['jury', 'admin', 'judgehost'] as $role) {
     $checkArchive(['team', $role], 'xmu-solo', 'xmu-solo', false);
 }

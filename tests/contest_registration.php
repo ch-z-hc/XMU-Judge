@@ -221,6 +221,11 @@ $makeDj = static function (?User $user, ?Contest $current) use ($contestsById): 
         public function getUser(): ?User { return $this->u; }
         public function getContest(int $cid): ?Contest { return $this->byId[$cid] ?? null; }
         public function getCurrentContest(?int $teamId = null, bool $onlyPublic = false): ?Contest { return $this->cur; }
+        public function getCurrentContests(?int $onlyOfTeam = null, bool $alsofuture = false,
+            bool $onlyPublic = false, bool $honorCookie = false): array
+        {
+            return $this->cur ? [$this->cur->getCid() => $this->cur] : [];
+        }
     };
 };
 
@@ -305,6 +310,34 @@ foreach ([
     assertTrue($status === 'ok', "已报名用户访问 {$route} 应放行");
 }
 
+// 报名后改组，公开榜仍可看，题目直链和提交入口须重新判断组别。
+$mismatch = ['xmu' => ['category' => 'xmu-team', 'teamId' => 26, 'canSubmit' => true]];
+foreach ([
+    ['/team/problems', 'team_problems', []],
+    ['/team/submit', 'team_submit', []],
+    ['/team/contest/9102/problem/11', 'xmu_team_problem', ['cid' => 9102]],
+    ['/public/contest/9102/problem/11', 'xmu_public_problem', ['cid' => 9102]],
+    ['/api/v4/contests/tmp-live/problems', 'v4_app_api_problem_list', ['cid' => 'tmp-live']],
+] as [$path, $route, $attrs]) {
+    [$status, $msg] = $runGuard($uReg, ['ROLE_TEAM'], $cLive, $path, $route, $attrs + $mismatch);
+    assertTrue($status === 'denied' && $msg === '账号与比赛组别不符。', "报名后改组不能进入 $route");
+    $attrs['xmu'] = ['category' => 'xmu-solo', 'teamId' => 26, 'canSubmit' => true];
+    assertTrue($runGuard($uReg, ['ROLE_TEAM'], $cLive, $path, $route, $attrs)[0] === 'ok', "同组应可访问 $route");
+    if (in_array($route, ['xmu_team_problem', 'xmu_public_problem'], true)) {
+        $attrs['xmu']['teamId'] = 27;
+        [$status, $msg] = $runGuard($uUnreg, ['ROLE_TEAM'], $cLive, $path, $route, $attrs);
+        assertTrue($status === 'denied' && $msg === XmuContestRegistrationListener::DENIED_MESSAGE, "题面应要求报名 $route");
+        assertTrue($runGuard($uAdmin, ['ROLE_JURY'], $cLive, $path, $route, $attrs)[0] === 'ok', "保留评委访问 $route");
+    }
+}
+assertTrue($runGuard($uReg, ['ROLE_TEAM'], $cLive, '/public', 'public_index', $mismatch)[0] === 'ok',
+    '保留已报名队伍对公开榜的访问');
+[, $poll] = $runGuard($uReg, ['ROLE_TEAM'], $cLive, '/team/updates', 'team_ajax_updates', $mismatch);
+assertTrue($poll instanceof JsonResponse && $poll->getContent() === '{"unread_clarifications":[]}',
+    '改组后不能通过轮询获取赛时澄清');
+assertTrue($runGuard($uUnreg, ['ROLE_TEAM'], $cEnded, '/public/contest/9103/problem/11', 'xmu_public_problem',
+    ['cid' => 9103] + $mismatch)[0] === 'ok', '赛后题面不受进行中比赛的组别限制');
+
 // 管理员 / 评委无需报名即可进入
 [$status] = $runGuard($uAdmin, ['ROLE_ADMIN'], $cLive, '/team/problems', 'team_problems', [], ['cid' => 9102]);
 assertTrue($status === 'ok', '管理员应可直接访问未报名比赛');
@@ -369,5 +402,92 @@ $reqPsUnreg = Request::create('/team/p/11/submit', 'POST');
 $reqPsUnreg->attributes->set('_route', 'xmu_problemset_submit');
 $reqPsUnreg->attributes->set('xmu', ['userId' => 13, 'teamId' => 27, 'category' => 'xmu-solo', 'canSubmit' => true]);
 XmuIdentity::checkSubmission($reqPsUnreg, $makeSub($cEnded, $t2, $uUnreg, $now), $conn);
+
+// 过期报名表的组别可能已被移除。无组、多组或未知组不能被误报成个人赛。
+$controller = new \App\Controller\XmuContestsController();
+$services = new \Symfony\Component\DependencyInjection\Container();
+$tokens = new \Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage();
+$tokens->setToken(new \Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken($uUnreg, 'main', ['ROLE_TEAM']));
+$request = Request::create('/team/contests/9101/register', 'POST');
+$request->setSession(new \Symfony\Component\HttpFoundation\Session\Session(
+    new \Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage()
+));
+$stack = new \Symfony\Component\HttpFoundation\RequestStack();
+$stack->push($request);
+$csrf = new \Symfony\Component\Security\Csrf\CsrfTokenManager(
+    storage: new \Symfony\Component\Security\Csrf\TokenStorage\SessionTokenStorage($stack)
+);
+$services->set('request_stack', $stack);
+$services->set('security.csrf.token_manager', $csrf);
+$services->set('security.token_storage', $tokens);
+$services->set('router', $kernel->getContainer()->get('router'));
+$controller->setContainer($services);
+$request->request->set('_token', $csrf->getToken('contest-register-9101')->getValue());
+$request->attributes->set('xmu', $reqPsUnreg->attributes->get('xmu'));
+$conn->delete('xmu_contest_registration', ['cid' => 9101, 'teamid' => 27]);
+foreach ([[], ['xmu-solo', 'xmu-team'], ['other'], ['xmu-team'], ['xmu-solo']] as $groups) {
+    $cUpcoming->getTeamCategories()->clear();
+    foreach ($groups as $group) {
+        $cUpcoming->addTeamCategory((new TeamCategory())->setExternalid($group));
+    }
+    if (count($groups) !== 1) {
+        assertTrue($runGuard($uUnreg, ['ROLE_TEAM'], $cUpcoming, '/public/contest/9101/problem/11', 'xmu_public_problem',
+            ['cid' => 9101, 'xmu' => $request->attributes->get('xmu')])[0] === 'ok', '无组及多组不新增组别限制');
+    }
+    $controller->register($request, 9101, $makeDj($uUnreg, null), $reg);
+    $errors = $request->getSession()->getFlashBag()->get('danger');
+    assertTrue($reg->isRegistered(9101, 27) === ($groups === ['xmu-solo']), '仅匹配的组别可以报名');
+    if ($groups !== ['xmu-solo']) {
+        $expected = $groups === ['xmu-team'] ? '请使用队伍账号报名' : '未设置有效的参赛组别';
+        assertTrue(str_contains($errors[0] ?? '', $expected), '组别配置异常与实际账号组别不符应分开提示');
+    }
+}
+
+// CLI 只认当前参赛身份。队员不能用个人登录替队伍提交。
+$practice = (new ReflectionProperty($practiceCtrl, 'practice'))->getValue($practiceCtrl);
+$current = static fn($request, $user) => json_decode(
+    $controller->current($request, $makeDj($user, $cLive), $practice, $reg)->getContent(), true);
+assertTrue($current($reqSubReg, $uReg) === ['mode' => 'contest', 'cid' => 9102, 'teamId' => 26],
+    'CLI 应能识别本账号已报名且同组的正式赛');
+$wrong = clone $reqSubReg;
+$wrong->attributes->add($mismatch);
+assertTrue(($current($wrong, $uReg)['error'] ?? null) === 'unavailable', '改组后 CLI 不应返回旧场次');
+$cLive->getTeamCategories()->clear();
+$t1->setCategory((new TeamCategory())->setExternalid('xmu-team'));
+$cLive->addTeamCategory($t1->getCategory());
+$conn->insert('xmu_roster', ['teamid' => 26, 'userid' => 13]);
+assertTrue(($current($reqSubUnreg, $uUnreg)['error'] ?? null) === 'switch_account', '同一场比赛需切换到参赛队伍账号');
+
+// 评委维护参赛名单：比赛、选手和表单可能各自持有同组的不同对象。
+$factory = \Symfony\Component\Form\Forms::createFormFactoryBuilder()
+    ->addType(new \Symfony\Bridge\Doctrine\Form\Type\EntityType($kernel->getContainer()->get('doctrine')))
+    ->addExtension(new \Symfony\Component\Form\Extension\Validator\ValidatorExtension(\Symfony\Component\Validator\Validation::createValidator()))
+    ->getFormFactory();
+$extension = new \App\Form\Extension\XmuParticipationExtension($realEm);
+$testTeam = (new Team())->setName('选手')->setAffiliation(new TeamAffiliation());
+$testRace = (new Contest())->setName('个人赛')->setOpenToAllTeams(false)->addTeamCategory($catSolo);
+$testTeam->getContests()->add($testRace);
+$testRace->getTeams()->add($testTeam);
+$selected = (new TeamCategory())->setExternalid('xmu-solo');
+foreach ([Team::class, Contest::class] as $type) {
+    $builder = $factory->createBuilder();
+    $extension->buildForm($builder, ['data_class' => $type]);
+    if ($type === Contest::class) {
+        $builder->get('teamCategories')->getOption('setter')($testRace, $selected);
+        assertTrue($testRace->getTeamCategories()->first() === $catSolo, '同组保存应保留原组别实体');
+    }
+    foreach (['xmu-solo' => true, 'xmu-team' => false] as $category => $allowed) {
+        $testTeam->setCategory((new TeamCategory())->setExternalid($category));
+        $entity = $type === Team::class ? $testTeam : $testRace;
+        $field = $type === Team::class ? 'contests' : 'teams';
+        $form = $factory->createBuilder(data: $entity)
+            ->add($field, null, ['mapped' => false])
+            ->add('teamCategories', \Symfony\Component\Form\Extension\Core\Type\FormType::class,
+                ['data' => $selected, 'mapped' => false])->getForm();
+        $event = new \Symfony\Component\Form\FormEvent($form, $entity);
+        $builder->getEventDispatcher()->dispatch($event, \Symfony\Component\Form\FormEvents::POST_SUBMIT);
+        assertTrue((count($form->get($field)->getErrors()) === 0) === $allowed, "$field 未按组别标识判断");
+    }
+}
 
 echo "比赛报名、赛前/赛中准入拦截、题库禁交、提交校验与榜单过滤检查全部通过。\n";
