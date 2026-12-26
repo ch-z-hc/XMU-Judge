@@ -1,0 +1,49 @@
+{% extends "base.html.twig" %}
+{% block title %}修改邮箱{% endblock %}
+{% block extrahead %}
+  {{ parent() }}
+  {% include 'xmu/partials/loj_head.html.twig' %}
+{% endblock %}
+{% block menu %}
+  {% include 'xmu/navigation.html.twig' with {activeContest: null, teamView: false} %}
+{% endblock %}
+{% block body %}
+<main class="ui main container xmu-registration xmu-compact xmu-email">
+  <div class="padding">
+    <div class="ui segment">
+      <h1 class="ui small dividing header">修改邮箱</h1>
+      {% for message in app.flashes('xmu_email_changed') %}
+        <div class="ui positive message" role="status">{{ message }}</div>
+      {% endfor %}
+      {% if error %}<div class="ui negative message" role="alert">{{ error }}</div>{% endif %}
+      <form class="ui form" method="post" action="{{ path('xmu_change_email') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token(token) }}">
+        {% if not sent %}
+          {% if current %}<p>当前邮箱 {{ current }}</p>{% endif %}
+          <div class="field">
+            <label for="current-password">当前密码</label>
+            <input id="current-password" type="password" name="current_password" required autocomplete="current-password">
+          </div>
+        {% endif %}
+        <div class="field">
+          <label for="mail-address">新邮箱</label>
+          <input id="mail-address" type="email" name="email" value="{{ email }}" required maxlength="254"
+                 placeholder="{{ studentSuffix }}" autocomplete="email" autocapitalize="none" spellcheck="false"{{ sent ? ' readonly' }}>
+        </div>
+        {% if sent %}
+          <div class="field">
+            <label for="mail-code">邮箱验证码</label>
+            <input id="mail-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
+                   autocomplete="one-time-code" placeholder="6 位数字" autofocus>
+            <p class="xmu-code-status" role="status">请查收新邮箱中的验证码，10 分钟内有效。</p>
+          </div>
+          <button class="ui fluid primary button" type="submit" name="mail_action" value="confirm">确认修改</button>
+        {% else %}
+          <button class="ui fluid primary button" type="submit" name="mail_action" value="send">发送验证码</button>
+        {% endif %}
+      </form>
+    </div>
+    {% if sent %}<p class="registration-return"><a href="{{ path('xmu_change_email') }}">重新填写</a></p>{% endif %}
+  </div>
+</main>
+{% endblock %}

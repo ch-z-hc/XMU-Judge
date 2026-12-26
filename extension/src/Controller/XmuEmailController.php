@@ -15,7 +15,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\{JsonResponse, RedirectResponse, Request, RequestStack, Response};
 use Symfony\Component\HttpKernel\Event\{ControllerEvent, ResponseEvent};
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Security\Core\AuthenticationEvents;
 use Symfony\Component\Security\Core\Event\AuthenticationSuccessEvent;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -55,7 +57,7 @@ final class XmuEmailController extends AbstractController
         $user = $this->getUser();
         $state = $request->attributes->get('xmu');
         $now = time();
-        $verified = $session->get(self::VERIFIED);
+        $verified = $this->verifiedRegistration($request);
         if ($user === null && ($verified['until'] ?? 0) > $now && self::studentEmail($verified['email'])) {
             $token = 'register_solo';
             $group = 'xmu-solo';
@@ -102,7 +104,7 @@ final class XmuEmailController extends AbstractController
         if (!$this->open('xmu-solo')) {
             throw $this->createAccessDeniedException('该组别暂未开放注册。');
         }
-        $verified = $request->getSession()->get(self::VERIFIED);
+        $verified = $this->verifiedRegistration($request);
         if ($verified && $verified['until'] > time() && !$request->query->has('change')
             && !$request->request->has('mail_action')) {
             // 切换注册要求前已验证的邮箱也须符合新规则，旧表单重新进入邮箱验证。
@@ -170,6 +172,89 @@ final class XmuEmailController extends AbstractController
         }
     }
 
+    private function verifiedRegistration(Request $request): ?array
+    {
+        $session = $request->getSession();
+        $verified = $session->get(self::VERIFIED);
+        if (!$verified || $verified['until'] <= time()) {
+            return null;
+        }
+        $binding = $this->codes->binding($verified['email']);
+        if ($binding !== null && $binding !== ($verified['binding'] ?? null)) {
+            $session->remove(self::VERIFIED);
+            return null;
+        }
+        return $verified;
+    }
+
+    #[Route('/account/email', name: 'xmu_change_email', methods: ['GET', 'POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function changeEmail(Request $request, UserPasswordHasherInterface $hasher): Response
+    {
+        $user = $this->getUser();
+        $state = $request->attributes->get('xmu');
+        if (!$user instanceof User || $this->isGranted('IS_IMPERSONATOR') || $user->getRoleList() !== ['team']
+            || ($state['category'] ?? null) !== 'xmu-solo' || $state['userId'] !== $user->getUserid()
+            || $state['teamId'] !== $user->getTeamId() || !$user->getEnabled() || !$user->getTeam()?->getEnabled()) {
+            throw $this->createAccessDeniedException();
+        }
+        $token = 'xmu_change_email_' . $user->getUserid();
+        $form = $request->request;
+        $email = trim($form->getString('email'));
+        $current = trim((string)$user->getEmail());
+        $sent = false;
+        $error = null;
+        $status = Response::HTTP_OK;
+        if (!$this->mail->configured()) {
+            $error = '邮件服务暂不可用，请联系管理员。';
+            $status = Response::HTTP_SERVICE_UNAVAILABLE;
+        } elseif ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid($token, $form->getString('_token'))) {
+                throw $this->createAccessDeniedException('页面已过期，请刷新后重试。');
+            }
+            $session = $request->getSession();
+            try {
+                if (!self::studentEmail($email)) {
+                    throw new DomainException('请填写厦大学生邮箱（' . self::STUDENT_SUFFIX . '）。');
+                }
+                if (strcasecmp($email, $current) === 0) {
+                    throw new DomainException('新邮箱不能与当前邮箱相同。');
+                }
+                if ($current !== '' && strcasecmp($user->getUsername(), $current) === 0) {
+                    throw new DomainException('原邮箱同时是登录名，请先联系管理员修改登录名。');
+                }
+                if ($form->getString('mail_action') === 'send') {
+                    $this->codes->limitPasswordChecks($user);
+                    $password = $form->getString('current_password');
+                    if ($password === '' || str_contains($password, "\0") || !$hasher->isPasswordValid($user, $password)) {
+                        throw new DomainException('当前密码不正确。');
+                    }
+                    $this->codes->issueChange($user, $email, (string)$request->getClientIp(), $session->getId());
+                    $sent = true;
+                } elseif ($form->getString('mail_action') === 'confirm') {
+                    $sent = true;
+                    $this->codes->change($user, $email, trim($form->getString('code')), $session->getId());
+                    $session->remove(self::VERIFIED);
+                    $this->addFlash('xmu_email_changed', '邮箱已修改，可使用新邮箱登录或找回密码。');
+                    return $this->redirectToRoute('xmu_change_email', [], Response::HTTP_SEE_OTHER);
+                } else {
+                    throw new DomainException('请重新填写邮箱。');
+                }
+            } catch (DomainException $e) {
+                $error = $e->getMessage();
+                $status = Response::HTTP_UNPROCESSABLE_ENTITY;
+            } catch (RetryableException) {
+                $error = '请求繁忙，请稍后再试。';
+                $status = Response::HTTP_SERVICE_UNAVAILABLE;
+            }
+        }
+        return $this->render('xmu/security/change_email.html.twig', [
+            'token' => $token, 'studentSuffix' => self::STUDENT_SUFFIX, 'sent' => $sent, 'error' => $error,
+            'current' => XmuEmailAccounts::valid($current) ? $current[0] . '***' . strrchr($current, '@') : '',
+            'email' => mb_substr($email, 0, 254),
+        ], new Response(status: $status));
+    }
+
     #[Route('/forgot-password', name: 'xmu_password_reset', defaults: ['_xmu_public' => true], methods: ['GET', 'POST'])]
     public function reset(Request $request): Response
     {
@@ -219,11 +304,14 @@ final class XmuEmailController extends AbstractController
                     $this->addFlash('success', '密码已重置，请使用新密码登录。');
                     return $this->redirectToRoute('login', [], Response::HTTP_SEE_OTHER);
                 } else {
+                    $binding = $this->codes->binding($email);
                     $this->codes->consume($purpose, $email, trim($form->getString('code')));
                     if ($this->db->fetchOne('SELECT 1 FROM `user` WHERE TRIM(email) = ?', [$email])) {
                         throw new DomainException('此邮箱已注册，请登录或找回密码。');
                     }
-                    $request->getSession()->set(self::VERIFIED, ['email' => $email, 'until' => time() + 1800]);
+                    $request->getSession()->set(self::VERIFIED, [
+                        'email' => $email, 'until' => time() + 1800, 'binding' => $binding,
+                    ]);
                     return $this->redirectToRoute('register', [], Response::HTTP_SEE_OTHER);
                 }
             } catch (DomainException $e) {

@@ -1,7 +1,7 @@
 <link rel="stylesheet" href="{{ asset('css/loj/semantic.min.css') }}">
 <link rel="stylesheet" href="{{ asset('css/loj/syntect-tomorrow.css') }}">
 <link rel="stylesheet" href="{{ asset('css/loj/style.css') }}">
-{% if app.request.attributes.get('_route') in ['login', 'register', 'xmu_register', 'xmu_register_team', 'xmu_password_reset'] %}
+{% if app.request.attributes.get('_route') in ['login', 'register', 'xmu_register', 'xmu_register_team', 'xmu_password_reset', 'xmu_change_email'] %}
 <link rel="stylesheet" href="{{ asset('css/xmu-auth.css') }}">
 <script defer blocking="render" src="{{ asset('js/xmu-auth.js') }}"></script>
 {% endif %}

@@ -241,6 +241,25 @@ def check(browser, root, folder, legacy):
     login(changed, root, name, password, 401)
     login(changed, root, address, other)
 
+    updated = 'solo' + secrets.token_hex(5) + '+test@stu.xmu.edu.cn'
+    changed.goto(root + '/account/email')
+    assert address.lower() not in changed.inner_text('main').lower()
+    layout(changed)
+    for secret, status in [(password, 422), (other, 200)]:
+        changed.fill('#mail-address', updated)
+        changed.fill('#current-password', secret)
+        visit_form(changed, 'button[value=send]', status)
+    assert changed.locator('#mail-address').is_editable() is False
+    token = receive(folder, updated, '修改邮箱')
+    changed.fill('#mail-code', str((int(token) + 1) % 1000000).zfill(6))
+    visit_form(changed, 'button[value=confirm]', 422)
+    assert not changed.input_value('#mail-code')
+    changed.fill('#mail-code', token)
+    visit_form(changed, 'button[value=confirm]')
+    assert '邮箱已修改' in changed.inner_text('main')
+    login(tab(), root, address, other, 401)
+    login(tab(), root, updated, other)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
@@ -257,4 +276,4 @@ if __name__ == '__main__':
         browser = pw.chromium.launch()
         check(browser, args.isolated_url.rstrip('/'), args.maildir, args.legacy_email)
         browser.close()
-    print('邮箱注册、两种登录、老账号找回、验证码单次使用和旧会话失效检查通过。')
+    print('邮箱注册、两种登录、修改邮箱、老账号找回、验证码单次使用和旧会话失效检查通过。')
