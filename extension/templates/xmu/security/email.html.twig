@@ -16,12 +16,15 @@
       {% if error %}<div class="ui negative message" role="alert">{{ error }}</div>{% endif %}
       <form class="ui form" method="post" action="{{ path(reset ? 'xmu_password_reset' : 'register') }}">
         <input type="hidden" name="_token" value="{{ csrf_token(token) }}">
-        <div class="field">
-          <label for="mail-address">{{ reset ? '原绑定邮箱' : '厦大学生邮箱' }}</label>
-          <input id="mail-address" type="email" name="email" value="{{ email }}" required maxlength="254"
-                 {% if not reset %}placeholder="{{ studentSuffix }}"{% endif %}
-                 autocomplete="{{ reset ? 'username' : 'email' }}" autocapitalize="none" spellcheck="false">
-        </div>
+        {% if reset %}
+          <div class="field">
+            <label for="mail-address">原绑定邮箱</label>
+            <input id="mail-address" type="email" name="email" value="{{ email }}" required maxlength="254"
+                   autocomplete="username" autocapitalize="none" spellcheck="false">
+          </div>
+        {% else %}
+          {% include 'xmu/security/mail_address.html.twig' with {label: '邮箱'} %}
+        {% endif %}
         <div class="field">
           <label for="mail-code">邮箱验证码</label>
           <div class="xmu-code-row">

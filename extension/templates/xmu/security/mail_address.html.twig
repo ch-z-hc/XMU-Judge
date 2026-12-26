@@ -1,0 +1,10 @@
+<div class="field">
+  <label for="mail-address">{{ label }}</label>
+  <div class="xmu-email-parts">
+    <input id="mail-address" type="text" name="email" value="{{ emailLocal }}" required maxlength="254"
+           inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="邮箱名">
+    <span aria-hidden="true">@</span>
+    <input id="mail-domain" type="text" name="email_domain" value="{{ emailDomain }}" required maxlength="253"
+           inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="邮箱域名" placeholder="邮箱域名">
+  </div>
+</div>

@@ -24,12 +24,13 @@
             <label for="current-password">当前密码</label>
             <input id="current-password" type="password" name="current_password" required autocomplete="current-password">
           </div>
+          {% include 'xmu/security/mail_address.html.twig' with {label: '新邮箱'} %}
+        {% else %}
+          <div class="field">
+            <label for="mail-address">新邮箱</label>
+            <input id="mail-address" type="email" name="email" value="{{ email }}" readonly>
+          </div>
         {% endif %}
-        <div class="field">
-          <label for="mail-address">新邮箱</label>
-          <input id="mail-address" type="email" name="email" value="{{ email }}" required maxlength="254"
-                 placeholder="{{ studentSuffix }}" autocomplete="email" autocapitalize="none" spellcheck="false"{{ sent ? ' readonly' }}>
-        </div>
         {% if sent %}
           <div class="field">
             <label for="mail-code">邮箱验证码</label>

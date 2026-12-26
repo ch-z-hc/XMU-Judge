@@ -29,6 +29,17 @@
         clip-path: inset(1px);
     }
 }
+.xmu-email .xmu-email-parts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: .45rem;
+    align-items: center;
+    color: #52647a;
+}
+.xmu-email .ui.form .xmu-email-parts input { min-width: 0; padding-inline: clamp(.4rem, 2vw, 1rem); }
+@media (max-width: 360px) {
+    .xmu-email .ui.form .xmu-email-parts input { min-height: 2.7rem; padding-inline: .32rem; font-size: .93rem; }
+}
 .xmu-email .xmu-code-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

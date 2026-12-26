@@ -57,7 +57,14 @@ def reveal(page):
 
 
 def request_code(page, address):
-    page.fill('#mail-address', address)
+    if page.locator('#mail-domain').count():
+        local, domain = address.split('@')
+        assert page.input_value('#mail-domain') == 'stu.xmu.edu.cn'
+        page.fill('#mail-address', local)
+        if domain != 'stu.xmu.edu.cn':
+            page.fill('#mail-domain', domain)
+    else:
+        page.fill('#mail-address', address)
     visit_form(page, '#send-code')
     assert page.locator('#send-code').is_disabled()
     assert page.locator('.xmu-code-status').is_visible()
@@ -141,7 +148,7 @@ def check(browser, root, folder, legacy):
 
     suffix = secrets.token_hex(5)
     name = 'solo' + suffix
-    address = name + '+test@STU.XMU.EDU.CN'
+    address = name + '+test@stu.xmu.edu.cn'
     password, new, other = (secrets.token_urlsafe(18) for _ in range(3))
     # 先确认预置账号的找回邮件进入本地收件目录。
     r = tab()
@@ -161,15 +168,16 @@ def check(browser, root, folder, legacy):
     layout(p)
     blocked(p, {'email': address, 'username': name})
     assert p.request.post(root + '/register/username', form={'username': name}).status == 403
-    assert '@stu.xmu.edu.cn' in p.get_attribute('#mail-address', 'placeholder')
-    for invalid in (name + '@example.invalid', name + '@xmu.edu.cn', name + '@sub.stu.xmu.edu.cn',
-                    name + '@stu.xmu.edu.cn.invalid', 'a@b@stu.xmu.edu.cn'):
+    assert not r.locator('#mail-domain').count()
+    assert p.input_value('#mail-domain') == 'stu.xmu.edu.cn'
+    for local, domain in [('', 'example.invalid'), ('bad', ''), ('a@b@c.invalid', 'example.invalid'),
+                          (name, 'bad domain'), (name, 'a@b.invalid'), ('x' * 65, 'example.invalid')]:
         for action in ('send', 'confirm'):
             rejected = p.request.post(p.url, form={
-                'email': invalid, '_token': p.locator('main [name=_token]').input_value(),
+                'email': local, 'email_domain': domain, '_token': p.locator('main [name=_token]').input_value(),
                 'mail_action': action, 'code': '000000',
             })
-            assert rejected.status == 422 and '请使用厦大学生邮箱' in rejected.text()
+            assert rejected.status == 422 and '请填写有效的邮箱地址' in rejected.text()
     verify_registration(p, folder, address)
     username_check(p, 'xmu-solo', name)
     layout(p)
@@ -262,7 +270,7 @@ def check(browser, root, folder, legacy):
     login(changed, root, name, password, 401)
     login(changed, root, address, other)
 
-    updated = 'solo' + secrets.token_hex(5) + '+test@stu.xmu.edu.cn'
+    updated = 'solo' + secrets.token_hex(5) + '+test@example.invalid'
     assert not changed.locator('.xmu-account a[href="/account/email"]').count()
     changed.locator('.xmu-account summary').click()
     changed.locator('#menuDefault a[href="/team/profile"]').click()
@@ -274,9 +282,12 @@ def check(browser, root, folder, legacy):
     changed = popup.value
     changed.wait_for_url(root + '/account/email')
     assert address.lower() not in changed.inner_text('main').lower()
+    assert changed.input_value('#mail-domain') == 'stu.xmu.edu.cn'
     layout(changed)
     for secret, status in [(password, 422), (other, 200)]:
         changed.fill('#mail-address', updated)
+        assert changed.input_value('#mail-address') == updated.split('@')[0]
+        assert changed.input_value('#mail-domain') == 'example.invalid'
         changed.fill('#current-password', secret)
         visit_form(changed, 'button[value=send]', status)
     assert changed.locator('#mail-address').is_editable() is False
@@ -288,7 +299,7 @@ def check(browser, root, folder, legacy):
     visit_form(changed, 'button[value=confirm]')
     assert '邮箱已修改' in changed.inner_text('main')
     login(tab(), root, address, other, 401)
-    login(tab(), root, updated, other)
+    login(tab(), root, updated.upper(), other)
 
 
 if __name__ == '__main__':

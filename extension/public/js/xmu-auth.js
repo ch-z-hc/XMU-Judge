@@ -79,23 +79,60 @@
         wrapper.append(button);
     }
 
+    const address = document.getElementById('mail-address');
+    const domain = document.getElementById('mail-domain');
+    const code = document.getElementById('mail-code');
+    const unchanged = () => address.value === address.defaultValue && (!domain || domain.value === domain.defaultValue);
+    if (domain) {
+        let previous = address.defaultValue + '@' + domain.defaultValue;
+        const status = address.form.querySelector('.xmu-code-status');
+        const update = event => {
+            if (event?.isComposing) return;
+            // 粘贴或自动填充完整地址时拆分；手输 @ 时转到域名框。
+            const parts = address.value.trim().split('@');
+            if (parts.length === 2) {
+                address.value = parts[0];
+                if (event?.data === '@' && !parts[1]) {
+                    domain.focus();
+                    domain.select();
+                } else domain.value = parts[1];
+            }
+            if (event?.target === domain) domain.value = domain.value.replace(/^@(?=[^@]*$)/, '');
+            const current = address.value + '@' + domain.value;
+            if (code && current !== previous) code.value = '';
+            previous = current;
+            if (status) status.hidden = !unchanged();
+        };
+        for (const field of [address, domain]) {
+            field.pattern = '[^@\\s]+';
+            field.addEventListener('input', update);
+            field.addEventListener('change', update);
+            field.addEventListener('paste', event => {
+                const text = event.clipboardData?.getData('text').trim() || '';
+                if (!/^[^\s@]+@[^\s@]+$/.test(text)) return;
+                event.preventDefault();
+                address.value = text;
+                address.dispatchEvent(new Event('input', {bubbles: true}));
+            });
+        }
+        window.addEventListener('pageshow', update);
+    }
     const send = document.getElementById('send-code');
     if (!send) return;
     // 浏览器后退时也可能回填明文验证码。
     const protectCode = event => {
-        if (document.getElementById('mail-code').value) event.viewTransition?.skipTransition();
+        if (code.value) event.viewTransition?.skipTransition();
     };
     window.addEventListener('pageswap', protectCode);
     window.addEventListener('pagereveal', protectCode);
-    const address = document.getElementById('mail-address');
     const confirm = document.getElementById('confirm-code');
     send.addEventListener('click', event => {
-        if (!address.reportValidity()) event.preventDefault();
+        if (!address.reportValidity() || (domain && !domain.reportValidity())) event.preventDefault();
     });
     send.form.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing && event.target.tagName === 'INPUT') {
             event.preventDefault();
-            if (event.target === address && !send.disabled) send.click();
+            if ((event.target === address || event.target === domain) && !send.disabled) send.click();
             else confirm.click();
         }
     });
@@ -103,12 +140,13 @@
         const until = Date.now() + 60000;
         const tick = () => {
             const seconds = Math.ceil((until - Date.now()) / 1000);
-            send.disabled = seconds > 0 && address.value === address.defaultValue;
+            send.disabled = seconds > 0 && unchanged();
             send.textContent = send.disabled ? seconds + ' 秒后重发' : '重新发送';
             if (seconds <= 0) clearInterval(timer);
         };
         const timer = setInterval(tick, 1000);
         address.addEventListener('input', tick);
+        domain?.addEventListener('input', tick);
         tick();
     }
 })();
