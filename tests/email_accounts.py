@@ -1,4 +1,4 @@
-"""仅供隔离库和本地 SMTP 收件目录，所有收件地址必须为 example.invalid。"""
+"""仅供隔离库和本地 SMTP 收件目录，先用 example.invalid 验证本地投递。"""
 import argparse
 from email import policy
 from email.parser import BytesParser
@@ -12,7 +12,8 @@ from playwright.sync_api import sync_playwright
 
 
 def mailbox(folder, address):
-    assert address.lower().endswith('@example.invalid')
+    assert address.lower().endswith('@example.invalid') or re.fullmatch(
+        r'solo[0-9a-f]{10}\+test@stu\.xmu\.edu\.cn', address.lower())
     for path in sorted(folder.glob('*.eml'), key=lambda p: p.stat().st_mtime_ns, reverse=True):
         message = BytesParser(policy=policy.default).parsebytes(path.read_bytes())
         if str(message['To']).strip('<>').lower() == address.lower():
@@ -139,14 +140,35 @@ def check(browser, root, folder, legacy):
 
     suffix = secrets.token_hex(5)
     name = 'solo' + suffix
-    address = name + '@example.invalid'
+    address = name + '+test@STU.XMU.EDU.CN'
     password, new, other = (secrets.token_urlsafe(18) for _ in range(3))
+    # 先确认预置账号的找回邮件进入本地收件目录。
+    r = tab()
+    r.goto(root + '/login')
+    r.locator('main .xmu-forgot').click()
+    assert r.url == root + '/forgot-password'
+    layout(r)
+    reveal(r)
+    blocked(r, {'email': legacy, 'mail_action': 'send'})
+    request_code(r, legacy.upper())
+    notice = r.locator('.xmu-code-status').text_content()
+    code = receive(folder, legacy, '重置密码')
+
     p = tab()
     p.goto(root + '/')
     p.locator('#menuDefault a[href="/register"]').click()
     layout(p)
     blocked(p, {'email': address, 'username': name})
     assert p.request.post(root + '/register/username', form={'username': name}).status == 403
+    assert '@stu.xmu.edu.cn' in p.get_attribute('#mail-address', 'placeholder')
+    for invalid in (name + '@example.invalid', name + '@xmu.edu.cn', name + '@sub.stu.xmu.edu.cn',
+                    name + '@stu.xmu.edu.cn.invalid', 'a@b@stu.xmu.edu.cn'):
+        for action in ('send', 'confirm'):
+            rejected = p.request.post(p.url, form={
+                'email': invalid, '_token': p.locator('main [name=_token]').input_value(),
+                'mail_action': action, 'code': '000000',
+            })
+            assert rejected.status == 422 and '请使用厦大学生邮箱' in rejected.text()
     verify_registration(p, folder, address)
     username_check(p, 'xmu-solo', name)
     layout(p)
@@ -180,16 +202,6 @@ def check(browser, root, folder, legacy):
     reveal(team)
     layout(team)
 
-    r = tab()
-    r.goto(root + '/login')
-    r.locator('main .xmu-forgot').click()
-    assert r.url == root + '/forgot-password'
-    layout(r)
-    reveal(r)
-    blocked(r, {'email': legacy, 'mail_action': 'send'})
-    request_code(r, legacy.upper())
-    notice = r.locator('.xmu-code-status').text_content()
-    code = receive(folder, legacy, '重置密码')
     choose(r, code, new, other)
     visit_form(r, '#confirm-code', 422)
     assert not r.input_value('#new-password') and not r.input_value('#mail-code')

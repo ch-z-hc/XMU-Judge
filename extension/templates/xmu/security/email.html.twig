@@ -17,8 +17,9 @@
       <form class="ui form" method="post" action="{{ path(reset ? 'xmu_password_reset' : 'register') }}">
         <input type="hidden" name="_token" value="{{ csrf_token(token) }}">
         <div class="field">
-          <label for="mail-address">{{ reset ? '原绑定邮箱' : '邮箱' }}</label>
+          <label for="mail-address">{{ reset ? '原绑定邮箱' : '厦大学生邮箱' }}</label>
           <input id="mail-address" type="email" name="email" value="{{ email }}" required maxlength="254"
+                 {% if not reset %}placeholder="{{ studentSuffix }}"{% endif %}
                  autocomplete="{{ reset ? 'username' : 'email' }}" autocapitalize="none" spellcheck="false">
         </div>
         <div class="field">

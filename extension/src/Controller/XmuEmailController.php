@@ -17,6 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class XmuEmailController extends AbstractController
 {
     private const VERIFIED = 'xmu_verified_registration';
+    private const STUDENT_SUFFIX = '@stu.xmu.edu.cn';
 
     public function __construct(
         private readonly Connection $db,
@@ -24,6 +25,12 @@ final class XmuEmailController extends AbstractController
         private readonly XmuMail $mail,
         #[Autowire(param: 'min_password_length')] private readonly int $minimum,
     ) {}
+
+    private static function studentEmail(string $email): bool
+    {
+        return XmuEmailAccounts::valid($email) && substr_count($email, '@') === 1
+            && str_ends_with(strtolower($email), self::STUDENT_SUFFIX);
+    }
 
     private function open(string $group): bool
     {
@@ -38,7 +45,8 @@ final class XmuEmailController extends AbstractController
         $user = $this->getUser();
         $state = $request->attributes->get('xmu');
         $now = time();
-        if ($user === null && ($session->get(self::VERIFIED)['until'] ?? 0) > $now) {
+        $verified = $session->get(self::VERIFIED);
+        if ($user === null && ($verified['until'] ?? 0) > $now && self::studentEmail($verified['email'])) {
             $token = 'register_solo';
             $group = 'xmu-solo';
         } elseif ($user instanceof User && $user->getRoleList() === ['team'] && ($state['category'] ?? null) === 'xmu-solo') {
@@ -87,6 +95,12 @@ final class XmuEmailController extends AbstractController
         $verified = $request->getSession()->get(self::VERIFIED);
         if ($verified && $verified['until'] > time() && !$request->query->has('change')
             && !$request->request->has('mail_action')) {
+            // 切换注册要求前已验证的邮箱也须符合新规则，旧表单重新进入邮箱验证。
+            if (!self::studentEmail($verified['email'])) {
+                $request->getSession()->remove(self::VERIFIED);
+                $event->setController(fn() => $this->redirectToRoute('register', [], Response::HTTP_SEE_OTHER));
+                return;
+            }
             if ($request->isMethod('POST')) {
                 // 兼容仍使用 DOMjudge 原生嵌套字段的安装。
                 $email = $route === 'register' ? $request->request->all('user_registration')['email'] ?? null
@@ -139,7 +153,10 @@ final class XmuEmailController extends AbstractController
                 throw $this->createAccessDeniedException('页面已过期，请刷新后重试。');
             }
             try {
-                if (!XmuEmailAccounts::valid($email)) {
+                if (!$reset && !self::studentEmail($email)) {
+                    throw new DomainException('请使用厦大学生邮箱（' . self::STUDENT_SUFFIX . '）。');
+                }
+                if ($reset && !XmuEmailAccounts::valid($email)) {
                     throw new DomainException('请填写有效的邮箱地址。');
                 }
                 if ($form->getString('mail_action') === 'send') {
@@ -177,7 +194,7 @@ final class XmuEmailController extends AbstractController
         return $this->render('xmu/security/email.html.twig', [
             'reset' => $reset, 'email' => mb_substr($email, 0, 254), 'sent' => $sent, 'error' => $error,
             'minimum' => $this->minimum, 'token' => $token,
-            'showTeam' => false,
+            'showTeam' => false, 'studentSuffix' => self::STUDENT_SUFFIX,
         ], new Response(status: $status));
     }
 }
