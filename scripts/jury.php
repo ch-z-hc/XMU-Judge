@@ -13,6 +13,9 @@ $section = static function (string $view, string $start, string $end): string {
     return substr($source, $from, $to - $from);
 };
 $pages = [
+    'jury/export/layout' => [
+        'vertical-align: bottom;' => 'vertical-align: middle;',
+    ],
     'base' => [
         'toggleRefresh(\'{{ refresh.url | raw }}\', {{ refresh.after }}, {{ refresh.ajax | default(0) }});' => <<<'TWIG'
 toggleRefresh('{{ refresh.url | raw }}', {{ refresh.after }}, {{ refresh.ajax | default(0) }});

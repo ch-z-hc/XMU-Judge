@@ -389,12 +389,15 @@ body:has(> .xmu-loj-header) .ui.main.container.xjury-page { margin-top: 12px; }
 .xjury-roster-filters .ui.search { min-width: 0; }
 .xjury-roster :is(h1, th, td) { overflow-wrap: anywhere; }
 .xjury-roster small { color: var(--jury-muted); font-weight: 400; font-size: .86rem; margin-left: .25rem; }
-.xjury-roster .table { table-layout: fixed; }
+.xjury-roster .table:not(:has(.xjury-roster-number)) { table-layout: fixed; }
+.xjury-roster td[data-label="学号"] { white-space: nowrap; }
 .xjury-roster .table thead th { font-weight: 700; }
 .xjury-roster .table tbody th { font-weight: 500; white-space: normal; }
 .xjury-roster:has(#roster-columns:not(:checked)) .xjury-roster-extra { display: none; }
 @media (min-width: 768px) {
-    .xjury-roster:has(#roster-columns:checked) .xjury-roster-number { width: 9rem; }
+    .xjury-roster:has(#roster-columns) { overflow-x: auto; }
+    .xjury-roster:has(#roster-columns:not(:checked)) thead th { width: 25%; }
+    .xjury-roster:has(#roster-columns:checked) .xjury-roster-number { width: 10rem; }
     .xjury-roster .xjury-roster-grade { width: 5rem; }
     .xjury-roster .xjury-roster-gender { width: 4rem; }
 }
@@ -413,6 +416,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xjury-page { margin-top: 12px; }
     }
     .xjury-content .xjury-roster .table tbody tr:not([hidden]) > :is(th, td) { border: 0; padding: 0; }
     .xjury-content .xjury-roster .table tbody tr > td[data-label] { position: relative; padding-left: 5rem; }
+    .xjury-roster td[data-label="学号"] { overflow-x: auto; }
     .xjury-roster td[data-label]::before {
         content: attr(data-label);
         position: absolute;
