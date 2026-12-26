@@ -120,10 +120,10 @@ final class XmuEmailController extends AbstractController
                 if (!is_string($email) || trim($email) !== $verified['email']) {
                     throw $this->createAccessDeniedException('邮箱与已验证地址不一致，请重新验证。');
                 }
-                if ($route === 'xmu_register' && trim($request->request->getString('college')) === '其他') {
-                    $other = trim($request->request->getString('college_other'));
-                    $request->attributes->set('xmu_other_college', true);
-                    $request->request->set('college', $other === '其他' ? '' : $other);
+                // 兼容更新前已打开的注册表单。新表单只提交 college。
+                if ($route === 'xmu_register' && $request->request->has('college_other')
+                    && $request->request->getString('college') === '其他') {
+                    $request->request->set('college', $request->request->getString('college_other'));
                 }
             }
             $request->attributes->set('xmu_verified_email', $verified['email']);

@@ -107,54 +107,42 @@
               </div>
               <div class="field">
                 <label for="grade">入学年份</label>
-                <select id="grade" name="grade" required>
-                  <option value="">请选择</option>
-                  {% for year in ('now'|date('Y'))..1900 %}
-                    <option{% if values.grade|default('') == year %} selected{% endif %}>{{ year }}</option>
-                  {% endfor %}
-                </select>
+                <div class="xmu-pick-search">
+                  <input id="grade" name="grade" list="grade-options" required inputmode="numeric" pattern="[0-9]{4}"
+                         maxlength="4" value="{{ values.grade|default('') }}" autocomplete="off">
+                  <datalist id="grade-options">
+                    {% for year in ('now'|date('Y'))..1900 %}
+                      <option value="{{ year }}"></option>
+                    {% endfor %}
+                  </datalist>
+                </div>
               </div>
             </div>
-            {% set colleges = {
-              '工程技术': [
-                '信息学院', '电子科学与技术学院', '集成电路学院', '人工智能学院', '智能制造学院',
-                '航空航天学院', '材料学院', '建筑与土木工程学院', '能源学院', '卓越工程师学院',
-                '柔性电子（未来技术）研究院', '超精密智能加工与测量技术研究院', '海空无人装备研究院'
-              ],
-              '自然科学': ['数学科学学院', '物理科学与技术学院', '化学化工学院'],
-              '医学与生命科学': ['生命科学学院', '医学院', '药学院', '公共卫生学院', '生物医药前沿交叉学院'],
-              '地球科学与技术': ['海洋与地球学院', '环境与生态学院', '海洋与海岸带发展研究院'],
-              '人文与艺术': [
-                '中国语言文学系', '历史与文化遗产学院', '哲学系', '新闻传播学院', '外文学院',
-                '艺术学院', '创意与创新学院', '电影学院', '国际中文教育学院', '国际学院'
-              ],
-              '社会科学': [
-                '经济学院', '王亚南经济研究院', '邹至庄经济研究院', '管理学院', '财务管理与会计研究院',
-                '法学院', '知识产权研究院', '公共事务学院', '公共政策研究院', '社会与人类学院',
-                '国际关系学院', '南洋研究院', '马克思主义学院', '教育研究院', '台湾研究院', '体育教学部', '继续教育学院'
-              ],
-              '其他培养单位': ['南强书院', '马来西亚分校']
-            } %}
-            {% set college = values.college|default('') %}
-            {% set custom = app.request.attributes.get('xmu_other_college') or
-              (college != '' and college not in colleges|reduce((all, group) => all|merge(group), [])) %}
+            {% set colleges = [
+              '信息学院', '电子科学与技术学院', '集成电路学院', '人工智能学院', '智能制造学院',
+              '航空航天学院', '材料学院', '建筑与土木工程学院', '能源学院', '卓越工程师学院',
+              '柔性电子（未来技术）研究院', '超精密智能加工与测量技术研究院', '海空无人装备研究院',
+              '数学科学学院', '物理科学与技术学院', '化学化工学院', '生命科学学院', '医学院',
+              '药学院', '公共卫生学院', '生物医药前沿交叉学院', '海洋与地球学院', '环境与生态学院',
+              '海洋与海岸带发展研究院', '中国语言文学系', '历史与文化遗产学院', '哲学系',
+              '新闻传播学院', '外文学院', '艺术学院', '创意与创新学院', '电影学院',
+              '国际中文教育学院', '国际学院', '经济学院', '王亚南经济研究院', '邹至庄经济研究院',
+              '管理学院', '财务管理与会计研究院', '法学院', '知识产权研究院', '公共事务学院',
+              '公共政策研究院', '社会与人类学院', '国际关系学院', '南洋研究院', '马克思主义学院',
+              '教育研究院', '台湾研究院', '体育教学部', '继续教育学院', '南强书院',
+              '马来西亚分校'
+            ] %}
             <div class="field">
               <label for="college">学院</label>
-              <select id="college" name="college" required aria-controls="college-other">
-                <option value="">请选择</option>
-                {% for group, names in colleges %}
-                  <optgroup label="{{ group }}">
-                    {% for name in names %}
-                      <option{% if not custom and college == name %} selected{% endif %}>{{ name }}</option>
-                    {% endfor %}
-                  </optgroup>
-                {% endfor %}
-                <option value="其他"{% if custom %} selected{% endif %}>其他</option>
-              </select>
-            </div>
-            <div class="field registration-other">
-              <label for="college-other">学院名称</label>
-              <input id="college-other" name="college_other" maxlength="100" value="{{ custom ? college }}" autocomplete="organization">
+              <div class="xmu-pick-search">
+                <input id="college" name="college" list="college-options" required maxlength="100"
+                       value="{{ values.college|default('') }}" autocomplete="off">
+                <datalist id="college-options">
+                  {% for name in colleges %}
+                    <option value="{{ name }}"></option>
+                  {% endfor %}
+                </datalist>
+              </div>
             </div>
           {% endif %}
           <button class="ui fluid primary button" type="submit">{{ team ? '创建队伍' : '注册' }}</button>

@@ -23,7 +23,26 @@
 }
 .xmu-registration .ui.form .registration-row .field { margin: 0; }
 .xmu-registration .ui.form select { height: auto; min-height: 2.75rem; }
-.xmu-registration form:has(#college option:checked:not([value="其他"])) .registration-other { display: none; }
+.xmu-registration .xmu-pick-search input[role=combobox] { padding-right: 2.6rem; }
+.xmu-registration .xmu-pick-search button {
+    position: absolute;
+    inset: 1px 1px 1px auto;
+    width: 2.5rem;
+    background: none;
+    border: 0;
+    color: #536270;
+    cursor: pointer;
+}
+.xmu-registration .xmu-pick-search button::after {
+    content: '';
+    display: inline-block;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    width: .5rem;
+    height: .5rem;
+    transform: translateY(-.15rem) rotate(45deg);
+}
+.xmu-registration .xmu-pick-search [role=listbox].above { top: auto; bottom: calc(100% + .25rem); }
 .xmu-registration .username-error:not(:empty) { margin-top: .4rem; font-size: .93rem; color: #9f3a38; }
 .xmu-registration .ui.form .field.error input:focus { border-color: #c75450; }
 .xmu-registration .team-registration-heading {
