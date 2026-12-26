@@ -620,6 +620,23 @@ foreach ([4, 5] as $cid) {
 }
 $psCtrl->submissionDetail($reqDetail, 11, 101);
 expect($rendered['params']['submission']['practice_id'] === null, '同题同号的本地提交仍应可查看');
+$history = $psRef->getProperty('history')->getValue($psCtrl);
+foreach ([4 => [102, 103, 104, 105], 5 => [104]] as $cid => $ids) {
+    foreach ($ids as $id) {
+        $db->insert('xmu_history_submission', ['cid' => $cid, 'source_id' => $id, 'slot' => 1, 'probid' => 11,
+            'rel_time' => 110, 'result' => 'correct']);
+        $db->insert('xmu_history_detail', ['cid' => $cid, 'source_id' => $id, 'language' => 'C++',
+            'sourcecode' => "test-$cid-$id", 'score' => 100, 'tests' => '[]']);
+    }
+}
+$plain = $history->uniqueSubmissionCids([101, 102, 103, 104, 105]);
+expect(!isset($plain[11][101]) && !isset($plain[11][102]) && !isset($plain[11][104]),
+    '存在有效本地提交或多场历史同号时须在链接保留场次');
+foreach ([103, 105] as $id) {
+    expect(($plain[11][$id] ?? null) === 4, '唯一历史提交以及仅与无效本地记录同号的提交应使用无参链接');
+    $psCtrl->submissionDetail(Request::create("/team/p/11/submission/$id"), 11, $id);
+    expect($rendered['params']['files'][0]['sourcecode'] === "test-4-$id", '无参详情必须命中同一历史记录');
+}
 $db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now + 3600]);
 try {
     $psCtrl->submissionDetail($historical, 11, 101);

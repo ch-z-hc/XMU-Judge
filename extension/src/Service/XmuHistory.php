@@ -5,7 +5,7 @@ namespace App\Service;
 use App\Entity\{Contest, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Utils\Utils;
-use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\{AccessDeniedHttpException, NotFoundHttpException};
 
@@ -61,6 +61,32 @@ final class XmuHistory
             }
         }
         return $allowed;
+    }
+
+    /**
+     * 无参详情优先匹配同题的有效本地提交，其次只认全库唯一的历史场次。
+     * 仅为当前页的历史提交生成链接，不改变记录本身的场次或可见范围。
+     * @return array<int, array<int, int>> 题号 => 提交号 => 场次
+     */
+    public function uniqueSubmissionCids(array $submitIds): array
+    {
+        if (!$submitIds) {
+            return [];
+        }
+        $rows = $this->db->fetchAllAssociative(
+            'SELECT h.probid, h.source_id, MIN(h.cid) AS cid
+               FROM xmu_history_submission h
+               LEFT JOIN submission s ON s.submitid = h.source_id AND s.probid = h.probid AND s.valid = 1
+              WHERE h.source_id IN (?)
+              GROUP BY h.probid, h.source_id
+             HAVING COUNT(*) = 1 AND COUNT(s.submitid) = 0',
+            [$submitIds], [ArrayParameterType::INTEGER]
+        );
+        $result = [];
+        foreach ($rows as $row) {
+            $result[$row['probid']][$row['source_id']] = (int)$row['cid'];
+        }
+        return $result;
     }
 
     /** 评测列表和题库统计共用可见范围。列表不返回学号、源码和测试点。 */

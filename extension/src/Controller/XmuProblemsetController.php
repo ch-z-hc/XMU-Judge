@@ -515,6 +515,13 @@ final class XmuProblemsetController extends AbstractController
                      . ' ORDER BY r.submittime DESC, r.submitid DESC, r.history_cid DESC'
                      . ' LIMIT ' . $pageSize . ' OFFSET ' . (($page - 1) * $pageSize);
                 $items = $this->db->fetchAllAssociative($sql, $params);
+                $historical = array_filter($items, static fn(array $item) => $item['history_cid'] !== null);
+                $plainCids = $this->history->uniqueSubmissionCids(array_column($historical, 'submitid'));
+                foreach ($items as &$item) {
+                    $plainCid = $plainCids[$item['probid']][$item['submitid']] ?? null;
+                    $item['detail_cid'] = $plainCid === (int)$item['history_cid'] ? null : $item['history_cid'];
+                }
+                unset($item);
             }
         }
 
