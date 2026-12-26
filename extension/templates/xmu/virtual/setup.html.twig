@@ -7,14 +7,13 @@
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
-{% set durHours = durationMinutes // 60 %}
-{% set durMins = durationMinutes % 60 %}
+{% set durHours = durationSeconds // 3600 %}
+{% set durMins = durationSeconds // 60 % 60 %}
 {% set durText = durHours > 0 ? (durHours ~ ' 小时' ~ (durMins ? ' ' ~ durMins ~ ' 分钟' : '')) : (durMins ~ ' 分钟') %}
 {% set conflict = startNowConflict|default(null) %}
 {% set formParts = formTime is defined and 'T' in formTime ? formTime|split('T', 2) : ['', ''] %}
 {% set initDate = formParts[0] %}
 {% set initClock = formParts[1]|default('') %}
-{% set isFuture = formTime is defined and minTime is defined and formTime > minTime %}
 <main class="ui main container xmu-virtual-setup-page">
   <div class="padding">
     <header class="xmu-page-heading">
@@ -28,7 +27,7 @@
       <h2 class="xmu-vp-contest-name">{{ contest.name|xmu_contest_label }}</h2>
       <div class="xmu-vp-meta">
         <span>{{ xmu_divisions[group]|default('个人赛') }}</span>
-        <span><i class="clock outline icon" aria-hidden="true"></i>{{ durText }}</span>
+        <span><i class="clock outline icon" aria-hidden="true"></i>{{ durText }}{% if durationSeconds % 60 %} {{ durationSeconds % 60 }} 秒{% endif %}</span>
         <span><i class="list ul icon" aria-hidden="true"></i>{{ problemCount }} 题</span>
       </div>
     </div>
@@ -50,14 +49,13 @@
     {% endif %}
 
     {% if conflict and error != conflict %}
-      <div class="ui warning message xmu-vp-message" role="status">{{ conflict }}</div>
+      <div class="ui warning message xmu-vp-message" id="vp_now_conflict" role="status">立即开始会与现有赛程重叠，请预约其他时段。</div>
     {% endif %}
 
     <form method="post" action="{{ path('xmu_virtual_setup', {cid: contest.cid}) }}"
           class="ui form" id="xmu-virtual-setup-form"
-          data-duration-min="{{ durationMinutes }}"
-          data-min-time="{{ minTime }}"
-          data-max-time="{{ maxTime }}">
+          data-duration-sec="{{ durationSeconds }}"
+          data-server-ms="{{ serverNow }}">
       <input type="hidden" name="_token" value="{{ csrf_token('virtual-setup-' ~ contest.cid) }}">
 
       <div class="field xmu-vp-time-field">
@@ -65,7 +63,8 @@
           <label for="vp_date">开始时间（北京时间）</label>
           <span class="xmu-vp-end-hint" id="vp_end_preview" aria-live="polite"></span>
         </div>
-        <input type="hidden" id="vp_start_time" name="start_time" value="{{ formTime }}">
+        <input type="hidden" id="vp_start_time" name="start_time" value="{{ formTime }}" disabled>
+        <input type="hidden" id="vp_start_mode" name="start_mode" value="{{ immediate ? 'now' : 'custom' }}" disabled>
         <div class="xmu-vp-datetime-js">
           <div class="xmu-vp-dt-inputs">
             <div class="xmu-vp-date">
@@ -99,8 +98,10 @@
 
       <div class="xmu-page-actions xmu-virtual-setup-actions">
         <button type="submit" class="ui small primary button" id="vp_submit_btn">
-          {{ isFuture ? '确认预约' : '确认开始' }}
+          确认预约
         </button>
+        <button type="button" class="ui small basic button" id="vp_reset" hidden>改为现在</button>
+        <noscript><button type="submit" class="ui small basic button" name="start_mode" value="now" formnovalidate>立即开始</button></noscript>
         <a class="ui small basic button" href="{{ path('xmu_contests') }}">取消</a>
       </div>
     </form>
@@ -120,14 +121,14 @@
   var calDays = document.getElementById('vp_cal_days');
   var endPreview = document.getElementById('vp_end_preview');
   var submitBtn = document.getElementById('vp_submit_btn');
-  if (!form || !hiddenInput || !dateInput || !timeInput) return;
+  var mode = document.getElementById('vp_start_mode');
+  var reset = document.getElementById('vp_reset');
+  var conflict = document.getElementById('vp_now_conflict');
+  hiddenInput.disabled = mode.disabled = false;
 
   var BJT_OFFSET = 8 * 3600000;
-  var durationMin = parseInt(form.getAttribute('data-duration-min'), 10) || 0;
-  var minTimeStr = form.getAttribute('data-min-time') || '';
-  var maxTimeStr = form.getAttribute('data-max-time') || '';
-  var minDate = /^\d{4}-\d{2}-\d{2}/.test(minTimeStr) ? minTimeStr.slice(0, 10) : '';
-  var maxDate = /^\d{4}-\d{2}-\d{2}/.test(maxTimeStr) ? maxTimeStr.slice(0, 10) : '';
+  var durationMs = Number(form.dataset.durationSec) * 1000;
+  var minDate, maxDate;
   var monthFmt = typeof Intl === 'object' && Intl.DateTimeFormat
     ? new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', timeZone: 'UTC' })
     : null;
@@ -159,9 +160,7 @@
     return Date.UTC(+m[1], +m[2] - 1, +m[3], h - 8, min);
   }
 
-  var minMs = parseBjtInput(minTimeStr);
-  var maxMs = parseBjtInput(maxTimeStr);
-  var clockOffset = (minMs !== null && Math.abs(Date.now() - minMs) > 120000) ? (minMs - Date.now()) : 0;
+  var clockOffset = Number(form.dataset.serverMs) - Date.now();
 
   function nowMs() { return Date.now() + clockOffset; }
   function todayIso() { return isoDay(new Date(nowMs() + BJT_OFFSET)); }
@@ -277,18 +276,15 @@
     showCalendar(first, focus);
   }
 
-  function updateUi(startMs) {
-    var durMs = durationMin * 60000;
-    var scheduled = startMs !== null && startMs > nowMs() + 60000;
-    if (submitBtn) submitBtn.textContent = scheduled ? '确认预约' : '确认开始';
-    if (endPreview) {
-      endPreview.textContent = (startMs !== null && durMs > 0)
-        ? '预计 ' + fmtEndRelative(startMs, startMs + durMs) + ' 结束'
-        : '';
-    }
-  }
-
   function sync() {
+    var now = nowMs();
+    var immediate = mode.value === 'now';
+    if (immediate) {
+      dateInput.value = todayIso();
+      timeInput.value = fmtTime(toBjt(now));
+    }
+    minDate = todayIso();
+    maxDate = isoDay(new Date(now + BJT_OFFSET + 30 * 86400000));
     var d = normalizeDate(dateInput.value);
     var t = normalizeTime(timeInput.value);
     var okDate = isValidDate(d);
@@ -310,29 +306,48 @@
     if (t && !okTime) {
       timeErr = '请填写 00:00 至 23:59 之间的时间。';
     } else if (!dateErr && startMs !== null) {
-      var lower = minMs !== null ? Math.max(minMs, nowMs()) - 120000 : null;
-      if (lower !== null && startMs < lower) {
-        timeErr = '开始时间不能早于当前时间。';
-      } else if (maxMs !== null && startMs > maxMs) {
+      if (!immediate && startMs <= now) {
+        timeErr = '预约时间已过，请重新选择时间或立即开始。';
+      } else if (startMs > now + 30 * 86400000) {
         timeErr = '最多可提前 30 天预约。';
       }
     }
     timeInput.setCustomValidity(timeErr);
 
-    updateUi(startMs);
+    if (immediate) startMs = now;
+    submitBtn.textContent = immediate ? '立即开始' : '确认预约';
+    reset.hidden = immediate;
+    if (conflict) conflict.hidden = !immediate;
+    var end = startMs + durationMs;
+    var seconds = !immediate && end % 60000 ? ':' + pad(Math.floor(end / 1000) % 60) : '';
+    var hint = startMs !== null && !dateErr && !timeErr
+      ? '预计 ' + fmtEndRelative(startMs, end) + seconds + ' 结束' : '';
+    if (endPreview.textContent !== hint) endPreview.textContent = hint;
   }
 
-  dateInput.addEventListener('input', sync);
+  function schedule() {
+    mode.value = 'custom';
+    sync();
+  }
+
+  reset.addEventListener('click', function () {
+    mode.value = 'now';
+    closeCalendar();
+    sync();
+    submitBtn.focus();
+  });
+
+  dateInput.addEventListener('input', schedule);
   dateInput.addEventListener('change', function () {
     dateInput.value = normalizeDate(dateInput.value);
-    sync();
+    schedule();
   });
   dateInput.addEventListener('focus', closeCalendar);
 
-  timeInput.addEventListener('input', sync);
+  timeInput.addEventListener('input', schedule);
   timeInput.addEventListener('change', function () {
     timeInput.value = normalizeTime(timeInput.value);
-    sync();
+    schedule();
   });
   timeInput.addEventListener('focus', closeCalendar);
 
@@ -352,7 +367,7 @@
       var btn = e.target.closest('button[data-date]');
       if (!btn || btn.disabled) return;
       dateInput.value = btn.dataset.date;
-      sync();
+      schedule();
       closeCalendar();
       timeInput.focus();
       timeInput.select();
@@ -400,9 +415,7 @@
   });
 
   sync();
-  setInterval(function () {
-    updateUi(parseBjtInput(hiddenInput.value));
-  }, 30000);
+  setInterval(sync, 1000);
 })();
 </script>
 {% endblock %}

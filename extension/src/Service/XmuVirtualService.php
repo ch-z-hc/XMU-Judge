@@ -162,27 +162,29 @@ final class XmuVirtualService
     }
 
     /** @return array{vpid:int, cid:int, teamid:int, userid:int, starttime:float, endtime:float} */
-    public function create(Contest $contest, User $user, float $startTime, ?float $now = null): array
+    public function create(Contest $contest, User $user, ?float $startTime, ?float $now = null): array
     {
-        $now ??= Utils::now();
         $team = $user->getTeam();
         if (!$team || !$user->getEnabled() || !$team->getEnabled()) {
             throw new DomainException('请使用已启用的参赛账号发起虚拟参赛。');
         }
-        if ($startTime < $now - 60) {
-            throw new DomainException('开始时间不能早于当前时间。');
-        }
-        if ($startTime > $now + 30 * 86400) {
-            throw new DomainException('开始时间最多可提前 30 天预约。');
-        }
         $duration = max(60.0, (float)$contest->getEndtime() - (float)$contest->getStarttime());
-        $endTime = $startTime + $duration;
         try {
-            $this->practice->withLockedContest($contest, function () use ($contest, $team, $user, $startTime, $endTime, $now): void {
+            $this->practice->withLockedContest($contest, function () use ($contest, $team, $user, $startTime, $duration, $now): void {
                 $schedule = $this->registration->schedule($team->getTeamid(), true);
                 if ($error = $this->eligibilityError($contest, $team, $now)) {
                     throw new DomainException($error);
                 }
+                // 只有明确选择立即开始才使用当前时刻。等锁期间过期的预约不能悄悄变成立即开赛。
+                $now ??= Utils::now();
+                if ($startTime !== null && $startTime <= $now) {
+                    throw new DomainException('预约时间已过，请重新选择时间或立即开始。');
+                }
+                $startTime ??= $now;
+                if ($startTime > $now + 30 * 86400) {
+                    throw new DomainException('开始时间最多可提前 30 天预约。');
+                }
+                $endTime = $startTime + $duration;
                 if (XmuContestRegistration::overlaps($schedule, $startTime, $endTime)) {
                     throw new DomainException(XmuContestRegistration::CONFLICT);
                 }
@@ -203,12 +205,16 @@ final class XmuVirtualService
 
     public function cancel(int $cid, int $teamId, ?float $now = null): bool
     {
-        $now ??= Utils::now();
-        $deleted = $this->db->executeStatement(
-            'DELETE FROM xmu_virtual_participation WHERE cid = ? AND teamid = ? AND starttime > ?',
-            [$cid, $teamId, $now]
-        );
-        return $deleted > 0;
+        return $this->db->transactional(function () use ($cid, $teamId, $now): bool {
+            $vp = $this->db->fetchAssociative(
+                'SELECT vpid, starttime FROM xmu_virtual_participation WHERE cid = ? AND teamid = ? FOR UPDATE',
+                [$cid, $teamId]
+            );
+            if (!$vp || (float)$vp['starttime'] <= ($now ?? Utils::now())) {
+                return false;
+            }
+            return $this->db->delete('xmu_virtual_participation', ['vpid' => $vp['vpid']]) === 1;
+        });
     }
 
     /** @param array{vpid:int, cid:int, teamid:int, starttime:float, endtime:float} $vp */

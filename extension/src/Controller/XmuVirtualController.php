@@ -54,38 +54,25 @@ final class XmuVirtualController extends AbstractController
 
         $zone = new DateTimeZone('Asia/Shanghai');
         $nowDt = new DateTimeImmutable('now', $zone);
-        $defaultTime = $nowDt->format('Y-m-d\TH:i');
-        $formTime = $defaultTime;
+        $formTime = $nowDt->format('Y-m-d\TH:i');
+        $immediate = true;
         $formError = null;
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('virtual-setup-' . $cid, (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException('表单已过期，请刷新页面后重试。');
             }
-            $rawMode = $request->request->get('start_mode');
-            $submittedTime = trim((string)$request->request->get('start_time', ''));
-            $formTime = $submittedTime !== '' ? $submittedTime : $defaultTime;
+            $immediate = $request->request->get('start_mode') === 'now';
+            $formTime = trim((string)$request->request->get('start_time', ''));
             try {
-                $now = Utils::now();
-                if ($rawMode === 'now') {
-                    $immediate = true;
-                    $startTs = $now;
-                } else {
-                    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $submittedTime, $zone);
-                    if (!$parsed || $parsed->format('Y-m-d\TH:i') !== $submittedTime) {
+                $startTs = null;
+                if (!$immediate) {
+                    $parsed = str_contains($formTime, "\0") ? false
+                        : DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $formTime, $zone);
+                    if (!$parsed || $parsed->format('Y-m-d\TH:i') !== $formTime) {
                         throw new DomainException('请选择有效的开始时间。');
                     }
-                    $parsedTs = (float)$parsed->getTimestamp();
-                    if ($parsedTs < $now - 120) {
-                        throw new DomainException('开始时间不能早于当前时间。');
-                    }
-                    if ($parsedTs <= $now + 60) {
-                        $immediate = true;
-                        $startTs = $now;
-                    } else {
-                        $immediate = false;
-                        $startTs = $parsedTs;
-                    }
+                    $startTs = (float)$parsed->getTimestamp();
                 }
                 $this->virtual->create($contest, $user, $startTs);
                 $this->addFlash('success', $immediate ? '虚拟参赛已开始，祝你发挥顺利！' : '虚拟参赛已预约，到点将自动开赛。');
@@ -104,7 +91,9 @@ final class XmuVirtualController extends AbstractController
         $response = $this->render('xmu/virtual/setup.html.twig', [
             'contest' => $contest,
             'group' => $group,
-            'durationMinutes' => (int)round($durationSec / 60),
+            'durationSeconds' => $durationSec,
+            'immediate' => $immediate,
+            'serverNow' => $nowDt->format('Uv'),
             'problemCount' => count($problems),
             'teamView' => true,
             'startNowConflict' => XmuContestRegistration::overlaps(
@@ -112,8 +101,6 @@ final class XmuVirtualController extends AbstractController
                 (float)$nowDt->format('U.u') + $durationSec
             ) ? XmuContestRegistration::CONFLICT : null,
             'formTime' => $formTime,
-            'minTime' => $nowDt->format('Y-m-d\TH:i'),
-            'maxTime' => $nowDt->modify('+30 days')->format('Y-m-d\TH:i'),
             'error' => $formError,
             'needsProfile' => !empty($state['needsProfile']),
         ]);
@@ -128,10 +115,14 @@ final class XmuVirtualController extends AbstractController
         if (!$this->isCsrfTokenValid('virtual-cancel-' . $cid, (string)$request->request->get('_token'))) {
             throw $this->createAccessDeniedException('表单已过期，请刷新后再试。');
         }
-        if ($this->virtual->cancel($cid, $team->getTeamid())) {
-            $this->addFlash('success', '已取消虚拟参赛预约。');
-        } else {
-            $this->addFlash('warning', '虚拟参赛已经开始或不存在，无法取消。');
+        try {
+            if ($this->virtual->cancel($cid, $team->getTeamid())) {
+                $this->addFlash('success', '已取消虚拟参赛预约。');
+            } else {
+                $this->addFlash('warning', '虚拟参赛已经开始或不存在，无法取消。');
+            }
+        } catch (\Doctrine\DBAL\Exception\RetryableException) {
+            $this->addFlash('warning', '参赛信息正在更新，请重试。');
         }
         return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
     }

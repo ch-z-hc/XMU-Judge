@@ -398,7 +398,9 @@
         max-width: 100%;
     }
     .xmu-virtual-setup-actions .ui.button {
-        flex: 1;
+        flex: 1 1 auto;
+        padding-inline: .65rem;
+        white-space: nowrap;
     }
 }
 

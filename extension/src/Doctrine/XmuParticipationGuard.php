@@ -5,20 +5,23 @@ namespace App\Doctrine;
 use App\Controller\API\UserController;
 use App\DataTransferObject\AddTeam;
 use App\EventListener\XmuIdentity;
+use App\Service\XmuContestRegistration;
 use App\Entity\{Contest, ScoreboardType, Submission, Team, TeamCategory, User};
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\DBAL\Exception\RetryableException;
+use Doctrine\ORM\Event\{OnFlushEventArgs, PostUpdateEventArgs};
 use Doctrine\ORM\Events;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Event\{ControllerArgumentsEvent, FinishRequestEvent};
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\{BadRequestHttpException, ConflictHttpException};
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 #[AsDoctrineListener(event: Events::onFlush)]
+#[AsDoctrineListener(event: Events::postUpdate)]
 final class XmuParticipationGuard implements EventSubscriberInterface
 {
     private const TYPES = ['xmu-solo', 'xmu-team'];
@@ -71,6 +74,36 @@ final class XmuParticipationGuard implements EventSubscriberInterface
     {
         if (!is_array($ids) || count($ids) !== 1 || !in_array($ids[0] ?? null, self::TYPES, true)) {
             throw new BadRequestHttpException(self::TEAM_ERROR);
+        }
+    }
+
+    // DOMjudge 在 preUpdate 重算相对时间。此时已写入最终时间并持有比赛行锁，抛错仍会回滚整次修改。
+    public function postUpdate(PostUpdateEventArgs $event): void
+    {
+        $contest = $event->getObject();
+        if (!$contest instanceof Contest || !$this->requests->getMainRequest()) {
+            return;
+        }
+        $em = $event->getObjectManager();
+        $changes = $em->getUnitOfWork()->getEntityChangeSet($contest);
+        foreach (['enabled', 'starttimeEnabled', 'activatetime', 'starttime', 'endtime', 'deactivatetime'] as $field) {
+            if (!isset($changes[$field])) {
+                continue;
+            }
+            [$old, $new] = $changes[$field];
+            if ($old !== null && $new !== null && (float)$old === (float)$new) {
+                continue;
+            }
+            try {
+                (new XmuContestRegistration($em->getConnection()))->checkRescheduled(
+                    $contest->getCid(), !empty($changes['enabled'][1])
+                );
+            } catch (\DomainException $e) {
+                throw new ConflictHttpException($e->getMessage(), $e);
+            } catch (RetryableException $e) {
+                throw new ConflictHttpException('参赛信息正在更新，请稍后重试。', $e);
+            }
+            return;
         }
     }
 

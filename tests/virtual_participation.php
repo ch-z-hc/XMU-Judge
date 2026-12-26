@@ -6,14 +6,17 @@
 $webapp = $argv[1] ?? '/var/lib/xmu-judge/domserver/webapp';
 require_once $webapp . '/config/load_db_secrets.php';
 
+use App\Doctrine\XmuParticipationGuard;
 use App\Entity\{Contest, Team, TeamCategory, User};
 use App\Kernel;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use App\Utils\Utils;
 use Doctrine\DBAL\DriverManager;
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\{EntityManager, Events};
 use Psr\Log\NullLogger;
 use Symfony\Component\Dotenv\Dotenv;
+use Symfony\Component\HttpFoundation\{Request, RequestStack};
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 (new Dotenv())->bootEnv(WEBAPPDIR . '/.env');
 $kernel = new Kernel($_ENV['APP_ENV'], false);
@@ -31,7 +34,7 @@ $conn = DriverManager::getConnection($params);
 
 // 临时表隔离，断开连接自动销毁，不触碰线上正式数据。
 foreach ([
-    'team_category', 'team', 'team_affiliation', 'contest', 'problem', 'contestproblem',
+    'team_category', 'team', 'team_affiliation', 'contest', 'removed_interval', 'problem', 'contestproblem',
     'contestteam', 'contestteamcategory', 'rankcache', 'scorecache',
     'submission', 'judging', 'xmu_upsolve', 'xmu_contest_registration',
     'xmu_virtual_participation', 'xmu_virtual_submission',
@@ -156,6 +159,63 @@ assertOk($vpFutureBooked['starttime'] > $now, '应支持预约未来时间开始
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) !== null, '重复预约应被拒绝');
 assertOk($virtual->cancel(50, 106, $now) === true, '开赛前应允许取消预约');
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) === null, '取消预约后应可重新选择时间');
+
+// 同一人使用个人账号预约，队伍账号报名。恢复倒计时、改期和提前开赛都要复查原报名。
+$start = (float)(floor($now / 60) * 60 + 60);
+$conn->insert('user', ['userid' => 206, 'username' => 'solo206', 'name' => 'Solo', 'teamid' => 106]);
+$conn->insert('xmu_roster', ['teamid' => 107, 'seat' => 1, 'userid' => 206]);
+$conn->insert('contest', [
+    'cid' => 98, 'externalid' => 'c98', 'shortname' => 'paused', 'name' => '推迟开赛',
+    'activatetime' => $start - 3600, 'starttime' => $start, 'endtime' => $start + 3600,
+    'activatetime_string' => '-1:00:00', 'starttime_string' => date(DATE_ATOM, (int)$start), 'endtime_string' => '+1:00:00',
+    'enabled' => 1, 'starttime_enabled' => 0, 'public' => 1, 'open_to_all_teams' => 0,
+]);
+$reg->register(98, 107);
+foreach ([$now - 1, $now] as $expired) {
+    try {
+        $virtual->create($contest, $uFresh, $expired, $now);
+        assertOk(false, '过期预约不能转成立即开始');
+    } catch (DomainException $e) {
+        assertOk(str_contains($e->getMessage(), '预约时间已过'), '应提示重新选择时间');
+    }
+}
+$vp = $virtual->create($contest, $uFresh, $start, $now);
+assertOk($vp['starttime'] === $start && $vp['endtime'] === $start + 18000, '未来一分钟内按选定时间开赛');
+$requests = new RequestStack();
+$requests->push(Request::create('/jury/contests/98/resume_start/doNow'));
+$guard = new XmuParticipationGuard($requests);
+$adjust = static function (float $at, bool $conflict) use ($conn, $realEm, $guard): void {
+    $manager = new EntityManager($conn, $realEm->getConfiguration());
+    $events = $manager->getEventManager();
+    $events->addEventListener([Events::postUpdate], $guard);
+    $before = $conn->fetchAssociative('SELECT * FROM contest WHERE cid = 98');
+    try {
+        $event = $manager->find(Contest::class, 98);
+        $event->setStarttimeString(date(DATE_ATOM, (int)$at))->setStarttimeEnabled(true);
+        $manager->flush();
+        assertOk(!$conflict, '时间重叠时应阻止修改');
+    } catch (ConflictHttpException $e) {
+        assertOk($conflict && str_contains($e->getMessage(), '重叠'), '仅在存在报名冲突时拒绝修改');
+        assertOk(!$conn->isTransactionActive() && $before === $conn->fetchAssociative('SELECT * FROM contest WHERE cid = 98'),
+            '改期失败时必须完整回滚');
+    } finally {
+        $events->removeEventListener([Events::postUpdate], $guard);
+    }
+};
+$adjust($start, true);
+$adjust($vp['endtime'], false);
+$adjust($vp['endtime'] - 1, true);
+$adjust($now, true);
+assertOk($reg->isCurrent(106, 'vp', 50, $vp['endtime'] - 1)
+    && $reg->isCurrent(107, 'contest', 98, $vp['endtime']), '首尾相接时各自只有一场可提交的比赛');
+$conn->delete('xmu_contest_registration', ['cid' => 98]);
+$conn->delete('contest', ['cid' => 98]);
+$conn->delete('xmu_roster', ['teamid' => 107]);
+$conn->delete('user', ['userid' => 206]);
+assertOk($virtual->cancel(50, 106, $now), '未开始的预约应保留且可取消');
+$immediate = $virtual->create($contest, $uFresh, null, $now);
+assertOk($immediate['starttime'] === $now && !$virtual->cancel(50, 106, $now), '只有立即开始按当前时刻开赛');
+$conn->delete('xmu_virtual_participation', ['vpid' => $immediate['vpid']]);
 
 // 2. 构造正式提交 + 历史虚拟提交 + 并发虚拟提交 + 未开始虚拟参赛
 $addSub = static function (int $sid, int $teamId, int $probId, float $subTime, ?string $result, ?int $vpid = null, ?float $rel = null) use ($conn): void {

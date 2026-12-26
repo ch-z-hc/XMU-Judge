@@ -108,7 +108,7 @@
   var dur = Math.max(1, end - start);
 
   function fmt(sec) {
-    sec = Math.max(0, Math.floor(sec));
+    sec = Math.max(0, Math.ceil(sec));
     var h = Math.floor(sec / 3600);
     var m = Math.floor((sec % 3600) / 60);
     var s = sec % 60;

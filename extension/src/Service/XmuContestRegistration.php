@@ -53,11 +53,17 @@ final class XmuContestRegistration
      */
     public function schedule(int $teamId, bool $lock = false, array $joining = []): array
     {
+        return $this->readSchedule($teamId, $lock, $joining, false);
+    }
+
+    private function readSchedule(int $teamId, bool $lock, array $joining, bool $rescheduling): array
+    {
         if ($lock) {
             if (!$this->db->isTransactionActive()) {
                 throw new \LogicException('参赛检查必须在事务内执行。');
             }
-            if (!$this->db->fetchOne('SELECT teamid FROM team WHERE teamid = ? AND enabled = 1 FOR UPDATE', [$teamId])) {
+            $enabled = $this->db->fetchOne('SELECT enabled FROM team WHERE teamid = ? FOR UPDATE', [$teamId]);
+            if (!$enabled && !$rescheduling) {
                 throw new \DomainException('参赛账号已停用。');
             }
         }
@@ -74,25 +80,58 @@ final class XmuContestRegistration
                 'SELECT userid, teamid FROM `user` WHERE teamid = ? ORDER BY userid' . $suffix,
                 [$teamId]
             );
+        // 改期时 ORM 可能在等待成员锁前已读过其他表，必须读取锁等待之后的最新赛程。
+        $read = $rescheduling ? ' LOCK IN SHARE MODE' : '';
         $others = $users ? $this->db->fetchFirstColumn(
-            'SELECT teamid FROM xmu_roster WHERE userid IN (?)', [array_keys($users)], [ArrayParameterType::INTEGER]
+            'SELECT teamid FROM xmu_roster WHERE userid IN (?)' . $read, [array_keys($users)], [ArrayParameterType::INTEGER]
         ) : [];
         $teams = array_values(array_unique(array_filter([$teamId, ...array_values($users), ...$others])));
         $rows = $this->db->fetchAllAssociative(
-            "SELECT 'contest' AS mode, r.cid, r.teamid, GREATEST(c.activatetime, c.starttime) AS starttime,
+            "(SELECT 'contest' AS mode, r.cid, r.teamid, GREATEST(c.activatetime, c.starttime) AS starttime,
                     LEAST(c.endtime, COALESCE(c.deactivatetime, c.endtime)) AS endtime
                FROM xmu_contest_registration r JOIN contest c USING (cid)
-              WHERE r.teamid IN (?) AND c.enabled = 1 AND c.starttime_enabled = 1
+              WHERE r.teamid IN (?) AND c.enabled = 1 AND c.starttime_enabled = 1$read)
               UNION ALL
-             SELECT 'vp', v.cid, v.teamid, v.starttime, v.endtime
+            (SELECT 'vp', v.cid, v.teamid, v.starttime, v.endtime
                FROM xmu_virtual_participation v JOIN contest c USING (cid)
-              WHERE v.teamid IN (?) AND c.enabled = 1",
+              WHERE v.teamid IN (?) AND c.enabled = 1$read)",
             [$teams, $teams], [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER]
         );
         return array_map(static fn(array $r) => [
             'mode' => $r['mode'], 'cid' => (int)$r['cid'], 'teamid' => (int)$r['teamid'],
             'starttime' => (float)$r['starttime'], 'endtime' => (float)$r['endtime'],
         ], $rows);
+    }
+
+    /** 在修改时间的事务内，复查所有受影响的报名和重新启用的虚拟参赛。 */
+    public function checkRescheduled(int $cid, bool $reactivated): void
+    {
+        $now = Utils::now();
+        $teams = $this->db->fetchFirstColumn(
+            'SELECT r.teamid FROM xmu_contest_registration r JOIN contest c USING (cid)
+              WHERE r.cid = ? AND c.enabled = 1 AND c.starttime_enabled = 1 AND c.endtime > ?
+              LOCK IN SHARE MODE', [$cid, $now]
+        );
+        if ($reactivated) {
+            $teams = array_merge($teams, $this->db->fetchFirstColumn(
+                'SELECT teamid FROM xmu_virtual_participation WHERE cid = ? AND endtime > ? LOCK IN SHARE MODE',
+                [$cid, $now]
+            ));
+        }
+        sort($teams, SORT_NUMERIC);
+        foreach (array_unique($teams) as $team) {
+            $schedule = $this->readSchedule((int)$team, true, [], true);
+            foreach ($schedule as $key => $slot) {
+                if ($slot['teamid'] !== (int)$team || $slot['cid'] !== $cid || ($slot['mode'] === 'vp' && !$reactivated)) {
+                    continue;
+                }
+                $other = $schedule;
+                unset($other[$key]);
+                if (self::overlaps($other, max($now, $slot['starttime']), $slot['endtime'])) {
+                    throw new \DomainException('调整后的时间与已报名选手或队员的其他比赛或虚拟参赛重叠，请选择其他时段。');
+                }
+            }
+        }
     }
 
     public static function overlaps(array $schedule, float $start, float $end): bool
@@ -138,14 +177,15 @@ final class XmuContestRegistration
     public function register(int $cid, int $teamId): void
     {
         $this->db->transactional(function () use ($cid, $teamId): void {
-            $schedule = $this->schedule($teamId, true);
-            if ($this->isRegistered($cid, $teamId)) {
-                return;
-            }
+            // 与后台改期及预约保持相同顺序，先锁比赛再锁队伍。
             $c = $this->db->fetchAssociative(
                 'SELECT starttime, endtime, starttime_enabled FROM contest WHERE cid = ? AND enabled = 1 LOCK IN SHARE MODE',
                 [$cid]
             );
+            $schedule = $this->schedule($teamId, true);
+            if ($this->isRegistered($cid, $teamId)) {
+                return;
+            }
             $now = Utils::now();
             if (!$c || ($c['starttime_enabled'] && $now >= $c['endtime'])) {
                 throw new \DomainException(self::CHANGED);
