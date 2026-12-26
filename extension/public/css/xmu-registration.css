@@ -23,6 +23,7 @@
 }
 .xmu-registration .ui.form .registration-row .field { margin: 0; }
 .xmu-registration .ui.form select { height: auto; min-height: 2.75rem; }
+.xmu-registration form:has(#college option:checked:not([value="其他"])) .registration-other { display: none; }
 .xmu-registration .username-error:not(:empty) { margin-top: .4rem; font-size: .93rem; color: #9f3a38; }
 .xmu-registration .ui.form .field.error input:focus { border-color: #c75450; }
 .xmu-registration .team-registration-heading {

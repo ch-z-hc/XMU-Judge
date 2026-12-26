@@ -4,16 +4,23 @@ namespace App\Controller;
 
 use App\Entity\User;
 use App\Service\{XmuEmailAccounts, XmuEmailCodes, XmuMail};
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsEntityListener;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
+use Doctrine\ORM\Events;
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpFoundation\{JsonResponse, RedirectResponse, Request, Response};
+use Symfony\Component\HttpFoundation\{JsonResponse, RedirectResponse, Request, RequestStack, Response};
 use Symfony\Component\HttpKernel\Event\{ControllerEvent, ResponseEvent};
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\AuthenticationEvents;
+use Symfony\Component\Security\Core\Event\AuthenticationSuccessEvent;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
+#[AsEntityListener(event: Events::postPersist, entity: User::class)]
 final class XmuEmailController extends AbstractController
 {
     private const VERIFIED = 'xmu_verified_registration';
@@ -23,6 +30,9 @@ final class XmuEmailController extends AbstractController
         private readonly Connection $db,
         private readonly XmuEmailCodes $codes,
         private readonly XmuMail $mail,
+        private readonly RequestStack $requests,
+        private readonly Security $security,
+        private readonly EventDispatcherInterface $events,
         #[Autowire(param: 'min_password_length')] private readonly int $minimum,
     ) {}
 
@@ -108,6 +118,11 @@ final class XmuEmailController extends AbstractController
                 if (!is_string($email) || trim($email) !== $verified['email']) {
                     throw $this->createAccessDeniedException('邮箱与已验证地址不一致，请重新验证。');
                 }
+                if ($route === 'xmu_register' && trim($request->request->getString('college')) === '其他') {
+                    $other = trim($request->request->getString('college_other'));
+                    $request->attributes->set('xmu_other_college', true);
+                    $request->request->set('college', $other === '其他' ? '' : $other);
+                }
             }
             $request->attributes->set('xmu_verified_email', $verified['email']);
             return;
@@ -115,14 +130,43 @@ final class XmuEmailController extends AbstractController
         $event->setController(fn() => $this->form($request, false));
     }
 
-    #[AsEventListener]
+    // 此时个人资料的写入仍可能回滚，只记录本次请求实际创建的账号。
+    public function postPersist(User $user): void
+    {
+        $request = $this->requests->getMainRequest();
+        if ($request && $request === $this->requests->getCurrentRequest() && $request->isMethod('POST')
+            && $request->attributes->get('_route') === 'xmu_register'
+            && $request->attributes->has('xmu_verified_email')
+            && $user->getEmail() === $request->attributes->get('xmu_verified_email')
+            && $user->getUsername() === trim($request->request->getString('username'))
+            && $user->getRoleList() === ['team'] && $user->getEnabled() && $user->getTeam()?->getEnabled()) {
+            $user->eraseCredentials();
+            $request->attributes->set('xmu_registered_user', $user);
+        }
+    }
+
+    // 注册事务成功返回后、Symfony 保存安全上下文前建立当前会话。
+    #[AsEventListener(priority: 32)]
     public function registered(ResponseEvent $event): void
     {
         $request = $event->getRequest();
         $response = $event->getResponse();
         if ($event->isMainRequest() && $request->attributes->has('xmu_verified_email')
             && $response instanceof RedirectResponse && $response->getTargetUrl() === $this->generateUrl('login')) {
-            $request->getSession()->remove(self::VERIFIED);
+            $session = $request->getSession();
+            $session->remove(self::VERIFIED);
+            $user = $request->attributes->get('xmu_registered_user');
+            if (!$user instanceof User || $response->getStatusCode() !== Response::HTTP_SEE_OTHER) {
+                return;
+            }
+
+            $request->request->remove('keep_login');
+            $this->security->login($user, 'form_login', 'main');
+            // 编程式登录会触发 LoginSuccessEvent，还需通知原生登录记录监听器。
+            $this->events->dispatch(new AuthenticationSuccessEvent($this->security->getToken()), AuthenticationEvents::AUTHENTICATION_SUCCESS);
+            $flashes = $session->getFlashBag();
+            $flashes->set('success', array_diff($flashes->peek('success'), ['注册成功，请登录。']));
+            $event->setResponse($this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER));
         }
     }
 

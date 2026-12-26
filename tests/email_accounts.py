@@ -179,14 +179,17 @@ def check(browser, root, folder, legacy):
     wrong = values | {'email': 'another' + address}
     blocked(p, wrong)
     for field, value in values.items():
-        if field not in ('email', 'gender', '_token'):
+        if field not in ('email', 'gender', 'grade', 'college', '_token'):
             p.locator(f'main [name={field}]').fill(value)
     p.select_option('[name=gender]', '其他')
+    p.select_option('#grade', label='2022')
+    p.select_option('#college', label='其他')
+    p.fill('#college-other', values['college'])
     visit_form(p, 'main form button[type=submit]')
-    assert p.url == root + '/login'
-    layout(p)
-    reveal(p)
-    login(p, root, address.upper(), password)
+    assert p.url == root + '/contests'
+    assert '注册成功，请登录' not in p.inner_text('body')
+    p.reload()
+    assert p.url == root + '/contests'
     before = p
     owner = tab()
     login(owner, root, name, password)

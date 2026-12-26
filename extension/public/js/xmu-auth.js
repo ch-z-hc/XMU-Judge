@@ -51,6 +51,20 @@
         });
     }
 
+    const college = document.getElementById('college');
+    const other = document.getElementById('college-other');
+    if (college && other) {
+        const updateCollege = () => {
+            const custom = college.value === '其他';
+            other.closest('.field').hidden = !custom;
+            other.disabled = !custom;
+            other.required = custom;
+        };
+        college.addEventListener('change', updateCollege);
+        window.addEventListener('pageshow', updateCollege);
+        updateCollege();
+    }
+
     for (const field of document.querySelectorAll('main input[type="password"]')) {
         let wrapper = field.closest('.ui.input');
         if (!wrapper) {
