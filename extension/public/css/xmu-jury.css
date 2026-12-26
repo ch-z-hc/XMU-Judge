@@ -2030,6 +2030,12 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-content:has(.xjury-submission-head) .card-header .xjury-submission-actions { margin-top: .6rem; }
 
 .xjury-list-header ~ .table-wrapper table.xjury-people { width: 100%; }
-.xjury-list-header ~ .table-wrapper .xjury-people td.xjury-name { min-width: 6rem; }
-.xjury-list-header ~ .table-wrapper .xjury-people td.xjury-info { min-width: 6rem; }
+.xjury-list-header ~ .table-wrapper table.xjury-people :is(th, td) {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    min-width: 0;
+    max-width: none;
+}
+.xjury-people td.xjury-info > div { display: inline; }
+.xjury-people td.xjury-info > div + div { margin-inline-start: .75rem; }
 .xjury-people-add > summary.btn { min-height: 38px; }
