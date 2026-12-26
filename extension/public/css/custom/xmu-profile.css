@@ -45,27 +45,57 @@
 #xmu-profile-dialog .btn-secondary { background: #fff; color: #475a6d; border-color: #ced8e1; }
 #xmu-profile-dialog .btn-secondary:hover { background: #f4f7fa; border-color: #acbdcc; }
 
-.xmu-profile-header, .xmu-profile-account, .xmu-profile-image-actions {
+.xmu-profile-header, .xmu-profile-identity, .xmu-profile-account {
     display: flex;
     align-items: center;
     min-width: 0;
 }
 .xmu-profile-header { flex: 1; flex-wrap: wrap; gap: .45rem 1rem; }
+.xmu-profile-identity { gap: .85rem; }
+.xmu-profile-identity .modal-title { min-width: 0; margin: 0; }
 .xmu-profile-account { gap: .7rem; overflow-wrap: anywhere; color: #607487; font: 400 .92rem/1.45 var(--xmu-font); }
-.xmu-profile-account img { flex: none; width: 4rem; height: 3rem; object-fit: contain; border-radius: .3rem; }
+.xmu-profile-account img, .xmu-profile-photo img { flex: none; width: 4rem; height: 3rem; object-fit: contain; border-radius: .3rem; }
 .xmu-profile-account strong { display: block; font: 700 1.2rem/1.4 var(--xmu-font); color: #1d3550; }
-.xmu-profile-image-actions { margin-left: auto; gap: .8rem; flex-wrap: wrap; font-size: .93rem; }
-.xmu-profile-image-actions :is(label, .btn-link) {
-    margin: 0;
-    padding: .35rem 0;
+.xmu-profile-file { display: contents; }
+.xmu-profile-header [data-save] { margin-left: auto; }
+.xmu-profile-avatar { flex: none; }
+.xmu-profile-photo {
+    position: relative;
+    display: block;
     border: 0;
-    color: #1769aa;
-    cursor: pointer;
-    font: inherit;
-    text-decoration: none;
+    padding: 0;
+    border-radius: .35rem;
+    background: transparent;
 }
-.xmu-profile-image-actions :is(label, .btn-link):hover { text-decoration: underline; }
-.xmu-profile-image-actions label:has(input:focus-visible),
+.xmu-profile-photo img { display: block; }
+.xmu-profile-photo i {
+    position: absolute;
+    right: -.25rem;
+    bottom: -.2rem;
+    display: grid;
+    place-items: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #2185d0;
+    color: #fff;
+    font-size: .76rem;
+}
+.xmu-profile-photo:is(:hover, :focus-visible, .show) i { background: #1464a4; }
+.xmu-profile-avatar .dropdown-menu {
+    --bs-dropdown-min-width: 9rem;
+    --bs-dropdown-border-color: #d8e1ea;
+    --bs-dropdown-link-color: #1d3550;
+    --bs-dropdown-link-hover-bg: #f1f5f9;
+    padding: .25rem;
+    box-shadow: 0 2px 8px #22384e1f;
+}
+.xmu-profile-avatar .dropdown-item { min-height: 2.5rem; border-radius: .2rem; padding-inline: .8rem; font-size: .95rem; }
+@media (pointer: coarse) {
+    .xmu-profile-photo, .xmu-profile-avatar .dropdown-item { min-height: 44px; }
+}
+.xmu-profile-photo:focus-visible, .xmu-profile-avatar .dropdown-item:focus-visible,
 .xmu-profile-awards a:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
 .xmu-profile-header [role="alert"] { flex-basis: 100%; }
 :is(.xmu-profile-header, #xmu-person-form) [role="alert"]:empty { display: none; }
@@ -142,6 +172,8 @@
 }
 .xmu-profile-awards [data-award="金牌"]::before { background: #dfaa2c; }
 .xmu-profile-awards [data-award="铜牌"]::before { background: #bb7e53; }
+.xmu-profile-awards [data-award="未获奖"] { color: #516478; }
+.xmu-profile-awards [data-award="未获奖"]::before { content: none; }
 
 @media (max-height: 775px) {
     #xmu-profile-dialog .modal-header, #xmu-profile-dialog .modal-footer { padding-block: .65rem; }

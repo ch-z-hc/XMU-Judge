@@ -1,4 +1,13 @@
 (() => {
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-xmu-image] [data-pick-image]');
+        if (!button) return;
+        const trigger = button.form.querySelector('.xmu-profile-photo');
+        bootstrap.Dropdown.getInstance(trigger)?.hide();
+        trigger.focus({preventScroll: true});
+        button.form.elements.image.click();
+    });
+
     document.addEventListener('change', event => {
         const input = event.target;
         if (!input.matches('[data-xmu-image] input[type=file]')) return;
@@ -72,6 +81,10 @@
             form.removeAttribute('aria-busy');
             if (error.textContent) error.scrollIntoView({block: 'nearest'});
             buttons.forEach(button => button.disabled = false);
+            if (error.textContent && document.activeElement === document.body) {
+                const retry = event.submitter?.name === 'remove' ? form.querySelector('.xmu-profile-photo') : event.submitter;
+                retry?.focus({preventScroll: true});
+            }
         }
     });
 })();

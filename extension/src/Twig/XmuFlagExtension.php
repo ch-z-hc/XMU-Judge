@@ -2,6 +2,7 @@
 
 namespace App\Twig;
 
+use App\Service\{XmuSeasonResults, XmuSeasonSummary};
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
@@ -18,7 +19,10 @@ final class XmuFlagExtension extends AbstractExtension
         JOIN userrole ur ON ur.userid = u.userid
         JOIN `role` player ON player.roleid = ur.roleid AND player.`role` = 'team'";
 
-    public function __construct(private readonly Connection $db) {}
+    public function __construct(
+        private readonly Connection $db,
+        private readonly ?XmuSeasonResults $results = null,
+    ) {}
 
     public function getFunctions(): array
     {
@@ -26,7 +30,19 @@ final class XmuFlagExtension extends AbstractExtension
             new TwigFunction('xmu_images', $this->images(...)),
             new TwigFunction('xmu_roster', $this->roster(...)),
             new TwigFunction('xmu_public_person', $this->publicPerson(...)),
+            new TwigFunction('xmu_season_awards', $this->seasonAwards(...)),
         ];
+    }
+
+    public function seasonAwards(int $teamId): array
+    {
+        if (!$this->results) {
+            return [];
+        }
+        $entries = XmuSeasonSummary::profileEntries(XmuSeasonResults::all());
+        $profiles = $this->results->awardProfiles($entries);
+        return array_filter($entries, static fn(string $anchor): bool =>
+            in_array($teamId, $profiles[$anchor] ?? [], true), ARRAY_FILTER_USE_KEY);
     }
 
     /** @return array{full_name: string, college: string, gender: string}|null */

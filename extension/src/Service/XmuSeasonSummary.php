@@ -15,6 +15,36 @@ final class XmuSeasonSummary
         ];
     }
 
+    /** 个人资料展示正式参赛成绩，后台奖项归属与奖牌数仍只计算金银铜。 */
+    public static function profileEntries(array $seasons): array
+    {
+        $entries = [];
+        foreach ($seasons as $events) {
+            foreach (array_reverse($events) as $event) {
+                // 同站重名需沿用原有人工确认规则，包括出现在其他队伍的同名选手。
+                $counts = array_count_values(array_merge(...array_column($event['teams'], 'members')));
+                $repeated = array_filter($counts, static fn(int $count): bool => $count > 1);
+                foreach ($event['teams'] as $team) {
+                    $award = $team['award'] ?? null;
+                    $rank = $team['rank'] ?? null;
+                    $unawarded = $award === '未获奖' && is_int($rank) && $rank > 0
+                        && !empty($event['lines'][2]) && ($team['participated'] ?? true)
+                        && !in_array($team['status'] ?? null, ['缺席', '未参赛', '未参加'], true);
+                    if (empty($team['members']) || (!$unawarded && !in_array($award, ['金牌', '银牌', '铜牌'], true))) {
+                        continue;
+                    }
+                    $entries[$team['anchor']] = [
+                        'year' => $event['year'], 'key' => $event['key'],
+                        'site' => strtoupper(substr($event['key'], 0, 4)) . ' ' . $event['site'],
+                        'team' => $team['name'], 'members' => $team['members'], 'award' => $award,
+                        'repeated' => $repeated,
+                    ];
+                }
+            }
+        }
+        return $entries;
+    }
+
     public static function recipients(array $medals, array $matches): array
     {
         $rows = [];

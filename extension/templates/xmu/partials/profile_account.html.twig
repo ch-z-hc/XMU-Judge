@@ -1,6 +1,8 @@
 {% set images = xmuImages is defined ? xmuImages : xmu_images([team.teamid]) %}
 <span class="xmu-profile-account">
-    <img src="{{ images[team.teamid]|default(asset('images/xmu-avatar.svg')) }}" width="64" height="48" alt="榜单图片">
+    {% if not hideAvatar|default(false) %}
+        <img src="{{ images[team.teamid]|default(asset('images/xmu-avatar.svg')) }}" width="64" height="48" alt="榜单图片">
+    {% endif %}
     <span>
         <strong>{{ team.effectiveName }}</strong>
         <span>{{ xmu_divisions[team.category.externalid] }}</span>
