@@ -93,7 +93,7 @@
               <div class="field">
                 <label for="gender">性别</label>
                 <select id="gender" name="gender" required>
-                  <option value="">请选择</option>
+                  <option value="" hidden></option>
                   {% for gender in genders %}
                     <option{% if values.gender|default('') == gender %} selected{% endif %}>{{ gender }}</option>
                   {% endfor %}
@@ -111,7 +111,9 @@
                   <input id="grade" name="grade" list="grade-options" required inputmode="numeric" pattern="[0-9]{4}"
                          maxlength="4" value="{{ values.grade|default('') }}" autocomplete="off">
                   <datalist id="grade-options">
-                    {% for year in ('now'|date('Y'))..1900 %}
+                    {% set today = date('now', 'Asia/Shanghai') %}
+                    {% set latestYear = today.format('Y') - (today.format('n') < 6 ? 1 : 0) %}
+                    {% for year in latestYear >= 2018 ? latestYear..2018 : [] %}
                       <option value="{{ year }}"></option>
                     {% endfor %}
                   </datalist>

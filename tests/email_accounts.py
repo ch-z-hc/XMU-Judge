@@ -1,5 +1,6 @@
 """仅供隔离库和本地 SMTP 收件目录，先用 example.invalid 验证本地投递。"""
 import argparse
+from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
@@ -173,8 +174,15 @@ def check(browser, root, folder, legacy):
     username_check(p, 'xmu-solo', name)
     layout(p)
     reveal(p)
+    assert p.input_value('#gender') == '' and not p.locator('#gender').evaluate('el => el.checkValidity()')
+    assert p.locator('#gender option:not([hidden])').all_text_contents() == ['男', '女', '其他']
+    now = datetime.now(timezone(timedelta(hours=8)))
+    p.click('#grade')
+    years = p.locator('#grade-options [role=option]').all_text_contents()
+    assert years == [str(y) for y in range(now.year - (now.month < 6), 2017, -1)]
+    p.locator('#grade').press('Escape')
     values = dict(username=name, email=address, password=password, confirm_password=password, full_name='模拟选手',
-                  student_number='00' + name, grade='2022', college='测试学院', gender='其他',
+                  student_number='00' + name, grade='2017', college='测试学院', gender='其他',
                   _token=p.locator('main [name=_token]').input_value())
     wrong = values | {'email': 'another' + address}
     blocked(p, wrong)
