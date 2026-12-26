@@ -80,7 +80,10 @@ def check(page, root, user, password, pid):
             return route.abort()
         if request.method == 'GET' and request.url.startswith(root + '/'):
             if request.url == result:
-                return route.fulfill(content_type='text/html', body='<title>模拟提交详情</title>')
+                # 题库和真实详情页共用导航样式。模拟页也需要同一份跨文档过渡设置。
+                return route.fulfill(content_type='text/html', body="""<!doctype html>
+                    <meta charset="utf-8"><title>模拟提交详情</title>
+                    <link rel="stylesheet" href="/css/custom/xmu-navigation.css">""")
             return route.continue_()
         if request.method != 'POST' or request.url != endpoint:
             errors.append('非预期请求 ' + request.method)
@@ -135,6 +138,8 @@ def check(page, root, user, password, pid):
             send.click()
         if outcome == 'ok':
             page.wait_for_url(result)
+            expect(page).to_have_title('模拟提交详情')
+            assert page.evaluate("!!document.querySelector('link[rel=stylesheet]')?.sheet")
         else:
             expect(error).to_contain_text('重试' if outcome == 'offline' else '模拟校验错误')
             expect(send).to_be_enabled()

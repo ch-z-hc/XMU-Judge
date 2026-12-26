@@ -7,9 +7,11 @@
       <a class="ui small button" href="{{ path('jury_contest_problemset', {cid:contest.cid}) }}">整场题面</a>
     {% endif %}
   </header>
+{% else %}
+  <h1 class="visually-hidden">预览题面</h1>
 {% endif %}
 {% if not problems %}
-  {% include 'xmu/partials/jury_empty.html.twig' with {message:contest ? '暂无可预览的题目' : '暂无已开放的比赛',icon:'file alternate outline'} only %}
+  {% include 'xmu/partials/jury_empty.html.twig' with {message:contest ? '暂无可预览的题目' : (current_contests ? '请在上方选择比赛' : '暂无已开放的比赛'),icon:'file alternate outline'} only %}
 {% else %}
   <div class="table-responsive">
     <table class="table xjury-preview-problems">

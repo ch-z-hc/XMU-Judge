@@ -26,4 +26,4 @@ security:
     firewalls:
         main:
             logout:
-                target: xmu_contests
+                target: xmu_home

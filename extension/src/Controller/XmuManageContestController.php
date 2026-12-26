@@ -626,7 +626,7 @@ final class XmuManageContestController extends AbstractController
                     if (!is_numeric($timelimit) || $timelimit < 0.01 || $timelimit > 60
                         || !is_numeric($memlimitMb) || $memlimitMb < 1 || $memlimitMb > 2048
                         || !preg_match('/^#[a-f0-9]{6}$/iD', $color)) {
-                        throw new DomainException('请检查时间限制（0.01-60 s）、内存限制（1-2048 MB）与气球颜色。');
+                        throw new DomainException('请检查时间限制（0.01-60 s）、内存限制（1-2048 MiB）与气球颜色。');
                     }
 
                     $entry->setShortname($shortname)->setColor($color);

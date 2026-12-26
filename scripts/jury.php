@@ -32,19 +32,12 @@ TWIG,
         'aria-label="Close"' => 'aria-label="{{ juryNotice ? "关闭" : "Close" }}"',
     ],
     'jury/base' => [
-        'applyEditorTheme();' => '{% block init_editor_theme %}applyEditorTheme();{% endblock %}',
+        'applyEditorTheme();' => "if (document.querySelector('.xjury-content .editor')) { applyEditorTheme(); }",
         '{% block menu %}' => <<<'TWIG'
 {% block container_classes %}
     {% set page = app.request.attributes.get('_route') %}
     {% set size = 'normal' %}
-    {% if page == 'jury_scoreboard' %}
-        {% set size = 'board' %}
-    {% elseif page starts with 'analysis_' or page in [
-        'jury_problemset', 'jury_problem_testcases', 'jury_submission_source', 'jury_submission_edit_source',
-        'jury_submissions', 'jury_languages', 'jury_executable', 'jury_tail_log'
-    ] %}
-        {% set size = 'wide' %}
-    {% elseif page in [
+    {% if page in [
         'jury_language_add', 'jury_language_edit', 'jury_team_category_add', 'jury_team_category_edit',
         'jury_team_affiliation_add', 'jury_team_affiliation_edit', 'jury_executable_add', 'jury_rejudging_add',
         'jury_generate_passwords', 'jury_external_contest_manage', 'jury_contest_finalize', 'jury_refresh_cache'
@@ -63,10 +56,8 @@ TWIG,
     <div class="container-fluid">
         <main class="ui main container xjury-shell{{ block('container_classes') }}">
             <div class="padding">
-                {% if app.request.attributes.get('_route') != 'jury_index' %}
-                    {% include 'xmu/partials/jury_tools.html.twig' with {compact: true} %}
-                {% endif %}
-                <div class="xjury-content">
+                {% include 'xmu/partials/jury_tools.html.twig' %}
+                <div class="xjury-content" data-editor-themes="{{ editor_themes|json_encode|escape('html_attr') }}">
                     <script>
                         {
                             const content = document.currentScript.parentElement;
@@ -104,7 +95,6 @@ TWIG,
                         }
                     </script>
                 </div>
-                {% include 'xmu/partials/jury_footer.html.twig' %}
             </div>
         </main>
     </div>
@@ -137,11 +127,19 @@ TWIG,
     {% if is_granted('ROLE_ADMIN') and contest.isLocked %}
         <div class="alert alert-warning">比赛已锁定，解锁后可编辑。</div>
     {% endif %}
-    <details class="xjury-options xjury-contest mb-4">
-        <summary>赛程、封榜与参赛设置</summary>
-        {% include 'xmu/partials/jury_contest_settings.html.twig' %}
+    {% include 'xmu/partials/jury_contest_settings.html.twig' %}
 TWIG,
-        '<h2>Removed intervals</h2>' => '<h2>暂停计时的时段</h2>',
+        '<div class="col-lg-6">' . "\n                    " . '<table class="table data-table table-sm table-striped table-hover">' =>
+            '<div class="table-responsive"><table class="table data-table table-sm table-striped table-hover xjury-intervals">',
+        '<i class="fas fa-arrow-right"></i>' => '<i class="fas fa-arrow-right" aria-hidden="true"></i>',
+        '<i class="fas fa-trash-alt"></i></button>' => '<i class="fas fa-trash-alt" aria-hidden="true"></i></button>',
+        '<button class="btn btn-sm btn-danger remove-interval-button" type="button"' =>
+            '<button class="btn btn-sm btn-outline-danger remove-interval-button" type="button" aria-label="删除暂停时段 #{{ removedInterval.intervalid }}"',
+        '{{ form_widget(removedIntervalForm.starttimeString) }}' =>
+            "{{ form_widget(removedIntervalForm.starttimeString, {attr:{'aria-label':'暂停开始时间'}}) }}",
+        '{{ form_widget(removedIntervalForm.endtimeString) }}' =>
+            "{{ form_widget(removedIntervalForm.endtimeString, {attr:{'aria-label':'暂停结束时间'}}) }}",
+        '<h2>Removed intervals</h2>' => '<h3 class="mt-3">暂停计时的时段</h3>',
         '<th>From</th>' => '<th>开始</th>', '<th>To</th>' => '<th>结束</th>',
         '<th>Duration</th>' => '<th>时长</th>', '<td>new</td>' => '<td>新增</td>',
         '<p class="nodata">None.</p>' => '<p class="nodata">暂无暂停记录</p>',
@@ -149,21 +147,16 @@ TWIG,
         'Really delete interval?' => '确定删除该时段吗？',
         "Use the format <b><code>YYYY-MM-DD HH:MM:SS[.uuuuuu] timezone</code></b> for\n                    start/end times." =>
             '开始和结束时间格式为 <code>YYYY-MM-DD HH:MM:SS[.uuuuuu] 时区</code>。',
-        '<h2 class="mt-2">Problems</h2>' => '</details><h2 class="mt-2 xjury-questions">比赛题目</h2>',
-        'No problems added yet' => '尚未添加题目。',
-        "{{ button(path('jury_contest_edit', {'contestId': contest.cid}), 'Edit', 'primary', 'edit') }}" => '',
-        "'Unlock', 'danger'" => "'解锁比赛', 'danger'",
-        "'Delete', 'danger'" => "'删除比赛', 'danger'",
-        "'Lock', 'secondary'" => "'锁定比赛', 'secondary'",
-        "'Judge remaining testcases'" => "'评测剩余测试点'",
-        "'Heat up judgehosts with contest data'" => "'预加载比赛数据'",
-        'fa-file-{{ problem.problem.problemstatementType }}' => "fa-file-{{ problem.problem.problemstatementType == 'html' ? 'alt' : problem.problem.problemstatementType }}",
-        'title="view problem statement"' => 'title="查看题面" aria-label="查看 {{ problem.shortname }} 的题面"',
-        'title="Unlink problem from contest"' => 'title="移出比赛" aria-label="将 {{ problem.shortname }} 移出比赛"',
-        'title="Judge remaining testcases"' => 'title="评测剩余测试点" aria-label="评测 {{ problem.shortname }} 的剩余测试点"',
-        '{{ problem.lazyEvalResults | printLazyMode }}' => "{{ {'On demand':'按需', 'Yes':'是', 'No':'否'}[problem.lazyEvalResults|printLazyMode]|default('—') }}",
+        '<h2 class="mt-2">Problems</h2>' => <<<'TWIG'
+</details><div class="xjury-section-head"><h2 class="xjury-questions">比赛题目{% if problems is not empty %} <small class="xjury-count">{{ problems|length }}</small>{% endif %}</h2>{% if is_granted('ROLE_ADMIN') and not contest.isLocked %}<a href="{{ path('jury_contest_edit', {contestId: contest.cid}) }}">编辑配题</a>{% endif %}</div>
+TWIG,
+        $section('contest', '{% if problems is empty %}', '<div class="button-row">') =>
+            "{% include 'xmu/partials/jury_contest_problems.html.twig' %}\n\n",
+        $section('contest', '<div class="button-row">', '{% endblock %}') =>
+            "{% include 'jury/partials/rejudge_form.html.twig' with {table: 'contest', id: contest.cid, hideButton: true} %}\n\n",
     ],
     'jury/contest_finalize' => [
+        '{{ form_start(form) }}' => "{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}{{ form_start(form) }}",
         '{{ contest.name }}' => '{{ contest.name|xmu_contest_label }}',
         '<div class="col-md-5">' => '<div class="table-responsive">',
         'Contest can not yet be finalized' => '暂时无法确认成绩',
@@ -198,16 +191,28 @@ TWIG,
         "{{ button(path('jury_import_export', {'_fragment':'teams'}), 'Import teams', 'primary', 'upload') }}" => '',
     ],
     'jury/partials/_delete_button' => [
+        'class="btn btn-danger me-2"' => 'class="btn btn-outline-danger me-2"',
+        '<i class="fas fa-trash-alt">' => '<i class="fas fa-trash-alt" aria-hidden="true">',
         ' Delete selected</button>' => ' 删除所选<span aria-live="polite"></span></button>',
     ],
     'jury/partials/rejudge_form' => [
         "{% set buttonText = 'Rejudge all for ' ~ table ~ ' ' ~ id %}" => <<<'TWIG'
 {% set subject = {contest:'比赛', problem:'题目', team:'参赛者', user:'登录账号', language:'编程语言', judgehost:'评测机'}[table]|default(table) %}
-{% set buttonText = '重判' ~ subject ~ ' #' ~ id ~ ' 的提交' %}
+{% set buttonText = '重判' ~ subject ~ (table in ['language', 'judgehost'] ? ' ' : ' #') ~ id ~ ' 的提交' %}
 TWIG,
         "'Rejudge this submission'" => "'重判提交 #' ~ id",
         "'Restart judging'" => "'重新评测提交 #' ~ id",
-        '<i class="fas fa-sync"></i> Rejudge' => '<i class="fas fa-sync" aria-hidden="true"></i> 重判',
+        <<<'TWIG'
+<button type="button" class="btn {{ buttonClass }}" data-bs-toggle="modal" data-bs-target="#rejudge-modal">
+    <i class="fas fa-sync"></i> Rejudge
+</button>
+TWIG => <<<'TWIG'
+{% if not hideButton|default(false) %}
+<button type="button" class="btn {{ buttonClass }}" data-bs-toggle="modal" data-bs-target="#rejudge-modal">
+    <i class="fas fa-sync" aria-hidden="true"></i> 重判
+</button>
+{% endif %}
+TWIG,
         'id="rejudge-modal"' => 'id="rejudge-modal" aria-labelledby="rejudge-title"',
         '<div class="modal-dialog"' => '<div class="modal-dialog modal-dialog-scrollable modal-dialog-centered"',
         '<h5 class="modal-title">' => '<h5 class="modal-title" id="rejudge-title">',
@@ -236,6 +241,7 @@ TWIG,
         '{{ verified }}</a>' =>
             '{% if not submission.valid %}<span class="xjury-ignored">已忽略</span>{% endif %}{{ verified }}</a>',
         '<div class="alert alert-warning">No submissions</div>' => "{% include 'xmu/partials/jury_empty.html.twig' with {message:'暂无提交', icon:'file'} only %}",
+        "    <div>\n        <span class=\"badge text-bg-info\">" => "    <div class=\"xjury-sub-counts\">\n        <span class=\"badge text-bg-info\">",
         '{{ submissionCounts.total }} submitted' => '提交 {{ submissionCounts.total }}',
         '{{ submissionCounts.correct }} correct' => '通过 {{ submissionCounts.correct }}',
         '{{ submissionCounts.unverified }} unverified' => '待核验 {{ submissionCounts.unverified }}',
@@ -288,23 +294,37 @@ TWIG,
         'Retrieve Full Debug Package' => '获取完整调试包',
         'value="claim" name="claim"' => 'value="认领" name="claim"',
         'value="unclaim" name="unclaim"' => 'value="取消认领" name="unclaim"',
-        'Compilation <span class="compile-{{ message }}">{{ message }}</span>' =>
-            '编译状态 <span class="compile-{{ message }}">{{ message|replace({"not finished yet":"尚未完成","unsuccessful":"失败","successful":"成功"}) }}</span>',
+        $section('submission', "{% set color = '#6666FF' %}", '{% if selectedJudging is not null and selectedJudging.compileMetadata is not null %}') => <<<'TWIG'
+{% set output = selectedJudging is not null ? selectedJudging.outputCompile(true) : null %}
+        {% set compileState = output is null ? 'pending' : (selectedJudging.result == 'compiler-error' ? 'unsuccessful' : 'successful') %}
+        编译状态 <span class="compile-{{ compileState }}">
+            {{- {pending:'尚未完成', unsuccessful:'失败', successful:'成功'}[compileState] -}}
+            {%- if compileState == 'successful' and output is not empty %}（{{ output|lineCount }} 行输出）{% endif -%}
+        </span>
+
+TWIG,
         '>Compilation output</div>' => '>编译输出</div>',
         '<table class="judging-table table table-striped table-hover table-sm" style="width: auto;">' =>
             '<div class="table-responsive"><table class="judging-table table table-striped table-hover table-sm">',
         '</tbody>' . "\n        </table>" => '</tbody></table></div>',
     ],
     'jury/partials/verify_form' => [
-        '<form action="{{ form_action }}"' => '<form class="xjury-verify" action="{{ form_action }}"',
+        // iCAT 读取本地核验框的 #comment。影子评测与列表按来源和评测编号区分。
+        '<form action="{{ form_action }}"' => <<<'TWIG'
+{% set commentId = show_icat
+    ? (icat_url and submission.contestProblem ? 'comment' : 'comment-local-' ~ judging.judgingid)
+    : 'comment-external-' ~ judging.extjudgementid %}
+<form class="xjury-verify" action="{{ form_action }}"
+TWIG,
+        'id="comment"' => 'id="{{ commentId }}"',
         'value="{% if judging.verified %}un{% endif %}mark verified"' => 'value="{{ judging.verified ? "撤销核验" : "标记已核验" }}"',
-        "                with comment\n" => '                <label for="comment">核验备注</label>' . "\n",
+        "                with comment\n" => '                <label for="{{ commentId }}">核验备注</label>' . "\n",
         'Judging verified' => '已核验',
     ],
     'jury/submission_source' => [
         'Source code for submission' => '提交源码',
-        '<i class="fas fa-download"></i> Download' => '<i class="fas fa-download"></i> 下载',
-        '<i class="fas fa-pencil-alt"></i> Edit' => '<i class="fas fa-pencil-alt"></i> 编辑',
+        '<i class="fas fa-download"></i> Download' => '<i class="fas fa-download" aria-hidden="true"></i> 下载',
+        '<i class="fas fa-pencil-alt"></i> Edit' => '<i class="fas fa-pencil-alt" aria-hidden="true"></i> 编辑',
     ],
     'jury/submission_edit_source' => [
         "        Edit submission\n" => "        编辑提交源码\n",
@@ -318,6 +338,7 @@ TWIG,
         '{{ direction }}' => "{{ direction == 'from' ? '发件人' : '收件人' }}",
         '>subject</th>' => '>主题</th>', '>text</th>' => '>内容</th>',
         '>state</th>' => '>状态</th>', '>who</th>' => '>处理人</th>', '>queue</th>' => '>队列</th>',
+        '<i class="fab fa-quora"></i>' => '<i class="fab fa-quora" aria-hidden="true"></i>',
         "set recipient = 'All'" => "set recipient = '所有人'",
         'problem {{ clarification.contestProblem' => '题目 {{ clarification.contestProblem',
         "categories[clarification.category]|default('general')" => "{'General issue':'一般问题', 'Technical issue':'技术问题'}[categories[clarification.category]|default('')]|default(categories[clarification.category]|default('一般问题'))",
@@ -362,7 +383,8 @@ TWIG,
         "$('select[multiple]').select2();" => <<<'TWIG'
 $('select[multiple]').select2();
             {% if app.request.attributes.get('_route') starts with 'jury_' %}
-            $('.xjury-form select[multiple], #filter-card select[data-filter-field]').each(function () {
+            // 重判表单切换比赛后会替换题目和队伍字段，复用相同的标签及校验逻辑。
+            function labelPicker() {
                 const label = this.labels[0];
                 if (!label) return;
                 label.id ||= this.id + '_label';
@@ -386,7 +408,9 @@ $('select[multiple]').select2();
                     message.removeClass('d-block');
                     search.removeAttr('aria-invalid aria-describedby');
                 });
-            });
+            }
+            $('.xjury-form select[multiple], #filter-card select[data-filter-field]').each(labelPicker);
+            $(document).on('xmu:picker-ready', '.xjury-form select[multiple]', labelPicker);
             {% endif %}
 TWIG,
         // 复选框不能嵌在详情链接里。其余列保留整行点击，键盘只需经过一次相同的链接。
@@ -406,7 +430,7 @@ TWIG,
         '{{- column.title|raw -}}' => <<<'TWIG'
 {% if key == 'checkbox' %}<label class="xjury-select" title="全选当前列表"><input type="checkbox" class="select-all" aria-label="全选当前列表"></label>{% else %}{{- column.title|raw -}}{% endif %}
 TWIG,
-        'class="{{ item.cssclass' => 'class="{% if key in [\'name\', \'effective_name\', \'username\', \'hostname\'] %}xjury-name {% elseif extra and key in [\'category\', \'user_roles\', \'team\'] %}xjury-info {% endif %}{{ item.cssclass',
+        'class="{{ item.cssclass' => 'class="{% if key in extra %}xjury-extra {% endif %}{% if key in [\'name\', \'effective_name\', \'username\', \'hostname\'] %}xjury-name {% elseif extra and key in [\'category\', \'user_roles\', \'team\'] %}xjury-info {% endif %}{{ item.cssclass',
         '{%- if row.style is defined %}' => "{%- if row.style is defined and route != 'jury_team_categories' %}",
         '<div class="table-wrapper">' => '<div class="table-wrapper table-responsive d-block">',
         '<table style="width:auto" class="data-table' => '<table style="width:100%" data-jury-table class="data-table',
@@ -419,9 +443,9 @@ TWIG,
     {% endif %}
     {% set primary = {jury_executables:'execid', jury_users: 'username', jury_teams: 'effective_name', jury_judgehosts: 'hostname'}[route]|default('name') %}
     {% set extra = {
-        jury_contests: ['externalid', 'shortname', 'scoreboard_type', 'activatetime', 'process_balloons', 'medals_enabled'],
+        jury_contests: ['cid', 'externalid', 'shortname', 'scoreboard_type', 'activatetime', 'process_balloons', 'medals_enabled', 'num_teams'],
         jury_problems: ['externalid', 'num_contests', 'outputlimit', 'type'],
-        jury_teams: ['externalid', 'label', 'num_contests', 'ip_address', 'location'],
+        jury_teams: ['teamid', 'externalid', 'label', 'num_contests', 'ip_address', 'location', 'stats'],
         jury_users: ['externalid', 'teamid', 'email', 'ip_address', 'last_ip_address'],
         jury_team_categories: ['categoryid', 'externalid', 'icpcid', 'sortorder'],
         jury_team_affiliations: ['affilid', 'externalid', 'icpcid'],
@@ -430,9 +454,9 @@ TWIG,
         jury_languages: ['langid', 'externalid', 'executable']
     }[route]|default([]) %}
     {% set wide = {
-        jury_contests: ['cid', 'endtime', 'public', 'num_teams', 'num_problems'],
+        jury_contests: ['endtime', 'public', 'num_problems'],
         jury_problems: ['timelimit', 'memlimit', 'num_testcases']|merge(fields.badges is defined ? ['probid'] : []),
-        jury_teams: ['teamid', 'affiliation', 'status', 'stats'],
+        jury_teams: ['status'],
         jury_users: ['name', 'team', 'status'],
         jury_team_categories: ['num_teams', 'allow_self_registration'],
         jury_team_affiliations: ['country', 'affiliation_logo'],
@@ -452,6 +476,9 @@ TWIG,
         'result':'结果', 'contest':'比赛', 'judgehost':'评测机', 'description':'说明',
         'sort':'排序', 'visible':'可见', 'self-registration':'自行注册', 'country':'国家或地区', 'logo':'标志',
         'user':'账号', 'action':'操作', 'jid':'评测编号',
+        'reason':'原因', 'repetitions':'次数', 'startuser':'发起人', 'finishuser':'处理人',
+        'starttime':'开始时间', 'finishtime':'结束时间', 'valid':'有效', 'run ID':'运行编号',
+        'entity type':'实体类型', 'entity ID':'实体 ID', 'last event':'最近事件', 'content':'内容',
         'entry point':'程序入口', 'allow judge':'允许评测', 'timefactor':'时间倍率', 'extensions':'扩展名', 'executable':'编译脚本'
     } %}
 TWIG,
@@ -487,7 +514,11 @@ TWIG,
                                 {%- if item.filterKey is defined and item.filterValue is defined %}
 TWIG,
         '{% elseif key == "status" %}' => <<<'TWIG'
-{% elseif route == 'jury_executables' and key == 'description' %}
+{% elseif route == 'jury_rejudgings' and key == 'rejudging_status' %}
+                                {{- {applied:'已应用', canceled:'已取消', ready:'待应用'}[item.value] ?? item.value|replace({'% done':'% 已完成'}) -}}
+                            {% elseif route == 'jury_rejudgings' and key == 'finishuser' %}
+                                {{- {'automatically applied':'自动应用', 'part of repeated rejudging':'重复评测'}[item.value] ?? item.value -}}
+                            {% elseif route == 'jury_executables' and key == 'description' %}
                                 {% import 'xmu/partials/jury_config_label.html.twig' as text %}
                                 {{- text.choice('default_run', row.data.execid.value, item.value) -}}
                             {% elseif route == 'jury_internal_errors' and key == 'status' %}
@@ -505,6 +536,8 @@ TWIG,
                                 <span class="xjury-status is-{{ item.value }}">{{ states[route][item.value]|default(item.value) }}</span>
                             {% elseif key == "status" %}
 TWIG,
+        '{{- item.value|printWarningContent -}}' =>
+            "{% include 'xmu/partials/jury_external_warning.html.twig' with {warning:item.value} only %}",
         '{% elseif key == "country" %}' => <<<'TWIG'
 {% elseif route == 'jury_team_categories' and key == 'name' %}
                                 {% if row.style|default('') %}<span class="xjury-group-color" style="{{ row.style }}" aria-hidden="true"></span>{% endif %}{{ item.value }}
@@ -523,7 +556,14 @@ TWIG,
                                 {{- item.value|default('—') -}}
                             {% elseif route == 'jury_queue_tasks' and key == 'priority' %}
                                 {{- {low:'低', default:'默认', high:'高'}[item.value]|default(item.value) -}}
-                            {% elseif route == 'jury_queue_tasks' and key == 'starttime' and item.value == 'not started yet' %}
+                            {% elseif route == 'jury_queue_task_judge_tasks' and key == 'valid' %}
+                                {{- item.value == 'yes' ? '是' : '否' -}}
+                            {% elseif route == 'jury_external_contest' and key in ['entity_type', 'type'] %}
+                                {% import 'xmu/partials/jury_config_label.html.twig' as text %}
+                                {{- text.choice(key == 'type' ? 'warning_type' : 'entity-type', item.filterValue, item.value) -}}
+                            {% elseif route == 'jury_external_contest' and key == 'last_event' %}
+                                {{- item.value|replace({' at ':' '}) -}}
+                            {% elseif route in ['jury_queue_tasks', 'jury_queue_task_judge_tasks'] and key == 'starttime' and item.value == 'not started yet' %}
                                 尚未开始
                             {% elseif key == 'num_teams' and item.value == 'all' %}
                                 全部
@@ -538,6 +578,8 @@ TWIG,
     'edit this contest':'编辑比赛', 'delete this contest':'删除比赛', 'edit this team':'编辑参赛者',
     'delete this team':'删除参赛者', 'send clarification to this team':'发送消息', 'edit this user':'编辑账号',
     'edit this executable':'编辑脚本', 'delete this executable':'删除脚本', 'download this executable':'下载脚本',
+    'edit this category':'编辑参赛分组', 'delete this category':'删除参赛分组',
+    'edit this affiliation':'编辑学校或机构', 'delete this affiliation':'删除学校或机构',
     'edit this language':'编辑语言', 'delete this language':'删除语言',
     'enable judgehost':'启用评测机', 'disable judgehost':'暂停评测机', 'delete this judgehost':'删除评测机',
     'change priority to low':'设为低优先级', 'change priority to default':'恢复默认优先级',
@@ -548,7 +590,8 @@ TWIG,
     'view contest problemset document':'查看比赛题面'
 }[action.title]|default(action.title) %}title="{{ actionLabel }}" aria-label="{{ actionLabel }}"
 TWIG,
-        'fa-{{ action.icon }}' => "fa-{{ action.icon == 'file-html' ? 'file-alt' : action.icon }}",
+        '<i class="fas fa-{{ action.icon }}">' =>
+            '<i class="fas fa-{{ action.icon == \'file-html\' ? \'file-alt\' : action.icon }}" aria-hidden="true">',
         '"paging": false,' => <<<'TWIG'
 "paging": false,
                 {% if route == 'jury_judgehosts' %}"search": {"search": document.getElementById('xjury-search')?.value || ''},{% endif %}
@@ -566,8 +609,11 @@ TWIG => <<<'TWIG'
 $('[data-jury-table]:not(.dataTable)').each(function () {
             $(this).DataTable({
 TWIG,
-        "{aTargets: ['sortable'], bSortable: true}," => "{aTargets: ['xjury-extra'], bVisible: false},\n                    {% if wide %}{aTargets: ['xjury-wide-field'], bVisible: !matchMedia('(max-width: 767.98px)').matches || $('#xjury-columns').is(':checked')},{% endif %}
-                    {aTargets: ['sortable'], bSortable: true},",
+        "{aTargets: ['sortable'], bSortable: true}," => <<<'TWIG'
+{% if extra %}{aTargets: ['xjury-extra'], bVisible: $('#xjury-columns').is(':checked')},{% endif %}
+                    {% if wide %}{aTargets: ['xjury-wide-field'], bVisible: !matchMedia('(max-width: 767.98px)').matches || $('#xjury-columns').is(':checked')},{% endif %}
+                    {aTargets: ['sortable'], bSortable: true},
+TWIG,
     ],
     'jury/versions' => [
         $section('versions', '{% for lang in data %}', '{% endblock %}') =>
@@ -744,38 +790,17 @@ TWIG,
         $section('clarifications', '        function doSwitch()', '        $().ready(function () {') => '',
         $section('clarifications', "            $('input[name=queue]')", "        });\n    </script>") => '',
     ],
-    'jury/clarification_new' => ['<h1>Send Clarification</h1>' => '<h1>发送消息</h1>'],
+    'jury/clarification_new' => [
+        '<h1>Send Clarification</h1>' => '<h1>发送消息</h1>',
+        '<div class="container clarificationform">' => '<div class="clarificationform">',
+    ],
     'jury/partials/clarification_form' => [
         '{{ form_row(form.recipient) }}' => "{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}{{ form_row(form.recipient, {label:'收件人'}) }}",
         '{{ form_row(form.subject) }}' => "{{ form_row(form.subject, {label:'主题'}) }}",
         '{{ form_row(form.message) }}' => "{{ form_row(form.message, {label:'内容'}) }}",
         'rendered preview' => '预览', 'Start typing to see a preview of your message' => '',
-        '</i> Send</button>' => '</i> 发送</button>', 'Add canned answer...' => '选择常用回复',
-    ],
-    'jury/problem' => [
-        '{{ contestProblem.contest.name }}' => '{{ contestProblem.contest.name|xmu_contest_label }}',
-        '<th>CID</th>' => '<th>编号</th>', '<th>Contest<br/>shortname</th>' => '<th>简称</th>',
-        '<th>Contest<br/>name</th>' => '<th>比赛名称</th>', '<th>Problem<br/>shortname</th>' => '<th>题号</th>',
-        '<th>Allow<br/>submit</th>' => '<th>允许提交</th>', '<th>Allow<br/>judge</th>' => '<th>允许评测</th>',
-        'No contests defined' => '暂无关联比赛',
-        $section('problem', '<h3>Attachments</h3>', '<h3>Submissions</h3>') =>
-            "{% include 'xmu/partials/jury_attachments.html.twig' %}\n\n    ",
-        '{{ problem.timelimit }} sec' => '{{ problem.timelimit }} 秒',
-        '{{ defaultMemoryLimit }} kB (default)' => '{{ (defaultMemoryLimit * 1024)|printSize }}（默认）',
-        '{{ defaultOutputLimit }} kB (default)' => '{{ (defaultOutputLimit * 1024)|printSize }}（默认）',
-        '{{ problem.memlimit }} kB' => '{{ (problem.memlimit * 1024)|printSize }}',
-        '{{ problem.outputlimit }} kB' => '{{ (problem.outputlimit * 1024)|printSize }}',
-        '{{ defaultRunExecutable }}</a>' . "\n                            (default)" => '{{ defaultRunExecutable }}</a>（默认）',
-        '{{ defaultCompareExecutable }}</a>' . "\n                                (default)" => '{{ defaultCompareExecutable }}</a>（默认）',
-        'Run script combines run and compare script.' => '由运行脚本完成比较',
-        '{{ type }}' => "{{ {'pass-fail':'通过制', scoring:'计分制'}[type]|default(type) }}",
-        $section('problem', '<i title="view problem statement"', '</a>') => '查看题面',
-        '<em>all languages enabled for the corresponding contest</em>' => '跟随比赛设置',
-        $section('problem', '<ul>', '</ul>') . '</ul>' => "{% include 'xmu/partials/jury_languages.html.twig' with {languages: problem.languages, globalScope: false} only %}",
-        '">details' => '">查看', '/ edit' => '／编辑', 'no testcases' => '暂无测试数据',
-        '<h3>Contests</h3>' => '<h3>关联比赛</h3>',
-        '<h3>Submissions</h3>' => '<h3>提交记录</h3>', "'Export', 'secondary'" => "'导出题包', 'secondary'",
-        "'Judge remaining testcases'" => "'评测剩余测试点'",
+        '<i class="fas fa-envelope"></i> Send</button>' => '<i class="fas fa-envelope" aria-hidden="true"></i> 发送</button>',
+        'Add canned answer...' => '选择常用回复',
     ],
     'jury/scoreboard' => [
         '<div data-ajax-refresh-target' => "<h1 class=\"visually-hidden\">{{ block('title') }}</h1>\n    <div data-ajax-refresh-target",
@@ -804,18 +829,6 @@ TWIG,
     ],
 ];
 
-$recordLabels = [
-    'External ID'=>'外部 ID', 'Name'=>'名称', 'Testcases'=>'测试数据', 'Timelimit'=>'时间限制',
-    'Memory limit'=>'内存限制', 'Output limit'=>'输出限制', 'Problem statement'=>'题面',
-    'Run script'=>'运行脚本', 'Compare script'=>'答案比较器', 'Compare script arguments'=>'比较器参数',
-    'Type'=>'题型', 'Languages'=>'评测语言', 'Colour'=>'颜色', 'Mime type'=>'文件类型',
-];
-foreach ($recordLabels as $from => $to) {
-    $pages['jury/problem']["<th>$from</th>"] = "<th>$to</th>";
-}
-$pages['jury/problem']["'Edit', 'primary'"] = "'编辑', 'primary'";
-$pages['jury/problem']["'Delete', 'danger'"] = "'删除', 'danger'";
-
 // 沿用原有 POST 表单及权限，用可直接操作的原生开关替代加载后拼装的按钮。
 foreach ([
     'contest' => "contest.name|xmu_contest_label ~ ' ' ~ {submit:'允许提交', balloons:'发放气球', tiebreaker:'同分时比较运行时间', medals:'启用奖牌', public:'公开比赛'}[type]",
@@ -828,41 +841,20 @@ foreach ([
         '</form>' => '</label></form>',
     ];
 }
-foreach (['contest', 'contests', 'language', 'languages', 'problem'] as $view) {
+foreach (['contest', 'contests', 'language', 'languages'] as $view) {
     $pages["jury/$view"]['{{ macros.toggle_extrahead() }}'] = '';
-}
-
-foreach ([
-    'Name' => '题目名称', 'Shortname' => '题号',
-    'Points' => '分值', 'Allow<br>submit' => '提交', 'Allow<br>judge' => '评测', 'Color' => '颜色', 'Lazy eval' => '提前停止评测',
-] as $from => $to) {
-    $pages['jury/contest']["<th>$from</th>"] = "<th>$to</th>";
-}
-
-// 保留每格的原生链接，键盘只停在名称列。独立操作和开关不共用详情链接。
-foreach ([
-    'contest' => ['{% for problem in problems %}', '{{ problem.problem.name }}', '查看题目 {{ problem.shortname }}'],
-    'problem' => ['{% for contestProblem in problem.contestProblems %}', '{{ contestProblem.contest.name }}', '查看比赛 {{ contestProblem.contest.shortname }}'],
-] as $view => [$start, $name, $label]) {
-    $row = $section($view, $start, '{% endfor %}');
-    $link = '<a href="{{ link }}">';
-    $links = strtr($row, [
-        $link . $name => $link . $name,
-        $link . '&nbsp;' => '<a href="{{ link }}" tabindex="-1" aria-label="' . $label . '">&nbsp;',
-        $link => '<a href="{{ link }}" tabindex="-1">',
-    ]);
-    $pages["jury/$view"][$row] = strtr($links, $pages["jury/$view"]);
 }
 
 // 标签页沿用页面标题。详情页用编号区分，避免把姓名、账号或题目内容带入浏览历史。
 $tabTitles = [
     'contests' => '比赛', 'contest' => '比赛 #{{ contest.cid }}',
-    'problems' => '题目管理', 'problem' => '题目 #{{ problem.probid }}',
+    'problems' => '题目管理',
     'problemset' => '预览题面',
     'teams' => '选手与队伍',
     'team_category' => '参赛分组 #{{ teamCategory.categoryid }}',
     'team_affiliation' => '学校与机构 #{{ teamAffiliation.affilid }}',
     'scoreboard' => '榜单', 'balloons' => '气球发放',
+    'submissions' => '提交', 'clarifications' => '答疑',
     'clarification' => '答疑 #{{ origclar.clarid }}', 'clarification_new' => '发送消息',
     'submission' => '提交 #{{ submission.submitid }}',
     'submission_source' => '源码 #{{ submission.submitid }}',
@@ -884,9 +876,8 @@ foreach ([
     'problem_add' => ['Add problem', '新建题目'], 'problem_edit' => ['Edit problem {{ problem.probid }}', '编辑题目 #{{ problem.probid }}'],
     'team_add' => ['Add team', '添加参赛者'], 'team_edit' => ['Edit team {{ team.teamid }}', '编辑参赛者 #{{ team.teamid }}'],
     'user_add' => ['Add user', '新建登录账号'], 'user_edit' => ['Edit user {{ user.userid }}', '编辑登录账号 #{{ user.userid }}'],
-    'problem' => ['Problem {{ problem.name }}', '<small class="xjury-kind">题目</small> {{ problem.name }}'],
-    'check_judgings' => ['Judging verifier', '核对试判'], 'submissions' => ['Submissions', '提交'],
-    'rejudgings' => ['Rejudgings', '重判记录'], 'clarifications' => ['Clarifications', '答疑'],
+    'check_judgings' => ['Judging verifier', '核对试判'],
+    'rejudgings' => ['Rejudgings', '重判记录'],
     'judgehosts' => ['Judgehosts', '评测机'], 'versions' => ['Compiler and runner version overview', '编译器与运行环境'],
     'internal_errors' => ['Internal errors', '评测错误'], 'team_categories' => ['Categories', '参赛分组'],
     'team_affiliations' => ['Affiliations', '学校与机构'], 'auditlog' => ['Auditlog', '操作日志'],
@@ -908,7 +899,6 @@ foreach ([
     'language_edit' => ['Edit language {{ language.langid }}', '编辑编程语言 {{ language.langid }}'],
     'executable' => ['Executable <code>{{ executable.execid }}</code>', '<small class="xjury-kind">评测脚本</small> <code>{{ executable.execid }}</code>'],
     'executable_add' => ['Add executable', '添加评测脚本'],
-    'executables' => ['Used executables', '使用中的评测脚本'],
     'queue_tasks' => ['Queue tasks', '后台任务'],
     'error' => ['Error', '操作失败'],
     'judge_tasks' => ['Judge tasks for queue task {{ queueTask.queueTaskid }}', '队列任务 #{{ queueTask.queueTaskid }} 的评测记录'],
@@ -936,7 +926,6 @@ TWIG,
 // 参赛分组和机构与人员页共用搜索及列选择，批量删除仍使用原表单。
 $pages['jury/team_categories']["{{ button(path('jury_team_category_add'), 'Add new category', 'primary', 'plus') }}"] = '';
 $pages['jury/team_affiliations']["{{ button(path('jury_team_affiliation_add'), 'Add new affiliation', 'primary', 'plus') }}"] = '';
-$pages['jury/executables']["'Add new executable'"] = "'添加评测脚本'";
 // 保留原始的级联影响清单、错误信息和提交地址。
 foreach (['delete', 'delete_modal'] as $view) {
     $pages["jury/$view"] = [
@@ -969,10 +958,9 @@ $pages['jury/delete_modal'] += [
 ];
 $pages['jury/balloons']['<h1>Balloons</h1>'] = '<h1 class="visually-hidden">气球发放</h1>';
 $pages['jury/language'][$section('language', '<h1>Language {{ language.name }}</h1>', '<div data-ajax-refresh-target>')] =
-    "{% include 'xmu/partials/jury_language_overview.html.twig' %}\n    <h3>最近提交</h3>\n    ";
+    "{% include 'xmu/partials/jury_language_overview.html.twig' %}\n    <h2>最近提交</h2>\n    ";
 $pages['jury/languages'][$section('languages', '<h1>Enabled languages</h1>', '{% endblock %}')] =
     $list . "\n    {% include 'xmu/partials/jury_language_list.html.twig' %}\n";
-$pages['jury/executables']['<h1>Unused executables</h1>'] = '<h2>未使用的评测脚本</h2>';
 $pages['jury/executable']['<h1>Content</h1>'] = '<h2>脚本内容</h2>';
 $pages['jury/analysis/problem']['<h1>Problem {{ problem.probid }}: '] = '<h1><small class="xjury-kind">题目统计</small> ';
 $pages['jury/analysis/contest_overview']['<h1>{{ current_contest.name }}</h1>'] = '<h1><small class="xjury-kind">比赛统计</small> {{ current_contest.name|xmu_contest_label }}</h1>';
@@ -1007,19 +995,23 @@ $pages['jury/refresh_cache'] += [
     $section('refresh_cache', 'Refreshing the scoreboard cache', '</p>') => <<<'TWIG'
 正常运行时无需刷新。确定要立即刷新{% if current_contest is not empty %}比赛「{{ current_contest.name|xmu_contest_label }}」{% else %}所有已开放比赛{% endif %}的榜单缓存吗？
 TWIG,
-    'Refresh now!' => '立即刷新',
+    '<i class="fas fa-sync-alt"></i> Refresh now!' => '<i class="fas fa-sync-alt" aria-hidden="true"></i> 立即刷新',
 ];
 $pages['jury/balloons'] += [
     '<p class="nodata">No active contest</p>' => "{% include 'xmu/partials/jury_empty.html.twig' with {message:'当前没有开放的比赛', icon:'calendar'} only %}",
-    'is now frozen.' => '已封榜。', 'Scoreboard of c' => '比赛 c',
-    '</i> Filter' => '</i> 筛选',
+    'is now frozen.' => '已封榜。',
+    '<i class="fas fa-snowflake"></i> Scoreboard of c' => '<i class="fas fa-snowflake" aria-hidden="true"></i> 比赛 c',
+    '<i class="fas fa-filter"></i> Filter' => '<i class="fas fa-filter" aria-hidden="true"></i> 筛选',
     $section('balloons', '<label for="affiliation-filter">', '<label for="location-filter">') => '',
     'Filter on locations(s)' => '座位', 'Filter on category(s)' => '参赛分组',
-    "Reset all\n                    filters" => '清空筛选',
+    '<i class="fas fa-times-circle"></i> Reset all' . "\n                    filters" =>
+        '<i class="fas fa-times-circle" aria-hidden="true"></i> 清空筛选',
 ];
 $pages['jury/partials/balloon_list'] = [
     '<div class="alert alert-warning">No balloons</div>' => "{% include 'xmu/partials/jury_empty.html.twig' with {message:'暂无待发放的气球', icon:'gift'} only %}",
-    'style="width:auto"' => 'style="width:100%"',
+    '<table class="data-table table table-hover table-striped table-sm balloons-table" style="width:auto">' =>
+        '<div class="table-responsive"><table class="data-table table table-hover table-striped table-sm balloons-table w-100">',
+    '</table>' => '</table></div>',
     '>time</th>' => '>时间</th>', '>solved</th>' => '>通过题目</th>', '>team</th>' => '>选手或队伍</th>',
     '<th scope="col">affiliation</th>' => '', 'data-affiliation-id="{{ balloon.data.affiliationid }}"' => '',
     '<td>{{ balloon.data.affiliation }}</td>' => '',
@@ -1036,7 +1028,15 @@ $pages['jury/analysis/contest_overview'] += [
     'Delayed Judgings (by more than {{ delayed_judgings.delay }}s)' => '延迟评测（超过 {{ delayed_judgings.delay }} 秒）',
     'Contest Stats' => '比赛概览', 'Language Stats' => '编程语言', 'Problems Attempted/Solved' => '各题尝试与通过队伍数',
     'Submissions Over Time' => '提交趋势', "          Problems\n" => "          题目\n", '          Teams' => '          队伍',
-    'Misery index</abbr>:' => '受挫指数</abbr> ', ' }} minutes<br>' => ' }} 分钟<br>',
+    "trigger: 'hover'" => "trigger: 'hover focus'",
+    $section('analysis/contest_overview', '<abbr data-bs-toggle="popover"', ' {{ misc.misery_index') => <<<'TWIG'
+<button type="button" class="btn btn-link p-0" data-bs-toggle="popover" data-bs-placement="bottom"
+                  data-bs-title="受挫指数" data-bs-content="每队从最后一次通过题目到当前或比赛结束的分钟数乘以 3，再对所有队伍取平均。尚未通过任何题目的队伍按整场比赛时长计算。">受挫指数</button>
+TWIG,
+    ' }} minutes<br>' => ' }} 分钟<br>',
+    "default('default')" => "default('默认')",
+    '{{ j.timediff | number_format(2) }}s' => '{{ j.timediff | number_format(2) }} s',
+    '<i class="fas fa-list"></i>' => '<i class="fas fa-list" aria-hidden="true"></i>',
     '# Submissions:' => '提交数 ', '# Accepted Submissions:' => '通过数 ', '# of Teams:' => '队伍数 ',
     '                Details' => '                详情',
     'scope="col">name</th>' => 'scope="col">名称</th>',
@@ -1065,18 +1065,56 @@ $pages['jury/analysis/languages'] += [
 $pages['jury/analysis/problem'] += [
     '># Teams Attempted</dt>' => '>尝试队伍数</dt>', '># Teams Correct</dt>' => '>通过队伍数</dt>',
     'Submissions over Time' => '提交趋势', '          Max Runtimes' => '          最长运行时间',
+    '<b>Team:</b>' => '<b>队伍</b>',
 ];
 $pages['jury/analysis/team'] = [
     '<h1>Team {{ team.teamid }}: ' => '<h1><small class="xjury-kind">队伍统计</small> ',
     'class="col-3 mt-3"' => 'class="col-12 col-sm-6 col-lg-4 mt-3"',
     'Max Runtimes for problem {{ problem.name }}' => '{{ problem.name }} 的最长运行时间',
+    '<b>(INVALID)</b>' => '<b>已忽略</b>',
+    ".axisLabel('Contest Time(minutes)')" => ".axisLabel('比赛用时（分钟）')",
+    ".axisLabel('Total Submissions')" => ".axisLabel('累计提交次数')",
+    'key: "{{ result }}"' => 'key: "{{ text.choice(\'results_remap\', result, result)|e(\'js\') }}"',
+    ".attr({id: 'maxline'})" => ".attr({class: 'maxline'})",
+    'svg #maxline' => 'svg .maxline',
     'Submissions over Time' => '提交趋势',
 ];
 foreach (['team', 'problem'] as $view) {
     $pages["jury/analysis/$view"] += [
         'Misc Statistics' => '统计概览', '># Submissions</dt>' => '>提交数</dt>', '># Correct</dt>' => '>通过数</dt>',
         '          Judging Results' => '          评测结果',
+        'key: "Max Runtimes"' => 'key: "最长运行时间"',
+        'key: "Judging Results"' => 'key: "评测结果"',
+        '"label" : "{{ result }}"' => '"label" : "{{ text.choice(\'results_remap\', result, result)|e(\'js\') }}"',
+        ".axisLabel('Runtime(in s)')" => ".axisLabel('运行时间（秒）')",
+        '.axisLabel("Judgings")' => '.axisLabel("评测编号")',
+        ".axisLabel('Number of submissions')" => ".axisLabel('提交次数')",
+        '.axisLabel("Judgement")' => '.axisLabel("评测结果")',
+        '<b>Submitted:</b>' => '<b>提交时间</b>',
+        '<b>First file:</b>' => '<b>首个文件</b>',
+        '<b>max. Runtime:</b>' => '<b>最长运行时间</b>',
+        "'s</b><br/>'" => "' s<br/>'",
+        '<small>click to view judging</small>' => '<small>点击查看评测详情</small>',
     ];
+}
+
+// DOMjudge 先按原始结果键统计，再把图表加入 NVD3 1.8.6 的异步队列。
+// 只给本次提交趋势图设置中文显示名与坐标轴，不改公用绘图函数或其他页面。
+foreach (['contest_overview' => '', 'problem' => ', minBucketCount = 10, maxBucketCount = 101'] as $view => $limits) {
+    $draw = "createSubmissionGraph(submission_stats, contest_start_time, contest_duration_seconds, submissions$limits);";
+    $pages["jury/analysis/$view"]['key: "{{ result }}"'] =
+        'key: "{{ result }}", label: "{{ text.choice(\'results_remap\', result, result)|e(\'js\') }}"';
+    $pages["jury/analysis/$view"][$draw] =
+        "const graphIndex = nv.render.queue.length;\n" . str_replace(['minBucketCount = ', 'maxBucketCount = '], '', $draw) . "\n" . <<<'JS'
+submission_stats.forEach(series => { series.key = series.label; });
+nv.render.queue[graphIndex].callback = chart => {
+    const units = {seconds:'秒', minutes:'分钟', hours:'小时', days:'天', weeks:'周', years:'年'};
+    const unit = chart.xAxis.axisLabel().match(/\((\w+)\)$/)?.[1];
+    if (units[unit]) chart.xAxis.axisLabel('比赛用时（' + units[unit] + '）');
+    chart.yAxis.axisLabel('提交次数');
+    chart.update();
+};
+JS;
 }
 
 // 标准单场视图的列顺序固定。多场、重判对照和影子评测保留完整的横向表格。
@@ -1089,7 +1127,7 @@ $pages['jury/analysis/contest_overview'] += [
     ".axisLabel('# of Submissions')" => ".axisLabel('提交次数')", '.axisLabel("Language")' => ".axisLabel('语言')",
     ".axisLabel('# of Teams')" => ".axisLabel('队伍数')", '.axisLabel("Problem")' => ".axisLabel('题目')",
 ];
-foreach (['Attempted' => ['尝试', 'red', '#4183c4'], 'Accepted' => ['通过', 'green', '#21a56c']] as $series => [$caption, $color, $newColor]) {
+foreach (['Attempted' => ['尝试', 'red', '#126ba9'], 'Accepted' => ['通过', 'green', '#18834f']] as $series => [$caption, $color, $newColor]) {
     foreach (['lang,count', 'prob'] as $entry) {
         $start = "key: \"$series\",\n    color: '$color',\n    values: [\n      {% for $entry ";
         $pages['jury/analysis/contest_overview'][$start] = strtr($start, [$series => $caption, $color => $newColor]);
@@ -1104,10 +1142,15 @@ foreach (['contest_overview', 'team', 'problem'] as $view) {
     $pages["jury/analysis/$view"]['{% block content %}'] =
         '{% block content %}<div class="xjury-analysis"><div class="row"><div class="col-12">';
     $close = $view === 'team' ? '</div></div>' : '</div></div></div>';
-    $pages["jury/analysis/$view"][$boundary] = "$close\n$downloadGraphs\n$boundary";
+    $pages["jury/analysis/$view"][$boundary] = "$close\n$downloadGraphs\n$boundary\n{% import 'xmu/partials/jury_config_label.html.twig' as text %}";
     $pages["jury/analysis/$view"][$downloadGraphs] = '';
 }
-$pages['jury/analysis/download_graphs']['$(function () {'] = "document.addEventListener('xmu:jury-content', function () {";
+$pages['jury/analysis/download_graphs'] = [
+    '$(function () {' => "document.addEventListener('xmu:jury-content', function () {",
+    '<button class="btn btn-sm btn-outline-secondary"' =>
+        '<button type="button" aria-label="下载 SVG 图表" class="btn btn-sm btn-outline-secondary"',
+    '<i class="fas fa-download"></i>' => '<i class="fas fa-download" aria-hidden="true"></i>',
+];
 $pages['jury/partials/submission_graph']['$(function () {'] = "document.addEventListener('xmu:jury-content', function () {";
 $pages['jury/rejudging'] = [
     '<h1>Rejudging r{{ rejudging.rejudgingid }} {% if not rejudging.valid %}(canceled){% endif %}</h1>' =>
@@ -1147,8 +1190,8 @@ foreach (['partials/team_form', 'partials/contest_form', 'partials/language_form
     $pages["jury/$form"]['$(function () {'] = "document.addEventListener('xmu:jury-content', function () {";
 }
 $pages['jury/partials/contest_form'] += [
-    'data-delete class="btn btn-danger"' =>
-        'data-delete class="btn btn-outline-danger" title="移出本场比赛" aria-label="移出本场比赛"',
+    'data-delete class="btn btn-danger"><i class="fas fa-trash-alt">' =>
+        'data-delete class="btn btn-outline-danger" title="移出本场比赛" aria-label="移出本场比赛"><i class="fas fa-trash-alt" aria-hidden="true">',
     '</table>' . "\n\n" . '<script type="text/html" data-prototype>' =>
         '</table></div></section>' . "\n" . '<script type="text/html" data-prototype>',
     <<<'TWIG'
@@ -1191,6 +1234,9 @@ foreach ([
     $block = $section('submission', "<div style=\"float: right;\">\n" . $first, '</div>');
     $actions = strtr($block, $pages['jury/submission'] + [
         '<div style="float: right;">' => '<div class="xjury-submission-actions">',
+        '<i class="fas fa-download"></i>' => '<i class="fas fa-download" aria-hidden="true"></i>',
+        '<i class="fas fa-upload"></i>' => '<i class="fas fa-upload" aria-hidden="true"></i>',
+        '<i class="fas fa-gavel"></i>' => '<i class="fas fa-gavel" aria-hidden="true"></i>',
         '&nbsp;' => '',
     ]);
     $pages['jury/submission'][$block] = preg_replace(

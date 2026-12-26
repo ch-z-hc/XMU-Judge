@@ -3,7 +3,8 @@
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Service\XmuTeamImage;
+use App\Service\{XmuPersonalData, XmuTeamImage};
+use DomainException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\{Connection, ParameterType};
 use InvalidArgumentException;
@@ -16,8 +17,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_TEAM')]
 final class XmuProfileController extends AbstractController
 {
-    private const GENDERS = ['男', '女', '其他'];
-
     #[Route('/team/profile/personal', name: 'xmu_personal', methods: ['POST'])]
     public function savePersonal(Request $request, Connection $db): Response
     {
@@ -27,31 +26,25 @@ final class XmuProfileController extends AbstractController
             throw $this->createAccessDeniedException();
         }
         $uid = $state['userId'];
-        $data = [];
-        foreach (['student_number' => 32, 'college' => 100, 'full_name' => 64, 'gender' => 8] as $key => $limit) {
-            $value = trim((string)$request->request->get($key));
-            if (mb_strlen($value) > $limit || !preg_match('/[^\p{Z}\s]/u', $value)
-                || preg_match('/[\p{Cc}\p{Cf}]/u', $value)) {
-                return new Response('请完整填写学号、学院、姓名和性别。', 422);
-            }
-            $data[$key] = $value;
-        }
-        if (!preg_match('/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/D', $data['student_number'])) {
-            return new Response('学号只能包含数字、英文字母和短横线。', 422);
-        }
-        if (!in_array($data['gender'], self::GENDERS, true)) {
-            return new Response('请选择性别。', 422);
-        }
         try {
+            $data = XmuPersonalData::read($request->request);
             // 学号也有唯一索引，不能用 ON DUPLICATE KEY UPDATE 覆盖另一人的资料。
             if ($db->fetchOne('SELECT 1 FROM xmu_person WHERE userid = ?', [$uid])) {
                 $db->update('xmu_person', $data, ['userid' => $uid]);
             } else {
                 $db->insert('xmu_person', ['userid' => $uid] + $data);
             }
+        } catch (DomainException $e) {
+            return new Response($e->getMessage(), 422);
         } catch (UniqueConstraintViolationException) {
             return new Response('该学号已绑定，请核对后重试或联系管理员。', 422);
         }
+        return $this->saved($request, '个人资料已保存。');
+    }
+
+    private function saved(Request $request, string $message): Response
+    {
+        $this->addFlash('success', $message);
         return $request->isXmlHttpRequest()
             ? new Response(null, Response::HTTP_NO_CONTENT)
             : $this->redirectToRoute('xmu_profile', [], Response::HTTP_SEE_OTHER);
@@ -71,7 +64,8 @@ final class XmuProfileController extends AbstractController
             if (!$this->isCsrfTokenValid('xmu_image_' . $id, $request->request->get('_token'))) {
                 throw $this->createAccessDeniedException();
             }
-            if ($request->request->get('remove') === '1') {
+            $remove = $request->request->get('remove') === '1';
+            if ($remove) {
                 $db->delete('xmu_team_image', ['teamid' => $id]);
             } else {
                 $upload = $request->files->get('image');
@@ -88,17 +82,15 @@ final class XmuProfileController extends AbstractController
                     [$id, $png], [ParameterType::INTEGER, ParameterType::BINARY]
                 );
             }
-            return $request->isXmlHttpRequest()
-                ? new Response(null, Response::HTTP_NO_CONTENT)
-                : $this->redirectToRoute('xmu_profile', [], Response::HTTP_SEE_OTHER);
+            return $this->saved($request, $remove ? '已恢复默认榜单图片。' : '榜单图片已保存。');
         }
 
         $personal = $state['category'] === 'xmu-solo' ? $db->fetchAssociative(
-            'SELECT student_number, college, full_name, gender FROM xmu_person WHERE userid = ?', [$state['userId']]
+            'SELECT student_number, grade, college, full_name, gender FROM xmu_person WHERE userid = ?', [$state['userId']]
         ) : null;
         $view = $request->isXmlHttpRequest() ? 'xmu/profile_modal.html.twig' : 'xmu/profile.html.twig';
         return $this->render($view, [
-            'team' => $team, 'state' => $state, 'personal' => $personal, 'genders' => self::GENDERS,
+            'team' => $team, 'state' => $state, 'personal' => $personal, 'genders' => XmuPersonalData::GENDERS,
             'canEditImage' => true,
             'maxImageBytes' => XmuTeamImage::MAX_BYTES,
         ])->setPrivate()->setCache(['no_store' => true]);

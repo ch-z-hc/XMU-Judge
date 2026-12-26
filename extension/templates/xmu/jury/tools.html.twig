@@ -1,0 +1,64 @@
+{% extends 'jury/base.html.twig' %}
+
+{% block title %}运维工具{% endblock %}
+
+{% block content %}
+{% set admin = is_granted('ROLE_ADMIN') %}
+<h1 class="visually-hidden">运维工具</h1>
+
+<div class="xjury-tools-grid">
+  <section>
+    <h2>评测与语言</h2>
+    <ul>
+      <li><a href="{{ path('jury_judgehosts') }}">评测机</a></li>
+      <li><a href="{{ path('jury_internal_errors') }}">评测错误</a></li>
+      <li><a href="{{ path('jury_rejudgings') }}">重判记录</a></li>
+      <li><a href="{{ path('jury_languages') }}">编程语言</a></li>
+      <li><a href="{{ path('jury_executables') }}">评测脚本</a></li>
+      <li><a href="{{ path('jury_versions') }}">编译环境</a></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>赛务与数据</h2>
+    <ul>
+      {% if admin %}
+        <li><a href="{{ path('jury_import_export') }}">导入与导出</a></li>
+      {% endif %}
+      <li><a href="{{ path('jury_contests') }}">完整比赛表</a></li>
+      <li><a href="{{ path('jury_problems') }}">题目管理</a></li>
+      <li><a href="{{ path('jury_problemset') }}">预览题面</a></li>
+      <li><a href="{{ path('jury_judging_verifier') }}">核对试判</a></li>
+      <li><a href="{{ path('analysis_index') }}">比赛统计</a></li>
+      <li><a href="{{ path('jury_team_categories') }}">参赛分组</a></li>
+      {% if admin %}
+        <li><a href="{{ path('jury_balloons') }}">气球发放</a></li>
+        <li><a href="{{ path('jury_generate_passwords') }}">参赛密码</a></li>
+      {% endif %}
+      {% if have_printing %}
+        <li><a href="{{ path('jury_print') }}">打印</a></li>
+      {% endif %}
+    </ul>
+  </section>
+
+  {% if admin %}
+    <section>
+      <h2>系统维护</h2>
+      <ul>
+        <li><a href="{{ path('jury_config') }}">系统设置</a></li>
+        <li><a href="{{ path('jury_config_check') }}">检查配置</a></li>
+        <li><a href="{{ path('jury_queue_tasks') }}">后台任务</a></li>
+        <li><a href="{{ path('jury_refresh_cache') }}">刷新缓存</a></li>
+        <li><a href="{{ path('jury_auditlog') }}">操作日志</a></li>
+        {% if show_shadow_differences %}
+          <li><a href="{{ path('jury_shadow_differences') }}">影子评测差异</a></li>
+          <li><a href="{{ path('jury_external_contest') }}">外部比赛</a></li>
+        {% endif %}
+        {% if adminer_enabled|default(false) %}
+          <li><a href="{{ path('jury_adminer', {username: '', db: 'domjudge'}) }}">数据库管理</a></li>
+        {% endif %}
+      </ul>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

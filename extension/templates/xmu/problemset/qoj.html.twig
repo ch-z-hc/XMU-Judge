@@ -12,15 +12,9 @@
   <div class="padding">
     <header class="xmu-page-heading">
       <h1 class="ui small header">从 QOJ 导入</h1>
-      <a class="qoj-back" href="{{ path('xmu_problemset') }}">
-        <i class="angle left icon" aria-hidden="true"></i>返回题库
-      </a>
+      <a class="ui small button" href="{{ path('xmu_problemset') }}">返回题库</a>
     </header>
-    {% for label, messages in app.flashes %}
-      {% for msg in messages %}
-        <div class="ui {{ label == 'success' ? 'positive' : 'error' }} message" role="status">{{ msg }}</div>
-      {% endfor %}
-    {% endfor %}
+    {% include 'xmu/partials/flashes.html.twig' %}
     <dialog id="qoj-window" aria-labelledby="qoj-window-title" data-url="{{ path('xmu_qoj_session') }}" data-token="{{ csrf_token('qoj-window') }}">
       <div class="qoj-browser-tools">
         <h2 class="ui small header" id="qoj-window-title">QOJ 登录</h2>
@@ -28,7 +22,7 @@
         <button type="button" class="ui small basic button" data-window-cancel>取消</button>
         <button type="button" class="ui small primary button" data-window-finish disabled>完成</button>
       </div>
-      <div id="qoj-desktop" aria-label="QOJ 登录窗口"></div>
+      <div id="qoj-desktop" role="group" aria-label="QOJ 登录窗口"></div>
     </dialog>
     <form class="ui form" id="qoj-add" method="post" enctype="multipart/form-data" action="{{ path('xmu_problemset_qoj') }}">
       <input type="hidden" name="_token" value="{{ csrf_token('qoj') }}">

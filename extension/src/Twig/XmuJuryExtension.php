@@ -49,6 +49,8 @@ final class XmuJuryExtension extends AbstractExtension
                 '计分设置已更改，可能需要重新计算榜单。',
             'After changing specific judging related settings, you might need to rejudge affected submissions.' =>
                 '评测设置已更改，可能需要重判受影响的提交。',
+            'No contest selected', 'No current contest selected, please select one first.' => '请先选择比赛。',
+            'No current contest selected, please create one first.' => '请先创建比赛。',
             'No external contest present yet, please configure one first' => '请先配置外部比赛。',
             'Shadow differences only supported when shadow_mode is true' => '开启影子评测后可查看差异。',
             'You cannot edit a locked contest.' => '比赛已锁定，无法编辑。',

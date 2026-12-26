@@ -14,7 +14,10 @@ final class XmuPublicAccessMap implements AccessMapInterface
 
     public function getPatterns(Request $request): array
     {
-        // 仅允许原本就在 /public 下的路由匿名访问，不能按 /team 等新前缀放行。
+        if ($request->attributes->get('_xmu_login_required') === true) {
+            return [[AuthenticatedVoter::IS_AUTHENTICATED_FULLY], null];
+        }
+        // 只放行明确标记的页面，保留其他路由原有的角色要求。
         if ($request->attributes->get('_xmu_public') === true) {
             return [[AuthenticatedVoter::PUBLIC_ACCESS], null];
         }

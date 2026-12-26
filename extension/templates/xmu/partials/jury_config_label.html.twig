@@ -32,12 +32,25 @@
     show_compile:{0:'不显示', 1:'仅编译出错时显示', 2:'始终显示'},
     show_teams_on_scoreboard:{0:'始终显示', 1:'登录后', 2:'首次提交后'},
     auth_methods:{ipaddress:'IP 地址', xheaders:'HTTP 请求头'},
+    'entity-type':{
+      contests:'比赛', 'judgement-types':'评测结果类型', languages:'编程语言', problems:'题目',
+      groups:'参赛分组', organizations:'学校与机构', teams:'队伍', state:'比赛状态',
+      submissions:'提交', judgements:'评测', runs:'测试点运行记录', clarifications:'答疑',
+      awards:'奖项', scoreboard:'榜单', 'event-feed':'事件流', accounts:'账号'
+    },
+    warning_type:{
+      'unsupported-action':'不支持的操作', 'data-mismatch':'数据不一致',
+      'dependency-missing':'缺少依赖项', 'entity-not-found':'本地未找到该实体',
+      'entity-should-not-exist':'本地不应存在该实体', 'submission-error':'提交出错'
+    },
     event_feed_format:{'2020-03':'2020-03 旧版', '2022-07':'2022-07 新版'},
     check_new_version:{incremental:'仅补丁版本', major:'主要和次要版本', none:'不提醒'}
   } -%}
   {%- set verdicts = {'memory-limit':'内存超限', 'output-limit':'输出超限', 'run-error':'运行错误',
     timelimit:'运行超时', 'wrong-answer':'答案错误', 'no-output':'无输出', correct:'通过',
-    'compiler-error':'编译错误', 'presentation-error':'格式错误', 'too-late':'逾时提交'} -%}
+    'compiler-error':'编译错误', 'presentation-error':'格式错误', 'too-late':'逾时提交',
+    queued:'排队中', judging:'评测中', pending:'等待评测', aborted:'已中止',
+    'import-error':'导入错误', 'internal-error':'系统错误'} -%}
   {%- if key in ['results_prio', 'results_remap'] -%}
     {{- verdicts[value] ?? label -}}
   {%- elseif key in ['default_run', 'default_compare', 'default_full_debug'] -%}

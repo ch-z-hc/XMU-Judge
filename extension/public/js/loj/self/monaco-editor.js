@@ -5,17 +5,11 @@ require.config({
   }
 });
 
-window.onEditorLoaded = function (fn) {
-  if (window.editorLoaded) {
-    fn();
-  } else {
-    if (!window.editorLoadedHandles) window.editorLoadedHandles = [];
-    window.editorLoadedHandles.push(fn);
-  }
-};
+window.onEditorLoaded = function (resolve, reject) {
+  require(['vs/editor/editor.main'], loadLanguages, reject);
 
-require(['vs/editor/editor.main'], function () {
-  require(['tokenizer/monaco-tokenizer',
+  function loadLanguages() {
+    const modules = ['tokenizer/monaco-tokenizer',
            'tokenizer/definitions/c_cpp',
            'tokenizer/definitions/csharp',
            'tokenizer/definitions/haskell',
@@ -23,16 +17,15 @@ require(['vs/editor/editor.main'], function () {
            'tokenizer/definitions/javascript',
            'tokenizer/definitions/pascal',
            'tokenizer/definitions/python',
-           'tokenizer/definitions/ruby'],
-    function(MonacoAceTokenizer,
-             c_cppDefinition,
-             CSharpDefinition,
-             HaskellDefinition,
-             JavaDefinition,
-             JavaScriptDefinition,
-             PascalDefinition,
-             PythonDefinition,
-             RubyDefinition) {
+           'tokenizer/definitions/ruby'];
+    // 重试会重置 AMD 加载器，先等本轮其余脚本执行完，避免旧模块注册进新加载器。
+    const pending = modules.map(name => new Promise((ok, fail) => require([name], ok, fail)));
+    Promise.allSettled(pending).then(results => {
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      const [MonacoAceTokenizer, c_cppDefinition, CSharpDefinition, HaskellDefinition,
+             JavaDefinition, JavaScriptDefinition, PascalDefinition, PythonDefinition,
+             RubyDefinition] = results.map(result => result.value);
       var overrideLangauges = [
         'cpp',
         'c',
@@ -607,8 +600,8 @@ require(['vs/editor/editor.main'], function () {
             renderFinalNewline: true,
             scrollbar: {
               useShadows: false,
-              verticalScrollbarSize: 0,
-              vertical: 'hidden'
+              vertical: 'auto',
+              verticalScrollbarSize: 10
             },
             overviewRulerBorder: false,
             hideCursorInOverviewRuler: true,
@@ -667,11 +660,8 @@ require(['vs/editor/editor.main'], function () {
           return editor;
         };
 
-        window.editorLoaded = true;
-        for (var i in window.editorLoadedHandles) {
-          window.editorLoadedHandles[i]();
-        }
-      });
-    }
-  );
-});
+        resolve();
+      }).fail(reject);
+    }).catch(reject);
+  }
+};

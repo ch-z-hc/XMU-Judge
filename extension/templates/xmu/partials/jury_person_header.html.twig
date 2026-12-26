@@ -1,22 +1,36 @@
 {% set params = {team:{teamId:id}, user:{userId:id}, language:{langId:id}}[kind] %}
-{% if kind != 'language' %}
-  <div class="xjury-crumb"><a href="{{ path('jury_users') }}">← 人员管理</a></div>
-{% endif %}
+<div class="xjury-crumb">
+  <a href="{{ path(kind == 'language' ? 'jury_languages' : 'jury_users') }}">← {{ kind == 'language' ? '编程语言' : '人员管理' }}</a>
+</div>
 <header class="xjury-person-header">
   <h1>{% if kind != 'language' %}<small class="xjury-kind">{{ kind == 'team' ? '参赛者' : '登录账号' }} #{{ id }}</small> {% endif %}{{ name }}</h1>
   <div class="button-row">
     {% if is_granted('ROLE_ADMIN') %}
       {{ button(path('jury_' ~ kind ~ '_edit', params), '编辑', 'primary', 'edit') }}
     {% endif %}
-    {% if kind == 'language' and is_granted('ROLE_ADMIN') %}
-      {{ button(path('jury_language_request_remaining', params), '评测剩余测试点', 'secondary', 'gavel') }}
-    {% endif %}
-    {% if kind == 'team' %}
-      {{ button(path('jury_clarification_new', {teamto:id}), '发送消息', 'secondary', 'envelope') }}
-    {% endif %}
-    {% include 'jury/partials/rejudge_form.html.twig' with {table:kind, buttonClass:'btn-secondary'} %}
-    {% if is_granted('ROLE_ADMIN') %}
-      {{ button(path('jury_' ~ kind ~ '_delete', params), '删除', 'outline-danger', 'trash-alt', true) }}
+    {% if kind != 'team' and not is_granted('ROLE_ADMIN') %}
+      <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#rejudge-modal">重判提交</button>
+    {% else %}
+      <details class="ui dropdown xmu-action-menu xjury-inline-menu">
+        <summary class="btn btn-outline-secondary">
+          <span>更多</span>
+          <i class="dropdown icon" aria-hidden="true"></i>
+        </summary>
+        <div class="menu">
+          {% if kind == 'team' %}
+            <a class="item" href="{{ path('jury_clarification_new', {teamto:id}) }}">发送消息</a>
+          {% endif %}
+          <button type="button" class="item" data-bs-toggle="modal" data-bs-target="#rejudge-modal">重判提交</button>
+          {% if is_granted('ROLE_ADMIN') %}
+            {% if kind == 'language' %}
+              <a class="item" href="{{ path('jury_language_request_remaining', params) }}">评测剩余测试点</a>
+            {% endif %}
+            <div class="divider"></div>
+            <a class="item xjury-danger-item" href="{{ path('jury_' ~ kind ~ '_delete', params) }}" data-ajax-modal>删除</a>
+          {% endif %}
+        </div>
+      </details>
     {% endif %}
   </div>
 </header>
+{% include 'jury/partials/rejudge_form.html.twig' with {table:kind, hideButton:true} %}

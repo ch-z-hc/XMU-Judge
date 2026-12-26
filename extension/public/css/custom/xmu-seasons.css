@@ -24,7 +24,7 @@
 .xmu-season-summary [data-medal="银牌"] { background: #9cabbc; }
 .xmu-season-summary [data-medal="铜牌"] { background: #bb7e53; }
 .xmu-season-summary tbody tr:hover { background: #f7f9fb; }
-.xmu-season-summary a, .xmu-seasons .season-back {
+.xmu-season-summary a {
     display: inline-flex;
     align-items: center;
     padding-block: .65rem;
@@ -32,8 +32,8 @@
     white-space: nowrap;
 }
 .xmu-seasons .season-back i.icon { width: auto; height: auto; margin: 0 .2em 0 0; line-height: 1; }
-.xmu-season-summary a:hover, .xmu-seasons .season-back:hover { text-decoration: underline; }
-.xmu-season-summary a:focus-visible, .xmu-seasons .season-back:focus-visible {
+.xmu-season-summary a:hover { text-decoration: underline; }
+.xmu-season-summary a:focus-visible {
     outline: 2px solid #2185d0;
     outline-offset: 2px;
     border-radius: 2px;
@@ -111,9 +111,19 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
 .xmu-seasons tbody th { font-weight: normal; }
 .xmu-seasons .season-site { position: sticky; left: 0; z-index: 1; border-left: var(--season-line); }
 .xmu-seasons thead .season-site { z-index: 3; }
-.xmu-seasons .season-site a { font-weight: 600; color: #235884; }
-.xmu-seasons .season-site a:hover { text-decoration: underline; }
-.xmu-seasons .season-site a:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; border-radius: 2px; }
+.xmu-seasons .season-site span { font-weight: 600; }
+.xmu-seasons .season-members a { color: #235884; }
+.xmu-seasons .season-members :is(a, strong) { display: inline-block; max-width: 100%; }
+.xmu-seasons .season-members a:hover { text-decoration: underline; }
+.xmu-seasons tbody tr { scroll-margin-top: 7rem; }
+.xmu-seasons tbody tr:target > :is(td, th):not([rowspan]) {
+    box-shadow: inset 0 2px #3979ab, inset 0 -2px #3979ab;
+    background-image: linear-gradient(#fff5, #fff5);
+}
+.xmu-season-awards li { overflow-wrap: anywhere; }
+.xmu-season-awards li + li { margin-top: .4rem; }
+.xmu-season-awards a { margin-right: .4rem; }
+.xmu-seasons tbody a:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; border-radius: 2px; }
 .xmu-seasons .season-site time,
 .xmu-seasons .season-team small { display: block; color: #53606d; font-size: .88em; }
 .xmu-seasons .season-team, .xmu-seasons .season-members {

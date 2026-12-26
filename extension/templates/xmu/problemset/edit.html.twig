@@ -1,5 +1,6 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}{% if isNew %}新建题目{% else %}编辑题目 #{{ problem.probid }}{% endif %}{% endblock %}
+{% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -8,17 +9,11 @@
 {% block content %}
 <main class="ui main container">
   <div class="padding">
-    {% for label, messages in app.flashes %}
-      {% for msg in messages %}
-        <div class="ui {{ label == 'success' ? 'positive' : 'error' }} message" style="margin-bottom: 1rem;">
-          {{ msg }}
-        </div>
-      {% endfor %}
-    {% endfor %}
-
+    {% include 'xmu/partials/flashes.html.twig' %}
+    <h1 class="visually-hidden">{{ block('title') }}</h1>
     {% if not isNew and statementLint|default([]) is not empty %}
       <div class="ui warning message xmu-statement-lint" role="status" style="margin-bottom: 1rem;">
-        <div class="header">当前题面规范检查未通过</div>
+        <div class="header">题面规范检查未通过</div>
         <ul class="list">
           {% for issue in statementLint %}
             <li>{{ issue }}</li>
@@ -36,7 +31,7 @@
           data-preview-token="{{ csrf_token('problemset-preview') }}"
           data-lib="{{ asset('js/loj/')|split('?')|first }}"
           data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
-          data-editor="{{ asset('js/loj/self/monaco-editor.js') }}">
+          data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=2">
       <input type="hidden" name="_token" value="{{ csrf_token(csrfIntent) }}">
       {% if isNew %}
         <input type="hidden" name="create_mode" value="online">
@@ -70,14 +65,14 @@
 
       <div class="ui bottom attached tab segment" role="tabpanel" id="preview" aria-labelledby="preview_tab" data-xmu-panel="preview" hidden>
         <div id="pv-lint" class="ui message xmu-statement-lint" role="status" hidden></div>
-        <h1 class="ui medium center aligned header" id="pv-title" hidden></h1>
+        <div class="ui medium center aligned header" id="pv-title" hidden></div>
         <div class="ui placeholder segment" id="pv-empty" hidden>
           <div class="ui icon header"><i class="file outline icon" aria-hidden="true"></i>暂无题面内容</div>
         </div>
         {% for key, caption in parts %}
           <section hidden>
             <h2 class="ui small header">{{ caption }}</h2>
-            <div class="font-content xmu-statement-body" data-preview="{{ key }}" role="status"></div>
+            <div class="font-content xmu-statement-body" data-preview="{{ key }}"></div>
           </section>
         {% endfor %}
       </div>

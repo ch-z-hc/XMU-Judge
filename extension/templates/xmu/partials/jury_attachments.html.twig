@@ -1,6 +1,6 @@
 {% set editable = is_granted('ROLE_ADMIN') and not lockedProblem %}
 <section class="xjury-attachments" aria-labelledby="attachment-title">
-  <h3 id="attachment-title">附件</h3>
+  <h2 id="attachment-title">附件</h2>
   {% if problem.attachments|length %}
     <ul class="list-unstyled">
       {% for attachment in problem.attachments %}

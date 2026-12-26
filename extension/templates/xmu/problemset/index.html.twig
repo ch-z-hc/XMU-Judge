@@ -1,5 +1,6 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}题库{% endblock %}
+{% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -9,6 +10,8 @@
 {% set pageParams = {q: searchQuery != '' ? searchQuery : null, mine: mineOnly ? 1 : null}|filter(v => v is not null) %}
 <main class="ui main container xmu-problemset-page" data-page="{{ page }}" data-page-size="{{ pageSize }}" data-base-url="{{ path('xmu_problemset') }}">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
+    <h1 class="visually-hidden">{{ block('title') }}</h1>
     <div class="xmu-problem-tools">
       {% if totalCount %}
         {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目', value: searchQuery} only %}
@@ -24,8 +27,8 @@
           <details class="ui dropdown xmu-action-menu">
             <summary class="ui labeled icon mini button"><i class="plus icon" aria-hidden="true"></i> 添加题目</summary>
             <div class="menu">
-              <a class="item" href="{{ path('xmu_problemset_new') }}"><i class="file icon"></i> 新建题目</a>
-              <a class="item" href="{{ path('xmu_problemset_new', {mode: 'zip'}) }}"><i class="upload icon"></i> 导入题目</a>
+              <a class="item" href="{{ path('xmu_problemset_new') }}"><i class="file icon" aria-hidden="true"></i> 新建题目</a>
+              <a class="item" href="{{ path('xmu_problemset_new', {mode: 'zip'}) }}"><i class="upload icon" aria-hidden="true"></i> 导入题目</a>
               <a class="item" href="{{ path('xmu_problemset_qoj') }}"><i class="download icon" aria-hidden="true"></i> 从 QOJ 导入</a>
             </div>
           </details>
@@ -51,11 +54,11 @@
               {% if showStatus %}
                 <td>
                   {% if p.userStatus == 'ac' %}
-                    <span class="status accepted" role="img" title="已通过" aria-label="已通过"><i class="checkmark icon"></i></span>
+                    <span class="status accepted" role="img" title="已通过" aria-label="已通过"><i class="checkmark icon" aria-hidden="true"></i></span>
                   {% elseif p.userStatus == 'pending' %}
-                    <span class="status waiting" role="img" title="待评测" aria-label="待评测"><i class="hourglass half icon"></i></span>
+                    <span class="status waiting" role="img" title="待评测" aria-label="待评测"><i class="hourglass half icon" aria-hidden="true"></i></span>
                   {% elseif p.userStatus == 'tried' %}
-                    <span class="status wrong_answer" role="img" title="未通过" aria-label="未通过"><i class="remove icon"></i></span>
+                    <span class="status wrong_answer" role="img" title="未通过" aria-label="未通过"><i class="remove icon" aria-hidden="true"></i></span>
                   {% endif %}
                 </td>
               {% endif %}
@@ -104,6 +107,9 @@
           <i class="list icon" aria-hidden="true"></i>
           暂无题目
         </div>
+        {% if canAdd %}
+          <a class="ui small primary button" href="{{ path('xmu_problemset_new') }}">新建题目</a>
+        {% endif %}
       </div>
     {% endif %}
 

@@ -65,7 +65,7 @@
     color: #1d3550;
 }
 .xmu-guide .guide-tabs > button[aria-selected="true"] {
-    color: #1678c2;
+    color: #156da8;
     border-bottom-color: #2185d0;
     font-weight: 600;
 }
@@ -94,7 +94,7 @@
     line-height: 1;
 }
 .xmu-guide .guide-copy:hover {
-    color: #1678c2;
+    color: #156da8;
     background: #eaf1f8;
 }
 .xmu-guide .guide-copy.is-copied {

@@ -21,18 +21,19 @@
 
 <main class="ui main container xmu-registration xmu-compact" id="loginform">
   <div class="padding">
-    {% include 'partials/messages.html.twig' %}
+    {% include 'xmu/partials/flashes.html.twig' %}
 
     {% if app.user is not null %}
       <div class="ui positive message">
-        当前已登录账号：<strong>{{ app.user.username }}</strong>，可通过下方表单切换登录。
+        已登录 <strong>{{ app.user.username }}</strong>
       </div>
     {% endif %}
 
     {% if hasaltmethods %}
+      <h1 class="visually-hidden">登录</h1>
       <div class="ui segment">
         {% if "xheaders" in allowed_authmethods and auth_xheaders_present %}
-          <h4 class="ui header">系统账号登录</h4>
+          <h2 class="ui small header">系统账号登录</h2>
           <form class="ui form" action="{{ path('login') }}" method="post">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
             <input type="hidden" name="_username" value="__INVALID__">
@@ -43,7 +44,7 @@
         {% endif %}
 
         {% if "ipaddress" in allowed_authmethods and auth_ipaddress_users|length > 0 %}
-          <h4 class="ui header">通过 IP 地址登录</h4>
+          <h2 class="ui small header">通过 IP 地址登录</h2>
           <form class="ui form" action="{{ path('login') }}" method="post">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
             <input type="hidden" name="loginmethod" value="ipaddress">
@@ -60,16 +61,15 @@
     <form class="ui form regularLoginform{% if not showregular %} d-none{% endif %}" action="{{ path('login') }}" method="post">
       {% set target = app.request.attributes.get('xmu_login_target') %}
       <div class="ui segment">
-        <h1 class="ui small dividing header">登录</h1>
-        {% include 'xmu/security/credentials.html.twig' with {forTeam: false} %}
+        {% if hasaltmethods %}
+          <h2 class="ui small dividing header">账号密码登录</h2>
+        {% else %}
+          <h1 class="ui small dividing header">登录</h1>
+        {% endif %}
+        {% include 'xmu/security/credentials.html.twig' with {forTeam: target == path('xmu_register_team')} %}
       </div>
     </form>
     <p class="registration-return"><a class="xmu-forgot" href="{{ path('xmu_password_reset') }}">忘记密码</a></p>
-    {% if allow_registration %}
-      <div class="ui message">
-        <a href="{{ path('register') }}">注册账号</a>
-      </div>
-    {% endif %}
   </div>
 </main>
 

@@ -4,10 +4,12 @@
 {% block container_classes %} xjury-page xjury-medium{% endblock %}
 
 {% block content %}
+  {% form_theme contest_import_form 'xmu/partials/jury_form_theme.html.twig' %}
   {% form_theme contest_export_form 'xmu/partials/jury_form_theme.html.twig' %}
   {% form_theme problems_import_form 'xmu/partials/jury_form_theme.html.twig' %}
   {% form_theme tsv_form 'xmu/partials/jury_form_theme.html.twig' %}
   {% form_theme json_form 'xmu/partials/jury_form_theme.html.twig' %}
+  {% form_theme icpccms_form 'xmu/partials/jury_form_theme.html.twig' %}
   {% form_theme export_results_form 'xmu/partials/jury_form_theme.html.twig' %}
   <h1 class="visually-hidden">导入与导出</h1>
   <div class="xjury-transfer">
@@ -108,7 +110,7 @@
         {% endif %}
         <a href="{{ path('jury_html_export_clarifications') }}" target="_blank" rel="noopener">查看答疑记录（HTML）</a>
       {% else %}
-        <p class="form-text">当前未选择比赛，请先到<a href="{{ path('jury_contests') }}">比赛</a>选择场次。</p>
+        <p class="form-text">{{ current_contests ? '请先在上方的评委栏选择比赛。' : '当前没有开放的比赛。' }}</p>
       {% endif %}
     </details>
   </div>

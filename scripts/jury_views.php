@@ -18,9 +18,9 @@ $views['partials/language_form'] = [
     $section('partials/language_form', '<div class="row">', '<script>') =>
         "{% include 'xmu/partials/jury_language_fields.html.twig' %}\n",
     '<button type="button" class="btn btn-secondary"><i class="fas fa-plus"></i></button>' =>
-        '<button type="button" class="btn btn-link p-0"><i class="fas fa-plus"></i> 添加扩展名</button>',
+        '<button type="button" class="btn btn-link p-0"><i class="fas fa-plus" aria-hidden="true"></i> 添加扩展名</button>',
     'class="btn btn-danger"><i class="fas fa-trash">' =>
-        'class="btn btn-outline-secondary" aria-label="移除扩展名"><i class="fas fa-trash-alt">',
+        'class="btn btn-outline-secondary" aria-label="移除扩展名"><i class="fas fa-trash-alt" aria-hidden="true">',
     '$inputGroup.append($formControl);' => '$inputGroup.append($formControl.attr("aria-label", "文件扩展名"));',
     'addDeleteLink($newForm);' => 'addDeleteLink($newForm); $newForm.find("input").trigger("focus");',
     '$extensionDiv.remove();' => '$extensionDiv.remove(); $addExtensionButton.trigger("focus");',
@@ -31,8 +31,8 @@ $views['rejudging_form'] = [
                 data.push({name: 'refresh_form', value: 'true'});
 
 TWIG,
-    '$newProblems.select2();' => '$newProblems.filter("select").select2();',
-    '$newTeams.select2();' => '$newTeams.filter("select").select2();',
+    '$newProblems.select2();' => '$newProblems.filter("select").select2().trigger("xmu:picker-ready");',
+    '$newTeams.select2();' => '$newTeams.filter("select").select2().trigger("xmu:picker-ready");',
     $section('rejudging_form', '    <div class="row">', '{% endblock %}') =>
         "    {% include 'xmu/partials/jury_rejudging_fields.html.twig' %}\n",
 ];
@@ -47,7 +47,8 @@ TWIG,
 ];
 $views['executable'] = [
     "{{ form(uploadForm, { 'id': 'execUploadForm'}) }}" => <<<'TWIG'
-{{ form_start(uploadForm, {id:'execUploadForm'}) }}
+{% form_theme uploadForm 'xmu/partials/jury_form_theme.html.twig' %}
+                {{ form_start(uploadForm, {id:'execUploadForm', attr:{class:'xjury-form'}}) }}
                 {{ form_errors(uploadForm) }}
                 {{ form_row(uploadForm.archive, {label:'替换脚本的 ZIP 压缩包'}) }}
                 {{ form_row(uploadForm.upload, {label:'替换脚本', attr:{class:'btn-outline-danger'}}) }}
@@ -65,6 +66,7 @@ foreach (['rejudging' => 'false', 'shadow_differences' => 'true'] as $view => $s
 }
 
 $views['print'] = [
+    '<div class="container submitform">' => '<div class="submitform">',
     '{{ form(form) }}' => <<<'TWIG'
 {% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
         {{ form_start(form, {attr:{class:'xjury-form'}}) }}{{ form_errors(form) }}
@@ -75,6 +77,7 @@ TWIG,
 ];
 
 $views['print_result'] = [
+    '<div class="container">' => '<div>',
     'File has been printed' => '打印完成',
     'Error while printing. Contact staff.' => '打印失败，请联系管理员。',
 ];
@@ -87,11 +90,18 @@ $views['external_contest_manage'] = [
     '{{ form_row(form.username) }}' => '{{ form_row(form.username, {label:\'用户名\'}) }}',
     '{{ form_label(form.password) }}' => '{{ form_label(form.password, \'密码\') }}',
     '{{ form_widget(form.password) }}' => '{{ form_widget(form.password, {type:\'password\'}) }}',
+    '<i class="fa fa-eye"></i>' => '<i class="fa fa-eye" aria-hidden="true"></i>',
     'id="show-hide-password-button"' => 'id="show-hide-password-button" aria-label="显示或隐藏密码"',
     '{{ form_row(form.save) }}' => '{{ form_row(form.save, {label:\'保存更改\'}) }}',
 ];
 
 $views['executable'] += [
+    '{% block content %}' => <<<'TWIG'
+{% block content %}
+    <div class="xjury-crumb"><a href="{{ path('jury_executables') }}">← 评测脚本</a></div>
+TWIG,
+    '<a class="btn btn-secondary btn-sm"' . "\n                               data-ajax-modal" =>
+        '<a class="btn btn-outline-danger btn-sm" data-ajax-modal',
     '\'Download ZIP\'' => '\'下载 ZIP\'',
     '\'Delete\', \'danger\'' => '\'删除\', \'outline-danger\'',
     '<th>Description</th>' => '<th>说明</th>',
@@ -107,18 +117,25 @@ $views['executable'] += [
     'We exclude these files from editing since we could not detect their encoding (e.g. they are binary files):' =>
         '以下文件的编码无法识别，不能在线编辑。',
     'No files in this executable.' => '脚本中没有文件。',
-    'Download file' => '下载文件',
-    'Delete file' => '删除文件',
+    '<i class="fas fa-download"></i> Download file' => '<i class="fas fa-download" aria-hidden="true"></i> 下载文件',
+    '<i class="fas fa-trash"></i> Delete file' => '<i class="fas fa-trash" aria-hidden="true"></i> 删除文件',
     '<i>or</i>' => '',
     '<sub>x-bit</sub>' => '<small>可执行</small>',
 ];
 
 $views['balloons'] = [
+    '{{ category.name }}' => '{{ category|xmu_category_label }}',
     '<label for="category-filter">' => '{% if filteredCategories|length + availableCategories|length > 1 %}<label for="category-filter">',
     "</select>\n                    </div>" => "</select>{% endif %}\n                    </div>",
 ];
 $views['partials/balloon_list'] = [
-    'mark balloon as done' => '标为已发放',
+    'title="mark balloon as done"' => 'title="标为已发放" aria-label="标记气球 #{{ balloon.data.balloonid }} 已发放"',
+    '<i class="fas fa-running">' => '<i class="fas fa-running" aria-hidden="true">',
+    '<i class="far fa-check-circle"></i>' => '<i class="far fa-check-circle" aria-hidden="true"></i><span class="visually-hidden">已发放</span>',
+    '<i class="far fa-hourglass"></i>' => '<i class="far fa-hourglass" aria-hidden="true"></i><span class="visually-hidden">待发放</span>',
+    '<td>{{ balloon.data.balloonid }}' => '</td><td>{{ balloon.data.balloonid }}',
+    '{{ balloon.data.category }}' => '{{ balloon.data.team.category|xmu_category_label }}',
+    "</td>\n                {%- endif -%}" => '{%- endif -%}</td>',
 ];
 
 $views['auditlog'] = [
@@ -196,12 +213,27 @@ TWIG,
     '<th>Affected {{ internalError.disabled.kind }}</th>' => '<th>{{ kind }}</th>',
     'class="btn btn-danger"' => 'class="btn btn-outline-danger"',
     'class="btn btn-success"' => 'class="btn btn-primary"',
-    'Ignore error' => '忽略错误',
-    'Mark as resolved and re-enable {{ internalError.disabled.kind }}' => '标为已解决并重新启用{{ kind }}',
+    '<i class="fas fa-times"></i> Ignore error' => '<i class="fas fa-times" aria-hidden="true"></i> 忽略错误',
+    '<i class="fas fa-check"></i> Mark as resolved and re-enable {{ internalError.disabled.kind }}' =>
+        '<i class="fas fa-check" aria-hidden="true"></i> 标为已解决并重新启用{{ kind }}',
     '<table class="table table-sm table-striped">' => '<table class="table xjury-attributes">',
 ];
 
+$views['internal_error_resolve'] = [
+    'Resolving internal error. This might take a while...' => '正在处理评测错误，请稍候…',
+];
+
+$views['rejudging_add'] = [
+    'Creating rejudging. This might take a while...' => '正在创建重判任务，请稍候…',
+];
+
+$views['error'] = [
+    "{{ error|default('Unknown error') }}" => "{{ error|default('未知错误')|xmu_jury_notice }}",
+];
+
 $views['judge_tasks'] = [
+    '{{ judgeTaksPriority }}' => "{{ {low:'低', default:'默认', high:'高'}[judgeTaksPriority]|default(judgeTaksPriority) }}",
+    'macros.table(judgeTasksTable, tableFields, numActions, ' => 'macros.table(judgeTasksTable, tableFields, ',
     '<th>Submission</th>' => '<th>提交</th>',
     '<th>Judging</th>' => '<th>评测</th>',
     '<th>Priority</th>' => '<th>优先级</th>',
@@ -212,7 +244,7 @@ $views['check_judgings'] = [
     '\'Automatically verified (multiple outcomes)\'' => '\'已自动核对（多种预期结果）\'',
     '\'Check manually\'' => '\'待人工核对\'',
     'Verify all multiple outcome submissions:' => '核对有多种预期结果的提交',
-    '</i> Verify</button>' => '</i> 全部核对</button>',
+    '<i class="fas fa-check"></i> Verify</button>' => '<i class="fas fa-check" aria-hidden="true"></i> 全部核对</button>',
 ];
 
 $views['rejudging'] += [
@@ -249,7 +281,7 @@ $views['rejudging'] += [
 $views['partials/rejudging_buttons'] = [
     '\'Cancel rejudging\', \'danger\'' => '\'取消重判\', \'outline-danger\'',
     '\'Apply rejudging\', \'success\'' => '\'应用重判结果\', \'primary\'',
-    '</i> Repeat rejudging' => '</i> 再次重判',
+    '<i class="fas fa-sync"></i> Repeat rejudging' => '<i class="fas fa-sync" aria-hidden="true"></i> 再次重判',
     '>Repeat rejudging<' => '>再次重判<',
     'value="Repeat rejudging"' => 'value="确认重判"',
     'This will create a new rejudging with the same submissions as this rejudging.' => '将对同一批提交再次发起重判。',
@@ -275,12 +307,15 @@ $views['shadow_differences'] += [
 ];
 
 $views['partials/shadow_matrix'] = [
+    '<div class="mt-2">' => '<div class="mt-2 table-responsive">',
+    '{{ verdict }} (local)' => '{{ verdict }}（本地）',
+    '{{ externalVerdict }} (external)' => '{{ externalVerdict }}（外部）',
     'external vs. local verdicts' => '行表示外部结果，列表示本地结果',
 ];
 
 $views['base'] = [
-    'Keyboard shortcuts' => '键盘快捷键',
-    'display this help,' => '显示帮助，',
+    '<h1>Keyboard shortcuts</h1>' => '<h2>键盘快捷键</h2>',
+    'display this help, ' => '显示帮助，',
     'to exit' => '退出',
     'go to the next item, e.g. next submission' => '下一条',
     'go to the previous item, e.g. previous submission' => '上一条',
@@ -307,13 +342,24 @@ TWIG,
     'Judging is not ready yet!' => '评测尚未完成。',
     'Note that this is a multi-pass problem, and only data of the failing pass is presented.' =>
         '本题采用多轮评测，仅显示未通过的那一轮数据。',
-    ' (with 1 line of output)' => '（1 行输出）',
-    " (with ' ~ outputLines ~ ' lines of output)" => "（' ~ outputLines ~ ' 行输出）",
+    '<pre class="output_text">' => '<pre class="output_text" tabindex="0">',
+    '{{ maxRunTimes[judging.judgingId] }}s' => '{{ maxRunTimes[judging.judgingId] }} s',
+    '{{ externalJudgement.starttime | printtimediff(externalJudgement.endtime) }}s' =>
+        '{{ externalJudgement.starttime | printtimediff(externalJudgement.endtime) }} s',
+    ' style="padding: 0.1rem 0.5rem; font-size: 0.7em"><i class="fa-solid fa-gavel"></i> judge remaining' =>
+        '><i class="fa-solid fa-gavel" aria-hidden="true"></i> 评测剩余测试点',
+    "                                external\n" => "                                外部结果\n",
+    "(external:\n" => "（外部结果\n",
+    '-#})' . "\n                            {% endif %}" => '-#}）' . "\n                            {% endif %}",
+    'There was no interaction log.' => '无交互日志',
+    '<div class="card card-body output_text">{{ selectedJudging.compileMetadata }}</div>' =>
+        '<div class="card card-body output_text" tabindex="0">{{ selectedJudging.compileMetadata }}</div>',
     '<div class="mb-2">' . "\n            {# Display testcase results #}" =>
         '<div class="xjury-run-results table-responsive">',
     '{{ runsOutput[runIdx].metadata | printMetadata }}' =>
         '{% if runsOutput[runIdx].metadata is not null %}{{ runsOutput[runIdx].metadata | printMetadata }}',
     '{% if runsOutput[runIdx].metadata is not null %}' => '',
+    '<i class="fa-regular fa-copy"></i>' => '<i class="fa-regular fa-copy" aria-hidden="true"></i>',
     '<button type="button" class="btn btn-link" onclick="navigator.clipboard.writeText(' =>
         '<button type="button" class="btn btn-link" aria-label="复制测试点目录" onclick="navigator.clipboard.writeText(',
     "<div class=\"card\">\n        <div class=\"card-header\">\n            <h1 style=\"display: inline;\">" =>
@@ -333,8 +379,10 @@ TWIG,
     '(external: {{ externalJudgement.result | printValidJuryResult }})' => '（外部结果 {{ externalJudgement.result | printValidJuryResult }}）',
     ', on {{ judgehosts | printHosts }}' => '，评测机 {{ judgehosts | printHosts }}',
     '&nbsp;[aborted]' => '（已中止）',
-    '(resubmit of ' => '(原提交 ',
-    '(resubmitted as' => '(重新提交为',
+    '(resubmit of ' => '（原提交 ',
+    's{{ submission.originalSubmission.submitid }}</a>)' => 's{{ submission.originalSubmission.submitid }}</a>）',
+    '(resubmitted as' => '（重新提交为',
+    "{%- endfor -%}\n                    )" => "{%- endfor -%}\n                    ）",
     '<i class="fas fa-users" title="Team:"></i>' => '<span class="xjury-field-label">参赛者</span>',
     '<i class="fas fa-user" title="User:"></i>' => '<span class="xjury-field-label">账号</span>',
     '<i class="fas fa-trophy" title="Contest:"></i>' => '<span class="xjury-field-label">比赛</span>',
@@ -360,7 +408,9 @@ TWIG,
         '实际结果 {{ selectedJudging.result | printValidJuryResult }} 符合预期。',
     'This judging did not use the same {{ type}} version for all testcases.' => '各测试点使用的 {{ type }} 版本不一致。',
     'This may lead to unexpected results. Versions used:' => '版本差异可能影响评测结果。使用的版本如下。',
-    'External ID: {{- submission.externalid -}}' => '外部 ID {{ submission.externalid }}',
+    'External ID: {{- submission.externalid -}}' =>
+        '<span><span class="xjury-field-label">外部 ID</span><span>{{ submission.externalid }}</span></span>',
+    '(ID: {{- submission.externalid -}})' => '（ID {{ submission.externalid }}）',
     'View in external CCS' => '在外部系统查看',
     'This submission could not be imported into DOMjudge and thus will only show external data.' => '提交导入失败，仅显示外部数据。',
     'The error during import was:' => '导入错误',
@@ -371,8 +421,10 @@ TWIG,
     'by DOMjudge.' => '。',
     'Shadow difference verified' => '差异已核验',
     'Judging j{{ selectedJudging.judgingid }}' => '评测 j{{ selectedJudging.judgingid }}',
-    '(rejudging' => '(重判',
-    ', reason: {{ selectedJudging.rejudging.reason }}' => '，原因 {{ selectedJudging.rejudging.reason }}',
+    '(rejudging' => '（重判',
+    ', reason: {{ selectedJudging.rejudging.reason }})' => '，原因 {{ selectedJudging.rejudging.reason }}）',
+    'r{{ judging.rejudging.rejudgingid }} ({{ judging.rejudging.reason }})' =>
+        'r{{ judging.rejudging.rejudgingid }}（{{ judging.rejudging.reason }}）',
     '(Invalid)' => '（无效）',
     'External result:' => '外部结果',
     ', started at ' => '，开始于 ',
@@ -381,7 +433,8 @@ TWIG,
     '&nbsp;[still judging - busy {{ selectedJudging.starttime | printtimediff }}]' =>
         '，已评测 {{ selectedJudging.starttime | printtimediff }} 秒',
     ', not started yet' => '，尚未开始',
-    '(external judging started: ' => '(外部评测开始于 ',
+    '(external judging started: ' => '（外部评测开始于 ',
+    '                            )</span>' => '                            ）</span>',
     ', finished in ' => '，用时 ',
     '&nbsp;[still judging - busy {{ externalJudgement.starttime | printtimediff }}]' =>
         '，已评测 {{ externalJudgement.starttime | printtimediff }} 秒',
@@ -392,7 +445,7 @@ TWIG,
     'compilation output' => '编译输出',
     'There were no compiler errors or warnings.' => '没有编译错误或警告。',
     'previous s{{ lastSubmission.submitid }}' => '上次提交 s{{ lastSubmission.submitid }}',
-    '(verify comment: ' => '(核验备注 ',
+    "(verify comment: '{{ lastJudging.verifyComment }}')" => '（核验备注「{{ lastJudging.verifyComment }}」）',
     'Comment posted to iCAT.' => '已将备注发送至 iCAT。',
     'Run #{{ run.rank }}' => '测试点 #{{ run.rank }}',
     '(terminated)' => '（已终止）',
@@ -428,6 +481,19 @@ TWIG,
 ];
 
 $views['partials/submission_graph'] = [
+    '<span id="graphs" style="font-weight: bold;">' => '<span class="fw-bold">',
+    '            <div class="card" style="display: inline-block" id="externalruntime">' =>
+        '            <div>',
+    '<script>' => "<script>\n    {% import 'xmu/partials/jury_config_label.html.twig' as text %}",
+    'j{{ judging.judgingid }} ({{ judging.result }})' =>
+        'j{{ judging.judgingid }}（{{ text.choice(\'results_remap\', judging.result, judging.result)|e(\'js\') }}）',
+    'return "<b>Testcase " + obj.data.description + "</b><br><b>Runtime:</b> " + format(obj.data.value) + "s";' =>
+        'return "<b>测试点 " + obj.data.description + "</b><br><b>运行时间</b> " + format(obj.data.value) + " s";',
+    'max runtime:</b> " + format(obj.data.value) + "s"' => '最长运行时间</b> " + format(obj.data.value) + " s"',
+    "d3.format(',f')(d) + 's'" => "d3.format(',f')(d) + ' s'",
+    "d3.format(',.1f')(d) + 's'" => "d3.format(',.1f')(d) + ' s'",
+    'run.description(true)|default(run.rank)|escape("js")' => 'run.description(true)|default(run.rank)|e("html")|e("js")',
+    'run.description|default(run.rank)' => 'run.description|default(run.rank)|e("html")|e("js")',
     'testcase CPU times' => '各测试点 CPU 用时',
     'External Testcase CPU times' => '外部测试点 CPU 用时',
     'Max. CPU times' => '最长 CPU 用时',
@@ -441,13 +507,22 @@ $views['partials/submission_graph'] = [
     'key: "Runtime"' => 'key: "用时"',
 ];
 
+foreach (['selectedJudging', 'externalJudging'] as $judging) {
+    foreach (['maxRuntime', 'sumRuntime'] as $metric) {
+        $duration = "{{ $judging.$metric | number_format(3, '.', '') }}";
+        $views['partials/submission_graph'][$duration . 's'] = $duration . ' s';
+    }
+}
+
 $views['submission_source'] = [
-    '(resubmitted as' => '(重新提交为',
+    '(resubmitted as' => '（重新提交为',
     'Entry point' => '程序入口',
     'Go to diff to original submission' => '查看与原提交的差异',
     'Diff to original submission' => '与原提交的差异',
     'and diff to previous submission' => '与上次提交的差异',
-    '(resubmit of' => '(原提交',
+    '(resubmit of' => '（原提交',
+    's{{ submission.originalSubmission.submitid }}</a>)' => 's{{ submission.originalSubmission.submitid }}</a>）',
+    "{%- endfor -%}\n            )" => "{%- endfor -%}\n            ）",
 ];
 
 $views['partials/submission_diff'] = [
@@ -455,17 +530,23 @@ $views['partials/submission_diff'] = [
     'Files removed' => '删除文件',
     'Files changed' => '修改文件',
     'Files unchanged' => '未修改文件',
-    '</i> Download' => '</i> 下载',
-    '</i> Edit' => '</i> 编辑',
+    '<i class="fas fa-download"></i> Download' => '<i class="fas fa-download" aria-hidden="true"></i> 下载',
+    '<i class="fas fa-pencil-alt"></i> Edit' => '<i class="fas fa-pencil-alt" aria-hidden="true"></i> 编辑',
 ];
 
 $views['partials/verify_form'] = [
     'with comment "{{ judging.verifyComment }}"' => '，备注「{{ judging.verifyComment }}」',
     'by <code>{{ judging.juryMember }}</code>' => '（<code>{{ judging.juryMember }}</code>）',
     'post to iCAT' => '发送至 iCAT',
+    '<button class="btn btn-outline-secondary btn-sm" id="post-to-icat">' =>
+        '<button type="button" class="btn btn-outline-secondary btn-sm" id="post-to-icat">',
+    '<i class="fas fa-external-link-alt"></i>' => '<i class="fas fa-external-link-alt" aria-hidden="true"></i>',
 ];
 
 $views['partials/external_contest_info'] = [
+    "{{ externalContestSource.getReadableType }}\n                    at" =>
+        "{{ {'CCS API (URL)':'CCS 接口', 'Contest package (directory)':'比赛包目录'}[externalContestSource.getReadableType]|default(externalContestSource.getReadableType) }}",
+    '{{ status }}' => "{{ {OK:'正常', Critical:'超时'}[status]|default(status) }}",
     '<th>Source</th>' => '<th>数据来源</th>',
     '<th>Username</th>' => '<th>用户名</th>',
     '<th>Password</th>' => '<th>密码</th>',
@@ -492,7 +573,23 @@ $views['partials/external_contest_info'] = [
 ];
 
 $views['external_contest'] = [
-    '</i> Filter' => '</i> 筛选',
+    "'Edit', 'primary', 'edit'" => "'编辑', 'primary', 'edit'",
+    '<i class="fas fa-filter"></i> Filter' => '<i class="fas fa-filter" aria-hidden="true"></i> 筛选',
+    '{{ form(form) }}' => <<<'TWIG'
+{% form_theme form 'xmu/partials/jury_form_theme.html.twig' %}
+                {{ form_start(form) }}
+                {{ form_errors(form) }}
+                {{ form_row(form['entity-type'], {label:'实体类型'}) }}
+                {{ form_row(form.type, {label:'警告类型'}) }}
+                {{ form_row(form.clear, {label:'清空筛选'}) }}
+                {{ form_end(form) }}
+TWIG,
+    '#external_configuration_warnings_filter_clear' => '#{{ form.clear.vars.id }}',
+    'domjudge_external_configuration_filter' => 'domjudge_external_source_filter',
+];
+
+$views['partials/external_contest_warnings'] = [
+    'macros.table(warningTable, warningTableFields, 0, ' => 'macros.table(warningTable, warningTableFields, ',
 ];
 
 $views['partials/external_contest_warning_header'] = [

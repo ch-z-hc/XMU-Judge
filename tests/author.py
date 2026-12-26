@@ -2,6 +2,8 @@
 import argparse
 from datetime import date, timedelta
 from getpass import getpass
+from io import BytesIO
+from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -69,39 +71,66 @@ def check_problem_editor(page, root):
     page.reload()
     check_editor_focus(page)
     page.evaluate("""() => {
-        window.responses = [];
-        window.fetch = () => new Promise(resolve => responses.push((html, status = 200) =>
-            resolve(new Response(html, {status}))));
+        // 每次预览会并行请求各节正文和整份题面的规范检查，按接口分别控制响应顺序。
+        window.previews = [];
+        window.lints = [];
+        window.fetch = (url, {method, signal, body}) => new Promise(resolve => {
+            const path = new URL(url, location.href).pathname;
+            const preview = path === '/team/p/preview-markdown';
+            if (method !== 'POST' || (!preview && path !== '/team/p/lint-markdown')) {
+                throw new Error('非预期的题面请求');
+            }
+            (preview ? previews : lints).push({
+                signal,
+                text: body.get(preview ? 's' : 'description'),
+                send(value, status = 200) {
+                    resolve(new Response(preview ? value : JSON.stringify({errors: value}), {status}));
+                }
+            });
+        });
     }""")
     edit = page.get_by_role('tab', name='编辑')
     preview = page.get_by_role('tab', name='预览')
     text = page.locator('textarea[name=description]')
     output = page.locator('[data-preview=description]')
+    lint = page.locator('#pv-lint')
     text.fill('第一稿')
     edit.press('ArrowRight')
     preview.press('ArrowLeft')
     text.fill('第二稿')
     preview.click()
-    page.evaluate("responses[1]('<p>第二稿</p>')")
+    assert page.evaluate("""[previews, lints].every(queue => queue.length === 2 &&
+        queue[0].text === '第一稿' && queue[0].signal.aborted &&
+        queue[1].text === '第二稿' && !queue[1].signal.aborted)""")
+    page.evaluate("() => { previews[1].send('<p>第二稿</p>'); lints[1].send([]); }")
     expect(output).to_have_text('第二稿')
-    page.evaluate("responses[0]('<p>第一稿</p>')")
+    expect(lint).to_have_text('题面规范检查通过')
+    page.evaluate("""async () => {
+        previews[0].send('<p>第一稿</p>');
+        lints[0].send(['旧稿的规范提示']);
+        await new Promise(requestAnimationFrame);
+    }""")
     assert output.inner_text() == '第二稿'
+    assert lint.inner_text() == '题面规范检查通过'
     assert page.locator('#preview section:visible').count() == 1
     page.locator('#submit_button').click()
     assert page.locator('#title:focus').is_visible()
     assert text.input_value() == '第二稿'
     page.locator('#title').fill('T' * 120)
     preview.click()
-    page.evaluate("responses[2]('', 503)")
+    page.evaluate("() => { previews[2].send('', 503); lints[2].send(['缺少输入格式']); }")
+    expect(lint.locator('li')).to_have_text('缺少输入格式')
     page.get_by_role('button', name='重试预览题目描述').click()
-    page.evaluate("responses[3]('<pre>' + 'x'.repeat(500) + '</pre>')")
+    assert page.evaluate("previews.length === 4 && previews[3].text === '第二稿' && lints.length === 3")
+    page.evaluate("previews[3].send('<pre>' + 'x'.repeat(500) + '</pre>')")
     output.locator('pre').wait_for()
+    expect(lint.locator('li')).to_have_text('缺少输入格式')
     for width in [320, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 768})
         assert page.evaluate("document.body.scrollWidth <= innerWidth && document.documentElement.scrollWidth <= innerWidth")
         assert output.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     page.goto(root + '/team/p/new?mode=zip')
-    assert page.get_by_label('题包（ZIP，最大 8 MB）', exact=True).count() == 1
+    assert page.get_by_label('DOMjudge 通过制题包（ZIP，最大 8 MB）', exact=True).count() == 1
 
 
 def check_problem_order(page):
@@ -137,7 +166,29 @@ def check_problem_order(page):
     assert picker.get_by_role('listbox').is_hidden()
 
 
-def check(page, root, username, password, draft):
+def check_testdata(page, root, problem_id):
+    data_path = f'/p/{problem_id}/testdata'
+    page.set_viewport_size({'width': 320, 'height': 844})
+    assert page.goto(root + '/team' + data_path).ok
+    assert page.title() == f'测试数据 #{problem_id}'
+    assert page.get_by_role('link', name='下载全部').get_attribute('href') == data_path + '/download'
+    full = page.request.get(root + data_path + '/download')
+    assert full.ok and full.headers['content-type'].startswith('application/zip')
+    with ZipFile(BytesIO(full.body())) as files:
+        assert files.testzip() is None
+        links = page.locator('a[download][href*="/download/"][aria-label]')
+        assert len(files.namelist()) == links.count() > 0
+        rows = page.get_by_role('table', name='测试数据').locator('tbody tr')
+        assert rows.count() * 2 == links.count()
+        assert rows.evaluate_all("""rows => rows.every(row => row.querySelectorAll('a[download]').length === 2)""")
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        for link in (links.first, links.last):
+            resp = page.request.get(root + link.get_attribute('href'))
+            name = link.get_attribute('aria-label').removeprefix('下载 ')
+            assert resp.ok and resp.body() == files.read(name)
+
+
+def check(page, root, username, password, draft, problem=None):
     page.set_default_timeout(8000)
     page.goto(root + '/login')
     page.fill('#username', username)
@@ -194,6 +245,8 @@ def check(page, root, username, password, draft):
         assert rows.first.get_attribute('aria-label') == '测试点 #1'
         assert rows.first.get_by_role('textbox', name='输入').evaluate('el => el === document.activeElement')
 
+    if problem is not None:
+        check_testdata(page, root, problem)
     check_problem_editor(page, root)
 
 
@@ -201,10 +254,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('user')
     parser.add_argument('draft', type=int)
+    parser.add_argument('--problem', type=int, help='有管理权限且已上传测试数据的示例题号')
     parser.add_argument('--port', type=int, default=3188)
     args = parser.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        check(browser.new_page(locale='zh-CN'), f'http://127.0.0.1:{args.port}', args.user, getpass('办赛账号密码 '), args.draft)
+        check(browser.new_page(locale='zh-CN'), f'http://127.0.0.1:{args.port}', args.user, getpass('办赛账号密码 '), args.draft, args.problem)
         browser.close()
     print('办赛日历、题面切换、测试点增删、题库编辑器回退和预览检查通过。')

@@ -20,7 +20,7 @@
 {% block content %}
 <main class="ui main container xmu-teams" aria-label="我的队伍">
   <div class="padding">
-    {% include 'partials/messages.html.twig' %}
+    {% include 'xmu/partials/flashes.html.twig' %}
     {% if not teams and not inbox %}
       <div class="ui placeholder segment">
         <h1 class="ui icon header"><i class="users icon" aria-hidden="true"></i>暂未加入队伍</h1>

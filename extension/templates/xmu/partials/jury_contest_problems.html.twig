@@ -1,0 +1,51 @@
+{% if problems is empty %}
+    <p class="xjury-empty">尚未添加题目。</p>
+{% else %}
+    <div class="table-responsive">
+        <table class="xjury-clean-table xjury-contest-problems" aria-label="比赛题目">
+            <thead>
+            <tr>
+                <th class="xjury-col-code">题号</th>
+                <th>题目名称</th>
+                <th class="xjury-col-switch">允许提交</th>
+                <th class="xjury-col-switch">允许评测</th>
+                <th class="text-end"><span class="visually-hidden">操作</span></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for problem in problems %}
+                {% set link = path('jury_problem', {'probId': problem.probid}) %}
+                <tr>
+                    <td class="xjury-col-code">
+                        <a href="{{ link }}" tabindex="-1">
+                            {% if problem.color is not empty %}
+                                {{ problem | problemBadge }}
+                            {% else %}
+                                <span class="xjury-prob-label">{{ problem.shortname }}</span>
+                            {% endif %}
+                        </a>
+                    </td>
+                    <td class="xjury-cell-title">
+                        <a href="{{ link }}">{{ problem.problem.name }}</a>
+                    </td>
+                    <td class="xjury-col-switch">
+                        {% include 'jury/partials/problem_toggle.html.twig' with {contestProblem: problem, type: 'submit', enabled: problem.allowSubmit} %}
+                    </td>
+                    <td class="xjury-col-switch">
+                        {% include 'jury/partials/problem_toggle.html.twig' with {contestProblem: problem, type: 'judge', enabled: problem.allowJudge} %}
+                    </td>
+                    <td class="xjury-cell-ops text-end">
+                        {% if problem.problem.problemstatementType %}
+                            <a href="{{ path('jury_problem_statement', {'probId': problem.probid}) }}" title="查看题面" aria-label="查看 {{ problem.shortname }} 的题面">题面</a>
+                        {% endif %}
+                        {% if is_granted('ROLE_ADMIN') and not contest.isLocked %}
+                            <a class="xjury-op-danger" href="{{ path('jury_contest_problem_delete', {'contestId': contest.cid, 'probId': problem.probid}) }}"
+                               title="移出比赛" aria-label="将 {{ problem.shortname }} 移出比赛" data-ajax-modal>移出</a>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}

@@ -1,6 +1,7 @@
 {% set person = xmu_public_person(team.teamid) %}
 <main class="ui main container xmu-person-page">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-person-summary">
       <h1>{% include 'xmu/partials/profile_account.html.twig' %}</h1>
       {% if person %}

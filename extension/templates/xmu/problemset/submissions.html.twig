@@ -1,5 +1,6 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}评测{% endblock %}
+{% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -7,6 +8,8 @@
 {% block content %}
 <main class="ui main container xmu-submission-list">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
+    <h1 class="visually-hidden">{{ block('title') }}</h1>
     <form action="{{ path('xmu_submissions') }}" class="ui small form xmu-submission-filters" method="get">
       {% if form.practice %}
         <input type="hidden" name="practice" value="{{ form.practice }}">
@@ -36,11 +39,11 @@
       </select>
       <div class="xmu-submission-actions">
         <button class="ui small blue button" type="submit"><i class="search icon" aria-hidden="true"></i>查询</button>
-        {% if isFiltered %}<a href="{{ path('xmu_submissions') }}">重置</a>{% endif %}
+        {% if isFiltered %}<a class="ui small basic button" href="{{ path('xmu_submissions') }}">重置</a>{% endif %}
         {% if myTeamId and not liveRestricted|default(false) %}
           <a class="ui small basic button" href="{{ path('xmu_submissions', form|merge({mine: form.mine ? null : 1, submitter: null, practice: null})) }}">{{ form.mine ? '全部提交' : '我的提交' }}</a>
         {% endif %}
-        {% if form.practice %}<a href="{{ path('xmu_after_view', {cid:form.practice}) }}">本场补题</a>{% endif %}
+        {% if form.practice %}<a class="ui small basic button" href="{{ path('xmu_after_view', {cid:form.practice}) }}">本场补题</a>{% endif %}
       </div>
     </form>
     {% if invalidPid %}<p id="xmu-problem-id-error" class="xmu-submission-alert" role="alert">题号格式不正确，请输入数字，例如 12 或 #12。</p>{% endif %}

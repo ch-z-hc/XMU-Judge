@@ -21,6 +21,23 @@ if ! php bin/console doctrine:query:sql "$feedback_schema" | grep -q 'xmu_feedba
     echo '请先按 MIGRATION.md 执行 scripts/feedback.sql。' >&2
     exit 1
 fi
+# 旧版奖项表不能保存「不关联」。在替换页面前检查所需列与升级状态。
+award_schema="SELECT 'xmu_awards_ready' AS status FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'xmu_season_award'
+      AND column_name IN ('event_key', 'team_name', 'member_name', 'userid')
+    HAVING COUNT(*) = 4 AND SUM(column_name = 'userid' AND is_nullable = 'YES') = 1"
+if ! php bin/console doctrine:query:sql "$award_schema" | grep -q 'xmu_awards_ready'; then
+    echo '赛季奖项表尚未就绪。请核对数据库连接并按 MIGRATION.md 执行 scripts/awards.sql。' >&2
+    exit 1
+fi
+members_schema="SELECT 'xmu_registration_ready' AS status FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND ((table_name = 'xmu_person' AND column_name = 'grade')
+    OR (table_name = 'xmu_team_invite' AND column_name IN ('inviteid','teamid','userid','captainid')))
+    HAVING COUNT(*) = 5"
+if ! php bin/console doctrine:query:sql "$members_schema" | grep -q 'xmu_registration_ready'; then
+    echo '注册所需的年级和邀请表尚未就绪。请按 MIGRATION.md 执行 scripts/members.sql。' >&2
+    exit 1
+fi
 session_schema="SELECT 'xmu_sessions_ready' FROM information_schema.columns WHERE table_schema = DATABASE()
     AND table_name = 'sessions' AND column_name IN ('xmu_account','xmu_device','xmu_browser','xmu_client','xmu_ip','xmu_login_at')
     HAVING COUNT(*) = 6"
@@ -61,10 +78,25 @@ while read -r digest legacy; do
         unlink "$legacy"
     fi
 done <<'LEGACY'
+d2fc20d766d411b2a97d1e63201e701a42f2ed2e6f62461bc2fb9f2aecf942cc public/css/xmu-contest-form.css
+6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea public/fonts/ibmplexmono.woff2
+7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90 public/fonts/inter.woff2
+7ca3ba25ba03c4535da0078ecb75e840603d447b440b4a28b10c748603beab02 public/images/xmu-crest.jpg
+42d4e2ef80c3e7ee70eef971b6986c9418fcf2682431f595647e634d88b5b7f5 public/images/xmu-wordmark.png
+31091f731c440d6e8eaf37d4a188f65ae3b561128efbb6c14d2c3d6a344d2cb3 templates/xmu/manage/form.html.twig
+6ef3c52b502d5b1121517eea4c9790ed246ddc6830d9fed894433872ab5f5a68 templates/xmu/manage/import.html.twig
+1f186be5bfd3336d1ad0dca4b0fbfd51770949449352534f802cb3d8ed7f52de templates/xmu/manage/index.html.twig
+54edf6f0d28b2473954f5f0462fdf276db4905ab4507b70a6031ce03262d3979 templates/xmu/manage/show.html.twig
+74f56d5c8bf17860afc414a175f14e8ea7f11f23cd1b22cb3e029c505cecd9b1 templates/xmu/partials/board_summary.html.twig
+d73bdd09589652b8e507d90ddcb8dac052c210691fdcfe25577579230edb3abe templates/xmu/partials/cli_submit.html.twig
 60a42828e2512d719cd995b8b89b673b9db255b50b93bfd1d731a0f833057e44 templates/xmu/virtual/setup.html.twig
 bde9f9ed90058b319d64e60c5b382e4d1f182e0f2af47e32f277f5c6f7daa45c templates/xmu/partials/virtual_scoreboard.html.twig
 5b2bbfb7e0786cc45e5eeb842dc2865f7e4fa33ac9094303d5a068fb00751990 src/Service/XmuQojAccount.php
 77e4b0e49586d4521bd6f3a2f2b5b775bb4deba95bde35d5f05581436d286e57 templates/xmu/partials/loj_footer.html.twig
+ee95637c3a505416c756195bf0b1837caa0429dbb287049f5b44a01954204fd7 templates/xmu/partials/jury_footer.html.twig
+2e87af61d577a956a42301905509bc93de0f3f474b8f80a001cbb3af9b67e310 templates/xmu/partials/jury_footer.html.twig
+5dbc2a4377247b908abee2daa86bc6fe9d4c0cdd6bb5a9e4f6adc97b673ec0b7 public/images/xmu-egret-small.svg
+fef7874d64e2fb55e8275546ee8c0be4e0a40899ad7db8cca7c2eecfcfe3d765 public/images/xmu-egret.svg
 92b33cc34245fda746cdb52171289158e41ef82605bf3cfadaa3292aa6c152c0 public/images/xmu-x.svg
 2fc29b303c93131da5b515dfba4871a6e9e7f627fce5303d0fb0883dae5a918b public/images/xmu-mark.svg
 41bae043bc07528fd94ebd3822c63adaf1b098b60b75bfdb9789d5dcbb865276 src/Service/XmuCounterexample.php

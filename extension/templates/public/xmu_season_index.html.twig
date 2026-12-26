@@ -4,9 +4,11 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
 {% endblock %}
+{% block messages %}{% endblock %}
 {% block content %}
 <main class="ui main container xmu-season-index">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
     <h1 id="season-title" class="visually-hidden">赛季成绩</h1>
     {% if seasons %}
       {% include 'xmu/partials/season_summary.html.twig' with {seasons:seasons, heading:'season-title'} only %}

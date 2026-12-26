@@ -33,7 +33,7 @@ final class XmuContestEntry
         $request = $event->getRequest();
         $route = (string)$request->attributes->get('_route');
         if (!$event->isMainRequest() || !$request->isMethod('GET') ||
-            ($route !== 'root' && !str_starts_with($route, 'public_') && !str_starts_with($route, 'team_')) ||
+            (!str_starts_with($route, 'public_') && !str_starts_with($route, 'team_')) ||
             $this->auth->isGranted('ROLE_JURY')) {
             return;
         }
@@ -42,8 +42,7 @@ final class XmuContestEntry
         $public = str_starts_with($route, 'public_');
         $submit = $route === 'team_submit';
         $choose = $this->urls->generate('xmu_contests');
-        if (($route === 'root' && (!$user || $this->auth->isGranted('ROLE_TEAM'))) ||
-            ($page && !$request->isXmlHttpRequest() && $request->query->get('contests') === '1')) {
+        if ($page && !$request->isXmlHttpRequest() && $request->query->get('contests') === '1') {
             $this->redirect($event, $choose);
             return;
         }

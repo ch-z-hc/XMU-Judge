@@ -1,0 +1,23 @@
+{% set medals = xmu_season_awards(team.teamid) %}
+{% if medals %}
+    <tr>
+        <th scope="row" class="text-nowrap">赛季奖项</th>
+        <td>
+            <ul class="list-unstyled mb-0 xmu-season-awards">
+                {% for anchor, medal in medals %}
+                    <li>
+                        {% set label = medal.year ~ '–' ~ ((medal.year + 1)|slice(-2)) ~ ' ' ~ medal.site ~ ' ' ~ medal.award %}
+                        {% if static|default(false) %}
+                            {{ label }}
+                        {% else %}
+                            <a href="{{ path('xmu_seasons', {year: medal.year, _fragment: anchor}) }}">
+                                {{- label -}}
+                            </a>
+                        {% endif %}
+                        <span class="text-muted">{{ medal.team }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+        </td>
+    </tr>
+{% endif %}

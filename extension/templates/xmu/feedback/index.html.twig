@@ -13,7 +13,7 @@
     <header class="top">
         <a href="{{ path('root') }}" aria-label="XMU Judge 首页">{% include 'xmu/partials/xmu_brand.html.twig' %}</a>
         <h1>{{ inbox ? '反馈管理' : 'Bug 反馈' }}</h1>
-        <nav>
+        <nav aria-label="反馈导航">
             {% if is_granted('ROLE_ADMIN') %}
                 <a href="{{ path(inbox ? 'xmu_feedback' : 'jury_xmu_feedback') }}">{{ inbox ? '我的反馈' : '反馈管理' }}</a>
             {% endif %}
@@ -22,9 +22,10 @@
     </header>
     <div class="workspace">
         {% if list or page > 1 %}
-            <aside id="history">
+            {% set listTitle = inbox ? '全部反馈' : '我的反馈' %}
+            <aside id="history" aria-labelledby="history-title">
                 <div class="history-head">
-                    <h2>{{ inbox ? '全部反馈' : '我的反馈' }}</h2>
+                    <h2 id="history-title">{{ listTitle }}</h2>
                     {% if not inbox %}<a class="new" href="{{ path(route, {new: 1}) }}"><span aria-hidden="true">+</span> 新反馈</a>{% endif %}
                     <button class="mobile close" type="button" aria-label="收起列表">×</button>
                 </div>
@@ -35,9 +36,9 @@
         <main class="{{ not thread ? 'start' }}">
             {% if list or page > 1 %}
                 <div class="bar">
-                    <button type="button" class="mobile list-toggle" aria-controls="history" aria-expanded="false" aria-label="反馈列表">
+                    <button type="button" class="mobile list-toggle" aria-controls="history" aria-expanded="false" aria-label="{{ listTitle }}">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
-                        {% if not thread %}我的反馈{% endif %}
+                        {% if not thread %}{{ listTitle }}{% endif %}
                     </button>
                     {% if thread %}
                         <h2>{% if inbox %}{{ thread.username }}{% else %}反馈详情{% endif %}</h2>
@@ -47,7 +48,7 @@
                 </div>
             {% endif %}
             {% if thread %}
-                <div id="stream" tabindex="0" aria-label="反馈对话">
+                <div id="stream" role="region" tabindex="0" aria-label="反馈对话">
                     <div class="column" id="messages" role="log" aria-live="polite">{% include 'xmu/feedback/messages.html.twig' %}</div>
                 </div>
             {% endif %}
@@ -70,7 +71,7 @@
                                 添加图片
                             </label>
                             <span class="keys">Shift + Enter 换行</span>
-                            <button class="send" aria-label="发送" title="发送 (Enter)" type="submit">
+                            <button class="send" aria-label="发送" title="发送（Enter）" type="submit">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
                             </button>
                         </div>

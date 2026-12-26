@@ -1,8 +1,10 @@
 {% extends 'xmu/manage/base.html.twig' %}
 {% block title %}编辑题目 {{ entry.shortname }}{% endblock %}
 {% block content %}
-<main class="ui main container">
+<main class="ui main container xmu-author-edit">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
+    <h1 class="visually-hidden">{{ block('title') }}</h1>
     <form class="ui form" method="post" action="{{ path('xmu_manage_problem_edit', {id:contest.cid, pid:problem.probid}) }}" enctype="multipart/form-data">
       <input type="hidden" name="_token" value="{{ csrf_token('contest-edit-' ~ contest.cid ~ '-' ~ problem.probid) }}">
 
@@ -42,12 +44,12 @@
                 <label for="ep-update">保存时覆盖原题面</label>
               </div>
             </div>
-            <textarea class="markdown-edit" name="statement_text" rows="10" placeholder="输入 Markdown 或纯文本题面">{{ editableText ?? '' }}</textarea>
+            <textarea class="markdown-edit" name="statement_text" aria-label="题面正文" rows="10" placeholder="输入 Markdown 或纯文本题面">{{ editableText ?? '' }}</textarea>
           </div>
         </details>
 
         <div class="xmu-author-actions">
-          <button type="submit" class="ui labeled submit icon blue button"><i class="icon edit"></i> 保存修改</button>
+          <button type="submit" class="ui small primary button">保存修改</button>
         </div>
       </div>
     </form>

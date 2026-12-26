@@ -110,6 +110,7 @@ final class XmuContestsController extends AbstractController
             'archive' => $archive,
             'teamView' => $team !== null,
             'accountGroup' => $accountGroup,
+            'needsProfile' => !empty($identity['needsProfile']),
             'canCreate' => $canCreate,
             'isAdmin' => $isAdmin,
             'hasLiveContest' => $hasLiveContest,

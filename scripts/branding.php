@@ -69,6 +69,7 @@ $teamPage = [
     {% include 'xmu/partials/loj_head.html.twig' %}
 {% endblock %}
 
+{% block messages %}{% endblock %}
 {% block content %}
     {% if team.category.externalid|default('') == 'xmu-solo' %}
         {% include 'xmu/partials/person_history.html.twig' %}
@@ -76,6 +77,7 @@ $teamPage = [
     {% set profileModal = team.category.externalid|default('') == 'xmu-team' %}
     <main class="ui main container xmu-profile">
       <div class="padding">
+        {% include 'xmu/partials/flashes.html.twig' %}
         <div class="ui segment">
 TWIG,
     '<h1 class="mt-3">{{ team.effectiveName }}</h1>' => <<<'TWIG'
@@ -102,7 +104,7 @@ $changes = [
         '<div class="container-fluid">' => '<div class="container-fluid{% block container_classes %}{% endblock %}">',
         '<html lang="en">' => <<<'TWIG'
 {% set routeName = app.request.attributes.get('_route')|default('') %}
-<html lang="{{ (status_code is defined or routeName starts with 'jury_' or routeName starts with 'analysis_' or routeName starts with 'xmu_problemset' or routeName starts with 'xmu_manage_' or routeName starts with 'xmu_virtual_' or routeName in ['login','register','xmu_register','xmu_register_team','xmu_password_reset','xmu_change_email','xmu_sessions','xmu_teams','xmu_home','xmu_contests','xmu_submissions','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_members','public_team','team_team']) ? 'zh-CN' : 'en' }}">
+<html lang="{{ (status_code is defined or routeName starts with 'jury_' or routeName starts with 'analysis_' or routeName starts with 'xmu_problemset' or routeName starts with 'xmu_manage_' or routeName starts with 'xmu_virtual_' or routeName in ['login','register','xmu_register','xmu_register_team','xmu_password_reset','xmu_change_email','xmu_sessions','xmu_teams','xmu_home','xmu_contests','xmu_submissions','xmu_submission','xmu_after_code','xmu_after_history','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_members','public_team','team_team']) ? 'zh-CN' : 'en' }}">
 TWIG,
         "{{ asset('js/custom/' ~ file) }}" => "{{ asset('js/custom/' ~ file) }}{{ '?' in asset('js/custom/' ~ file) ? '&amp;' : '?' }}xmu=$revision",
         "{{ asset('css/custom/' ~ file) }}" => "{{ asset('css/custom/' ~ file) }}{{ '?' in asset('css/custom/' ~ file) ? '&amp;' : '?' }}xmu=$revision",
@@ -110,6 +112,7 @@ TWIG,
             "{% set pageTitle %}{% block title %}{% if status_code is defined %}{{ status_code }} {{ status_text }}{% endif %}{% endblock %}{% endset %}",
         '<link rel="icon" href="{{ asset(\'favicon.ico\') }}">' =>
             "{% include 'xmu/partials/browser_tab.html.twig' with {pageTitle:pageTitle} only %}",
+        '</head>' => "{% block jury_styles %}{% endblock %}\n</head>",
     ],
     // C++ 两个版本共用文件扩展名。原生 switch 取首个匹配项，文件自动识别优先沿用 cpp。
     'partials/javascript_language_detect' => [
@@ -252,21 +255,54 @@ TWIG,
     'team/base' => $contestPages,
     'jury/base' => [
         "default('DOMjudge')" => "default('评委后台')",
-        '<link rel="stylesheet" href="{{ asset(\'style_jury.css\') }}">' => <<<TWIG
+        '{% block messages %}' => <<<TWIG
+{% block jury_styles %}
+    <link rel="stylesheet" href="{{ asset('css/xmu-jury.css') }}{{ '?' in asset('css/xmu-jury.css') ? '&amp;' : '?' }}xmu=$juryRevision">
+{% endblock %}
+
+{% block messages %}
+TWIG,
+        '<link rel="stylesheet" href="{{ asset(\'style_jury.css\') }}">' => <<<'TWIG'
 <link rel="stylesheet" href="{{ asset('style_jury.css') }}">
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/xmu-jury.css') }}{{ '?' in asset('css/xmu-jury.css') ? '&amp;' : '?' }}xmu=$juryRevision">
 TWIG,
         'updateMenuAlerts();' => "{% if is_granted('ROLE_JURY') or is_granted('ROLE_BALLOON') %}\n            updateMenuAlerts();",
         'setInterval(updateMenuAlerts, 20000);' => "setInterval(updateMenuAlerts, 20000);\n            {% endif %}",
     ],
     'jury/contest' => [
         '<h1>Contest {{ contest.name }}</h1>' => <<<'TWIG'
-<header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-    <h1 class="my-0 text-break">{{ contest.name|xmu_contest_label }}</h1>
-    {% if is_granted('ROLE_ADMIN') and not contest.isLocked %}
-        {{ button(path('jury_contest_edit', {contestId: contest.cid}), '编辑比赛', 'primary', 'edit') }}
-    {% endif %}
+<div class="xjury-crumb">
+    <a href="{{ path('jury_index') }}">← 比赛</a>
+</div>
+<header class="xjury-person-header">
+    <h1>{{ contest.name|xmu_contest_label }}</h1>
+    <div class="button-row">
+        {% if is_granted('ROLE_ADMIN') and not contest.isLocked %}
+            {{ button(path('jury_contest_edit', {contestId: contest.cid}), '编辑比赛', 'primary') }}
+        {% endif %}
+        <details class="ui dropdown xmu-action-menu xjury-inline-menu">
+            <summary class="btn btn-outline-secondary">
+                <span>更多</span>
+                <i class="dropdown icon" aria-hidden="true"></i>
+            </summary>
+            <div class="menu">
+                <button type="button" class="item" data-bs-toggle="modal" data-bs-target="#rejudge-modal">重判本场提交</button>
+                {% if is_granted('ROLE_ADMIN') %}
+                    <a class="item" href="{{ path('jury_contest_request_remaining', {contestId: contest.cid}) }}">评测剩余测试点</a>
+                {% endif %}
+                <a class="item" href="{{ path('jury_contest_prefetch', {contestId: contest.cid}) }}">预加载比赛数据</a>
+                {% if is_granted('ROLE_ADMIN') %}
+                    <div class="divider"></div>
+                    {% if contest.isLocked %}
+                        <a class="item" href="{{ path('jury_contest_unlock', {contestId: contest.cid}) }}">解锁比赛</a>
+                    {% else %}
+                        <a class="item" href="{{ path('jury_contest_lock', {contestId: contest.cid}) }}">锁定比赛</a>
+                        <a class="item xjury-danger-item" href="{{ path('jury_contest_delete', {contestId: contest.cid}) }}" data-ajax-modal>删除比赛</a>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </details>
+    </div>
 </header>
 <div class="xjury-contest-meta">
     {% if contest.starttimeEnabled and contest.starttime and contest.endtime %}
@@ -275,13 +311,14 @@ TWIG,
         {% set sameDay = start|date('Y-m-d', 'Asia/Shanghai') == end|date('Y-m-d', 'Asia/Shanghai') %}
         <span>北京时间 {{ start|date('Y-m-d H:i', 'Asia/Shanghai') }} – {{ end|date(sameDay ? 'H:i' : 'Y-m-d H:i', 'Asia/Shanghai') }}</span>
     {% endif %}
-    {% if contest.finalizetime %}<span><i class="fas fa-check" aria-hidden="true"></i> 成绩已确认</span>
-    {% elseif contest.isActive %}<span>已开放</span>{% endif %}
+    {% if contest.finalizetime %}<span class="xjury-pill is-live">成绩已确认</span>
+    {% elseif contest.isActive %}<span class="xjury-pill is-soon">已开放</span>{% endif %}
+    {% if contest.isLocked %}<span class="xjury-pill is-muted">已锁定</span>{% endif %}
 </div>
     {% if not contest.freezeData.started %}
         {% set check = xmu_contest_check(contest) %}
-        <details class="mb-3" {{ check.errors ? 'open' }}>
-            <summary>赛前检查 <span class="ms-1 {{ check.errors ? 'text-danger' : 'text-secondary' }}">{{ check.errors ? '有错误' : (check.review or not check.rows ? '待核对' : '已通过') }}</span></summary>
+        <details class="xjury-more xjury-check-fold mb-3" {{ check.errors ? 'open' }}>
+            <summary>赛前检查 <span class="xjury-pill {{ check.errors ? 'is-danger' : (check.review or not check.rows ? 'is-warn' : 'is-live') }}">{{ check.errors ? '有错误' : (check.review or not check.rows ? '待核对' : '已通过') }}</span></summary>
             {% include 'xmu/partials/contest_check.html.twig' with {check: check, jury: true} only %}
         </details>
     {% endif %}
@@ -298,14 +335,45 @@ TWIG,
         '>Login</a>.' => '>登录</a>',
     ],
     'partials/scoreboard' => [
+        '{% if current_contest is null %}' => <<<'TWIG'
+{% set juryBoard = app.request and app.request.attributes.get('_route') in ['jury_scoreboard', 'jury_team'] %}
+{% if juryBoard and app.request.attributes.get('_route') == 'jury_scoreboard' and not jury %}
+    {% set show_balloon_public_message = true %}
+{% endif %}
+{% if current_contest is null %}
+TWIG,
+        ' style="font-family: Roboto, sans-serif;"' => '{% if not juryBoard %} style="font-family: Roboto, sans-serif;"{% endif %}',
         '{% if current_contest.finalizetime is empty %}' =>
             '{% if current_contest.finalizetime is empty and not xmuHistory|default(false) %}',
         'scoreboard.freezeData.showFinal(jury)' => '(vp is defined ? current_contest : scoreboard).freezeData.showFinal(jury)',
         'scoreboard.freezeData.stopped' => '(vp is defined ? current_contest : scoreboard).freezeData.stopped',
-        '>No active contest</p>' => ">{{ jury ? '暂无进行中的比赛' : 'No active contest' }}</p>",
-        'preliminary results - not final' => "{{ jury ? '成绩待确认' : 'preliminary results - not final' }}",
-        'final standings' => "{{ jury ? '最终成绩' : 'final standings' }}",
-        'contest over, waiting for results' => "{{ jury ? '比赛已结束，等待成绩' : 'contest over, waiting for results' }}",
+        '>No active contest</p>' => ">{{ juryBoard ? '暂无进行中的比赛' : 'No active contest' }}</p>",
+        'preliminary results - not final' => "{{ juryBoard ? '成绩待确认' : 'preliminary results - not final' }}",
+        'final standings' => "{{ juryBoard ? '最终成绩' : 'final standings' }}",
+        'contest over, waiting for results' => "{{ juryBoard ? '比赛已结束，等待成绩' : 'contest over, waiting for results' }}",
+        'You are seeing the public scoreboard, since you are a balloon runner.' => '气球发放员查看的是公开榜单。',
+        'The scoreboard was frozen with' => <<<'TWIG'
+{% if juryBoard %}
+                        榜单在比赛结束前 {{ current_contest.minutesRemaining }} 分钟冻结。封榜后的提交{{ showPending ? '显示为评测中' : '暂不显示' }}。
+                    {% else %}
+                    The scoreboard was frozen with
+TWIG,
+        'are not shown{% endif %}.' => 'are not shown{% endif %}.{% endif %}',
+        '<i class="fas fa-filter"></i>' => '<i class="fas fa-filter" aria-hidden="true"></i>',
+        '                    Filter' . "\n" => "                    {{ juryBoard ? '筛选' : 'Filter' }}\n",
+        'Filtered ({{ scoreFilter.filteredOn }})' => <<<'TWIG'
+{% if juryBoard %}
+                        已筛选（{{ scoreFilter.filteredOn|replace({'affiliations':'单位','countries':'国家和地区','categories':'组别','teams':'队伍',', ':'、'}) }}）
+                    {% else %}
+                        Filtered ({{ scoreFilter.filteredOn }})
+                    {% endif %}
+TWIG,
+        '>Affiliations</label>' => '>{{ juryBoard ? "单位" : "Affiliations" }}</label>',
+        '>Countries</label>' => '>{{ juryBoard ? "国家和地区" : "Countries" }}</label>',
+        '>Categories</label>' => '>{{ juryBoard ? "组别" : "Categories" }}</label>',
+        '>{{ category }}</option>' => '>{{ juryBoard and scoreboard.categories[categoryId] is defined ? scoreboard.categories[categoryId]|xmu_category_label : category }}</option>',
+        'value="filter"' => 'value="{{ juryBoard ? "筛选" : "filter" }}"',
+        'value="clear"' => 'value="{{ juryBoard ? "清空" : "clear" }}"',
         '>The public scoreboard</a>' => '>公开榜单</a>',
         'was frozen with {{ current_contest.minutesRemaining }} minutes remaining.' =>
             '在比赛结束前 {{ current_contest.minutesRemaining }} 分钟封榜。',
@@ -359,8 +427,12 @@ TWIG,
                                             {{ matrixItem.numSubmissions ? numSubmissions : matrixItem.numSubmissionsPending }}
                                         {% else %}&nbsp;{% endif %}
 TWIG,
+        '{% if problem.points == 1 %}1 point' => '{% if juryBoard %}{{ problem.points }} 分{% elseif problem.points == 1 %}1 point',
+        '{{ time }} mins' => '{{ time }} {{ juryBoard ? "分钟" : "mins" }}',
         '{% if numSubmissions is same as(1) %}' => <<<'TWIG'
-{% if xmuBoard and scoreCssClass == 'score_pending' %}
+{% if juryBoard %}
+                                            {{ scoreCssClass == 'score_pending' ? '评测中' : numSubmissions ~ ' 次' }}
+                                        {% elseif xmuBoard and scoreCssClass == 'score_pending' %}
                                             pending
                                         {% elseif numSubmissions is same as(1) %}
 TWIG,
@@ -380,6 +452,8 @@ TWIG,
 TWIG,
         'desktop-scoreboard center' => 'desktop-scoreboard center {{ xmuBoard ? "xmu-board" }}',
         'mobile-scoreboard center' => 'mobile-scoreboard center {{ xmuBoard ? "xmu-board" }}{{ xmuHistory|default(false) ? " xmu-history" }}',
+        "path('public_problem_statement', {probId: problem.probid})" =>
+            "path('xmu_public_problem', {cid: contest.cid, pid: problem.probid})",
         "{% set link = path('team_problem_statement', {probId: problem.probid}) %}" => <<<'TWIG'
 {% set link = xmuArchive|default(false)
                                 ? path(vp is defined ? 'xmu_virtual_problem' : 'xmu_after_statement', {cid: contest.cid, pid: problem.probid})
@@ -419,10 +493,14 @@ TWIG,
     'Tried, incorrect':'未通过', 'Tried, pending':'评测中', 'Untried':'未提交'
 }[description]|default(description) : description }}</td>
 TWIG,
-        ' title="rank"' => '{% if not xmuBoard %} title="rank"{% endif %}',
+        '>Categories</a>' => '>{{ juryBoard ? "组别" : "Categories" }}</a>',
+        '>{{ category.name }}</a>' => '>{{ juryBoard ? category|xmu_category_label : category.name }}</a>',
+        '{{ score.team.category.name }}' => '{{ juryBoard ? score.team.category|xmu_category_label : score.team.category.name }}',
+        ' title="rank"' => '{% if not xmuBoard and not juryBoard %} title="rank"{% endif %}',
         ' title="{{ score.team.effectiveName }}"' => '{% if not xmuBoard %} title="{{ score.team.effectiveName }}"{% endif %}',
         'title="problem {{ problem.problem.name }}"' => 'title="{{ problem.problem.name }}"',
-        'title="# solved / penalty time" colspan="1"' => 'title="# solved / penalty time" colspan="1"',
+        'title="# solved / penalty time"' => 'title="{{ juryBoard ? "通过题数 / 罚时" : "# solved / penalty time" }}"',
+        'title="points"' => 'title="{{ juryBoard ? "分数" : "points" }}"',
         '<tr style="height: 32px;">' => '<tr {% if xmuBoard %}class="xmu-mobile-results"{% endif %} style="height: 32px;">{% if enable_ranking or not xmuBoard %}',
         "{% set previousTeam = score.team %}\n            </td>" =>
             "{% if not xmuStar %}{% set previousTeam = score.team %}{% endif %}\n            </td>{% endif %}",
@@ -456,11 +534,20 @@ TWIG,
     'team/team' => $teamPage,
     'public/team' => $teamPage,
     'partials/team' => [
+        'No team found by this id.' => '未找到该队伍。',
+        '<th>Name</th>' => '<th scope="row">名称</th>',
+        '<th>Category</th>' => '<th scope="row">组别</th>',
+        '{{ team.category.name }}' => '{{ team.category|xmu_category_label }}',
+        '<th>Description</th>' => '<th scope="row">简介</th>',
+        '<th>Affiliation</th>' => '<th scope="row">单位</th>',
+        '<th>Location</th>' => '<th scope="row">位置</th>',
+        'Picture of team {{ team.effectiveName }}' => '队伍图片 {{ team.effectiveName }}',
         '<table class="table table-sm table-striped">' => <<<'TWIG'
 {% set profileModal = profileModal|default(false) %}
             {% set category = team.category.externalid|default('') %}
             {% set person = category == 'xmu-solo' and not historyPage|default(false) ? xmu_public_person(team.teamid) : null %}
             {% if profileModal and person %}
+                {% set medals = xmu_season_awards(team.teamid) %}
                 {% include 'xmu/partials/public_person.html.twig' with {person: person, medals: medals|default([])} only %}
             {% endif %}
             {% set teamRows %}
@@ -472,6 +559,7 @@ TWIG,
                         {% for label, value in {'姓名': person.full_name, '学院': person.college, '性别': person.gender} %}
                             <tr><th scope="row" class="text-nowrap">{{ label }}</th><td class="text-break">{{ value }}</td></tr>
                         {% endfor %}
+                        {% include 'xmu/partials/season_awards.html.twig' %}
                     {% endif %}
                 {% else %}
                     {% include 'xmu/partials/roster.html.twig' %}
@@ -518,7 +606,9 @@ foreach ($changes as $view => $replacements) {
     $source = file_get_contents("templates/$file");
     foreach ($replacements as $from => $to) {
         $expected = match ($from) {
-            'data-delete class="btn btn-danger"', '<div class="form-floating">', '<div class="col">', '<th>Compare script</th>' => 2,
+            'data-delete class="btn btn-danger"><i class="fas fa-trash-alt">', '<div class="form-floating">', '<div class="col">' => 2,
+            ' style="font-family: Roboto, sans-serif;"', 'Picture of team {{ team.effectiveName }}',
+            '{{ score.team.category.name }}', 'title="# solved / penalty time"' => 2,
             "{% set medalColor = '' %}", 'score.team | medalType(contest, scoreboard)',
             '{% elseif previousTeam is null or scoreboard.scores[previousTeam.teamid].rank != score.rank %}',
             '{% set previousTeam = score.team %}', '{% if extra is not null %}', '{% set totalTime = score.totalTime %}' => 2,
@@ -528,12 +618,15 @@ foreach ($changes as $view => $replacements) {
             '>score</th>' => 3,
             '<a href="{{ link }}"' => $view === 'jury/partials/submission_list' ? 13 : 12,
             $nameHeading, "path('team_team', {teamId: score.team.teamid})", '{%- if submission.submittime >= submission.contest.endtime %}' => 2,
-            '<div class="d-flex flex-row">' => 3,
-            '<span class="badge text-bg-' => 4,
+            '<div class="d-flex flex-row">', '<span id="graphs" style="font-weight: bold;">' => 3,
+            '<pre class="output_text">' => 8,
             'data-ajax-modal-after="markSeen"' => 5,
-            ' by the external CCS', '| max:', '| sum:', 'key: "Runtime"' => 2,
+            ' by the external CCS', '| max:', '| sum:', 'key: "Runtime"', '{{ category.name }}',
+            'return "<b>Testcase " + obj.data.description + "</b><br><b>Runtime:</b> " + format(obj.data.value) + "s";' => 2,
             '                            Local', '                            External' => 2,
-            '</i> Download', '</i> Edit' => 3,
+            '<i class="fas fa-download"></i> Download', '<i class="fas fa-pencil-alt"></i> Edit' =>
+                $view === 'jury/partials/submission_diff' ? 3 : 1,
+            '<i class="fas fa-arrow-right"></i>' => 2,
             default => 1,
         };
         if ($source === false || substr_count($source, $from) !== $expected) {

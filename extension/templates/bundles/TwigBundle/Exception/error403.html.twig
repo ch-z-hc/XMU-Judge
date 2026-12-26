@@ -16,13 +16,17 @@
   <div class="padding">
     <div class="ui placeholder segment">
       <h1 class="ui icon header"><i class="lock icon" aria-hidden="true"></i>{{ status_code }} 无权访问</h1>
-      {% if exception.message is defined and exception.message %}
+      {% if is_granted('ROLE_JURY') and exception.message is defined and exception.message %}
         <p class="xmu-error-detail">{{ exception.message }}</p>
+      {% else %}
+        <p class="xmu-error-detail">请确认登录账号是否有权访问此页面。</p>
       {% endif %}
       <div class="xmu-error-actions">
-        <a class="ui small primary button" href="{{ path('xmu_contests') }}">返回比赛列表</a>
-        {% if not is_granted('IS_AUTHENTICATED_FULLY') %}
-          <a class="ui small button" href="{{ path('login', {contests: 1}) }}">登录账号</a>
+        {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+          <a class="ui small primary button" href="{{ path('xmu_contests') }}">返回比赛列表</a>
+        {% else %}
+          <a class="ui small primary button" href="{{ path('xmu_home') }}">返回首页</a>
+          <a class="ui small button" href="{{ path('login') }}">登录账号</a>
         {% endif %}
       </div>
     </div>

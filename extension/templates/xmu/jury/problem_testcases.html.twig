@@ -2,15 +2,15 @@
 
 {% block title %}测试数据 #{{ problem.probid }}{% endblock %}
 {% block content %}
+  <div class="xjury-crumb"><a href="{{ path('jury_problem', {probId:problem.probid}) }}">← 题目 #{{ problem.probid }}</a></div>
   <h1><small class="xjury-kind">测试数据</small> {{ problem.name }}</h1>
   <div class="xjury-cases">
-    <div class="d-flex flex-wrap gap-3 align-items-center mb-3">
-      <a href="{{ path('jury_problem', {probId:problem.probid}) }}">返回题目 #{{ problem.probid }}</a>
-      {% if testcases %}
+    {% if testcases %}
+      <div class="d-flex flex-wrap gap-3 align-items-center mb-3">
         <span class="text-muted">共 {{ testcases|length }} 个测试点</span>
         <label class="ms-auto"><input type="checkbox" class="form-check-input" id="show-checksums"> 显示 MD5</label>
-      {% endif %}
-    </div>
+      </div>
+    {% endif %}
     <form method="post" enctype="multipart/form-data">
       {% if testcases %}
         <table class="table testcases" aria-label="测试点">

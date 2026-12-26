@@ -146,7 +146,7 @@ final class XmuProblemArchive
         if (!is_numeric($seconds) || $seconds < 0.01 || $seconds > 60
             || !is_numeric($memory) || $memory < 1 || $memory > 2048
             || !preg_match('/^#[a-f0-9]{6}$/iD', $color)) {
-            throw new DomainException('请检查时间限制（0.01-60 s）、内存限制（1-2048 MB）。');
+            throw new DomainException('请检查时间限制（0.01-60 s）、内存限制（1-2048 MiB）。');
         }
 
         $statementRaw = trim((string)($spec['statement'] ?? ''));

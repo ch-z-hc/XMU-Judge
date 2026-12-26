@@ -68,14 +68,15 @@ code, pre, kbd, samp,
     font-family: var(--xmu-font);
 }
 
-/* Minimal non-visual structural helpers only — UI comes natively from Semantic UI (LOJ) or Bootstrap + style_domjudge.css (DOMjudge). */
 .xmu-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: .4rem;
+    display: block;
+    font: 600 22px/1 var(--xmu-font);
     white-space: nowrap;
+    color: #1d3550;
 }
-.xmu-brand img { display: block; width: 24px; height: 24px; }
+.xmu-brand span { color: #1678c3; }
+.xmu-dj-header .navbar-dark .xmu-brand { color: inherit; }
+.xmu-dj-header .navbar-dark .xmu-brand span { color: #6cbef5; }
 .xmu-wordmark {
     display: inline-flex;
     align-items: center;
@@ -84,21 +85,6 @@ code, pre, kbd, samp,
     text-decoration: none;
     margin-bottom: 1.25rem;
 }
-.xmu-wordmark img { width: 42px; height: 42px; }
-
-body:has(> .xmu-footer) {
-    display: flex;
-    flex-direction: column;
-    min-height: 100vh;
-}
-.xmu-footer {
-    margin-top: auto;
-    padding: 1.25rem 1rem;
-    text-align: center;
-    color: #6c757d;
-    font-size: .8rem;
-}
-.xmu-footer a { color: inherit; }
 
 .xmu-team-image { width: 2rem; height: 1.5rem; object-fit: contain; }
 .mobile-scoreboard .xmu-team-image { width: 1.5rem; height: 1.125rem; }
@@ -114,14 +100,6 @@ body:has(> .xmu-footer) {
     background: #fafbfc;
 }
 .xmu-preview img { width: 100%; height: 100%; object-fit: contain; }
-.xmu-balloon-dot {
-    display: inline-block;
-    width: .6rem;
-    height: .6rem;
-    border-radius: 50%;
-    border: 1px solid rgba(0, 0, 0, .2);
-    vertical-align: middle;
-}
 
 /* Exact ybtoj (SYZOJ) shell compatibility alongside DOMjudge's Bootstrap base */
 body:has(> .xmu-loj-header) {
@@ -147,9 +125,6 @@ body:has(> .xmu-loj-header) .ui.grid > .row {
 }
 body:has(> .xmu-loj-header) .ui.grid > .row > :not(.column) {
     width: auto;
-}
-body:has(> .xmu-loj-header) .xmu-tags-hidden .show_tag_controled {
-    display: none;
 }
 body:has(> .xmu-loj-header) .modal {
     display: none;

@@ -1,18 +1,5 @@
-/* XMU Judge 轻量交互增强：UTC+8 实时时钟、比赛筛选搜索、题面样例一键复制、办赛表单快捷时长与文件回显。 */
+/* XMU Judge 的比赛筛选、题库搜索、题面编辑和文件选择。 */
 (() => {
-    document.addEventListener('click', event => {
-        const preset = event.target.closest('[data-xmu-duration]');
-        if (!preset) return;
-        const form = preset.closest('form');
-        const input = form?.querySelector('#contest_duration');
-        if (!input) return;
-        input.value = preset.dataset.xmuDuration;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        form.querySelectorAll('[data-xmu-duration]').forEach(btn => {
-            btn.classList.toggle('is-selected', btn === preset);
-        });
-    });
-
     function loadScript(url) {
         return new Promise((resolve, reject) => {
             const script = document.createElement('script');
@@ -27,14 +14,19 @@
     window.xmuLoadEditor = async form => {
         window.pathLib = form.dataset.lib;
         window.pathSelfLib = window.pathLib + 'self/';
-        if (!window.onEditorLoaded) {
-            await loadScript(form.dataset.loader);
-            await loadScript(form.dataset.editor);
-        }
+        if (window.createCodeEditor) return;
+        if (!window.require?.config) await loadScript(form.dataset.loader);
+        await loadScript(form.dataset.editor);
         if (form.dataset.basicLanguages) {
             window.require.config({paths: {'vs/basic-languages': form.dataset.basicLanguages.split('?')[0]}});
         }
-        return new Promise(resolve => window.onEditorLoaded(resolve));
+        try {
+            await new Promise(window.onEditorLoaded);
+        } catch (error) {
+            // AMD 会缓存加载失败的模块，清空后下次切回在线编辑时才能重新请求。
+            window.require.reset();
+            throw error;
+        }
     };
 
     function setupPanelTabs(root) {
@@ -382,7 +374,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-xmu-tabs-root]').forEach(setupPanelTabs);
         document.querySelectorAll('[data-loj-problem-form]').forEach(setupAuthor);
-        document.querySelectorAll('[data-xmu-tabs-root], .xmu-problem-import').forEach(setupZipLimit);
+        document.querySelectorAll('[data-xmu-tabs-root], .xmu-problem-import, .xmu-testdata-page').forEach(setupZipLimit);
         document.querySelectorAll('details.xmu-action-menu').forEach(setupActionMenu);
         document.querySelectorAll(
             '.ui.main :is(#xmu-file-panel, .ui.form .field, .xjury-form, .xjury-import, .xjury-transfer, form[name=problem_attachment]) ' +
@@ -392,173 +384,17 @@
         if (window.jQuery && typeof window.__suiDropdown === 'function') {
             window.jQuery.fn.dropdown = window.__suiDropdown;
             window.jQuery('.xjury-shell .ui.dropdown:not(.xmu-action-menu)').dropdown({action: 'hide'});
-            window.jQuery('#add_problem_dropdown').dropdown();
         }
     });
 
-    // 题面解析完成就排版，避免先绘制未拆分的样例表格和公式。
-    window.xmuPrepareStatement = root => {
-        function addCopyButton(heading, pre) {
-            const inner = document.createElement('div');
-            inner.className = 'xmu-sample-th-inner';
-            const title = document.createElement('span');
-            title.textContent = heading.textContent.trim();
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'xmu-sample-copy-btn';
-            const label = '复制' + title.textContent;
-            btn.textContent = '复制';
-            btn.setAttribute('aria-label', label);
-            btn.setAttribute('aria-live', 'polite');
-            btn.addEventListener('click', async () => {
-                let copied = false;
-                try {
-                    await navigator.clipboard.writeText(pre.textContent);
-                    copied = true;
-                } catch {
-                    window.getSelection().selectAllChildren(pre);
-                    try { copied = document.execCommand('copy'); } catch { /* 保留选区供手动复制。 */ }
-                    if (copied) window.getSelection().removeAllRanges();
-                }
-                btn.classList.toggle('is-copied', copied);
-                btn.textContent = copied ? '已复制' : '已选中，请复制';
-                btn.setAttribute('aria-label', title.textContent + '，' + btn.textContent);
-                clearTimeout(btn._copyTimer);
-                btn._copyTimer = window.setTimeout(() => {
-                    btn.classList.remove('is-copied');
-                    btn.setAttribute('aria-label', label);
-                    btn.textContent = '复制';
-                }, 1600);
-            });
-            inner.append(title, btn);
-            heading.replaceChildren(inner);
-        }
-
-        // YbtOJ 题目详情页：按顶层 <h2> 拆分为原版多卡片结构，并按 ybtoj utility.js 将样例表格转为 <h4> + ui existing segment。
-        const splitContainer = root.querySelector('[data-xmu-ybtoj-split]');
-        const hostRow = splitContainer?.closest('[data-xmu-ybtoj-section-host]');
-        if (splitContainer && hostRow && hostRow.parentNode) {
-            const convertYbtOjBlocks = root => {
-                // 把双列样例表格转为 ybtoj 原版的 <h4>样例输入 N</h4> + <div class="ui existing segment"><pre><code>...</code></pre></div>
-                root.querySelectorAll('table').forEach(table => {
-                    const headers = [...table.querySelectorAll('thead tr:first-child th')];
-                    const cells = [...table.querySelectorAll('tbody tr:first-child td')];
-                    const isSampleTable = headers.length > 0 && headers.length === cells.length
-                        && cells.every(td => td.querySelector('pre'))
-                        && headers.some(th => /样例|sample/i.test(th.textContent || ''));
-                    if (isSampleTable) {
-                        const frag = document.createDocumentFragment();
-                        headers.forEach((th, idx) => {
-                            const h4 = document.createElement('h4');
-                            h4.textContent = (th.textContent || '').trim();
-                            const seg = document.createElement('div');
-                            seg.className = 'ui existing segment';
-                            const pre = document.createElement('pre');
-                            pre.style.marginTop = '0';
-                            pre.style.marginBottom = '0';
-                            const code = document.createElement('code');
-                            code.textContent = (cells[idx].querySelector('pre')?.textContent || '').replace(/\n$/, '');
-                            pre.appendChild(code);
-                            seg.appendChild(pre);
-                            addCopyButton(h4, pre);
-                            frag.append(h4, seg);
-                        });
-                        table.replaceWith(frag);
-                    } else {
-                        // 窄屏也保留表格的行列对应关系，只有宽表自身可以横向滚动。
-                        table.classList.add('ui', 'structured', 'celled', 'unstackable', 'table');
-                        const scroll = document.createElement('div');
-                        scroll.className = 'table-responsive';
-                        table.replaceWith(scroll);
-                        scroll.append(table);
-                    }
-                });
-                // 其余独立 <pre> 也按 ybtoj utility.js 套上 ui existing segment
-                root.querySelectorAll('pre').forEach(pre => {
-                    if (pre.closest('.ui.existing.segment')) return;
-                    const seg = document.createElement('div');
-                    seg.className = 'ui existing segment';
-                    pre.style.marginTop = '0';
-                    pre.style.marginBottom = '0';
-                    pre.parentNode.insertBefore(seg, pre);
-                    seg.appendChild(pre);
-                });
-                root.querySelectorAll('blockquote').forEach(bq => {
-                    const msg = document.createElement('div');
-                    msg.className = 'ui message';
-                    while (bq.firstChild) msg.appendChild(bq.firstChild);
-                    bq.replaceWith(msg);
-                });
-            };
-
-            let source = splitContainer;
-            if (source.children.length === 1 && ['MAIN', 'ARTICLE', 'SECTION', 'DIV'].includes(source.firstElementChild.tagName)) {
-                source = source.firstElementChild;
-            }
-            const directChildren = [...source.childNodes];
-            const hasH2 = directChildren.some(n => n.nodeType === 1 && n.tagName === 'H2');
-            if (hasH2) {
-                const sections = [];
-                let current = { title: '题目描述', nodes: [] };
-                directChildren.forEach(node => {
-                    if (node.nodeType === 1 && node.tagName === 'H2') {
-                        if (current.nodes.some(n => n.nodeType === 1 || (n.textContent && n.textContent.trim()))) {
-                            sections.push(current);
-                        }
-                        current = { title: node.textContent.trim(), nodes: [] };
-                    } else {
-                        current.nodes.push(node);
-                    }
-                });
-                if (current.nodes.some(n => n.nodeType === 1 || (n.textContent && n.textContent.trim()))) {
-                    sections.push(current);
-                }
-                if (sections.length > 0) {
-                    const frag = document.createDocumentFragment();
-                    sections.forEach(sec => {
-                        const row = document.createElement('div');
-                        row.className = 'row';
-                        const col = document.createElement('div');
-                        col.className = 'column';
-                        const h4 = document.createElement('h4');
-                        h4.className = 'ui top attached block header';
-                        h4.textContent = sec.title;
-                        const seg = document.createElement('div');
-                        seg.className = 'ui bottom attached segment font-content';
-                        const body = document.createElement('div');
-                        body.className = 'xmu-statement-body';
-                        sec.nodes.forEach(n => body.appendChild(n));
-                        convertYbtOjBlocks(body);
-                        seg.appendChild(body);
-                        col.append(h4, seg);
-                        row.appendChild(col);
-                        frag.appendChild(row);
-                    });
-                    hostRow.replaceWith(frag);
-                }
-            } else {
-                convertYbtOjBlocks(source);
-            }
-        }
-
-        if (typeof window.xmuRenderMath === 'function') {
-            root.querySelectorAll('.xmu-statement-body').forEach(el => window.xmuRenderMath(el));
-        }
-
-        // 题面样例表格：每个含 <pre> 的样例列添加简洁的「复制」按钮。
-        root.querySelectorAll('[data-xmu-statement] table').forEach(table => {
-            const headers = [...table.querySelectorAll('thead tr:first-child th')];
-            const cells = [...table.querySelectorAll('tbody tr:first-child td')];
-            if (!headers.length || headers.length !== cells.length) return;
-            headers.forEach((th, idx) => {
-                const pre = cells[idx]?.querySelector('pre');
-                if (pre) addCopyButton(th, pre);
-            });
-        });
-    };
-
     document.addEventListener('DOMContentLoaded', () => {
         const contestRoot = document.querySelector('.xmu-contests');
+        if (contestRoot && !('commandForElement' in HTMLButtonElement.prototype)) {
+            contestRoot.addEventListener('click', event => {
+                const trigger = event.target.closest('.xmu-virtual-open');
+                if (trigger) document.getElementById(trigger.getAttribute('commandfor')).showModal();
+            });
+        }
         const divisions = contestRoot?.querySelectorAll('[data-xmu-filter]');
         if (divisions?.length) {
             const label = contestRoot.querySelector('[data-xmu-filter-label]');
@@ -594,27 +430,15 @@
             window.addEventListener('pageshow', () => selectDivision(history.state?.contestDivision));
         }
 
-        // 支持 /team/p/new#zip 直接打开「导入题目」标签页。
+        // 办赛添加题目时可直接打开「导入题包」标签页。
         if (window.location.hash === '#zip') {
             const zipTab = document.querySelector('[data-xmu-panel-tab="zip"]');
             if (zipTab) zipTab.click();
         }
 
-        // 题库标签、我的题目与实时搜索。
+        // 我的题目与实时搜索。
         const probRoot = document.querySelector('.xmu-problemset-page');
         if (probRoot) {
-            const tagToggle = probRoot.querySelector('[data-xmu-show-tags]');
-            if (tagToggle) {
-                const stored = window.localStorage.getItem('xmu_show_tag');
-                const showTags = stored !== '0';
-                tagToggle.checked = showTags;
-                probRoot.classList.toggle('xmu-tags-hidden', !showTags);
-                tagToggle.addEventListener('change', () => {
-                    const checked = tagToggle.checked;
-                    window.localStorage.setItem('xmu_show_tag', checked ? '1' : '0');
-                    probRoot.classList.toggle('xmu-tags-hidden', !checked);
-                });
-            }
             const mine = probRoot.querySelector('[data-xmu-prob-filter="mine"]');
             const search = probRoot.querySelector('[data-xmu-prob-search]');
             const rows = [...probRoot.querySelectorAll('[data-xmu-prob-row]')];

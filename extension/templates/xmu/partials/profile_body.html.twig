@@ -16,13 +16,11 @@
                 <input class="form-control" id="xmu-student" name="student_number" required maxlength="32"
                        value="{{ personal.student_number|default('') }}" autocomplete="off">
             </div>
-            {% if personal.grade is defined %}
             <div>
                 <label class="form-label" for="xmu-grade">入学年份</label>
                 {{ fields.grade(personal.grade|default(''), 'xmu-grade', 'form-control') }}
             </div>
-            {% endif %}
-            <div{% if personal.grade is defined %} class="xmu-field-wide"{% endif %}>
+            <div class="xmu-field-wide">
                 <label class="form-label" for="xmu-college">学院</label>
                 {{ fields.college(personal.college|default(''), 'xmu-college', 'form-control') }}
             </div>
@@ -30,6 +28,7 @@
         <input type="hidden" name="_token" value="{{ csrf_token('xmu_person_' ~ state.userId) }}">
         <div role="alert" class="text-danger small mt-1"></div>
     </form>
+    {% set medals = personal ? xmu_season_awards(team.teamid) : [] %}
     {% if medals|default([]) %}
         {% include 'xmu/partials/profile_awards.html.twig' with {medals: medals} only %}
     {% endif %}

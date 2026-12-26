@@ -89,7 +89,7 @@
                         <td class="xjury-info" data-search="{{ names }} {{ role }}" data-order="{{ role }}">{{ names }}</td>
                         <td>{{ group }}</td>
                         <td class="xjury-info">{{ data.name.value|default('—') }}</td>
-                        <td title="{{ data.status.title|default('') }}">{{ not row.user ? '—' : (row.user.cssclass ? '已停用' : (data.status.value == 'ok' ? '有登录记录' : '从未登录')) }}</td>
+                        <td title="{{ data.status.title|default('')|replace({'no connections made':'从未登录', 'logged in: ':'上次登录 '}) }}">{{ not row.user ? '—' : (row.user.cssclass ? '已停用' : (data.status.value == 'ok' ? '有登录记录' : '从未登录')) }}</td>
                         {% if admin %}
                             <td>{{ person.grade|default('—') }}</td>
                             <td>{{ person.gender|default('—') }}</td>

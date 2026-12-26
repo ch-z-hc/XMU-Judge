@@ -21,9 +21,13 @@
     function toggleFile(open) {
         offline.hidden = !open;
         fileToggle.setAttribute('aria-expanded', String(open));
-        if (!open) file.value = '';
-        updateMode();
-        if (open) file.focus();
+        if (!open) {
+            file.value = '';
+            file.dispatchEvent(new Event('change', {bubbles: true}));
+        } else {
+            updateMode();
+            file.focus();
+        }
     }
     fileToggle.addEventListener('click', () => toggleFile(offline.hidden));
     file.addEventListener('change', updateMode);
@@ -51,7 +55,8 @@
             if (current.dataset.version !== next.dataset.version) anonymous = false;
             const choice = next.querySelector(anonymous ? 'input[value=""]' : 'input:not([value=""])');
             if (choice) choice.checked = true;
-            const focusTarget = document.activeElement?.matches('input:checked') ? choice : null;
+            const focusTarget = document.activeElement?.matches('input:checked') ? choice :
+                next.querySelector(document.activeElement?.matches('[data-window-unlink]') ? '[data-window-unlink]' : '[data-window-start]');
             current.replaceWith(next);
             updateMode();
             if (focused) (focusTarget || next.querySelector('[data-window-start], [data-window-unlink]'))?.focus({preventScroll: true});
@@ -88,9 +93,8 @@
             const incoming = fragment.content.querySelector('tbody');
             // 保留未变化的行和按钮焦点，展开过程时仍可看见新进度。
             const focused = document.activeElement;
-            const row = focused?.closest?.('tr');
-            const target = row && box.contains(focused) ? '#' + row.id + ' ' +
-                (focused.hasAttribute('data-supply') ? '[data-supply]' : focused.tagName) : null;
+            const restore = box.contains(focused);
+            const row = focused?.closest('tr');
             if (tbody && incoming && tbody.rows.length === incoming.rows.length &&
                 Array.from(tbody.rows).every((item, i) => item.id === incoming.rows[i].id)) {
                 const status = box.querySelector('.qoj-worker-status');
@@ -117,7 +121,15 @@
             }
             box.hidden = !box.children.length;
             updateTime();
-            if (target && !focused.isConnected) box.querySelector(target)?.focus({preventScroll: true});
+            if (restore && !focused.isConnected) {
+                // 同一行可能有多个重试按钮。原操作已消失时仅聚焦来源链接，避免误触其他操作。
+                const scope = row ? box.querySelector('#' + row.id) : box.querySelector('.qoj-pager');
+                const target = scope && Array.from(scope.querySelectorAll('a, summary, button')).find(item =>
+                    item.tagName === focused.tagName && item.href === focused.href &&
+                    item.name === focused.name && item.value === focused.value && item.textContent === focused.textContent);
+                (target || scope?.querySelector('.qoj-source a') || box.querySelector('.qoj-source a') ||
+                    document.getElementById('qoj-sources')).focus({preventScroll: true});
+            }
             const message = box.querySelector('[data-state="running"] .qoj-stage strong')?.textContent;
             const summary = message || box.querySelector('.qoj-progress-head h2')?.textContent || '';
             if (summary && live.textContent !== summary) live.textContent = summary;

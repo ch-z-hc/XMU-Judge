@@ -1290,6 +1290,7 @@ final class XmuProblemsetController extends AbstractController
                FROM xmu_virtual_participation v
                JOIN contestproblem cp ON cp.cid = v.cid AND cp.probid = ?
               WHERE v.starttime <= ? AND v.endtime > ? AND (' . implode(' OR ', $clauses) . ')
+                AND NOT ' . XmuContestRegistration::OFFICIAL_PARTICIPANT . '
               LIMIT 1',
             $params
         );

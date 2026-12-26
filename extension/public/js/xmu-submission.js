@@ -1,12 +1,15 @@
 // 历史记录用语言名称，站内提交用语言 ID。只加载站内已有的词法规则。
 const languages = {
-    c: 'c_cpp', cpp: 'c_cpp', cpp23: 'c_cpp', 'c++': 'c_cpp', java: 'java', py3: 'python', python: 'python',
+    c: 'c_cpp', cpp: 'c_cpp', 'c++': 'c_cpp', 'g++': 'c_cpp', java: 'java',
+    py: 'python', python: 'python', pypy: 'python',
     cs: 'csharp', csharp: 'csharp', 'c#': 'csharp', js: 'javascript', javascript: 'javascript',
     pas: 'pascal', pascal: 'pascal', hs: 'haskell', haskell: 'haskell', rb: 'ruby', ruby: 'ruby',
 };
 
 export async function highlight(code) {
-    const language = code.dataset.highlight.toLowerCase().split(' ')[0];
+    // 兼容 GNU C++23、cpp23、Python 3、py2 和 PyPy3 等显示名与标识符。
+    const language = code.dataset.highlight.trim().toLowerCase().replace(/^gnu\s*/, '')
+        .split(/\s+/, 1)[0].replace(/\d+(?:\.\d+)*$/, '');
     if (!Object.hasOwn(languages, language)) return;
     const syntax = languages[language];
     await import('./loj/self/vendor/tokenizer/monaco-tokenizer.js');

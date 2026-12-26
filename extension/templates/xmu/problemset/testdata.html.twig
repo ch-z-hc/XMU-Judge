@@ -1,5 +1,6 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}测试数据 #{{ problem.probid }}{% endblock %}
+{% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -7,14 +8,7 @@
 {% block content %}
 <main class="ui main container xmu-testdata-page">
   <div class="padding">
-    {% for label, messages in app.flashes %}
-      {% for msg in messages %}
-        <div class="ui {{ label == 'success' ? 'positive' : 'error' }} message" style="margin-bottom: 1rem;">
-          {{ msg }}
-        </div>
-      {% endfor %}
-    {% endfor %}
-
+    {% include 'xmu/partials/flashes.html.twig' %}
     {% include 'xmu/problemset/_heading.html.twig' %}
     {% set missing = not (tcRows|filter(tc => not tc.sample)) %}
     {% if canEdit %}

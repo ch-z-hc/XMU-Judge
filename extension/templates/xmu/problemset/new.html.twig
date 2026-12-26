@@ -1,5 +1,6 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}导入题目{% endblock %}
+{% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -7,14 +8,7 @@
 {% block content %}
 <main class="ui main container xmu-problem-import">
   <div class="padding">
-    {% for label, messages in app.flashes %}
-      {% for msg in messages %}
-        <div class="ui {{ label == 'success' ? 'positive' : 'error' }} message" style="margin-bottom: 1rem;">
-          {{ msg }}
-        </div>
-      {% endfor %}
-    {% endfor %}
-
+    {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-page-heading">
       <h1 class="ui small header">导入题目</h1>
       <a href="{{ path('xmu_manage_example') }}" download><i class="download icon" aria-hidden="true"></i>下载示例题包</a>

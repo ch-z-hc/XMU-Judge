@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 170" width="600" height="340" shape-rendering="crispEdges">
+  <title>芙蓉湖畔的嘉庚楼群</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#ecf8ff"/><stop offset="1" stop-color="#c0e7fa"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#91d6df"/><stop offset="1" stop-color="#d7f4f4"/>
+    </linearGradient>
+    <pattern id="windows" width="5" height="5" patternUnits="userSpaceOnUse">
+      <path fill="#fff4d8" d="M0 0h5v5H0z"/>
+      <path fill="#355776" d="M0 0h4v3H0z"/>
+      <path fill="#6692a6" d="M0 1h2v2H0z"/>
+      <path fill="#d8bc9d" d="M0 3h5v1H0z"/>
+    </pattern>
+    <pattern id="tiles" width="3" height="2" patternUnits="userSpaceOnUse">
+      <path fill="#d7613a" d="M0 0h3v2H0z"/>
+      <path fill="#f48850" d="M0 0h1v2H0z"/>
+    </pattern>
+    <g id="cloud">
+      <path fill="#fff" d="M0 10h6V8h4V6h6V3h3V1h3V0h9v2h4v3h3v3h6v2h7v2H0z"/>
+      <path fill="#cbeaf8" d="M8 14h21v1H8zm26 0h4v1h-4z"/>
+    </g>
+    <g id="gull" fill="#477d9e">
+      <path d="M0 0h3v1H0zm3 1h2v1H3zm2 1h2v1H5zm2-1h2v1H7zm2-1h3v1H9z"/>
+    </g>
+    <g id="tree">
+      <path fill="#376f6f" d="M-1 0h2v-4h5v-2h3v-6H7v-4H4v-2h-8v2h-3v3h-2v6h2v2h6z"/>
+      <path fill="#53936f" d="M-9-8v-5h2v-4h3v-2h7v2h3v3h2v3H5v3H1v-2h-3v3h-4v-1z"/>
+      <path fill="#8fc778" d="M-8-12v-4h2v-2h3v-2h5v2h3v2H1v2h-5v2zM1-12h3v2H1zm-7 2h2v1h-2z"/>
+      <path fill="#c1dc7a" d="M-6-16h4v-2h3v-2h-4v1h-3z"/>
+    </g>
+    <g id="grove">
+      <use href="#tree" transform="translate(0 2) scale(.8)"/>
+      <use href="#tree" x="11"/>
+      <use href="#tree" transform="translate(23 1) scale(.68)"/>
+      <use href="#tree" transform="translate(32 2) scale(.95)"/>
+      <use href="#tree" transform="translate(44 1) scale(.74)"/>
+    </g>
+    <g id="palm">
+      <path fill="#795b47" d="M-2 0v-15h1v-12h2v14H0V0z"/>
+      <path fill="#d49956" d="M-2-3v-7h1v7zm1-15v-8h1v8z"/>
+      <path fill="#216365" d="M-1-26h-2v-3h-3v-2h-5v-1h-3v3h-2v-4h3v-2h8v2h3v2h2v-5h3v-2h6v2H5v2H3v4h3v-2h7v2h3v2h1v4h-2v-2h-4v-2H6v2H3v1h4v2h3v3h1v5H9v-3H7v-2H5v-2H2v4H0v-3h-2v-2h-2v3h-3v2h-1v4h-2v-8h2v-3h3v-1h-5v2h-4v2h-2v-4h3v-2h8v1h4z"/>
+      <path fill="#53a36f" d="M-14-32v-2h7v1h3v2h-4v-1zM0-35h2v-3h5v1H4v3H2v4H0zm4 5h4v-2h5v2h2v2H9v-1H4zm-16 4h7v1h-4v1h-4v1h-2v-2h3zm7 2h4v1h-2v2h-3v2h-2v-3h3zm8 0h4v2h2v2H6v-2H3z"/>
+    </g>
+    <g id="wing">
+      <path fill="#dfb584" d="M3 9h49v32H3z"/>
+      <path fill="#fff0cc" d="M4 10h47v30H4z"/>
+      <path fill="url(#windows)" d="M5 15h44v24H5z"/>
+      <path fill="#fff8df" d="M9 12h2v28H9zm10 0h2v28h-2zm15 0h2v28h-2zm10 0h2v28h-2z"/>
+      <path fill="#a77f6d" d="M3 11h49v2H3zM1 8h53v3H1z"/>
+      <path fill="url(#tiles)" d="M0 7h5V5h4V3h3V1h31v2h3v2h4v2h5v2H0z"/>
+      <path fill="#923d2e" d="M0 9h55v1H0zm0-3h2v2H0zm53 0h2v2h-2zM11 0h33v2H11z"/>
+      <path fill="#ffac69" d="M11 1h33v1H11zM2 8h51v1H2z"/>
+      <path fill="#925046" d="M22 7h11v3H22z"/>
+      <path fill="#e99e63" d="M24 6h7v2h-7z"/>
+    </g>
+    <g id="annex">
+      <path fill="#e9c8a6" d="M0 13h22v28H0z"/>
+      <path fill="url(#windows)" d="M0 15h20v24H0z"/>
+      <path fill="#fff2d3" d="M0 11h22v3H0zm4 2h2v26H4zm10 0h2v26h-2z"/>
+      <path fill="#704641" d="M0 10h22v2H0z"/>
+      <path fill="#da6c40" d="M0 8h3V6h3V4h14v6H0z"/>
+    </g>
+    <g id="tower">
+      <path fill="#b8876e" d="M2 30h42v77H2z"/>
+      <path fill="#e7bd8e" d="M3 27h40v79H3z"/>
+      <path fill="url(#windows)" d="M5 30h35v73H5z"/>
+      <path fill="#946e5f" d="M8 24h30v82H8z"/>
+      <path fill="#ffefd0" d="M9 21h28v84H9z"/>
+      <path fill="url(#windows)" d="M10 25h25v77H10z"/>
+      <path fill="#fff5d9" d="M9 24h2v78H9zm5 0h2v78h-2zm15 0h2v78h-2zm5 0h2v78h-2z"/>
+      <path fill="#e6c7a6" d="M16 24h13v79H16z"/>
+      <path fill="#42637c" d="M17 25h11v78H17z"/>
+      <path fill="#83a6b4" d="M18 26h8v76h-8z"/>
+      <path fill="url(#windows)" d="M18 25h9v78h-9z"/>
+      <path fill="#fff9e7" d="M17 25h1v77h-1zm5 0h1v77h-1zm5 0h1v77h-1z"/>
+      <path fill="#e29d6e" d="M5 22h36v2H5zM2 29h6v1H2zm36 0h6v1h-6z"/>
+      <path fill="#fff1d8" d="M4 17h38v5H4zM2 27h6v2H2zm36 0h6v2h-6z"/>
+      <path fill="#8c503d" d="M1 15h44v3H1zM7 18h32v1H7z"/>
+      <path fill="url(#tiles)" d="M0 13h5v-2h4V9h4V7h3V5h2V3h3V1h4v2h3v2h2v2h3v2h4v2h4v2h5v2H0z"/>
+      <path fill="#ffbe78" d="M4 13h4v-2h4V9h4V7h3V5h2V3h2v3h-2v2h-3v2h-3v2h-4v2H4zM0 14h46v1H0z"/>
+      <path fill="#9d4130" d="M0 12h2v2H0zm44 0h2v2h-2zM16 3h14v1H16zm5-2h4v2h-4zm1-3h2v3h-2z"/>
+      <path fill="#846657" d="M6 19h1v3H6zm4 0h2v3h-2zm5 0h2v3h-2zm5 0h2v3h-2zm5 0h2v3h-2zm5 0h2v3h-2zm5 0h2v3h-2z"/>
+      <path fill="#ffeccf" d="M3 90h39v3H3zm3 3h2v10H6zm7 0h2v10h-2zm17 0h2v10h-2zm7 0h2v10h-2z"/>
+      <path fill="#365069" d="M16 95h13v8H16z"/>
+    </g>
+  </defs>
+  <!-- 芙蓉湖上空 -->
+  <path fill="url(#sky)" d="M22 121V86h9V65h7V50h14V40h11v-7h29v-6h17v-4h45v6h24v-9h31v6h17v7h18v10h12v12h11v21h9v15h6v30z"/>
+  <path fill="#ffe1a1" d="M78 40h8v2h4v3h3v4h2v9h-2v4h-3v3h-4v2h-8v-2h-4v-3h-3v-4h-2v-9h2v-4h3v-3h4z"/>
+  <use href="#cloud" x="12" y="49"/><use href="#cloud" x="198" y="40"/>
+  <use href="#cloud" transform="translate(92 40) scale(.62)"/>
+  <use href="#cloud" transform="translate(238 61) scale(.7)"/>
+  <path fill="#fff" d="M28 66h62v2H28zm40-7h18v1H68zm22-1h6v1h-6zm87-25h12v2h-12zm19 0h30v2h-30zm51 44h31v3h-31z"/>
+  <path fill="#ceebfa" d="M79 21h14v2H79zm-32 5h19v2H47zm12-4h11v2H59zm173 3h21v2h-21zm-22-12h14v2h-14zM21 72h6v2h-6zm257-8h8v2h-8z"/>
+  <use href="#gull" x="99" y="27"/><use href="#gull" x="117" y="33"/>
+  <use href="#gull" transform="translate(106 38) scale(.6)"/>
+  <use href="#gull" transform="translate(231 54) scale(.7)"/>
+  <!-- 远山 -->
+  <path fill="#9acbdd" d="M16 108V93h10v-6h9v-5h8v-4h9v4h6v-5h7v-5h7v-3h6v-4h8v-3h8v3h6v4h8v5h6v4h6v3h6v-7h6v-3h12v6h9v2h12v-5h14v-5h8v-5h8v-4h7v-4h10v5h6v5h5v6h6v4h8v-4h9v6h11v5h9v4h10v9h7v15z"/>
+  <path fill="#73aec2" d="M12 116v-19h11v-4h8v-3h6v-5h7v-3h8v5h8v3h12v5h7v-6h8v-6h8v-3h6v-3h8v5h5v3h12v6h38v-4h12v-3h9v-6h10v-5h9v-6h7v-5h5v6h5v5h6v6h6v8h8v6h9v-3h6v-5h8v3h8v7h13v20z"/>
+  <path fill="#6ba2a3" d="M9 118v-12h11v-6h5v-4h6v2h6v-5h9v2h13v6h10v3h28v-9h13v-6h12v-2h12v9h48v-6h15v-6h12v-3h8v5h6v3h4v3h19v7h12v-4h11v6h9v7h13v10z"/>
+  <!-- 嘉庚楼群、连廊和台阶 -->
+  <g id="campus">
+    <path fill="#e8c498" d="M26 111h253v12H26z"/>
+    <path fill="url(#windows)" d="M26 115h253v9H26z"/>
+    <use href="#wing" x="28" y="81"/><use href="#wing" x="82" y="85"/>
+    <use href="#wing" x="179" y="85"/><use href="#wing" x="233" y="81"/>
+    <use href="#annex" x="118" y="81"/><use href="#annex" transform="translate(198 81) scale(-1 1)"/>
+    <use href="#tower" x="135" y="17"/>
+    <path fill="#99503f" d="M69 111h48v1H69zm130 0h44v1h-44z"/>
+    <path fill="#ed8c51" d="M69 110h48v1H69zm130 0h44v1h-44z"/>
+    <path fill="#fbebca" d="M63 112h57v2H63zm133 0h59v2h-59zm-74 8h71v5h-71z"/>
+    <path fill="#b9ac97" d="M137 121h41v1h-41zm-5 2h51v1h-51zm-5 2h61v1h-61z"/>
+    <use href="#grove" x="20" y="126"/><use href="#grove" x="67" y="126"/>
+    <use href="#grove" x="201" y="126"/><use href="#grove" x="246" y="126"/>
+    <use href="#tree" transform="translate(124 124) scale(.8)"/>
+    <use href="#tree" transform="translate(191 124) scale(.7)"/>
+    <use href="#palm" transform="translate(46 124) scale(1.28)"/>
+    <use href="#palm" transform="translate(25 123) scale(-.97 .97)"/>
+    <use href="#palm" transform="translate(113 124) scale(.7)"/>
+    <use href="#palm" transform="translate(204 124) scale(-.77 .77)"/>
+    <use href="#palm" transform="translate(267 123) scale(-1.3 1.3)"/>
+    <use href="#palm" transform="translate(245 122) scale(.93)"/>
+    <path fill="#406c65" d="M14 123h100v2H14zm181 0h96v2h-96z"/>
+    <path fill="#d6cbac" d="M17 125h267v3H17z"/>
+    <path fill="#faf2d8" d="M20 125h112v1H20zm164 0h100v1H184zm-67 1h80v2h-80z"/>
+  </g>
+  <path fill="url(#water)" d="M11 128h281v3h-10v4h-14v3h14v2h-22v5h-15v3h-18v3h-14v3h-16v2h-39v3h-29v-2h-22v-3H81v-3H63v-3H48v-4H32v-3H18v-2h13v-3H13v-2h10v-3H11z"/>
+  <clipPath id="ripples">
+    <path d="M21 128h261v2H21zm4 3h249v2H25zm15 3h94v1H40zm104 0h101v2H144zm-88 3h141v1H56zm149 1h46v2h-46zm-97 2h80v2h-80zm-31 1h20v2H77zm119 2h30v1h-30zm-70 1h52v2h-52zm9 4h49v1h-49zm9 4h29v1h-29z"/>
+  </clipPath>
+  <g clip-path="url(#ripples)" opacity=".39">
+    <use href="#campus" transform="translate(0 173) scale(1 -.35)"/>
+  </g>
+  <path fill="#fff" d="M40 132h32v1H40zm42 4h13v1H82zm33-5h19v1h-19zm38 2h12v1h-12zm26 3h32v1h-32zm57-4h33v1h-33zm-197 9h20v1H39zm20 3h26v1H59zm39-3h19v1H98zm34 5h18v1h-18zm32-6h11v1h-11zm24 8h30v1h-30zm12-6h16v1h-16zm24 2h22v1h-22zm-128 7h33v1H96zm58 3h21v1h-21zm20-9h8v1h-8z"/>
+  <path fill="#8dd5e0" d="M45 151h11v1H45zm38 5h19v1H83zm-8 0h4v1h-4zm36 5h27v1h-27zm52 2h16v1h-16zm40-5h25v1h-25zm36-7h13v1h-13zm20-4h16v1h-16z"/>
+  <path fill="#265169" d="M98 143h5v-2h2v-4h-2v-1h3v2h1v5h2v1h-3v1h-6v-1h-2zm13 4h6v-2h1v-4h-2v-1h3v6h2v1h-2v1h-7z"/>
+  <path fill="#f28b4b" d="M101 137h3v1h-3zm13 4h3v1h-3z"/>
+  <path fill="#6ab5c5" d="M95 146h13v1H95zm17 3h12v1h-12z"/>
+</svg>

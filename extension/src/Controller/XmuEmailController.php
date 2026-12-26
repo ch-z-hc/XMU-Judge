@@ -26,6 +26,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 final class XmuEmailController extends AbstractController
 {
     private const VERIFIED = 'xmu_verified_registration';
+    private const CHANGE_AUTH = 'xmu_change_email_auth';
     private const DEFAULT_EMAIL_DOMAIN = 'stu.xmu.edu.cn';
 
     public function __construct(
@@ -222,6 +223,7 @@ final class XmuEmailController extends AbstractController
         $email = self::readEmail($form);
         $current = trim((string)$user->getEmail());
         $sent = false;
+        $retryAfter = null;
         $error = null;
         $status = Response::HTTP_OK;
         if (!$this->mail->configured()) {
@@ -232,7 +234,17 @@ final class XmuEmailController extends AbstractController
                 throw $this->createAccessDeniedException('页面已过期，请刷新后重试。');
             }
             $session = $request->getSession();
+            // 重发只复用本次密码验证，换账号、会话、密码或邮箱后必须重新验证。
+            $scope = hash('sha256', serialize([$user->getUserid(), $session->getId(), $user->getPassword(), $current, $email]));
+            $auth = $session->get(self::CHANGE_AUTH);
+            if (!$auth || $auth['scope'] !== $scope || $auth['until'] <= time()) {
+                $auth = null;
+            }
+            $action = $form->getString('mail_action');
             try {
+                if ($action === 'resend' && !$auth) {
+                    throw new DomainException('请重新输入当前密码后发送验证码。');
+                }
                 if (!self::validEmail($email)) {
                     throw new DomainException('请填写有效的邮箱地址。');
                 }
@@ -242,19 +254,27 @@ final class XmuEmailController extends AbstractController
                 if ($current !== '' && strcasecmp($user->getUsername(), $current) === 0) {
                     throw new DomainException('原邮箱同时是登录名，请先联系管理员修改登录名。');
                 }
-                if ($form->getString('mail_action') === 'send') {
-                    $this->codes->limitPasswordChecks($user);
-                    $password = $form->getString('current_password');
-                    if ($password === '' || str_contains($password, "\0") || !$hasher->isPasswordValid($user, $password)) {
-                        throw new DomainException('当前密码不正确。');
+                if ($action === 'send' || $action === 'resend') {
+                    if ($action === 'resend') {
+                        $sent = true;
+                    } else {
+                        $this->codes->limitPasswordChecks($user);
+                        $password = $form->getString('current_password');
+                        if ($password === '' || str_contains($password, "\0") || !$hasher->isPasswordValid($user, $password)) {
+                            throw new DomainException('当前密码不正确。');
+                        }
+                        $auth = ['scope' => $scope, 'until' => time() + 600];
                     }
                     $this->codes->issueChange($user, $email, (string)$request->getClientIp(), $session->getId());
+                    $auth['resendAt'] = time() + 60;
+                    $session->set(self::CHANGE_AUTH, $auth);
                     $sent = true;
-                } elseif ($form->getString('mail_action') === 'confirm') {
+                } elseif ($action === 'confirm') {
                     $sent = true;
                     $this->codes->change($user, $email, trim($form->getString('code')), $session->getId());
+                    $session->remove(self::CHANGE_AUTH);
                     $session->remove(self::VERIFIED);
-                    $this->addFlash('xmu_email_changed', '邮箱已修改，可使用新邮箱登录或找回密码。');
+                    $this->addFlash('success', '邮箱已修改，可使用新邮箱登录或找回密码。');
                     return $this->redirectToRoute('xmu_change_email', [], Response::HTTP_SEE_OTHER);
                 } else {
                     throw new DomainException('请重新填写邮箱。');
@@ -266,9 +286,12 @@ final class XmuEmailController extends AbstractController
                 $error = '请求繁忙，请稍后再试。';
                 $status = Response::HTTP_SERVICE_UNAVAILABLE;
             }
+            if ($sent && $auth) {
+                $retryAfter = max(0, $auth['resendAt'] - time());
+            }
         }
         return $this->render('xmu/security/change_email.html.twig', [
-            'token' => $token, 'sent' => $sent, 'error' => $error,
+            'token' => $token, 'sent' => $sent, 'retryAfter' => $retryAfter, 'error' => $error,
             'current' => XmuEmailAccounts::valid($current) ? $current[0] . '***' . strrchr($current, '@') : '',
             ...self::emailFields($email),
         ], new Response(status: $status));
@@ -341,7 +364,7 @@ final class XmuEmailController extends AbstractController
 
         return $this->render('xmu/security/email.html.twig', [
             'reset' => $reset, 'sent' => $sent, 'error' => $error,
-            'minimum' => $this->minimum, 'token' => $token, 'showTeam' => false,
+            'minimum' => $this->minimum, 'token' => $token,
             ...self::emailFields($email),
         ], new Response(status: $status));
     }

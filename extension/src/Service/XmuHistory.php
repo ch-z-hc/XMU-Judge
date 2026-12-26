@@ -50,7 +50,8 @@ final class XmuHistory
         $ids = $this->db->fetchFirstColumn(
             'SELECT DISTINCT h.cid FROM xmu_history_player h
               WHERE NOT EXISTS (SELECT 1 FROM xmu_virtual_participation v
-                                 WHERE v.cid = h.cid AND v.teamid = ? AND v.starttime <= ? AND v.endtime > ?)',
+                                 WHERE v.cid = h.cid AND v.teamid = ? AND v.starttime <= ? AND v.endtime > ?
+                                   AND NOT ' . XmuContestRegistration::OFFICIAL_PARTICIPANT . ')',
             [$user->getTeamId(), $now, $now]
         );
         $historical = array_fill_keys($ids, true);

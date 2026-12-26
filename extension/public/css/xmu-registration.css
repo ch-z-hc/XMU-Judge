@@ -1,19 +1,3 @@
-.xmu-registration .ui.pointing.menu { margin: 0 0 1.4rem; }
-.xmu-registration .ui.secondary.pointing.menu a.active.item { color: #1678c2; border-color: #2185d0; }
-@media (prefers-reduced-motion: no-preference) {
-    .xmu-registration .ui.pointing.menu { view-transition-name: xmu-register-tabs; }
-    .xmu-registration .ui.secondary.pointing.menu a.active.item {
-        border-color: transparent;
-        &::after {
-            all: unset;
-            content: "";
-            position: absolute;
-            inset: auto 0 -2px;
-            border-bottom: 2px solid #2185d0;
-            view-transition-name: xmu-register-indicator;
-        }
-    }
-}
 .xmu-registration .ui.form .field { min-width: 0; }
 .xmu-registration .registration-row {
     display: grid;
@@ -52,8 +36,7 @@
     font-size: .9rem;
     font-weight: 400;
 }
-.xmu-registration .ui.menu a:focus-visible,
-.xmu-teams :is(a, button):focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
+.xmu-teams :is(a, button, input):focus-visible { outline: 2px solid #1769aa; outline-offset: 2px; }
 
 .xmu-teams > .padding { overflow-wrap: anywhere; }
 .xmu-teams .team-toolbar,

@@ -2,7 +2,7 @@
 
 namespace App\Twig;
 
-use App\Service\{XmuSeasonResults, XmuSeasonSummary};
+use App\Service\{XmuSeasonResults, XmuSeasonSummary, XmuTeams};
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
@@ -21,7 +21,8 @@ final class XmuFlagExtension extends AbstractExtension
 
     public function __construct(
         private readonly Connection $db,
-        private readonly ?XmuSeasonResults $results = null,
+        private readonly XmuSeasonResults $results,
+        private readonly XmuTeams $teams,
     ) {}
 
     public function getFunctions(): array
@@ -32,7 +33,16 @@ final class XmuFlagExtension extends AbstractExtension
             new TwigFunction('xmu_public_person', $this->publicPerson(...)),
             new TwigFunction('xmu_person_history', $this->personHistory(...)),
             new TwigFunction('xmu_season_awards', $this->seasonAwards(...)),
+            new TwigFunction('xmu_invite_count', $this->teams->inboxCount(...)),
+            new TwigFunction('xmu_registration_open', $this->registrationOpen(...)),
         ];
+    }
+
+    public function registrationOpen(string $group): bool
+    {
+        return (bool)$this->db->fetchOne(
+            'SELECT 1 FROM team_category WHERE externalid = ? AND visible = 1 AND allow_self_registration = 1', [$group]
+        );
     }
 
     public function personHistory(int $teamId): array

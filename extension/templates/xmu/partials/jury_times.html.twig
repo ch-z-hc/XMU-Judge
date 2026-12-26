@@ -7,10 +7,11 @@
     {% set events = events|filter((event, type) => type != 'finalize')|merge({finalize: events.finalize}) %}
 {% endif %}
 <section class="xjury-times">
-    <h3>比赛日程{% if not detail %} <small>北京时间</small>{% endif %}</h3>
     <dl class="xjury-facts">
     {% for type, data in events %}
         {% set stamp = times[type] %}
+        {% set hasAction = is_granted('ROLE_ADMIN') and (data.show_button or data.extra_button is defined or (detail and type == 'finalize' and contest.finalizetime)) %}
+        {% if not detail or stamp is not null or hasAction or type in ['start', 'end'] %}
         <div>
             <dt>{{ names[type] }}</dt>
             <dd>
@@ -22,7 +23,7 @@
                     {% elseif stamp is not null %}
                         {# DOMjudge 保存小数秒，Twig 的 date 只把整数识别为时间戳。 #}
                         {% set second = stamp|round(0, 'floor') %}
-                        <time datetime="{{ second|date('c', 'Asia/Shanghai') }}">{{ second|date('Y-m-d H:i:s', 'Asia/Shanghai') }}</time>
+                        <time datetime="{{ second|date('c', 'Asia/Shanghai') }}">{{ second|date('Y-m-d H:i', 'Asia/Shanghai') }}</time>
                     {% else %}
                         {{ type == 'finalize' ? '未确认' : '未设置' }}
                     {% endif %}
@@ -32,17 +33,18 @@
                 </span>
                 {% if is_granted('ROLE_ADMIN') %}
                     {% if data.show_button %}
-                        {{ button(path('jury_contest_donow', {contestId: contest.cid, time: type}), actions[type], 'primary btn-sm') }}
+                        {{ button(path('jury_contest_donow', {contestId: contest.cid, time: type}), actions[type], 'outline-primary btn-sm') }}
                     {% endif %}
                     {% if data.extra_button is defined %}
-                        {{ button(path('jury_contest_donow', {contestId: contest.cid, time: data.extra_button.type}), data.extra_button.type == 'delay_start' ? '推迟开赛' : '恢复倒计时', 'primary btn-sm') }}
+                        {{ button(path('jury_contest_donow', {contestId: contest.cid, time: data.extra_button.type}), data.extra_button.type == 'delay_start' ? '推迟开赛' : '恢复倒计时', 'outline-secondary btn-sm') }}
                     {% endif %}
                     {% if detail and type == 'finalize' and contest.finalizetime %}
-                        <a href="{{ path('jury_contest_finalize', {contestId: contest.cid}) }}">更新成绩</a>
+                        <a class="xjury-text-action" href="{{ path('jury_contest_finalize', {contestId: contest.cid}) }}">更新成绩</a>
                     {% endif %}
                 {% endif %}
             </dd>
         </div>
+        {% endif %}
     {% endfor %}
     </dl>
 </section>

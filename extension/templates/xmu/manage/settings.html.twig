@@ -1,17 +1,14 @@
 {% extends 'xmu/manage/base.html.twig' %}
 {% block title %}{{ id ? '编辑比赛' : '新建比赛' }}{% endblock %}
+{% block extrahead %}
+    {{ parent() }}
+    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=4"></script>
+{% endblock %}
 {% block content %}
 {% set action = id ? path('xmu_manage_edit', {id:id}) : path('xmu_manage_add') %}
 <main class="ui main container xmu-contest-settings">
   <div class="padding">
-    {% for label, messages in app.flashes %}
-      {% for msg in messages %}
-        <div class="ui {{ label == 'success' ? 'positive' : 'error' }} message" style="margin-bottom: 1rem;">
-          {{ msg }}
-        </div>
-      {% endfor %}
-    {% endfor %}
-
+    {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-page-heading">
       <h1 class="ui small header">{{ block('title') }}</h1>
       <div class="xmu-page-actions">
@@ -31,7 +28,7 @@
       <div class="field">
         {% if allProblems|length == 1 %}
           {% set item = allProblems|first %}
-          <label for="xmu-only-problem">题目列表</label>
+          <div class="xmu-field-label">题目列表</div>
           <label class="xmu-only-option">
             <input type="checkbox" id="xmu-only-problem" name="problems[]" value="{{ item.probid }}"{{ item.probid in selectedPids ? ' checked' }}>
             <span>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
@@ -68,8 +65,8 @@
         {% endif %}
       </div>
 
-      <div class="inline fields">
-        <label>组别</label>
+      <div class="inline fields" role="radiogroup" aria-labelledby="xmu-category-label">
+        <span class="xmu-field-label" id="xmu-category-label">组别</span>
         {% set category = form.teamCategories.vars %}
         {% for choice in category.choices %}
           <div class="field">
@@ -92,10 +89,10 @@
             <div class="contest-date" hidden>
               <input id="contest-date" type="text" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" aria-label="开始日期" maxlength="10">
               <button type="button" class="ui icon button" aria-label="选择日期" aria-expanded="false" aria-controls="contest-calendar">
-                <i class="calendar alternate outline icon"></i>
+                <i class="calendar alternate outline icon" aria-hidden="true"></i>
               </button>
             </div>
-            <input id="contest-time" type="text" placeholder="HH:mm" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="开始时间 (UTC+8)" hidden>
+            <input id="contest-time" type="text" placeholder="HH:mm" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="开始时间（北京时间）" hidden>
           </div>
           {{ form_errors(form.starttimeString) }}
         </div>
@@ -120,7 +117,7 @@
       {% if id %}
         {% set check = xmu_contest_check(contest) %}
         <section class="xmu-contest-check">
-          <h4 class="ui dividing header">赛前检查 <small class="ms-1 text-secondary fw-normal">以已保存的题单为准</small></h4>
+          <h2 class="ui small dividing header">赛前检查 <small class="ms-1 text-secondary fw-normal">以已保存的题单为准</small></h2>
           {% include 'xmu/partials/contest_check.html.twig' with {check: check, jury: false} only %}
           {% if check.token %}
             <label><input type="checkbox" name="reviewed" value="{{ check.token }}"> 已核对上述风险，仍按训练赛发布</label>

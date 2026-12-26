@@ -1,33 +1,16 @@
 {% extends 'jury/base.html.twig' %}
 
-{% block title %}评委工作台{% endblock %}
-{% block container_classes %} xjury-home{{ not is_granted('ROLE_JURY') ? ' xjury-duty' }}{% endblock %}
-{% block init_editor_theme %}
-    {# 工作台只标出已选主题，打开代码页或切换主题时再加载 Monaco。 #}
-    const currentTheme = getCurrentEditorTheme();
-    document.querySelectorAll('[data-editor-theme]').forEach(item => {
-        item.classList.toggle('active', item.dataset.editorTheme === currentTheme);
-    });
-{% endblock %}
+{% block title %}评委后台{% endblock %}
+{% block container_classes %} xjury-page xjury-normal xjury-home{% endblock %}
 
 {% block content %}
-{% set admin = is_granted('ROLE_ADMIN') %}
-{% set jury = is_granted('ROLE_JURY') %}
-<header class="xjury-toolbar">
-  <h1 class="ui large header">评委工作台</h1>
-  {% include 'xmu/partials/jury_current.html.twig' %}
-  {% if admin %}
-    <div class="xjury-actions">
-      <a class="ui mini button" href="{{ path('jury_import_export', {_fragment: 'problemarchive'}) }}"><i class="upload icon" aria-hidden="true"></i>导入题包</a>
-    </div>
-  {% endif %}
-</header>
-
-{% if jury %}
+{% if is_granted('ROLE_JURY') %}
+  <h1 class="visually-hidden">比赛</h1>
   {% set notice = xmu_judge_notice(true) %}
   {% if notice %}
     <div class="xmu-judge-notice" role="status">
-      {{ notice }} <a href="{{ path('jury_judgehosts') }}">查看评测机</a>
+      <span>{{ notice }}</span>
+      <a href="{{ path('jury_judgehosts') }}">查看评测机</a>
     </div>
   {% endif %}
 
@@ -42,7 +25,12 @@
     route:'jury_index', label:'比赛分页', current:list.page, last:list.pages,
     params:list.division ? {division:list.division} : {}
   } only %}
+{% else %}
+  <h1 class="visually-hidden">赛中值班</h1>
+  {% if current_contest or current_contests %}
+    {% include 'xmu/partials/jury_current.html.twig' %}
+  {% else %}
+    {% include 'xmu/partials/jury_empty.html.twig' with {message:'当前没有开放的比赛', icon:'calendar'} only %}
+  {% endif %}
 {% endif %}
-
-{% include 'xmu/partials/jury_tools.html.twig' with {compact: false} %}
 {% endblock %}

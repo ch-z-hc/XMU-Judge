@@ -1,7 +1,6 @@
 function initContestForm(editor) {
     if (!editor || editor.dataset.xmuInit === '1') return;
     editor.dataset.xmuInit = '1';
-    const opener = document.activeElement;
     const start = editor.querySelector('#contest_starttimeString');
     const date = editor.querySelector('#contest-date');
     const time = editor.querySelector('#contest-time');
@@ -115,28 +114,13 @@ function initContestForm(editor) {
         if (!calendar.hidden && !calendar.contains(event.target) && !toggle.contains(event.target)) close();
     });
     if (start.form) start.form.addEventListener('submit', sync);
-    if (editor.classList.contains('modal')) {
-        editor.addEventListener('hidden.bs.modal', () => opener?.focus?.({preventScroll: true}), {once: true});
-    }
     sync();
 }
-
-document.addEventListener('show.bs.modal', event => {
-    if (event.target.matches('.xmu-contest-form')) initContestForm(event.target);
-});
 
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.xmu-contest-form-inline').forEach(initContestForm);
     document.querySelectorAll('#search_problems').forEach(initProblemOrder);
 });
-
-const contestEditor = document.querySelector('.xmu-contest-form.contest-direct');
-if (contestEditor) {
-    const back = contestEditor.querySelector('.contest-actions a').href;
-    contestEditor.addEventListener('hidden.bs.modal', () => location.replace(back), {once: true});
-    contestEditor.classList.remove('contest-direct');
-    new bootstrap.Modal(contestEditor).show();
-}
 
 // 原生多选框按选项的 DOM 顺序提交，调整位置时同步移动选项。
 function initProblemOrder(select) {

@@ -12,11 +12,11 @@
     <input id="{{ prefix }}-color" name="color" type="color" value="{{ color|default('#3589dc') }}">
   </div>
   <div class="field">
-    <label for="{{ prefix }}-tl">时限 (s)</label>
+    <label for="{{ prefix }}-tl">时限（s）</label>
     <input id="{{ prefix }}-tl" name="timelimit" type="number" value="{{ seconds|default(1) }}" min="0.01" max="60" step="any" required>
   </div>
   <div class="field">
-    <label for="{{ prefix }}-ml">内存 (MB)</label>
+    <label for="{{ prefix }}-ml">内存（MiB）</label>
     <input id="{{ prefix }}-ml" name="memlimit" type="number" value="{{ memory|default(256) }}" min="1" max="2048" step="1" required>
   </div>
 </div>

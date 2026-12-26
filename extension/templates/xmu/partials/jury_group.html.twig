@@ -21,7 +21,7 @@
     <div><dt>榜单显示</dt><dd>{{ group.visible ? '显示' : '隐藏' }}</dd></div>
     <div><dt>自行注册</dt><dd>{{ group.allowSelfRegistration ? '允许' : '禁止' }}</dd></div>
     <div><dt>排列顺序</dt><dd>{{ group.sortorder }}</dd></div>
-    {% if group.color %}<div><dt>组别颜色</dt><dd><span class="xjury-color" style="background-color: {{ group.color }}"></span>{{ group.color }}</dd></div>{% endif %}
+    {% if group.color %}<div><dt>组别颜色</dt><dd><span class="xjury-group-color" aria-hidden="true" style="background-color: {{ group.color }}"></span>{{ group.color }}</dd></div>{% endif %}
   {% else %}
     <div><dt>简称</dt><dd>{{ group.shortname }}</dd></div>
     {% if showFlags and group.country %}<div><dt>国家或地区</dt><dd>{{ group.country|countryFlag(true) }}</dd></div>{% endif %}

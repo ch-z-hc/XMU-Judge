@@ -1,129 +1,127 @@
-<div class="xjury-contest-columns">
+<section class="xjury-contest-overview">
+    <div class="xjury-quick-switches">
+        <div class="xjury-quick-item">
+            <span>允许提交</span>
+            {% include 'jury/partials/contest_toggle.html.twig' with {type: 'submit', enabled: contest.allowSubmit} %}
+        </div>
+        <div class="xjury-quick-item">
+            <span>公开比赛</span>
+            {% include 'jury/partials/contest_toggle.html.twig' with {type: 'public', enabled: contest.public} %}
+        </div>
+    </div>
+
+    <div class="xjury-section-head">
+        <h2>赛程与封榜</h2>
+    </div>
     {% include 'xmu/partials/jury_times.html.twig' with {detail: true} %}
-    <section>
-        <h3>参赛设置</h3>
-        <dl class="xjury-facts">
+
+    {% if contest.warningMessage %}<p class="alert alert-warning mt-3 mb-0">比赛提醒　{{ contest.warningMessage }}</p>{% endif %}
+    {% if contest.finalizetime and contest.finalizecomment %}<p class="xjury-final-note mt-2 mb-0">成绩备注　{{ contest.finalizecomment|nl2br }}</p>{% endif %}
+</section>
+
+<details class="xjury-more xjury-contest">
+    <summary>参赛设置、资料下载与暂停时段</summary>
+    <dl class="xjury-facts xjury-person">
+        <div>
+            <dt>参赛范围</dt>
+            <dd class="xjury-inline-links">
+                {% if contest.openToAllTeams %}
+                    所有参赛者
+                {% else %}
+                    {% for category in contest.teamCategories %}
+                        <a href="{{ path('jury_team_category', {categoryId: category.categoryid}) }}">{{ category|xmu_category_label }}</a>
+                    {% endfor %}
+                    {% if contest.teams|length > 3 %}
+                        <details><summary>指定队伍（{{ contest.teams|length }}）</summary>
+                    {% endif %}
+                    {% for team in contest.teams %}
+                        <a href="{{ path('jury_team', {teamId: team.teamid}) }}">{{ team.effectiveName }} {{ team|entityIdBadge('t') }}</a>
+                    {% endfor %}
+                    {% if contest.teams|length > 3 %}</details>{% endif %}
+                    {% if contest.teamCategories is empty and contest.teams is empty %}未指定{% endif %}
+                {% endif %}
+            </dd>
+        </div>
+        <div>
+            <dt>资料下载</dt>
+            <dd class="xjury-inline-links">
+                {% if contest.contestProblemsetType %}
+                    <a href="{{ path('jury_contest_problemset', {cid: contest.cid}) }}">题面文档</a>
+                {% endif %}
+                <a href="{{ path('jury_scoreboard_data_zip', {contestId: contest.cid, type: 'public'}) }}">公开榜单</a>
+                <a href="{{ path('jury_scoreboard_data_zip', {contestId: contest.cid, type: 'unfrozen'}) }}">未封榜榜单</a>
+                <a href="{{ path('jury_contest_samples_data_zip', {contestId: contest.cid}) }}" title="含题面、样例和附件">样例数据</a>
+            </dd>
+        </div>
+        <div><dt>比赛编号</dt><dd>c{{ contest.cid }}</dd></div>
+        {% if contest.externalid %}<div><dt>外部 ID</dt><dd>{{ contest.externalid }}</dd></div>{% endif %}
+        <div><dt>简称</dt><dd>{{ contest.shortname }}</dd></div>
+        <div><dt>赛制</dt><dd>{{ contest.scoreboardType.value == 'pass-fail' ? '通过制' : '计分制' }}</dd></div>
+        <div>
+            <dt>评测语言</dt>
+            <dd>{% include 'xmu/partials/jury_languages.html.twig' with {
+                languages: contest.languages is empty ? languages : contest.languages,
+                globalScope: contest.languages is empty
+            } only %}</dd>
+        </div>
+        <div>
+            <dt>同分比较运行时间</dt>
+            <dd>{% include 'jury/partials/contest_toggle.html.twig' with {type: 'tiebreaker', enabled: contest.runtimeAsScoreTiebreaker} %}</dd>
+        </div>
+        <div>
+            <dt>发放气球</dt>
+            <dd>{% include 'jury/partials/contest_toggle.html.twig' with {type: 'balloons', enabled: contest.processBalloons} %}</dd>
+        </div>
+        <div>
+            <dt>启用奖牌</dt>
+            <dd>{% include 'jury/partials/contest_toggle.html.twig' with {type: 'medals', enabled: contest.medalsEnabled} %}</dd>
+        </div>
+        {% if contest.medalsEnabled %}
             <div>
-                <dt>赛制</dt>
-                <dd>{{ contest.scoreboardType.value == 'pass-fail' ? '通过制' : '计分制' }}</dd>
+                <dt>奖牌名额</dt>
+                <dd class="d-flex flex-wrap gap-3">
+                    <span>金牌 {{ contest.goldMedals }}</span>
+                    <span>银牌 {{ contest.silverMedals }}</span>
+                    <span>铜牌 {{ contest.bronzeMedals }}</span>
+                </dd>
             </div>
-            <div>
-                <dt>参赛范围</dt>
-                <dd class="xjury-inline-links">
-                    {% if contest.openToAllTeams %}
-                        所有参赛者
-                    {% else %}
-                        {% for category in contest.teamCategories %}
+            {% if contest.medalCategories is not empty %}
+                <div>
+                    <dt>授奖组别</dt>
+                    <dd class="xjury-inline-links">
+                        {% for category in contest.medalCategories %}
                             <a href="{{ path('jury_team_category', {categoryId: category.categoryid}) }}">{{ category|xmu_category_label }}</a>
                         {% endfor %}
-                        {% if contest.teams|length > 3 %}
-                            <details><summary>指定队伍（{{ contest.teams|length }}）</summary>
-                        {% endif %}
-                        {% for team in contest.teams %}
-                            <a href="{{ path('jury_team', {teamId: team.teamid}) }}">{{ team.effectiveName }} {{ team|entityIdBadge('t') }}</a>
-                        {% endfor %}
-                        {% if contest.teams|length > 3 %}</details>{% endif %}
-                        {% if contest.teamCategories is empty and contest.teams is empty %}未指定{% endif %}
-                    {% endif %}
-                </dd>
-            </div>
-            <div>
-                <dt>评测语言</dt>
-                <dd>{% include 'xmu/partials/jury_languages.html.twig' with {
-                    languages: contest.languages is empty ? languages : contest.languages,
-                    globalScope: contest.languages is empty
-                } only %}</dd>
-            </div>
-            <div>
-                <dt>允许提交</dt>
-                <dd>{% include 'jury/partials/contest_toggle.html.twig' with {type: 'submit', enabled: contest.allowSubmit} %}</dd>
-            </div>
-            <div>
-                <dt>公开比赛</dt>
-                <dd>{% include 'jury/partials/contest_toggle.html.twig' with {type: 'public', enabled: contest.public} %}</dd>
-            </div>
-            <div>
-                <dt>资料下载</dt>
-                <dd class="xjury-inline-links">
-                    {% if contest.contestProblemsetType %}
-                        <a href="{{ path('jury_contest_problemset', {cid: contest.cid}) }}">题面文档</a>
-                    {% endif %}
-                    <a href="{{ path('jury_scoreboard_data_zip', {contestId: contest.cid, type: 'public'}) }}">公开榜单</a>
-                    <a href="{{ path('jury_scoreboard_data_zip', {contestId: contest.cid, type: 'unfrozen'}) }}">评委榜单（未封榜）</a>
-                    <a href="{{ path('jury_contest_samples_data_zip', {contestId: contest.cid}) }}" title="含题面、样例和附件">样例数据</a>
-                </dd>
-            </div>
-        </dl>
-        <details class="xjury-more">
-            <summary>更多设置</summary>
-            <dl class="xjury-facts">
-                <div><dt>比赛编号</dt><dd>c{{ contest.cid }}</dd></div>
-                {% if contest.externalid %}<div><dt>外部 ID</dt><dd>{{ contest.externalid }}</dd></div>{% endif %}
-                <div><dt>简称</dt><dd>{{ contest.shortname }}</dd></div>
-                <div>
-                    <dt>同分时比较运行时间</dt>
-                    <dd>{% include 'jury/partials/contest_toggle.html.twig' with {type: 'tiebreaker', enabled: contest.runtimeAsScoreTiebreaker} %}</dd>
+                    </dd>
                 </div>
-                <div>
-                    <dt>发放气球</dt>
-                    <dd>{% include 'jury/partials/contest_toggle.html.twig' with {type: 'balloons', enabled: contest.processBalloons} %}</dd>
-                </div>
-                <div>
-                    <dt>启用奖牌</dt>
-                    <dd>{% include 'jury/partials/contest_toggle.html.twig' with {type: 'medals', enabled: contest.medalsEnabled} %}</dd>
-                </div>
-                {% if contest.medalsEnabled %}
-                    <div>
-                        <dt>奖牌名额</dt>
-                        <dd class="d-flex flex-wrap gap-3">
-                            <span>金牌 {{ contest.goldMedals }}</span>
-                            <span>银牌 {{ contest.silverMedals }}</span>
-                            <span>铜牌 {{ contest.bronzeMedals }}</span>
-                        </dd>
-                    </div>
-                    {% if contest.medalCategories is not empty %}
-                        <div>
-                            <dt>授奖组别</dt>
-                            <dd class="xjury-inline-links">
-                                {% for category in contest.medalCategories %}
-                                    <a href="{{ path('jury_team_category', {categoryId: category.categoryid}) }}">{{ category|xmu_category_label }}</a>
-                                {% endfor %}
-                            </dd>
-                        </div>
-                    {% endif %}
-                {% endif %}
-                {% if contest.finalizetime and (contest.b or contest.medalsEnabled) %}
-                    <div><dt>追加铜牌数</dt><dd>{{ contest.b|default(0) }}</dd></div>
-                {% endif %}
-                {% set banner = contest.externalid|assetPath('contest') ?: globalBannerAssetPath() %}
-                {% if banner %}
-                    <div><dt>横幅</dt><dd><img src="{{ asset(banner) }}" alt="{{ contest.name|xmu_contest_label }}"></dd></div>
-                {% endif %}
-            </dl>
-        </details>
-    </section>
-</div>
-{% if contest.warningMessage %}<p class="alert alert-warning">比赛提醒　{{ contest.warningMessage }}</p>{% endif %}
-{% if contest.finalizetime and contest.finalizecomment %}<p class="xjury-final-note">成绩备注　{{ contest.finalizecomment|nl2br }}</p>{% endif %}
-<script>
-    // 开关提交会返回本页。只在这次返回时展开操作所在的区域。
-    {
-        const settings = document.currentScript.closest('.xjury-contest');
-        const key = 'xjury.contestSwitch';
-        try {
-            const previous = sessionStorage.getItem(key);
-            sessionStorage.removeItem(key);
-            const input = [...settings.querySelectorAll('.xjury-switch input')].find(item => item.form.action === previous);
-            if (input) {
-                settings.open = true;
-                input.closest('details').open = true;
-                input.focus();
-            }
-            settings.addEventListener('change', event => {
-                if (event.target.matches('.xjury-switch input')) {
-                    sessionStorage.setItem(key, event.target.form.action);
+            {% endif %}
+        {% endif %}
+        {% if contest.finalizetime and (contest.b or contest.medalsEnabled) %}
+            <div><dt>追加铜牌数</dt><dd>{{ contest.b|default(0) }}</dd></div>
+        {% endif %}
+        {% set banner = contest.externalid|assetPath('contest') ?: globalBannerAssetPath() %}
+        {% if banner %}
+            <div><dt>横幅</dt><dd><img src="{{ asset(banner) }}" alt="{{ contest.name|xmu_contest_label }}"></dd></div>
+        {% endif %}
+    </dl>
+    <script>
+        // 开关提交会返回本页。只在这次返回时展开操作所在的区域。
+        {
+            const key = 'xjury.contestSwitch';
+            try {
+                const previous = sessionStorage.getItem(key);
+                sessionStorage.removeItem(key);
+                const input = [...document.querySelectorAll('.xjury-switch input')].find(item => item.form.action === previous);
+                if (input) {
+                    const fold = input.closest('details');
+                    if (fold) fold.open = true;
+                    input.focus();
                 }
-            });
-        } catch { /* 浏览器禁用存储时保留默认折叠状态。 */ }
-    }
-</script>
+                document.addEventListener('change', event => {
+                    if (event.target.matches('.xjury-switch input')) {
+                        sessionStorage.setItem(key, event.target.form.action);
+                    }
+                });
+            } catch { /* 浏览器禁用存储时保留默认折叠状态。 */ }
+        }
+    </script>

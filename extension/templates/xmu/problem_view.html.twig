@@ -17,25 +17,31 @@
 
 {% block extrahead %}
     {{ parent() }}
-    {% if isPreview %}{% include 'xmu/partials/loj_head.html.twig' %}{% endif %}
+    {% if isPreview %}
+        {% include 'xmu/partials/loj_head.html.twig' %}
+    {% elseif statement.mode == 'html-inline' %}
+        {% include 'xmu/partials/statement_math.html.twig' %}
+    {% endif %}
 {% endblock %}
 
+{% block messages %}{% if not isPreview %}{{ parent() }}{% endif %}{% endblock %}
 {% block content %}
-<main class="{{ isPreview ? 'ui main ' }}container my-4">
+<main class="container my-4{{ isPreview ? ' px-0' }}">
+    {% if isPreview %}{% include 'xmu/partials/flashes.html.twig' %}{% endif %}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <a class="btn btn-secondary btn-sm" href="{{ listUrl }}">
-            <i class="fas fa-arrow-left"></i> {{ isPreview ? '返回题目列表' : 'Problemset' }}
+            <i class="fas fa-arrow-left" aria-hidden="true"></i> {{ isPreview ? '返回题目列表' : 'Problemset' }}
         </a>
-        <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Problems">
+        <div class="{{ isPreview ? 'd-flex gap-1' : 'btn-group btn-group-sm' }} flex-wrap" role="group" aria-label="{{ isPreview ? '题目列表' : 'Problems' }}">
             {% for p in problemList %}
                 {% set active = p.probid == cp.probid %}
                 {% if p.problem.problemstatementType %}
-                    <a class="btn {{ active ? 'btn-primary' : 'btn-outline-secondary' }}"
+                    <a class="btn btn-sm {{ active ? 'btn-primary' : 'btn-outline-secondary' }}"
                        href="{{ path(problemRoute, isPreview ? {id:contest.cid, pid:p.probid} : {cid:contest.cid, pid:p.probid}) }}"
                        title="{{ p.shortname }}. {{ p.problem.name }}"
                        {% if active %}aria-current="page"{% endif %}>{{ p.shortname }}</a>
                 {% else %}
-                    <span class="btn btn-outline-secondary disabled">{{ p.shortname }}</span>
+                    <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">{{ p.shortname }}</span>
                 {% endif %}
             {% endfor %}
         </div>
@@ -43,20 +49,25 @@
 
     <div class="card">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div>
+            <div class="text-break">
                 <h1 class="h4 mb-1 d-inline-flex align-items-center gap-2">
                     {{ cp|problemBadge }}
                     <span>{{ item.name }}</span>
                 </h1>
                 {% if showLimits %}
                     <div class="small text-muted">
-                        Limits: {{ item.timelimit }} second{% if item.timelimit != 1 %}s{% endif %}{% if timeFactorDiffers %}*{% endif %} / {{ ((item.memlimit|default(defaultMemoryLimit)) * 1024)|printSize }}
+                        {% set memory = ((item.memlimit|default(defaultMemoryLimit)) * 1024)|printSize %}
+                        {% if isPreview %}
+                            时限 {{ item.timelimit }} s / 内存 {{ memory }}
+                        {% else %}
+                            Limits: {{ item.timelimit }} second{% if item.timelimit != 1 %}s{% endif %}{% if timeFactorDiffers %}*{% endif %} / {{ memory }}
+                        {% endif %}
                     </div>
                 {% endif %}
             </div>
             <div class="d-flex flex-wrap gap-2">
                 {% if hasSamples %}
-                    <a class="btn btn-secondary btn-sm" href="{{ samplesUrl }}"><i class="fas fa-file-archive"></i> samples</a>
+                    <a class="btn btn-secondary btn-sm" href="{{ samplesUrl }}"><i class="fas fa-file-archive" aria-hidden="true"></i> {{ isPreview ? '样例' : 'samples' }}</a>
                 {% endif %}
                 {% if not isPreview %}
                     {% for file in item.attachments %}
@@ -71,16 +82,13 @@
                 {% endif %}
                 {% if submitUrl %}
                     <a class="btn btn-success btn-sm" href="{{ submitUrl }}" aria-haspopup="dialog" data-ajax-modal data-ajax-modal-after="initSubmitModal">
-                        <i class="fas fa-cloud-upload-alt"></i> Submit
+                        <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> {{ isPreview ? '提交' : 'Submit' }}
                     </a>
                 {% endif %}
             </div>
         </div>
         <div class="card-body">
             {% include 'xmu/partials/statement_content.html.twig' %}
-            {% if statement.mode == 'html-inline' %}
-                <script>window.xmuPrepareStatement?.(document.currentScript.parentElement);</script>
-            {% endif %}
         </div>
         <div class="card-footer d-flex flex-wrap justify-content-between gap-2">
             <div>

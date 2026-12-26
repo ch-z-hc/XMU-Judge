@@ -8,6 +8,9 @@
     .xmu-contests .ui.table th.xmu-contest-action-col {
         width: 1%;
     }
+    .xmu-contests .ui.table td.xmu-contest-action-cell:has(> .xmu-virtual-open) {
+        padding-block: 0;
+    }
 }
 
 .xmu-contests [data-xmu-contest-row] .xmu-contest-locked {
@@ -25,11 +28,54 @@
     margin: 0;
 }
 
-.xmu-contest-register-form,
-.xmu-virtual-start-form {
+.xmu-contest-register-form {
     display: inline-block;
     margin: 0;
 }
+
+.xmu-contest-toolbar #select_category > summary.ui.button {
+    gap: .85rem;
+    padding-inline: 1rem .8rem;
+    font-weight: 400;
+}
+.xmu-contest-toolbar #select_category > summary.ui.button > i.icon {
+    margin: 0;
+    width: auto;
+    color: #536b82;
+}
+.xmu-contest-toolbar #select_category[open] > summary > i.icon { transform: rotate(180deg); }
+.xmu-virtual-open {
+    padding: 0 .35rem;
+    min-height: var(--xmu-control-height, 38px);
+    background: none;
+    border: 0;
+    color: #126ba9;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.xmu-virtual-open:hover { text-decoration: underline; }
+.xmu-virtual-open:focus-visible { outline: 2px solid #1979bd; outline-offset: 1px; }
+.xmu-virtual-confirm {
+    box-sizing: border-box;
+    width: min(27rem, 100% - 2rem);
+    max-height: calc(100% - 2rem);
+    margin: auto;
+    padding: 1.45rem;
+    border: 1px solid #dde5ec;
+    border-radius: .45rem;
+    color: #162f4a;
+    background: #fff;
+    box-shadow: 0 .8rem 2.5rem #10283e24;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.xmu-virtual-confirm::backdrop { background: #10283e55; }
+.xmu-virtual-start-form { margin: 0; }
+.xmu-virtual-confirm h2 { margin: 0; font-size: 1.16rem; line-height: 1.5; }
+.xmu-virtual-confirm p { margin: .65rem 0 1.4rem; color: #526477; line-height: 1.6; }
+.xmu-virtual-confirm .xmu-page-actions { justify-content: flex-end; }
 
 .xmu-contest-conflict {
     max-width: 12rem;
@@ -47,10 +93,6 @@
     min-height: var(--xmu-control-height, 38px);
     font-size: .93rem;
     white-space: nowrap;
-}
-
-.xmu-contests .ui.blue.button:not(:hover, :focus, :active) {
-    background-color: #1979bd;
 }
 
 .xmu-contest-action-cell > a {

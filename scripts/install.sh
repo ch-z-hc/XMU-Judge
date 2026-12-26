@@ -67,6 +67,7 @@ mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/f
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/members.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/email.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/sessions.sql"
+mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/awards.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/practice.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/virtual_participation.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/authors.sql"

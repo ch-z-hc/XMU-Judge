@@ -1,130 +1,39 @@
-{# 工作台平铺常用入口，子页将同一组入口收进导航。 #}
-{% set route = app.request.attributes.get('_route') %}
-{% set admin = is_granted('ROLE_ADMIN') %}
-{% set jury = is_granted('ROLE_JURY') %}
-{% set balloon = is_granted('ROLE_BALLOON') %}
-{% set answers = is_granted('ROLE_CLARIFICATION_RW') %}
-{% set people = route starts with 'jury_team' or route starts with 'jury_user' or route in ['jury_generate_passwords', 'xmu_members'] %}
-{% set contest = route starts with 'jury_contest' or route starts with 'jury_problem' or route == 'jury_judging_verifier' %}
-{% set live = route matches '/^jury_(submission|clarification|balloon|scoreboard|rejudg|print)/' or route starts with 'analysis_' %}
-{% set alerts = {
-    jury_clarifications: ['clarifications', 'menu_clarifications'],
-    jury_rejudgings: ['rejudgings', 'menu_rejudgings'],
-    jury_balloons: ['balloons', 'menu_balloons'],
-    jury_judgehosts: ['judgehosts', 'menu_judgehosts'],
-    jury_internal_errors: ['internalerrors', 'menu_internal_error'],
-    jury_shadow_differences: ['shadowdifferences', 'menu_shadow_differences'],
-    jury_external_contest: ['externalcontest', 'menu_external_contest_sources']
-} %}
-
-{% set groups = {
-    contests: {
-        label: '比赛与题目', short: '比赛', active: contest, visible: jury,
-        links: [
-            ['jury_contests', '比赛', 'calendar'],
-            ['jury_problems', '题目管理', 'list'],
-            ['jury_problemset', '预览题面', 'eye'],
-            ['jury_judging_verifier', '核对试判', 'check square outline']
-        ],
-        more: admin ? [
-            compact ? ['jury_contest_add', '新建比赛', 'plus'],
-            ['jury_problem_add', '新建题目', 'plus'],
-            ['jury_import_export', '导入比赛', 'upload', {_fragment: 'contests'}],
-            compact ? ['jury_import_export', '导入题包', 'archive', {_fragment: 'problemarchive'}],
-            not compact ? ['analysis_index', '比赛统计', 'bar chart']
-        ] : []
-    },
-    people: {
-        label: '人员', short: '人员', active: people, visible: jury,
-        links: [
-            ['jury_users', '人员管理', 'users'],
-            admin ? ['xmu_members', '绑定队员', 'linkify'] : ['jury_team_categories', '参赛分组', 'sitemap'],
-            admin ? ['jury_generate_passwords', '参赛密码', 'key']
-        ],
-        more: admin ? [
-            ['jury_team_categories', '参赛分组', 'sitemap']
-        ] : []
-    },
-    live: {
-        label: '赛中值班', short: '赛中', active: live, visible: true,
-        links: [
-            jury ? ['jury_submissions', '提交', 'tasks'],
-            answers ? ['jury_clarifications', '答疑', 'comments'],
-            jury or balloon ? ['jury_scoreboard', '榜单', 'trophy'],
-            jury ? ['jury_rejudgings', '重判记录', 'refresh'],
-            jury and (compact or not admin) ? ['analysis_index', '比赛统计', 'bar chart'],
-            admin or balloon ? ['jury_balloons', '气球发放', 'map marker'],
-            have_printing and (jury or balloon) ? ['jury_print', '打印', 'print']
-        ],
-        more: []
-    },
-    system: {
-        label: '系统管理', short: '系统', active: not (contest or people or live), visible: jury,
-        links: [
-            ['jury_judgehosts', '评测机', 'server'],
-            ['jury_internal_errors', '评测错误', 'warning sign'],
-            admin ? ['jury_config', '系统设置', 'setting'] : ['jury_languages', '编程语言', 'code'],
-            admin ? ['jury_queue_tasks', '后台任务', 'clock'] : ['jury_versions', '编译环境', 'terminal'],
-            show_shadow_differences ? ['jury_shadow_differences', '影子评测差异', 'exchange'],
-            show_shadow_differences ? ['jury_external_contest', '外部比赛', 'external']
-        ],
-        more: [
-            admin ? ['jury_languages', '编程语言', 'code'],
-            admin ? ['jury_versions', '编译器与运行环境', 'terminal'],
-            ['jury_executables', '评测脚本', 'file code outline'],
-            admin ? ['jury_config_check', '检查配置', 'check'],
-            admin ? ['jury_import_export', '数据导入与导出', 'exchange'],
-            admin ? ['jury_refresh_cache', '刷新榜单缓存', 'refresh'],
-            admin ? ['jury_auditlog', '操作日志', 'history'],
-            admin and adminer_enabled|default(false) ? ['jury_adminer', '数据库管理', 'database', {username: '', db: 'domjudge'}]
-        ]
-    }
-} %}
-
-{% macro link(item, alerts, compact, more) %}
-    {% set alert = alerts[item[0]]|default(null) %}
-    <a href="{{ path(item[0], item[3]|default({})) }}"
-       {% if alert %}id="{{ alert[1] }}"{% endif %}
-       {% if compact %}class="dropdown-item"{% elseif more %}class="item"{% endif %}
-       {% if compact and app.request.attributes.get('_route') == item[0] and item[3] is not defined %}aria-current="page"{% endif %}>
-      {% if compact or not more %}<i class="{{ item[2] }} icon" aria-hidden="true"></i>{% endif %}{{ item[1] }}
-      {% if alert %}<span class="ui mini blue label" id="num-alerts-{{ alert[0] }}"></span>{% endif %}
-    </a>
+{% macro item(route, target, label, active=false) %}
+  {% set active = active or route == target %}
+  <a class="item{{ active ? ' active' }}" href="{{ path(target) }}"{% if active %} aria-current="{{ route == target ? 'page' : 'location' }}"{% endif %}>{{ label }}</a>
 {% endmacro %}
 
-{% if compact %}
-  {% set peopleItems %}
-    {% for item in groups.people.links|merge(groups.people.more)|filter(item => item and item[0] != 'jury_users') %}
-      {{ _self.link(item, alerts, false, true) }}
-    {% endfor %}
-  {% endset %}
+{% set route = app.request.attributes.get('_route') %}
+{% set jury = is_granted('ROLE_JURY') %}
+{% set admin = is_granted('ROLE_ADMIN') %}
+{% set balloon = is_granted('ROLE_BALLOON') %}
+{% set answers = is_granted('ROLE_CLARIFICATION_RW') %}
+
+{% if jury %}
   {% set moreItems %}
-    {% for key, group in groups|filter(group => group.visible) %}
-      {% if key != 'people' %}
-        {% for item in group.links|merge(group.more)|filter(item => item and item[0] not in ['jury_contests','jury_submissions','jury_clarifications','jury_scoreboard']) %}
-          {{ _self.link(item, alerts, false, true) }}
-        {% endfor %}
-      {% endif %}
-    {% endfor %}
+    {{ _self.item(route, 'jury_judgehosts', '评测机', route starts with 'jury_judgehost') }}
+    {{ _self.item(route, 'jury_rejudgings', '重判记录', route starts with 'jury_rejudg') }}
+    {{ _self.item(route, 'jury_languages', '编程语言', route starts with 'jury_language') }}
+    {% if admin %}
+      {{ _self.item(route, 'jury_import_export', '导入与导出') }}
+      {{ _self.item(route, 'jury_config', '系统设置') }}
+    {% endif %}
+    <div class="divider"></div>
+    {{ _self.item(route, 'jury_xmu_tools', '全部运维工具') }}
   {% endset %}
-  {% include 'xmu/partials/jury_bar.html.twig' %}
-{% else %}
-  <nav class="xjury-tools" aria-label="评委后台">
-    {% for group in groups|filter(group => group.visible) %}
-      {% set links = group.links|filter(item => item) %}
-      {% set more = group.more|filter(item => item) %}
-      <section>
-        <h2 class="ui small dividing header">{{ group.label }}</h2>
-        {% for item in links %}{{ _self.link(item, alerts, false, false) }}{% endfor %}
-        {% if more %}
-          <div class="ui dropdown" tabindex="0" role="group" aria-label="更多{{ group.short }}操作">
-            更多操作<i class="dropdown icon" aria-hidden="true"></i>
-            <div class="menu">
-              {% for item in more %}{{ _self.link(item, alerts, false, true) }}{% endfor %}
-            </div>
-          </div>
-        {% endif %}
-      </section>
-    {% endfor %}
-  </nav>
+{% endif %}
+{% include 'xmu/partials/jury_bar.html.twig' %}
+
+{% if jury or answers %}
+  {# 沿用 DOMjudge 的实时提醒，只在有待处理事项时显示。 #}
+  <div class="xjury-alerts" role="status">
+    {% if answers %}
+      <a href="{{ path('jury_clarifications') }}" id="menu_clarifications">待回复答疑 <span id="num-alerts-clarifications"></span></a>
+    {% endif %}
+    {% if jury %}
+      <a href="{{ path('jury_judgehosts') }}" id="menu_judgehosts">离线评测机 <span id="num-alerts-judgehosts"></span></a>
+      <a href="{{ path('jury_internal_errors') }}" id="menu_internal_error">评测错误 <span id="num-alerts-internalerrors"></span></a>
+      <a href="{{ path('jury_rejudgings') }}" id="menu_rejudgings">待处理重判 <span id="num-alerts-rejudgings"></span></a>
+    {% endif %}
+  </div>
 {% endif %}

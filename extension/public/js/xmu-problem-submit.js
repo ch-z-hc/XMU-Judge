@@ -57,23 +57,23 @@
 
     // 慢网或编辑器加载失败时，原生文本框一直可用。用户已开始输入时不抢焦点。
     async function loadEditor() {
-        if (loading || code.disabled) return;
+        if (editor || loading || code.disabled) return;
         loading = true;
         try {
             await window.xmuLoadEditor(form);
-            if (code.disabled || document.activeElement === code) {
-                loading = false;
-                return;
-            }
+            if (code.disabled || document.activeElement === code) return;
             mount.hidden = false;
             editor = window.createCodeEditor(mount, activeLanguage().dataset.mode, code.value);
-            window.editor = editor;
-            editor.updateOptions({minimap: {enabled: false}});
+            editor.updateOptions({ariaLabel: code.getAttribute('aria-label'), minimap: {enabled: false}});
             editor.onDidChangeModelContent(updateSize);
+            window.editor = editor;
             code.hidden = true;
         } catch {
+            editor?.dispose();
             editor = null;
             mount.hidden = true;
+        } finally {
+            loading = false;
         }
     }
     if ('IntersectionObserver' in window) {
@@ -85,9 +85,15 @@
         }, {rootMargin: '100px'});
         observer.observe(form);
     } else {
-        code.addEventListener('focus', loadEditor, {once: true});
+        loadEditor();
     }
     document.querySelector('a[href="#submit_code"]')?.addEventListener('click', loadEditor);
+    code.addEventListener('blur', loadEditor);
+
+    function syncCode() {
+        if (editor) code.value = editor.getValue();
+    }
+    window.addEventListener('pagehide', syncCode);
 
     function message(text) {
         status.textContent = text;
@@ -122,7 +128,7 @@
             return;
         }
         const useFile = !file.disabled;
-        if (editor) code.value = editor.getValue();
+        syncCode();
         if (useFile ? !file.files[0]?.size : !code.value.trim()) {
             message(useFile ? '请选择非空源文件。' : '请先输入代码。');
             return;

@@ -1,18 +1,20 @@
-"""用 Chromium 只读检查已有示例题的 XMU Judge 实例。需要 Python Playwright。"""
+"""用 Chromium 检查 XMU Judge 访客访问权限，可选用测试账号检查归档示例赛。需要 Python Playwright。"""
 import argparse
-from io import BytesIO
+from getpass import getpass
 from pathlib import Path
 from urllib.parse import urlencode
-from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
 
-def check(page, root):
+def check(page, root, username=None, password=None):
+    restricted = ', '.join(f'#menuDefault a[href="{path}"]' for path in ['/contests', '/p', '/submissions', '/rating'])
+    shortcuts = '.home-details a[href="/p"], .home-details a[href="/contests"]'
+
     def check_tab():
         assert page.locator('head title').count() == 1
         assert page.title() and not page.title().endswith(' · XMU Judge')
-        assert page.locator('head link[rel="icon"][type="image/svg+xml"][href*="/images/xmu-egret-small.svg"]').count() == 1
+        assert page.locator('head link[rel="icon"][type="image/svg+xml"][href*="/images/xmu-icon.svg"]').count() == 1
 
     def visit(path):
         response = page.goto(root + path)
@@ -24,19 +26,258 @@ def check(page, root):
         assert not page.locator('#menuDefault a[href="/jury"]').count(), path
         assert page.locator('html').get_attribute('lang') == 'zh-CN', path
 
-    response = page.goto(root + '/')
-    assert response.ok and page.url == root + '/contests', page.url
-    for path in ['/team/profile', '/team/manage/contests', '/jury']:
-        response = page.request.get(root + path, max_redirects=0)
-        assert response.status == 302 and response.headers['location'].endswith('/login'), path
-
-    visit('/contests')
-    assert page.title() == '比赛'
+    visit('/')
+    assert page.url == root + '/' and page.title() == 'XMU XCPC'
+    assert not page.locator('.xmu-feedback-entry').count()
+    assert page.get_by_role('navigation', name='主导航').is_visible()
+    assert page.locator('#menuDefault a.header[aria-current="page"]').get_attribute('href') == '/'
+    brand = page.get_by_role('link', name='XMU Judge 首页').get_by_role('img', name='XMU Judge')
+    assert brand.is_visible() and brand.inner_text() == 'XMU_'
+    assert page.locator('.home-contact strong').all_inner_texts() == ['1025742238', '3385874961']
+    for number in ['1025742238', '3385874961']:
+        button = page.get_by_role('button', name='复制 QQ 号 ' + number, exact=True)
+        assert button.evaluate('el => el.querySelector("strong") === document.getElementById(el.dataset.xmuCopyTarget)')
+        assert button.locator('strong').inner_text() == number
+    assert page.locator('.home-intro img').evaluate('img => img.complete && img.naturalWidth > 0')
+    assert not page.locator(restricted).count()
+    assert not page.locator(shortcuts).count()
+    assert page.locator('#menuDefault a[href^="/login"]').is_visible()
+    assert page.locator('.home-details tbody tr').count() == 3
+    for width in [320, 390, 768, 1024, 1440]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert page.evaluate('width => document.documentElement.scrollWidth <= width', width), width
+        assert page.locator('#menuDefault').evaluate('el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= 52'), width
+        assert page.locator('.xmu-home table, .home-contact, .home-intro img').evaluate_all(
+            'els => els.every(el => el.getBoundingClientRect().right <= document.body.clientWidth)'), width
+        assert page.locator('.home-contact button').evaluate_all(
+            '([a, b]) => a.offsetTop === b.offsetTop && a.offsetLeft + a.offsetWidth < b.offsetLeft'), width
+    page.set_viewport_size({'width': 390, 'height': 844})
+    recent = page.locator('.home-details tbody tr').all_inner_texts()
+    assert page.locator('.home-season-heading a').get_attribute('href') == '/seasons'
+    season = page.locator('.home-details tbody a').first
+    target = season.get_attribute('href')
+    assert target.startswith('/seasons?year=')
+    season.press('Enter')
+    page.wait_for_url(root + target)
+    assert page.locator('#season-title').inner_text().startswith(target.split('=')[-1])
+    assert not page.locator('.season-header select').count()
+    page.locator('#menuDefault a.header').click()
+    page.wait_for_url(root + '/')
     assets = Path(__file__).resolve().parents[1] / 'extension/public'
-    for name in ['favicon.ico', 'images/xmu-egret-small.svg']:
+    for name in ['favicon.ico', 'images/xmu-icon.svg']:
         url = page.locator(f'head link[rel$="icon"][href*="/{name}"]').evaluate('link => link.href')
         response = page.request.get(url)
         assert response.ok and response.body() == (assets / name).read_bytes(), name
+    assert not page.locator('script[src*="/katex/"]').count()
+
+    brand_link = page.locator('#menuDefault a.header')
+    brand_left = brand_link.bounding_box()['x']
+    page.locator('#menuDefault a[href="/seasons"]').click()
+    page.wait_for_url(root + '/seasons')
+    assert abs(brand_link.bounding_box()['x'] - brand_left) < 1
+    if page.evaluate("CSS.supports('view-transition-name: xmu-menu')"):
+        menu = page.locator('#menuDefault')
+        page.emulate_media(reduced_motion='reduce')
+        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') == 'none'
+        page.emulate_media(reduced_motion='no-preference')
+        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') != 'none'
+        page.emulate_media(reduced_motion='null')
+    assert page.title() == '赛季成绩'
+    assert not page.locator(restricted).count()
+    assert page.locator('#menuDefault a[aria-current="page"]').inner_text().strip() == '赛季成绩'
+    assert page.locator('#season-title').evaluate("h => h.offsetWidth <= 1 && getComputedStyle(h).position === 'absolute'")
+    summary = page.get_by_role('table', name='赛季成绩', exact=True)
+    assert summary.locator('thead th').all_inner_texts() == ['赛季', '赛站', '金牌', '银牌', '铜牌']
+    assert not page.locator('main select, .season-scroll').count()
+    assert summary.locator('tbody tr').all_inner_texts()[:3] == recent
+    links = summary.get_by_role('link')
+    years = links.evaluate_all("items => items.map(a => Number(new URL(a.href).searchParams.get('year')))")
+    assert years == sorted(set(years), reverse=True) and years[-1] == 2019
+    assert links.all_inner_texts() == [f'{y}–{str(y + 1)[-2:]}' for y in years]
+    for width in [320, 390, 768, 1440]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    for index, year in enumerate(years):
+        if index:
+            page.locator('.season-back').press('Enter')
+            page.wait_for_url(root + '/seasons')
+        row = summary.locator('tbody tr').nth(index)
+        counts = row.locator('td').all_inner_texts()
+        row.get_by_role('link').press('Enter')
+        page.wait_for_url(root + '/seasons?year=' + str(year))
+        if index == 0:
+            page.go_back()
+            assert summary.is_visible()
+            page.go_forward()
+        assert not page.locator('main select').count()
+        assert page.title() == page.locator('#season-title').inner_text() == f'{year}–{str(year + 1)[-2:]} 赛季成绩'
+        assert counts[0] == str(page.locator('.season-scroll tbody').count())
+        assert counts[1:] == [str(page.locator(f'td[data-award="{medal}"]').count())
+                              for medal in ['金牌', '银牌', '铜牌']]
+        if year not in [years[0], 2020, 2019]:
+            continue
+        totals = page.locator('.season-totals')
+        assert totals.locator(':scope > span b').all_inner_texts() == [
+            str(page.locator('.season-scroll tbody').count()), str(page.locator('.season-scroll tbody tr').count())]
+        for medal in ['金牌', '银牌', '铜牌']:
+            count = page.locator(f'td[data-award="{medal}"]').count()
+            badge = totals.locator(f'[data-award="{medal}"]')
+            assert badge.locator('b').all_inner_texts() == ([str(count)] if count else []), (year, medal)
+            assert badge.locator('svg use').count() == int(count > 0)
+        assert '·' not in page.locator('.season-header').inner_text()
+        assert page.locator('.xmu-seasons table').count() == 1
+        columns = ['赛站', '参赛队伍', '奖牌', '成绩', '队排', '校排', '奖牌线']
+        if page.locator('.season-members').count():
+            columns.append('队员')
+        assert page.locator('.xmu-seasons thead th').all_inner_texts() == columns
+        assert not page.locator('.xmu-seasons .season-note, .season-site a, .xmu-seasons a[href*="rl.algoux.cn"]').count()
+        assert page.locator('tbody .season-site span').count() == page.locator('.xmu-seasons tbody').count()
+        assert page.locator('.season-members a').evaluate_all('''links => links.every(a =>
+            a.origin === location.origin && ((a.pathname === '/seasons' && new URL(a.href).searchParams.get('member') === a.textContent)
+                || a.pathname.startsWith('/team/')))''')
+        assert page.locator('td[data-award]').evaluate_all("""cells => cells.every(td => {
+            const name = td.dataset.award;
+            if (!name) return td.innerText.trim() === '—';
+            const badge = td.querySelector('.season-badge');
+            const icon = badge?.querySelector('svg[aria-hidden="true"]');
+            const style = getComputedStyle(badge);
+            return badge.innerText.trim() === name && badge.scrollWidth <= badge.clientWidth + 1 &&
+                style.backgroundImage === 'none' && style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+                style.boxShadow === 'none' && style.borderWidth === '0px' &&
+                (name === '未获奖' ? !icon : icon?.getBBox().width > 0);
+        })"""), year
+        starred = page.locator('tbody tr:has(td[data-award="打星"])')
+        projected = starred.evaluate_all("""rows => rows.map(row =>
+            [...row.querySelectorAll('.season-projected')].map(cell => cell.innerText))""")
+        if year == 2020:
+            assert projected == [['*63', '*43'], ['*47', '*34'], ['*45', '*32']]
+            assert starred.evaluate_all("""rows => rows.map(row => {
+                const cell = row.nextElementSibling.querySelector('td[data-award] + td + td + td');
+                return [cell.innerText, cell.rowSpan];
+            })""") == [['102', 1], ['85', 2], ['86', 1]]
+        if year == 2026:
+            assert projected == [['*41', '*33']]
+        if year == 2019:
+            final = page.locator('tbody#icpc2019ecfinal')
+            assert final.locator('td[data-award]').inner_text() == '铜牌'
+            assert final.get_by_text('36/108/216', exact=True).count() == 1
+            assert all(len(names.split('、')) == 3 for names in page.locator('.season-members').all_inner_texts())
+        if year == 2020:
+            yinchuan = page.locator('tbody#icpc2020yinchuan')
+            assert yinchuan.locator('.season-team').all_inner_texts() == ['叹为观止！', '你又会了']
+            assert yinchuan.locator('td[data-award]').all_inner_texts() == ['金牌', '银牌']
+            assert yinchuan.get_by_text('50/150/300', exact=True).count() == 1
+            assert yinchuan.locator('.season-members').all_inner_texts() == ['—', '—']
+            assert not yinchuan.locator('.season-members[title], .season-members small').count()
+            final = page.locator('tbody#icpc2020ecfinal')
+            assert final.locator('tr').filter(has_text='叹为观止！').locator('td[data-award]').inner_text() == '金牌'
+            rosters = final.locator('.season-members').all_inner_texts()
+            assert len(rosters) == 2 and all(len(set(row.split('、'))) == 3 for row in rosters)
+        for width in [320, 360, 390, 768, 1440]:
+            page.set_viewport_size({'width': width, 'height': 844})
+            assert page.evaluate("""() => {
+                const box = document.querySelector('.season-scroll');
+                const site = box.querySelector('tbody .season-site');
+                const left = site.getBoundingClientRect().left;
+                box.scrollLeft = box.scrollWidth;
+                const fixed = Math.abs(site.getBoundingClientRect().left - left) < 1;
+                box.scrollLeft = 0;
+                const rank = box.querySelector('thead tr').cells[5];
+                const visible = innerWidth < 360 || rank.getBoundingClientRect().right <= box.getBoundingClientRect().right + 1;
+                return fixed && visible && document.documentElement.scrollWidth <= innerWidth &&
+                    [...box.querySelectorAll('tbody')].every(group =>
+                        group.rows.length === group.querySelector('.season-site').rowSpan);
+            }"""), (year, width)
+        if year == 2020:
+            page.set_viewport_size({'width': 568, 'height': 320})
+            page.locator('.season-scroll').focus()
+            # 横屏时链接的一小段可能仍在视口内，焦点中心却藏在表格边缘或菜单后。
+            for key in ['Tab'] * 8 + ['Shift+Tab'] * 7:
+                page.keyboard.press(key)
+                page.wait_for_function("""() => {
+                    const link = document.activeElement;
+                    const box = link.getBoundingClientRect();
+                    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                    return link.matches('.season-scroll a') && link.contains(hit);
+                }""", timeout=2000)
+            page.set_viewport_size({'width': 1440, 'height': 844})
+    medal_row = page.locator('tbody#icpc2019ecfinal tr').first
+    anchor = medal_row.get_attribute('id')
+    name = medal_row.locator('.season-members a').first.inner_text()
+    visit('/seasons?' + urlencode({'year': 2019, 'member': name}))
+    assert page.locator('.season-header h1').inner_text().endswith(name)
+    assert all(name in row.split('、') for row in page.locator('.season-members').all_inner_texts())
+    medal = page.locator(f'td[data-award] a[href="/seasons?year=2019#{anchor}"]')
+    assert medal.inner_text() == '铜牌'
+    medal.press('Enter')
+    page.wait_for_url(root + '/seasons?year=2019#' + anchor)
+    assert page.locator('tr:target').get_attribute('id') == anchor
+    assert page.request.get(root + '/seasons?member=invalid-member').status == 404
+    for year in [2018, 1900]:
+        assert page.request.get(root + '/seasons?year=' + str(year)).status == 404
+    visit('/login?contests=1')
+    assert page.title() == '登录'
+    if page.evaluate("'onpagereveal' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches"):
+        page.add_init_script("""addEventListener('pagereveal', ({viewTransition}) => {
+            window.authTransition = viewTransition?.ready.then(() => true, () => false);
+        }, {once: true})""")
+
+        def switch_form(selector, animated=True):
+            link = page.locator(selector)
+            target = link.get_attribute('href')
+            link.press('Enter')
+            page.wait_for_url(root + target)
+            panel = page.locator('main.xmu-compact .ui.segment').last
+            panel.wait_for()
+            assert bool(page.evaluate('window.authTransition')) == animated, target
+            assert panel.evaluate("el => getComputedStyle(el).viewTransitionName !== 'none'") == animated, target
+
+        register = '#menuDefault a[href^="/register"]'
+        if page.locator(register).count():
+            switch_form(register)
+            if page.locator('main nav a[href="/register/team"]').count():
+                switch_form('main nav a[href="/register/team"]')
+            switch_form('#menuDefault a[href^="/login"]')
+        switch_form('main a[href="/forgot-password"]')
+        page.emulate_media(reduced_motion='reduce')
+        switch_form('main a[href="/login"]', animated=False)
+        page.emulate_media(reduced_motion='null')
+    assert not page.locator(restricted).count()
+    for path in ['/team/teams', '/contests', '/practice/1', '/practice/1/problem/1', '/contest/1/problem/1',
+                 '/problems', '/scoreboard', '/scoreboard.zip', '/submissions-data.json',
+                 '/p', '/p/1', '/p/1/samples.zip', '/p/1/testdata', '/p/1/testdata/download',
+                 '/submissions', '/rating', '/rating/solo', '/rating/team', '/team/profile',
+                 '/team/manage/contests', '/jury', '/jury/xmu-members/awards']:
+        response = page.request.get(root + path, max_redirects=0)
+        assert response.status == 302 and response.headers['location'].endswith('/login'), path
+    for prefix in ['/api', '/api/v4']:
+        for path in ['/contests', '/contests/1/scoreboard',
+                     '/teams', '/contests/1/problems', '/submissions', '/judgements', '/status']:
+            response = page.request.get(root + prefix + path, max_redirects=0)
+            assert response.status == 401, (prefix, path, response.status)
+
+    if not username:
+        return
+
+    target = '/submissions?problem_id=1'
+    visit(target)
+    assert page.url == root + '/login'
+    page.fill('#username', username)
+    page.fill('#inputPassword', password)
+    page.click('button#login')
+    page.wait_for_url(root + target)
+    assert page.title() == '评测'
+    contests = page.request.get(root + '/api/contests')
+    assert contests.ok and 'no-store' in contests.headers['cache-control']
+    visit('/')
+    assert page.locator(restricted).count() == 4
+    assert page.locator(shortcuts).count() == 2
+    assert page.locator('.home-contact a.xmu-feedback-entry[data-feedback-count]').is_visible()
+    assert not page.locator('#menuDefault .xmu-feedback-entry').count()
+    page.locator('.home-details a[href="/contests"]').click()
+    page.wait_for_url(root + '/contests')
+    check_tab()
+    assert page.title() == '比赛'
     assert not page.locator('script[src*="/katex/"]').count()
     assert not page.locator('[data-xmu-contest-row] a').filter(has_text='榜单').count()
     archive = page.locator('[data-xmu-contest-row] a[href^="/practice/"]').first
@@ -93,7 +334,7 @@ def check(page, root):
         assert page.title() == '提交记录'
         assert page.goto(root + board_path).ok
         assert page.title() == '榜单'
-        profile = page.locator('a[href^="/team/"]').first
+        profile = page.locator('table a[href^="/team/"]').first
         if profile.count():
             visit(profile.get_attribute('href'))
             for width in [1440, 390]:
@@ -124,7 +365,7 @@ def check(page, root):
         assert not page.locator(f'[data-xmu-contest-row]:not([data-xmu-division="{group}"]):visible').count()
         rows = page.locator(f'[data-xmu-division="{group}"]')
         assert rows.locator('td:first-child:visible').all_inner_texts() == [label] * rows.count()
-        actions = rows.locator('.xmu-contest-action-cell :is(button, a)')
+        actions = rows.locator('.xmu-contest-action-cell :is(button, a, summary):visible')
         assert page.locator('th.xmu-contest-action-col').is_visible() == bool(actions.count()), group
         if actions.count():
             assert actions.evaluate_all("""buttons => {
@@ -210,171 +451,20 @@ def check(page, root):
                 assert details.locator('tbody tr:first-child td:nth-child(7)').is_visible()
             toggle.click()
             details.wait_for(state='hidden')
+        elif page.locator('.xmu-rating-row').count():
+            # 无有效积分赛时，个人榜仍列出选手，未计分的行可以直接打开资料。
+            assert page.locator('.xmu-rating-row').evaluate_all("""rows => rows.every(row =>
+                row.cells[2].textContent.trim() === '—' && row.cells[1].querySelector('a[data-ajax-modal]'))""")
         else:
             assert page.get_by_text('本赛季还没有符合计分条件的').is_visible()
             assert page.locator('.xmu-rating .placeholder').evaluate("e => getComputedStyle(e).opacity === '1'")
 
-    brand_link = page.locator('#menuDefault a.header')
-    brand_left = brand_link.bounding_box()['x']
-    page.locator('#menuDefault a[href="/seasons"]').click()
-    page.wait_for_url(root + '/seasons')
-    assert abs(brand_link.bounding_box()['x'] - brand_left) < 1
-    if page.evaluate("CSS.supports('view-transition-name: xmu-menu')"):
-        menu = page.locator('#menuDefault')
-        page.emulate_media(reduced_motion='reduce')
-        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') == 'none'
-        page.emulate_media(reduced_motion='no-preference')
-        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') != 'none'
-        page.emulate_media(reduced_motion='null')
-    assert page.title() == '赛季成绩'
-    assert page.locator('#menuDefault a[aria-current="page"]').inner_text().strip() == '赛季成绩'
-    assert page.locator('#season-title').evaluate("h => h.offsetWidth <= 1 && getComputedStyle(h).position === 'absolute'")
-    summary = page.get_by_role('table', name='赛季成绩', exact=True)
-    assert summary.locator('thead th').all_inner_texts() == ['赛季', '赛站', '金牌', '银牌', '铜牌']
-    assert not page.locator('main select, .season-scroll').count()
-    links = summary.get_by_role('link')
-    years = links.evaluate_all("items => items.map(a => Number(new URL(a.href).searchParams.get('year')))")
-    assert years == sorted(set(years), reverse=True) and years[-1] == 2019
-    assert links.all_inner_texts() == [f'{y}–{str(y + 1)[-2:]}' for y in years]
-    for width in [320, 390, 768, 1440]:
-        page.set_viewport_size({'width': width, 'height': 844})
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    for index, year in enumerate(years):
-        if index:
-            page.locator('.season-back').press('Enter')
-            page.wait_for_url(root + '/seasons')
-        row = summary.locator('tbody tr').nth(index)
-        counts = row.locator('td').all_inner_texts()
-        row.get_by_role('link').press('Enter')
-        page.wait_for_url(root + '/seasons?year=' + str(year))
-        if index == 0:
-            page.go_back()
-            assert summary.is_visible()
-            page.go_forward()
-        assert not page.locator('main select').count()
-        assert page.title() == page.locator('#season-title').inner_text() == f'{year}–{str(year + 1)[-2:]} 赛季成绩'
-        assert counts[0] == str(page.locator('.season-scroll tbody').count())
-        assert counts[1:] == [str(page.locator(f'td[data-award="{medal}"]').count())
-                              for medal in ['金牌', '银牌', '铜牌']]
-        if year not in [years[0], 2020, 2019]:
-            continue
-        totals = page.locator('.season-totals')
-        assert totals.locator(':scope > span b').all_inner_texts() == [
-            str(page.locator('.season-scroll tbody').count()), str(page.locator('.season-scroll tbody tr').count())]
-        for medal in ['金牌', '银牌', '铜牌']:
-            count = page.locator(f'td[data-award="{medal}"]').count()
-            badge = totals.locator(f'[data-award="{medal}"]')
-            assert badge.locator('b').all_inner_texts() == ([str(count)] if count else []), (year, medal)
-            assert badge.locator('svg use').count() == int(count > 0)
-        assert '·' not in page.locator('.season-header').inner_text()
-        assert page.locator('.xmu-seasons table').count() == 1
-        columns = ['赛站', '参赛队伍', '奖牌', '成绩', '队排', '校排', '奖牌线']
-        if page.locator('.season-members').count():
-            columns.append('队员')
-        assert page.locator('.xmu-seasons thead th').all_inner_texts() == columns
-        assert not page.locator('.xmu-seasons .season-note, .xmu-seasons a[href$="/collection/official"]').count()
-        assert page.locator('.season-site a[href^="https://rl.algoux.cn/ranklist/"]').count()
-        assert page.locator('td[data-award]').evaluate_all("""cells => cells.every(td => {
-            const name = td.dataset.award;
-            if (!name) return td.innerText.trim() === '—';
-            const badge = td.querySelector('.season-badge');
-            const icon = badge?.querySelector('svg[aria-hidden="true"]');
-            const style = getComputedStyle(badge);
-            return badge.innerText.trim() === name && badge.scrollWidth <= badge.clientWidth + 1 &&
-                style.backgroundImage === 'none' && style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-                style.boxShadow === 'none' && style.borderWidth === '0px' &&
-                (name === '未获奖' ? !icon : icon?.getBBox().width > 0);
-        })"""), year
-        starred = page.locator('tbody tr:has(td[data-award="打星"])')
-        projected = starred.evaluate_all("""rows => rows.map(row =>
-            [...row.querySelectorAll('.season-projected')].map(cell => cell.innerText))""")
-        if year == 2020:
-            assert projected == [['*63', '*43'], ['*47', '*34'], ['*45', '*32']]
-            assert starred.evaluate_all("""rows => rows.map(row => {
-                const cell = row.nextElementSibling.querySelector('td[data-award] + td + td + td');
-                return [cell.innerText, cell.rowSpan];
-            })""") == [['102', 1], ['85', 2], ['86', 1]]
-        if year == 2026:
-            assert projected == [['*41', '*33']]
-        if year == 2019:
-            final = page.locator('tbody:has(a[href$="/icpc2019ecfinal"])')
-            assert final.locator('td[data-award]').inner_text() == '铜牌'
-            assert final.get_by_text('36/108/216', exact=True).count() == 1
-            assert all(len(names.split('、')) == 3 for names in page.locator('.season-members').all_inner_texts())
-        if year == 2020:
-            yinchuan = page.locator('tbody:has(a[href$="/icpc2020yinchuan"])')
-            assert yinchuan.locator('.season-team').all_inner_texts() == ['叹为观止！', '你又会了']
-            assert yinchuan.locator('td[data-award]').all_inner_texts() == ['金牌', '银牌']
-            assert yinchuan.get_by_text('50/150/300', exact=True).count() == 1
-            assert yinchuan.locator('.season-members').all_inner_texts() == ['—', '—']
-            assert not yinchuan.locator('.season-members[title], .season-members small').count()
-            final = page.locator('tbody:has(a[href$="/icpc2020ecfinal"])')
-            assert final.locator('tr').filter(has_text='叹为观止！').locator('td[data-award]').inner_text() == '金牌'
-            rosters = final.locator('.season-members').all_inner_texts()
-            assert len(rosters) == 2 and all(len(set(row.split('、'))) == 3 for row in rosters)
-        for width in [320, 360, 390, 768, 1440]:
-            page.set_viewport_size({'width': width, 'height': 844})
-            assert page.evaluate("""() => {
-                const box = document.querySelector('.season-scroll');
-                const site = box.querySelector('tbody .season-site');
-                const left = site.getBoundingClientRect().left;
-                box.scrollLeft = box.scrollWidth;
-                const fixed = Math.abs(site.getBoundingClientRect().left - left) < 1;
-                box.scrollLeft = 0;
-                const rank = box.querySelector('thead tr').cells[5];
-                const visible = innerWidth < 360 || rank.getBoundingClientRect().right <= box.getBoundingClientRect().right + 1;
-                return fixed && visible && document.documentElement.scrollWidth <= innerWidth &&
-                    [...box.querySelectorAll('tbody')].every(group =>
-                        group.rows.length === group.querySelector('.season-site').rowSpan);
-            }"""), (year, width)
-        if year == 2020:
-            page.set_viewport_size({'width': 568, 'height': 320})
-            page.locator('.season-scroll').focus()
-            # 横屏时链接的一小段可能仍在视口内，焦点中心却藏在表格边缘或菜单后。
-            for key in ['Tab'] * 8 + ['Shift+Tab'] * 7:
-                page.keyboard.press(key)
-                page.wait_for_function("""() => {
-                    const link = document.activeElement;
-                    const box = link.getBoundingClientRect();
-                    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-                    return link.matches('.season-scroll a') && link.contains(hit);
-                }""", timeout=2000)
-            page.set_viewport_size({'width': 1440, 'height': 844})
-    for year in [2018, 1900]:
-        assert page.request.get(root + '/seasons?year=' + str(year)).status == 404
-    visit('/login?contests=1')
-    assert page.title() == '登录'
-    if page.evaluate("'onpagereveal' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches"):
-        page.add_init_script("""addEventListener('pagereveal', ({viewTransition}) => {
-            window.authTransition = viewTransition?.ready.then(() => true, () => false);
-        }, {once: true})""")
-
-        def switch_form(selector, animated=True):
-            link = page.locator(selector)
-            target = link.get_attribute('href')
-            link.press('Enter')
-            page.wait_for_url(root + target)
-            panel = page.locator('main.xmu-compact .ui.segment').last
-            panel.wait_for()
-            assert bool(page.evaluate('window.authTransition')) == animated, target
-            assert panel.evaluate("el => getComputedStyle(el).viewTransitionName !== 'none'") == animated, target
-
-        register = '#menuDefault a[href^="/register"]'
-        if page.locator(register).count():
-            switch_form(register)
-            if page.locator('main nav a[href="/register/team"]').count():
-                switch_form('main nav a[href="/register/team"]')
-            switch_form('#menuDefault a[href^="/login"]')
-        switch_form('main a[href="/forgot-password"]')
-        page.emulate_media(reduced_motion='reduce')
-        switch_form('main a[href="/login"]', animated=False)
-        page.emulate_media(reduced_motion='null')
     visit('/p')
     assert page.title() == '题库'
     rows = page.locator('[data-xmu-prob-row]')
     assert rows.count(), '需要至少一道公开的归档题'
-    assert page.locator('.xmu-problemset-page th').all_inner_texts() == ['编号', '题目名称', '通过', '提交']
-    assert rows.first.locator('td').count() == 4
+    assert page.locator('.xmu-problemset-page th').all_inner_texts() == ['状态', '编号', '题目名称', '通过', '提交']
+    assert rows.first.locator('td').count() == 5
     first = rows.first.locator('a').first
     problem_id = first.get_attribute('href').split('/')[-1]
     title = first.inner_text().strip()
@@ -400,7 +490,7 @@ def check(page, root):
         assert page.locator('[data-xmu-prob-row]:visible').count() == min(page_size, rows.count())
     for width in [320, 360, 390, 430, 767, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})
-        assert page.evaluate("""() => [...document.querySelectorAll('#menuDefault a')].every(a => {
+        assert page.evaluate("""() => [...document.querySelectorAll('#menuDefault .ui.container > a')].every(a => {
             const r = a.getBoundingClientRect();
             return r.left >= 0 && r.right <= document.documentElement.clientWidth && r.height > 0;
         })"""), width
@@ -467,11 +557,10 @@ def check(page, root):
     visit('/p/' + problem_id)
     assert page.evaluate('window.initialSamples') == page.locator('.xmu-sample-copy-btn').count()
     assert page.title() == f'#{problem_id}. {title}'
-    assert page.locator(f'a[href*="login?problem={problem_id}"]').count()
+    assert not page.locator(f'a[href*="login?problem={problem_id}"]').count()
     data_path = f'/p/{problem_id}/testdata'
     page.set_viewport_size({'width': 320, 'height': 844})
-    data_link = page.get_by_role('link', name='测试数据', exact=True)
-    assert data_link.get_attribute('href') == data_path
+    assert not page.get_by_role('link', name='测试数据', exact=True).count()
     assert page.evaluate('document.body.scrollWidth <= innerWidth')
     # 在题库页按实际题面处理流程插入普通宽表，保留各列并限制横向滚动范围。
     page.locator('.xmu-problem-page > .padding').evaluate("""body => {
@@ -493,23 +582,9 @@ def check(page, root):
                 [...table.rows[0].cells].every(th => th.scrollWidth <= th.clientWidth + 1);
         }"""), width
     page.set_viewport_size({'width': 320, 'height': 844})
-    visit(data_path)
-    assert page.title() == f'测试数据 #{problem_id}'
-    assert not page.locator('#form_upload').count()
-    full = page.request.get(root + data_path + '/download')
-    assert full.ok and full.headers['content-type'].startswith('application/zip')
-    with ZipFile(BytesIO(full.body())) as files:
-        assert files.testzip() is None
-        links = page.locator('a[download][href*="/download/"][aria-label]')
-        assert len(files.namelist()) == links.count() > 0
-        rows = page.get_by_role('table', name='测试数据').locator('tbody tr')
-        assert rows.count() * 2 == links.count()
-        assert rows.evaluate_all("""rows => rows.every(row => row.querySelectorAll('a[download]').length === 2)""")
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        for link in (links.first, links.last):
-            resp = page.request.get(root + link.get_attribute('href'))
-            name = link.get_attribute('aria-label').removeprefix('下载 ')
-            assert resp.ok and resp.body() == files.read(name)
+    # 普通选手不能访问完整数据页或下载整包，单点访问另按提交与参赛状态判断。
+    for path in [data_path, data_path + '/download']:
+        assert page.request.get(root + path, max_redirects=0).status == 403
     results = []
     for value in [problem_id, '#' + problem_id, 'invalid-id']:
         visit('/submissions?' + urlencode({'problem_id': value}))
@@ -541,6 +616,7 @@ def check(page, root):
             const actions = [...form.querySelectorAll('.xmu-submission-actions > *')];
             const controls = [...form.querySelectorAll('input:not([type=hidden]), select, button')];
             return document.documentElement.scrollWidth <= innerWidth && form.scrollWidth <= form.clientWidth + 1
+                && actions.every(e => e.classList.contains('button') && e.offsetHeight === actions[0].offsetHeight)
                 && actions.every(e => e.offsetTop === actions[0].offsetTop)
                 && controls.every(e => e.offsetHeight === actions[0].offsetHeight)
                 && (innerWidth < 768 || controls.every(e => e.offsetTop === actions[0].offsetTop))
@@ -595,15 +671,26 @@ def check(page, root):
                     return id.getClientRects().length === 1 && document.documentElement.scrollWidth <= innerWidth;
                 }"""), width
 
+    page.goto(root + page.locator('#menuDefault a[href^="/logout"]').get_attribute('href'))
+    assert page.url == root + '/' and not page.locator(restricted).count()
+    page.go_back()
+    page.wait_for_url(root + '/login')
+    assert not page.locator(restricted).count()
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url', nargs='?', default='http://127.0.0.1:3188')
+    parser.add_argument('--username', help='隔离实例的测试选手账号，将提示输入密码')
+    args = parser.parse_args()
+    password = getpass('测试账号密码：') if args.username else None
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(is_mobile=True, has_touch=True, locale='zh-CN',
                                 viewport={'width': 390, 'height': 844})
         page.set_default_timeout(8000)
-        check(page, parser.parse_args().url.rstrip('/'))
+        check(page, args.url.rstrip('/'), args.username, password)
         browser.close()
-    print('公开页、手机导航、比赛筛选、赛季积分和成绩、题面公式与返回、题库搜索、数据下载和评测查询检查通过。')
+    print('访客导航、赛季成绩、受限页面和接口检查通过。')
+    if args.username:
+        print('登录回跳、比赛筛选、积分榜、题库搜索、数据权限、评测查询和退出检查通过。')

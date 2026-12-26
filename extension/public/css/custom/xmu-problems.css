@@ -86,11 +86,11 @@
     padding-block: .25em;
     margin: calc(1rem - .25em) auto;
 }
-.xmu-statement-body { line-height: 1.72; }
+.xmu-statement-body { line-height: 1.72; overflow-wrap: anywhere; }
 .xmu-statement-body p { margin-bottom: .75rem; }
 .xmu-statement-body p:last-child { margin-bottom: 0; }
-.xmu-statement-body h4 { margin: 1.15rem 0 .45rem; font-size: 1rem; color: #2b3440; }
-.xmu-statement-body h4:first-child { margin-top: 0; }
+.xmu-statement-body :is(.xmu-sample-title, h4) { margin: 1.15rem 0 .45rem; font-size: 1rem; color: #2b3440; }
+.xmu-statement-body :is(.xmu-sample-title, h4):first-child { margin-top: 0; }
 .xmu-statement-body .ui.existing.segment {
     margin-top: 0;
     margin-bottom: .85rem;
@@ -106,9 +106,7 @@
 .xmu-statement-body td { border: 1px solid #dee2e6; padding: .5rem .75rem; vertical-align: top; text-align: left; }
 .xmu-statement-body th { background: #f8f9fa; }
 .xmu-statement-body pre { margin: 0; white-space: pre; overflow-x: auto; line-height: 1.5; }
-.xmu-sample-th-inner { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.xmu-problem-page .xmu-sample-th-inner > span { overflow-wrap: anywhere; }
-.xmu-problem-page .xmu-sample-copy-btn { flex: none; }
+.xmu-sample-th-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .xmu-sample-copy-btn {
     appearance: none;
     display: inline-flex;
@@ -116,6 +114,7 @@
     justify-content: center;
     min-width: 4.5rem;
     min-height: 30px;
+    flex: none;
     font-size: .9rem;
     font-weight: 500;
     line-height: 1.35;
@@ -128,7 +127,7 @@
     transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 @media (max-width: 767.98px), (pointer: coarse) {
-    .xmu-sample-copy-btn { min-height: 36px; }
+    .xmu-sample-copy-btn { min-height: 44px; }
 }
 .xmu-sample-copy-btn:hover {
     color: #1f2328;
@@ -144,8 +143,7 @@
     background: #edf8f0;
     border-color: #a3d9b1;
 }
-.xmu-problemset-page [data-xmu-prob-row] td.left,
-.xmu-problem-page .xmu-statement-body { overflow-wrap: anywhere; }
+.xmu-problemset-page [data-xmu-prob-row] td.left { overflow-wrap: anywhere; }
 .xmu-problem-page .ui.grid > .row > .column { min-width: 0; }
 .xmu-problem-page .ui.grid > .row { padding-block: .65rem; }
 .xmu-problem-page .ui.grid > .row > .column > .ui.attached {
@@ -163,7 +161,7 @@
     & table.ui.table { table-layout: auto; margin: 0; }
     & :is(th, td) { overflow-wrap: normal; }
 }
-.xmu-problem-page .xmu-statement-body .katex-display { max-width: 100%; overflow-x: auto; }
+.xmu-statement-body .katex-display { max-width: 100%; overflow: auto hidden; padding-block: .2rem; }
 .xmu-problem-heading { text-align: center; overflow-wrap: anywhere; }
 .xmu-testdata-page .xmu-data-info { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem .8rem; }
 .xmu-testdata-page .xmu-data-info h2.ui.header { margin: 0; }
@@ -206,7 +204,7 @@
     min-height: 2rem;
 }
 .xmu-testcases td small { color: #526477; white-space: nowrap; }
-.xmu-testcases td i.icon { color: #7997b0; margin-right: .5rem; }
+.xmu-testcases td i.icon { color: #526c83; margin-right: .5rem; }
 .xmu-testcases td a:hover span { text-decoration: underline; }
 .xmu-testcases td a:hover i.icon { color: #1678c2; }
 @media (max-width: 991.98px) {
@@ -296,9 +294,8 @@
 }
 #submit_code #xmu-submit-code:focus,
 #submit_code #editor:focus-within {
-    outline: none;
-    border-color: #85b7d9;
-    box-shadow: 0 0 0 2px rgba(33, 133, 208, .15);
+    outline: 2px solid #1979bd;
+    outline-offset: 1px;
 }
 #submit_code #xmu-file-panel {
     padding: 1.4rem;
@@ -359,7 +356,7 @@
     border-radius: .29rem;
     font: 1rem/1.6 var(--xmu-font);
 }
-.xmu-markdown-field > .markdown-edit:focus { border-color: #85b7d9; outline: 2px solid #2185d033; }
+.xmu-markdown-field > :is(.markdown-edit:focus, .editor:focus-within) { outline: 2px solid #1979bd; outline-offset: 1px; }
 .xmu-markdown-field > .editor > .editor-wrapped { top: 0; }
 #problem_edit_form #preview { overflow-wrap: anywhere; }
 #problem_edit_form #preview section + section { margin-top: 1.5rem; }

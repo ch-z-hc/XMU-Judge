@@ -21,6 +21,7 @@
 {% block body %}
 <main class="ui main container xmu-sessions">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
     <form method="post" action="{{ path('xmu_sessions') }}">
       <input type="hidden" name="_token" value="{{ csrf_token('xmu_sessions') }}">
       <div class="sessions-toolbar">

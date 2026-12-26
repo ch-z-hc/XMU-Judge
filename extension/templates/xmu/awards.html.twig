@@ -1,6 +1,6 @@
 {% extends 'jury/base.html.twig' %}
 
-{% block title %}赛季奖项{% endblock %}
+{% block title %}赛季奖项{% if member is not same as('') %} {{ member }}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="xmu-members xjury-awards">
@@ -57,6 +57,7 @@
                             row.hidden = !row.cells[0].textContent.toLowerCase().includes(query);
                             if (!row.hidden) visible++;
                         }
+                        list.hidden = visible === 0;
                         empty.hidden = visible > 0;
                     }
                     search.addEventListener('input', filter);
@@ -64,7 +65,9 @@
                 })();
             </script>
         {% else %}
-            <p class="xjury-empty">暂无获奖记录</p>
+            <div class="ui placeholder segment">
+                <div class="ui icon header"><i class="trophy icon" aria-hidden="true"></i>暂无获奖记录</div>
+            </div>
         {% endif %}
     {% else %}
         <div class="xjury-crumb"><a href="{{ path('jury_xmu_awards') }}">← 赛季奖项</a></div>

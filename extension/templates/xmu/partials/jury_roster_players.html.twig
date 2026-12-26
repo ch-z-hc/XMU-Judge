@@ -5,6 +5,7 @@
             <th scope="col" class="xjury-roster-extra">昵称</th>
             <th scope="col">姓名</th>
             <th scope="col" class="xjury-roster-number">学号</th>
+            <th scope="col" class="xjury-roster-extra xjury-roster-grade">年级</th>
             <th scope="col" class="xjury-roster-extra">学院</th>
             <th scope="col" class="xjury-roster-extra xjury-roster-gender">性别</th>
             <th scope="col">所在队伍</th>
@@ -20,6 +21,7 @@
             <td class="xjury-roster-extra" data-label="昵称">{{ player.nickname }}</td>
             <td data-label="姓名">{{ player.full_name|default('—') }}</td>
             <td data-label="学号">{{ player.student_number|default('—') }}</td>
+            <td class="xjury-roster-extra" data-label="年级">{{ player.grade|default(null) ? player.grade ~ ' 级' : '—' }}</td>
             <td class="xjury-roster-extra" data-label="学院">{{ player.college|default('—') }}</td>
             <td class="xjury-roster-extra" data-label="性别">{{ player.gender|default('—') }}</td>
             <td data-label="所在队伍">

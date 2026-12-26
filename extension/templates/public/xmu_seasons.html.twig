@@ -1,5 +1,5 @@
 {% extends is_granted('ROLE_TEAM') and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}{{ year }}–{{ (year + 1)|slice(-2) }} 赛季成绩{% endblock %}
+{% block title %}{% if member %}历届参赛记录 {{ member }}{% else %}{{ year }}–{{ (year + 1)|slice(-2) }} 赛季成绩{% endif %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -27,9 +27,11 @@
     <td>—</td>
   {% endif %}
 {% endmacro %}
+{% block messages %}{% endblock %}
 {% block content %}
 <main class="ui main container xmu-seasons">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
     {% block season_results %}
     <svg class="season-symbols" width="0" height="0" aria-hidden="true" focusable="false">
       <symbol id="season-medal" viewBox="0 0 24 24">
@@ -47,9 +49,12 @@
     <div class="season-header">
       {% if personId is defined %}
         <h2 id="season-title">历届参赛记录</h2>
+      {% elseif member %}
+        <h1 id="season-title">历届参赛记录 <span>{{ member }}</span></h1>
+        <a class="ui basic small button" href="{{ path('xmu_seasons', {year: year}) }}">返回 {{ year }}–{{ (year + 1)|slice(-2) }} 赛季</a>
       {% else %}
-      <h1 id="season-title">{{ block('title') }}</h1>
-      <a class="season-back" href="{{ path('xmu_seasons') }}"><i class="angle left icon" aria-hidden="true"></i>全部赛季</a>
+        <h1 id="season-title">{{ block('title') }}</h1>
+        <a class="ui basic small button season-back" href="{{ path('xmu_seasons') }}"><i class="angle left icon" aria-hidden="true"></i>全部赛季</a>
       {% endif %}
       <div class="season-totals">
         <span><b>{{ events|length }}</b> 站</span>
@@ -84,12 +89,12 @@
         {% for event in events %}
           {% set series = event.key|slice(0, 4)|upper %}
           {% set count = event.teams|length %}
-          <tbody data-series="{{ series }}">
+          <tbody id="{{ event.key }}" data-series="{{ series }}">
             {% for team in event.teams %}
-              <tr{% if team.anchor is defined %} id="{{ team.anchor }}"{% endif %}>
+              <tr id="{{ team.anchor }}">
                 {% if loop.first %}
                   <th scope="rowgroup" rowspan="{{ count }}" class="season-site">
-                    <a href="{{ event.standingsUrl ?? ('https://rl.algoux.cn/ranklist/' ~ event.key) }}" title="{{ event.standingsUrl is defined ? '查看赛事原榜' : '查看 RankLand 原榜' }}">{{ series }} {{ event.site }}</a>
+                    <span>{{ series }} {{ event.site }}</span>
                     <time datetime="{{ event.date }}">{{ event.date }}</time>
                   </th>
                 {% endif %}
@@ -98,7 +103,7 @@
                   {% if team.alias is defined %}<small>{{ team.alias }}</small>{% endif %}
                 </th>
                 <td data-award="{{ team.award }}">
-                  {% if personId is defined %}
+                  {% if personId is defined or (member and team.award in ['金牌', '银牌', '铜牌']) %}
                     <a href="{{ path('xmu_seasons', {year: event.year, _fragment: team.anchor}) }}"
                        aria-label="{{ series }} {{ event.site }} {{ team.award }}，查看该队赛季成绩">{{ _self.badge(team.award) }}</a>
                   {% else %}
@@ -122,13 +127,15 @@
                   <td class="season-members">
                     {%- for name in team.members -%}
                       {%- if not loop.first %}、{% endif -%}
-                      {%- set profile = personId is defined ? profiles[team.anchor][name]|default(null) : null -%}
+                      {%- set profile = profiles[team.anchor][name]|default(null) -%}
                       {%- if personId is defined and profile == personId -%}
                         <strong>{{ name }}</strong>
-                      {%- elseif personId is defined and profile -%}
+                      {%- elseif profile and (personId is defined or team.award in ['金牌', '银牌', '铜牌']) -%}
                         <a href="{{ path('public_team', {teamId: profile}) }}" title="查看个人资料">{{ name }}</a>
+                      {%- elseif name == member -%}
+                        <strong>{{ name }}</strong>
                       {%- else -%}
-                        {{ name }}
+                        <a href="{{ path('xmu_seasons', {year: event.year, member: name}) }}" title="按姓名查看历届参赛记录">{{ name }}</a>
                       {%- endif -%}
                     {%- else -%}—{%- endfor -%}
                   </td>
@@ -140,7 +147,9 @@
       </table>
     </div>
     {% else %}
-      <p class="text-muted">暂无参赛记录。</p>
+      <div class="ui placeholder segment">
+        <div class="ui icon header"><i class="trophy icon" aria-hidden="true"></i>暂无参赛记录</div>
+      </div>
     {% endif %}
     {% endblock %}
   </div>

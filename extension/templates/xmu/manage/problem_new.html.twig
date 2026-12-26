@@ -3,6 +3,8 @@
 {% block content %}
 <main class="ui main container" data-xmu-tabs-root>
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
+    <h1 class="visually-hidden">{{ block('title') }}</h1>
     <div class="ui top attached tabular menu xmu-author-tabs">
       <div role="tablist" aria-label="添加题目方式">
         {% for method, label in {online:'在线编辑', zip:'导入题包'} %}
@@ -37,10 +39,10 @@
         </div>
 
         <section class="xmu-author-cases" aria-labelledby="xmu-cases-title">
-          <h4 class="ui top attached block header" id="xmu-cases-title">
+          <h2 class="ui small top attached block header" id="xmu-cases-title">
             测试数据
             <button type="button" class="ui small button" data-xmu-add-case><i class="plus icon" aria-hidden="true"></i>添加测试点</button>
-          </h4>
+          </h2>
           <div class="ui bottom attached segment">
             <div data-xmu-cases-list>
               <div data-xmu-case-row role="group" aria-label="测试点 #1">
@@ -63,7 +65,7 @@
         </section>
 
         <div class="xmu-author-actions">
-          <button type="submit" class="ui labeled submit icon blue button"><i class="icon edit"></i> 添加题目</button>
+          <button type="submit" class="ui small primary button">添加题目</button>
         </div>
       </form>
     </div>
@@ -80,10 +82,7 @@
       </div>
       <p class="xmu-author-hint">题面支持 PDF、HTML 或 TXT，数据按 .in 和 .ans 配对。<a href="{{ path('xmu_manage_example') }}">下载示例题包</a></p>
       <div class="xmu-author-actions">
-        <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui labeled submit icon blue button">
-          <i class="icon upload"></i> 导入题包
-        </button>
-        <a href="{{ path('xmu_manage_show', {id:contest.cid}) }}" class="ui labeled icon button"><i class="angle left icon"></i> 返回</a>
+        <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary button">导入题包</button>
       </div>
       {% do importForm.upload.setRendered() %}
       {{ form_end(importForm) }}

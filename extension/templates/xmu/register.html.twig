@@ -13,6 +13,7 @@
 <main class="ui main container xmu-registration{{ team and not captain ? ' xmu-compact' }}">
   <div class="padding">
     <div class="ui segment">
+      {% include 'xmu/partials/flashes.html.twig' %}
       {% if team and captain %}
         <header class="team-registration-heading">
           <h1 class="ui small header">{{ block('title') }}</h1>
@@ -22,15 +23,8 @@
         <h1 class="ui small dividing header">{{ block('title') }}</h1>
       {% endif %}
       {% if team and not captain %}
-        {% if app.user %}
-          <p>请切换到个人账号创建队伍。</p>
-        {% else %}
-          <form class="ui form" action="{{ path('login') }}" method="post">
-            {% include 'xmu/security/credentials.html.twig' with {forTeam: true, target: path('xmu_register_team')} %}
-          </form>
-        {% endif %}
+        <p>请切换到个人账号创建队伍。</p>
       {% else %}
-        {% include 'partials/messages.html.twig' %}
         {% set takenMessage = '用户名已使用，请换一个。' %}
         {% set taken = error == takenMessage %}
         {% if error and not taken %}<div class="ui negative message" role="alert">{{ error }}</div>{% endif %}
@@ -117,10 +111,10 @@
     </div>
     {% if captain %}
       <p class="registration-return"><a href="{{ path('xmu_teams') }}">返回我的队伍</a></p>
-    {% elseif team and not app.user %}
+    {% elseif team %}
       <p class="registration-return">
-        <a href="{{ path('login') }}">返回登录</a>
-        <a class="xmu-forgot" href="{{ path('xmu_password_reset') }}">忘记密码</a>
+        <a href="{{ path('xmu_home') }}">返回首页</a>
+        <a href="{{ path('logout') }}">注销当前账号</a>
       </p>
     {% endif %}
   </div>

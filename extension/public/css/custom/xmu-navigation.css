@@ -26,12 +26,12 @@ html:has(body > .xmu-loj-header) { scrollbar-gutter: stable; }
     transition: color .15s ease, background-color .15s ease;
 }
 #menuDefault.xmu-loj-menu .xmu-account > details.item.active {
-    color: #1678c2;
+    color: #126ba9;
     box-shadow: inset 0 -2px 0 #2185d0;
 }
 #menuDefault.xmu-loj-menu .xmu-account > a.item.active,
 #menuDefault.xmu-loj-menu > .ui.container > a.item.active:not(.header) {
-    color: #1678c2;
+    color: #126ba9;
     &::after {
         content: "";
         position: absolute;
@@ -74,18 +74,14 @@ html:has(body > .xmu-loj-header) { scrollbar-gutter: stable; }
     ::view-transition-group(xmu-contest-menu),
     ::view-transition-group(xmu-menu) { animation-duration: .12s; }
     ::view-transition-old(xmu-auth-panel),
-    ::view-transition-old(xmu-auth-links),
-    ::view-transition-old(xmu-register-tabs):only-child,
-    ::view-transition-old(xmu-register-indicator):only-child { animation-duration: .065s; }
+    ::view-transition-old(xmu-auth-links) { animation-duration: .065s; }
     ::view-transition-group(xmu-indicator),
     ::view-transition-group(xmu-account-indicator) {
         animation-duration: .14s;
         animation-timing-function: cubic-bezier(.22, 1, .36, 1);
     }
     ::view-transition-group(xmu-auth-panel),
-    ::view-transition-group(xmu-auth-links),
-    ::view-transition-group(xmu-register-tabs),
-    ::view-transition-group(xmu-register-indicator) {
+    ::view-transition-group(xmu-auth-links) {
         animation-duration: .17s;
         animation-timing-function: cubic-bezier(.2, .65, .32, 1);
     }
@@ -103,8 +99,6 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     outline-offset: -2px;
 }
 .xmu-loj-menu .xmu-account, .xmu-loj-menu .xmu-account > .ui.dropdown.item { min-width: 0; flex-shrink: 1; }
-#menuDefault .xmu-account > .xmu-account-name { display: block; flex-shrink: 1; align-self: center; min-width: 0; padding-inline: .4rem; }
-#menuDefault .xmu-account > .xmu-logout { flex: none; white-space: nowrap; }
 .xmu-account-name { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 操作菜单沿用站点的菜单样式，用原生展开控件保留链接和按钮的键盘行为。 */
 .ui.dropdown.xmu-action-menu > summary {
@@ -121,18 +115,6 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-action-menu[open] > summary > .dropdown.icon { transform: rotate(180deg); }
 #menuDefault.xmu-loj-menu > .ui.container > .right.menu > details.xmu-action-menu { padding: 0; }
 .xmu-account .xmu-action-menu > summary { align-self: stretch; padding-inline: 1.14em; }
-.xjury-single-contest { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.xjury-current .xjury-unselect {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 2.25rem;
-    height: 2.25rem;
-    margin-inline: -.55rem;
-    color: inherit;
-}
-.xjury-current .xjury-unselect:hover { color: #1678c2; }
-.xjury-current .xmu-action-menu > summary { min-height: 2.25rem; }
 .ui.dropdown.xmu-action-menu[open] > .menu {
     display: block;
     box-sizing: border-box;
@@ -157,13 +139,10 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     outline: 2px solid #2185d0;
     outline-offset: -2px;
 }
-.xjury-current .xmu-action-menu > summary:focus-visible { outline-offset: 2px; border-radius: .2rem; }
-@media (min-width: 992px) {
-    .xjury-current .ui.dropdown.xmu-action-menu > .menu { left: auto; right: 0; }
-}
 @media (max-width: 767.98px) {
     .xmu-account .xmu-action-menu > summary { padding-inline: 12px; }
 }
+.xmu-guest .xmu-account > a.item { white-space: nowrap; }
 
 /* 赛外工具栏与列表。评委后台保留单独的布局。 */
 :where(body:has(> .xmu-loj-header)) .ui.main:not(.xjury-shell) {
@@ -173,7 +152,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     & :is(.ui.input, .ui.form) input::placeholder { color: #637488; }
     & .ui.button:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
     & :is(.xmu-contest-toolbar, .xmu-problem-tools, .xmu-submission-actions, .xmu-page-actions,
-          .team-toolbar, .sessions-toolbar, .xmu-virtual-setup-actions, .xmu-problem-actions, .xmu-detail-links, .xmu-author-actions,
+          .team-toolbar, .sessions-toolbar, .xmu-problem-actions, .xmu-detail-links, .xmu-author-actions,
           .xmu-submit-actions, .xmu-data-settings, .xmu-data-upload) .ui.button {
         display: inline-flex;
         align-items: center;
@@ -241,7 +220,6 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     .xmu-contests .xmu-contest-table time { white-space: nowrap; }
 }
 .xmu-contests .ui.table tr[data-xmu-contest-row] td:nth-child(2) { overflow-wrap: anywhere; }
-.xjury-content :is(.table:not(.scoreboard), .xjury-clean-table) > thead > tr > th { color: #495461; font-weight: 600; }
 /* Bootstrap 的 .placeholder 用于加载占位，这里的 Semantic UI 空状态已加载完成。 */
 .ui.main.container .ui.placeholder.segment {
     min-height: 13rem;
@@ -294,6 +272,10 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     border-color: #85b7d9;
     box-shadow: 0 0 0 2px rgba(33, 133, 208, .15);
 }
+.ui.search.xmu-list-search .ui.input .prompt:focus-visible {
+    outline: 2px solid #1979bd;
+    outline-offset: 1px;
+}
 .xmu-new-problem { margin-left: auto; }
 .xmu-problemset-page [data-xmu-prob-row] td { height: 44px; }
 .xmu-problemset-page .ui.table.unstackable [data-xmu-prob-row] td.left { padding-block: 0 !important; }
@@ -318,7 +300,14 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-submission-filters [name=submitter] { flex: 0 1 12rem; }
 .xmu-submission-filters [name=language] { flex: 0 1 11rem; }
 .xmu-submission-filters [name=status] { flex: 0 0 15.5rem; }
-.xmu-submission-actions { display: flex; flex: none; align-items: center; gap: inherit; }
+.xmu-submission-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    flex: none;
+    max-width: 100%;
+    gap: inherit;
+}
 .xmu-submission-filters.ui.form :is(input[type=text], select) {
     min-width: 0;
     height: var(--xmu-control-height);
@@ -329,9 +318,8 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-submission-filters.ui.form select:has(option[value=""]:checked) { color: #55697d; }
 .xmu-submission-filters.ui.form select option { color: #243d55; }
 .xmu-submission-filters.ui.form :is(input, select):focus-visible {
-    outline: none;
-    border-color: #85b7d9;
-    box-shadow: 0 0 0 2px rgba(33, 133, 208, .15);
+    outline: 2px solid #1979bd;
+    outline-offset: 1px;
 }
 .xmu-submission-filters.ui.form :is(button, a):focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
 .xmu-submission-filters.ui.form input[aria-invalid="true"] {
@@ -339,13 +327,12 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     background: #fff6f6;
     color: #9f3a38;
 }
-.xmu-submission-actions a:not(.button) {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--xmu-control-height);
-    padding-inline: .35rem;
+@media (max-width: 479.98px) {
+    .xmu-submission-actions:has(> :nth-child(4)) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
-.xmu-submission-actions a:not(.button):hover { text-decoration: underline; }
 .xmu-submission-alert {
     padding: .65rem .9rem;
     margin: 0 0 1rem;
@@ -366,7 +353,6 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     .xmu-submission-filters [name=status] { flex-basis: 14.5rem; }
     .xmu-submission-filters.ui.form :is(input[type=text], select) { padding-inline: .5rem; gap: .35em; }
     .xmu-submission-filters.ui.form .ui.button { padding-inline: .65rem; }
-    .xmu-submission-actions a:not(.button) { padding-inline: .2rem; }
 }
 .xmu-submission-list td:is(:nth-child(2), :nth-last-child(2)) { overflow-wrap: anywhere; }
 .xmu-submission-list .status { display: inline-flex; align-items: center; gap: .45em; text-align: left; }
@@ -439,35 +425,35 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-submission-detail .ui.segment.xmu-source { margin-top: 0; }
 .xmu-submission-detail .xmu-source pre {
     padding: 0;
-    margin-right: 7.5rem;
     background: transparent;
     border: 0;
     border-radius: 0;
     min-height: 1.6rem;
     max-height: none;
 }
-.xmu-submission-detail .xmu-source pre:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; border-radius: 2px; }
+.xmu-submission-detail pre:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; border-radius: 2px; }
 .xmu-submission-detail .hl-code .hl-comment { color: #6a737d; font-style: italic; }
 .xmu-submission-detail .hl-code .hl-constant.hl-numeric,
 .xmu-submission-detail .hl-code .hl-constant.hl-language,
-.xmu-submission-detail .hl-code .hl-constant.hl-character { color: #c86400; }
+.xmu-submission-detail .hl-code .hl-constant.hl-character { color: #a85000; }
 .xmu-submission-detail .hl-code .hl-entity.hl-name.hl-class,
 .xmu-submission-detail .hl-code .hl-entity.hl-name.hl-type.hl-class,
 .xmu-submission-detail .hl-code .hl-support.hl-type,
-.xmu-submission-detail .hl-code .hl-support.hl-class { color: #9e7b00; }
+.xmu-submission-detail .hl-code .hl-support.hl-class { color: #825e00; }
 .xmu-error-page .ui.placeholder.segment { align-items: center; }
 .xmu-error-page .xmu-error-detail { max-width: 48rem; margin-block: 0 1rem; text-align: center; overflow-wrap: anywhere; }
 .xmu-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
 .xmu-error-page .xmu-error-actions .ui.button { margin: 0; }
+.xmu-submission-detail .xmu-source-tools {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: .6rem;
+}
 .xmu-submission-detail .xmu-source .ui.button {
-    position: absolute;
-    top: 0;
-    right: 0;
     margin: 0;
-    border-radius: 0 .28571429rem 0 .28571429rem;
     transition: background-color .15s ease, color .15s ease;
 }
-.xmu-submission-detail .xmu-source .ui.button.is-copied { background-color: #21ba45; color: #fff; }
+.xmu-submission-detail .xmu-source .ui.button.is-copied { background-color: #167449; color: #fff; }
 .xmu-case-grid {
     box-sizing: border-box;
     display: grid;
@@ -541,12 +527,9 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     border-radius: .25rem;
     transition: background-color .15s ease, color .15s ease;
 }
-.xmu-case-body a[download]:hover { background: #eaf3fa; color: #1678c2; }
+.xmu-case-body a[download]:hover { background: #eaf3fa; color: #126ba9; }
 .xmu-case-body a[download]:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
 .xmu-case-body a[download] > .download.icon { margin: 0; }
-@media (max-width: 767.98px) {
-    .xmu-submission-detail .xmu-source pre { margin: 2.25rem 0 0; }
-}
 .xmu-judge-notice {
     padding: .7rem .95rem;
     margin: 0 0 1rem;
@@ -567,7 +550,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 }
 @media (max-width: 767.98px) {
     html:has(body > .xmu-loj-header) { overflow-x: clip; }
-    body:has(> .xmu-loj-header) { padding-top: 89px; }
+    body:has(> .xmu-loj-header) { min-width: 0; padding-top: 89px; }
     body:has(> .xmu-loj-header) #menuDefault { height: auto; }
     #menuDefault.xmu-loj-menu > .ui.container {
         display: grid !important;
@@ -579,18 +562,41 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     #menuDefault.xmu-loj-menu > .ui.container::after,
     #menuDefault.xmu-loj-menu > .ui.container::before { display: none !important; }
     #menuDefault.xmu-loj-menu > .ui.container:has(> .xmu-jury-link) {
-        grid-template-columns: repeat(3, 1fr) 1.25fr 1.6fr 1fr 1.6fr;
+        padding-inline: 0;
+        grid-template-columns: repeat(3, 1fr) 1.35fr 1.75fr 1fr 1.75fr;
+    }
+    @media (max-width: 359.98px) {
+        #menuDefault.xmu-loj-menu > .ui.container:has(> .xmu-jury-link) > a.item:not(.header) { font-size: .9rem; }
     }
     #menuDefault.xmu-loj-menu > .ui.container > a.header.item { grid-column: 1/-4; grid-row: 1; padding: 0 14px; }
     #menuDefault.xmu-loj-menu > .ui.container > .right.menu { grid-column: -4/-1; grid-row: 1; max-width: 100%; }
     #menuDefault.xmu-loj-menu > .ui.container > .right.menu > .item { padding: 4px 12px; min-width: 0; }
-    #menuDefault.xmu-loj-menu > .ui.container > .right.menu .ui.button { padding: .55em 1.05em; font-size: .92rem; }
     #menuDefault.xmu-loj-menu > .ui.container > a.item:not(.header) {
         grid-row: 2;
         padding: 0;
         display: flex;
+        white-space: nowrap;
         justify-content: center;
         border-top: 1px solid #eee;
+    }
+    body:has(> .xmu-loj-header.xmu-guest) { padding-top: 49px; }
+    .xmu-guest #menuDefault.xmu-loj-menu > .ui.container {
+        display: flex !important;
+        height: 48px;
+    }
+    .xmu-guest #menuDefault.xmu-loj-menu > .ui.container > a.item:not(.header),
+    .xmu-guest #menuDefault.xmu-loj-menu > .ui.container > .right.menu > a.item {
+        padding-inline: .65rem;
+        border-top: 0;
+    }
+    @media (max-width: 439.98px) {
+        .xmu-guest #menuDefault.xmu-loj-menu > .ui.container > a.item:not(.header),
+        .xmu-guest #menuDefault.xmu-loj-menu > .ui.container > .right.menu > a.item { padding-inline: .48rem; }
+    }
+    @media (max-width: 379.98px) {
+        .xmu-guest #menuDefault.xmu-loj-menu > .ui.container > a.item:not(.header),
+        .xmu-guest #menuDefault.xmu-loj-menu > .ui.container > .right.menu > a.item { padding-inline: .32rem; font-size: .85rem; }
+        .xmu-guest #menuDefault.xmu-loj-menu > .ui.container > a.header.item { padding-inline: .4rem; font-size: .88rem; }
     }
     body:has(> .xmu-loj-header) .ui.main.container { margin: 16px 0 !important; width: auto !important; }
     body:has(> .xmu-loj-header) .ui.main.container > .padding { padding: 0; }
@@ -659,7 +665,6 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     .xmu-submission-filters:not(:has([name=language])) [name=status],
     .xmu-submission-actions { grid-column: 1 / -1; }
     .xmu-submission-filters.ui.form .ui.button { flex: 1; padding-inline: .55rem; }
-    .xmu-submission-actions a:not(.button) { padding-inline: .15rem; }
     .xmu-submission-list .ui.table tbody tr { padding: .65rem 0 !important; }
     .xmu-submission-detail .ui.very.basic.table tbody tr td[data-label] {
         display: grid !important;

@@ -11,41 +11,10 @@
 <link rel="stylesheet" href="{{ asset('css/loj/google-fonts/lato.css') }}">
 <link rel="stylesheet" href="{{ asset('css/loj/google-fonts/open-sans.css') }}">
 <link rel="stylesheet" href="{{ asset('css/loj/google-fonts/exo-2.css') }}">
-{% set needsMath = app.request.attributes.get('_route') in ['xmu_problemset_show', 'xmu_problemset_new', 'xmu_problemset_edit', 'xmu_manage_problem_new', 'xmu_manage_problem_edit'] %}
-{% if needsMath %}
-<link rel="stylesheet" href="{{ asset('js/loj/katex/katex.min.css') }}">
-<script src="{{ asset('js/loj/katex/katex.min.js') }}"></script>
-<script src="{{ asset('js/loj/katex/auto-render.min.js') }}"></script>
-<script>
-window.xmuRenderMath = function (el) {
-  if (!el) return;
-  if (window.katex && typeof window.katex.render === 'function') {
-    el.querySelectorAll('math').forEach(function (math) {
-      if (math.closest('.katex')) return;
-      var ann = math.querySelector('annotation[encoding="application/x-tex"]');
-      if (!ann || !ann.textContent) return;
-      var displayMode = math.getAttribute('display') === 'block';
-      var host = document.createElement(displayMode ? 'div' : 'span');
-      window.katex.render(ann.textContent.trim(), host, {
-        displayMode: displayMode,
-        throwOnError: false
-      });
-      math.replaceWith(host);
-    });
-  }
-  if (typeof window.renderMathInElement === 'function') {
-    window.renderMathInElement(el, {
-      delimiters: [
-        { left: '$$', right: '$$', display: true },
-        { left: '$', right: '$', display: false },
-        { left: '\\(', right: '\\)', display: false },
-        { left: '\\[', right: '\\]', display: true }
-      ],
-      throwOnError: false
-    });
-  }
-};
-</script>
+{% set route = app.request.attributes.get('_route') %}
+{% if route == 'xmu_problemset_edit' or (route == 'xmu_problemset_new' and fields is defined) or
+      (route in ['xmu_problemset_show', 'xmu_manage_preview'] and statement.mode|default('') == 'html-inline') %}
+    {% include 'xmu/partials/statement_math.html.twig' %}
 {% endif %}
 <script>
 window.__bsModal = window.jQuery && jQuery.fn.modal;

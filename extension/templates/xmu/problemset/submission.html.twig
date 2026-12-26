@@ -1,5 +1,6 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}提交 #{{ submission.submitid }}{% endblock %}
+{% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -8,6 +9,7 @@
 {% set st = submission.result ? (xmu_verdicts[submission.result]|default({cls: 'unknown', label: submission.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
 <main class="ui main container xmu-submission-list xmu-submission-detail">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
     {% if not submission.result %}
       {% include 'xmu/partials/judge_notice.html.twig' %}
       <script>
@@ -75,19 +77,21 @@
     {% for f in files %}
       {% if files|length > 1 %}<strong class="text-break">{{ f.filename }}</strong>{% endif %}
       <section class="ui existing segment xmu-source" aria-label="{{ f.filename }}">
-        <button class="ui primary button" type="button" data-copy-source><span aria-live="polite">复制代码</span></button>
-        <pre tabindex="0"><code class="hl-code" data-highlight="{{ submission.langid }}">{{ f.sourcecode }}</code></pre>
+        <div class="xmu-source-tools">
+          <button class="ui primary button" type="button" data-copy-source><span aria-live="polite">复制代码</span></button>
+        </div>
+        <pre tabindex="0" aria-label="{{ f.filename }}"><code class="hl-code" data-highlight="{{ submission.langid }}">{{ f.sourcecode }}</code></pre>
       </section>
     {% endfor %}
 
     {% if submission.output_compile %}
       <strong>编译信息</strong>
-      <div class="ui existing segment"><pre><code>{{ submission.output_compile }}</code></pre></div>
+      <div class="ui existing segment"><pre tabindex="0" aria-label="编译信息"><code>{{ submission.output_compile }}</code></pre></div>
     {% endif %}
 
     {% if cases %}
       <div class="xmu-case-grid xmu-case-tools">
-        <strong>测试点 ({{ cases|length }})</strong>
+        <strong>测试点（{{ cases|length }}）</strong>
         <strong>状态</strong>
         <strong>用时</strong>
         <strong>内存</strong>
@@ -124,12 +128,12 @@
                    href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part}) }}">
                   <i class="download icon" aria-hidden="true"></i>
                 </a>
-                <div class="ui existing segment"><pre><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
+                <div class="ui existing segment"><pre tabindex="0" aria-label="测试点 #{{ tc.ranknumber }} {{ label }}"><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
               {% endfor %}
               {% for key, label in {user_output:'用户输出', stderr:'标准错误流', message:'评测信息'} %}
                 {% if tc[key] is defined and tc[key] is not null and (tc[key] != '' or key == 'user_output') %}
                   <strong>{{ label }}</strong>
-                  <div class="ui existing segment"><pre><code>{{ tc[key] }}</code></pre></div>
+                  <div class="ui existing segment"><pre tabindex="0" aria-label="测试点 #{{ tc.ranknumber }} {{ label }}"><code>{{ tc[key] }}</code></pre></div>
                 {% endif %}
               {% endfor %}
             </div>
@@ -147,7 +151,7 @@
         <a class="ui button" href="{{ path('xmu_after_view', {cid: submission.practice_id}) }}">返回原比赛</a>
       {% endif %}
       <a class="ui labeled icon button" href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">
-        <i class="angle left icon"></i> 返回题目
+        <i class="angle left icon" aria-hidden="true"></i> 返回题目
       </a>
     </div>
   </div>

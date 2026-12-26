@@ -585,7 +585,8 @@ expect(count($otherCases) === 4
     && $otherCases[1]['user_output'] === null,
     '查看他人归档提交时应开放全部测试点输入/答案预览，但不泄露他人运行输出与评测信息');
 
-// 正在进行包含该题的虚拟参赛（VP）：无论直接参赛队伍还是同队成员个人账号，均禁止展开预览与单点下载。
+// 把 101 标成补题，让队伍 10 不占正式参赛资格。进行中 VP 也限制同队成员的个人账号。
+$db->insert('xmu_upsolve', ['submitid' => 101]);
 $db->insert('xmu_virtual_participation', [
     'vpid' => 1, 'cid' => 4, 'teamid' => 10, 'userid' => 101,
     'starttime' => $now - 60, 'endtime' => $now + 3600,
@@ -610,6 +611,7 @@ $assertDenied(fn() => $psCtrl->testdataDownloadFile($reqSoloFile, 11, 1, 'in'), 
 $db->executeStatement('UPDATE xmu_virtual_participation SET endtime = ? WHERE vpid = 1', [$now - 1]);
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $rendered));
 expect($psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getStatusCode() === 200, 'VP 结束后应恢复单点测试数据下载');
+$db->delete('xmu_upsolve', ['submitid' => 101]);
 
 // 全站存在进行中的比赛时（即使未报名），普通用户禁止单点下载与展开预览，管理员不受限。
 $db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now + 3600]);
@@ -723,6 +725,7 @@ foreach ([102 => 'wrong-answer', 105 => 'correct'] as $id => $result) {
 $db->executeStatement('UPDATE contest SET freezetime = ? WHERE cid = 4', [$now - 4000]);
 $missing(102);
 $db->executeStatement('UPDATE contest SET freezetime = NULL WHERE cid = 4');
+$db->insert('xmu_upsolve', ['submitid' => 101]);
 $db->executeStatement('UPDATE xmu_virtual_participation SET endtime = ? WHERE vpid = 1', [$now + 3600]);
 $short(101);
 expect($rendered['params']['cases'] === $vpCases, '短链接不得在 VP 期间展开测试点');
@@ -733,6 +736,13 @@ foreach ([false, true] as $poll) {
     } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
     }
 }
+// 补录正式身份会使旧 VP 失效，仍然保留原有计时记录。
+$db->insert('xmu_contest_registration', ['cid' => 4, 'teamid' => 10]);
+expect($short(105)->getStatusCode() === 200, '失效的 VP 不再阻止查看已公开的历史提交');
+expect($psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getStatusCode() === 200,
+    '失效的 VP 不再阻止下载已公开的测试点');
+$db->delete('xmu_contest_registration', ['cid' => 4, 'teamid' => 10]);
+$db->delete('xmu_upsolve', ['submitid' => 101]);
 $db->executeStatement('UPDATE xmu_virtual_participation SET endtime = ? WHERE vpid = 1', [$now - 1]);
 $db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now + 3600]);
 $missing(105);
@@ -846,7 +856,14 @@ $checkArchive = static function (
     expect(substr_count($start, 'method="post" action="/xmu_virtual_start"') === (int)($account === $group)
         && str_contains($start, 'value="/virtual-start-4"') === ($account === $group)
         && !str_contains($start, '/virtual-start-5') && !str_contains($start, 'xmu_virtual_setup'),
-        "只有未正式参赛的同组选手能一键开始虚拟参赛 $label");
+        "只有未正式参赛的同组选手能确认开始虚拟参赛 $label");
+    if ($account === $group && $group === 'xmu-solo') {
+        $incomplete = $views->render('xmu/partials/contest_list.html.twig', $available + ['needsProfile' => true]);
+        expect(!str_contains($incomplete, 'xmu_virtual_start') && str_contains($incomplete, '完善资料'),
+            '未完善资料的个人账号必须先核对参赛身份');
+        expect(str_contains($start, 'formmethod="dialog"') && str_contains($start, 'name="confirm" value="1"'),
+            '开赛应有取消和确认按钮');
+    }
     foreach ([['hasLiveContest' => true], ['virtualConflicts' => [4 => XmuContestRegistration::CONFLICT]]] as $block) {
         $blocked = $views->render('xmu/partials/contest_list.html.twig', $available + $block);
         expect(!str_contains($blocked, 'xmu_virtual_start') && !str_contains($blocked, '预约虚拟赛'),

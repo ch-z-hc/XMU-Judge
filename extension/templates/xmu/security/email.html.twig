@@ -3,7 +3,6 @@
 {% block extrahead %}
   {{ parent() }}
   {% include 'xmu/partials/loj_head.html.twig' %}
-  {% if showTeam %}<link rel="stylesheet" href="{{ asset('css/xmu-registration.css') }}">{% endif %}
 {% endblock %}
 {% block menu %}
   {% include 'xmu/navigation.html.twig' with {activeContest: null, teamView: false} %}

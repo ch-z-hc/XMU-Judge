@@ -30,8 +30,13 @@
         <p class="xmu-error-detail">请稍后重试。</p>
       {% endif %}
       <div class="xmu-error-actions">
-        <a class="ui small primary button" href="{{ path('xmu_contests') }}">返回比赛列表</a>
-        <a class="ui small button" href="{{ path('xmu_problemset') }}">浏览题库</a>
+        {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+          <a class="ui small primary button" href="{{ path('xmu_contests') }}">返回比赛列表</a>
+          <a class="ui small button" href="{{ path('xmu_problemset') }}">浏览题库</a>
+        {% else %}
+          <a class="ui small primary button" href="{{ path('xmu_home') }}">返回首页</a>
+          <a class="ui small button" href="{{ path('login') }}">登录账号</a>
+        {% endif %}
       </div>
     </div>
   </div>

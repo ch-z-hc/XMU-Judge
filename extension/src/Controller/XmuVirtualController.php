@@ -52,7 +52,7 @@ final class XmuVirtualController extends AbstractController
             return $this->redirectToRoute('xmu_virtual_view', ['cid' => $cid], Response::HTTP_SEE_OTHER);
         }
         if ($request->isMethod('POST')) {
-            $this->addFlash('info', '请在比赛列表点击「虚拟参赛」立即开始。');
+            $this->addFlash('info', '请在比赛列表点击「虚拟参赛」，确认后开始计时。');
         }
         return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
     }
@@ -60,14 +60,23 @@ final class XmuVirtualController extends AbstractController
     #[Route('/start', name: 'start', methods: ['POST'])]
     public function start(Request $request, int $cid): Response
     {
-        [$user, $team] = $this->requireTeam($request);
+        [$user, $team, $state] = $this->requireTeam($request);
         if (!$this->isCsrfTokenValid('virtual-start-' . $cid, (string)$request->request->get('_token'))) {
             throw $this->createAccessDeniedException('表单已过期，请刷新比赛列表后再试。');
+        }
+        // 旧标签页的表单不含确认按钮，不能直接启动计时。
+        if ($request->request->get('confirm') !== '1') {
+            $this->addFlash('info', '请在比赛列表确认开始虚拟参赛。');
+            return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
         }
         $contest = $this->practice->contest($cid);
         $teamId = $team->getTeamid();
         try {
             if (!$this->virtual->find($cid, $teamId)) {
+                if (!empty($state['needsProfile'])) {
+                    $this->addFlash('warning', '请先完善个人资料，以便核对参赛记录。');
+                    return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+                }
                 $this->virtual->create($contest, $user, null);
             }
             return $this->redirectToRoute('xmu_virtual_view', ['cid' => $cid], Response::HTTP_SEE_OTHER);

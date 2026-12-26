@@ -1,5 +1,6 @@
 {% if statement.mode == 'html-inline' %}
     <div class="xmu-statement-body" data-xmu-statement>{{ statement.html|raw }}</div>
+    <script>window.xmuPrepareStatement?.(document.currentScript.parentElement);</script>
 {% elseif statement.mode == 'html-sandbox' %}
     <iframe class="xmu-statement-frame" sandbox title="{{ cp.shortname }}. {{ item.name }}" srcdoc="{{ statement.srcdoc }}"></iframe>
 {% elseif statement.mode == 'html-iframe' %}

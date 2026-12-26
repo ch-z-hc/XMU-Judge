@@ -1,0 +1,28 @@
+{% if warning.type == 'unsupported-action' %}
+  此实体类型不支持操作 <code>{{ warning.content.action }}</code>。
+{% elseif warning.type == 'data-mismatch' %}
+  <table class="table table-sm">
+    <thead><tr><th scope="col">字段</th><th scope="col">本地值</th><th scope="col">外部值</th></tr></thead>
+    <tbody>
+      {% for field, diff in warning.content.diff %}
+        <tr>
+          <th scope="row"><code>{{ field }}</code></th>
+          <td><code>{{ (diff.us ?? '<null>')|e }}</code></td>
+          <td><code>{{ (diff.external ?? '<null>')|e }}</code></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% elseif warning.type == 'dependency-missing' %}
+  <table class="table table-sm">
+    <thead><tr><th scope="col">类型</th><th scope="col">ID</th></tr></thead>
+    <tbody>
+      {% import 'xmu/partials/jury_config_label.html.twig' as text %}
+      {% for dependency in warning.content.dependencies %}
+        <tr><td>{{ text.choice('entity-type', dependency.type, dependency.type) }}</td><td>{{ dependency.id }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  {{ warning|printWarningContent }}
+{% endif %}

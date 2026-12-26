@@ -5,11 +5,14 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('css/xmu-rating/katex.min.css') }}">
 {% endblock %}
+{% block messages %}{% endblock %}
 {% block content %}
 {% import 'xmu/partials/rating_math.html.twig' as math %}
 {% set selectedContest = app.request.query.getInt('contest') %}
 <main class="ui main container xmu-rating">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
+    <h1 class="visually-hidden">积分榜</h1>
     <div class="xmu-rating-nav">
       <nav aria-label="积分榜组别">
         {% for mode, label in {solo:'个人榜', team:'团队榜'} %}
@@ -32,7 +35,7 @@
         <div class="ui segment font-content">
           <p>按开赛年份（北京时间）划分赛季。个人赛与团队赛分别排名，同分并列。</p>
           <p>取本赛季同组最近 8 场有效积分赛中最好的 6 场求平均。缺席记 0 分，不足 6 场时按实际场数计算。</p>
-          <h4 class="ui header">单场积分</h4>
+          <h2 class="ui small header">单场积分</h2>
           <p>单场积分为解题分与名次分之和，满分 100 分。未解出有效题记 0 分。</p>
           <div class="xmu-formulas">
             <div>
@@ -105,7 +108,9 @@
                             {% endif %}
                         </div>
                         {% if person and (person.full_name or person.college or person.gender) %}
-                            <div class="small text-muted text-wrap text-break{{ directory ? ' d-lg-none' }}">{{ details|join(' · ') }}</div>
+                            <div class="d-flex flex-wrap column-gap-2 small text-muted text-wrap text-break{{ directory ? ' d-lg-none' }}">
+                              {% for detail in details %}<span>{{ detail }}</span>{% endfor %}
+                            </div>
                         {% endif %}
                     </td>
                     <td>{% if rated %}<strong>{{ row.rating|number_format(2) }}</strong>{% else %}—{% endif %}</td>

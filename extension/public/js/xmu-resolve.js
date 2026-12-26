@@ -10,8 +10,8 @@
 
     const scores = JSON.parse(script.dataset.scores);
     const tables = [...board.querySelectorAll('table.xmu-board')];
-    const heading = document.querySelector('.xmu-event-title');
-    if (!heading || !tables.length) return;
+    const clock = board.querySelector('.card-header #contesttimer');
+    if (!clock || !tables.length) return;
     const order = [...tables[0].querySelectorAll('tbody > tr[data-team-id]')].map(row => row.dataset.teamId);
     if (!order.length || order.some(id => !scores[id])) return;
 
@@ -22,26 +22,33 @@
         const rows = new Map();
         for (const row of original.querySelectorAll('tr[data-team-id]')) {
             const id = row.dataset.teamId;
+            if (mobile && !row.nextElementSibling?.classList.contains('xmu-mobile-results')) return null;
             const final = mobile ? [row, row.nextElementSibling] : [row];
             const frozen = final.map(tr => tr.cloneNode(true));
             const cells = mobile ? frozen[1].querySelectorAll('.xmu-grid > :not(.xmu-attempts)')
                 : frozen[0].querySelectorAll('.score_cell');
             const score = scores[id];
-            if (!score || !frozen.at(-1).querySelector('.rank') || !frozen[0].querySelector('.scorenc')) return null;
+            const solved = frozen[0].querySelector('.scorenc')?.firstChild;
+            const penalty = frozen[0].querySelector('.scorett');
+            if (!score || !solved || !penalty || !frozen.at(-1).querySelector('.rank')) return null;
             for (const i of score.pending) {
                 if (!cells[i]) return null;
                 const pending = document.createElement('span');
                 pending.className = 'score_pending';
                 if (mobile) {
+                    const details = cells[i].nextElementSibling;
+                    if (details?.classList.contains('xmu-attempts')) details.remove();
                     pending.textContent = cells[i].textContent;
+                    pending.setAttribute('aria-label', pending.textContent + ' 待揭晓');
                     cells[i].replaceWith(pending);
                 } else {
-                    pending.classList.add('d-block', 'py-2');
+                    pending.textContent = '?';
+                    pending.setAttribute('aria-label', '待揭晓');
                     cells[i].replaceChildren(pending);
                 }
             }
-            frozen[0].querySelector('.scorenc').firstChild.textContent = score.solved;
-            frozen[0].querySelector('.scorett').textContent = score.penalty;
+            solved.textContent = score.solved;
+            penalty.textContent = score.penalty;
             rows.set(id, { final, frozen });
         }
         return { original, body, rows };
@@ -50,7 +57,7 @@
 
     const skip = document.createElement('button');
     skip.type = 'button';
-    skip.className = 'btn btn-link btn-sm p-0 ms-auto text-nowrap xmu-skip';
+    skip.className = 'btn btn-link btn-sm py-0 ms-2 text-nowrap xmu-skip';
     skip.textContent = '跳过滚榜';
     const waiting = new Set(order.filter(id => scores[id].pending.length));
     const sortKey = id => waiting.has(id) ? scores[id].before : scores[id].after;
@@ -95,7 +102,7 @@
 
     try { sessionStorage.setItem(key, '1'); } catch { return; }
     skip.addEventListener('click', finish);
-    heading.insertBefore(skip, heading.querySelector('.xmu-dates'));
+    clock.after(skip);
     for (const {original, body} of views) original.replaceWith(body);
     draw();
 })();

@@ -4,9 +4,11 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
 {% endblock %}
+{% block messages %}{% endblock %}
 {% block content %}
     <main class="ui main container xmu-profile">
       <div class="padding">
+        {% include 'xmu/partials/flashes.html.twig' %}
         <div class="ui segment">
           {% include 'xmu/partials/profile_header.html.twig' %}
           {% include 'xmu/partials/profile_body.html.twig' %}

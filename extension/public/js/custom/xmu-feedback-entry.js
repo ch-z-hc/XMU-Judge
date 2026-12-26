@@ -3,11 +3,6 @@
     function init() {
         const link = document.querySelector('.xmu-feedback-entry');
         if (!link) return;
-        const contact = document.querySelector('.xmu-home .home-contact');
-        if (contact) {
-            link.classList.remove('item');
-            contact.append(link);
-        }
         const url = link.dataset.feedbackCount;
         if (!url) return;
         const badge = link.querySelector('span');

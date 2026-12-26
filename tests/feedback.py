@@ -20,13 +20,18 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
         page.set_default_timeout(9000)
         page.goto(root + ('/' if via_home else '/login'))
         if via_home:
-            page.locator('.xmu-feedback-entry').click()
-            page.wait_for_url(root + '/login')
+            assert not page.locator('.xmu-feedback-entry').count()
+            page.locator('.xmu-account a[href^="/login"]').click()
+            page.wait_for_url(root + '/login*')
         page.fill('#username', account[0])
         page.fill('#inputPassword', account[1])
         with page.expect_navigation():
             page.click('button#login')
         assert '/login' not in page.url
+        if via_home:
+            page.goto(root + '/')
+            page.locator('.home-contact .xmu-feedback-entry').click()
+            page.wait_for_url(root + '/feedback*')
         return page
 
     def paste(page, image):

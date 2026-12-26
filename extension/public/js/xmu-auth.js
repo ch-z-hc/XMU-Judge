@@ -117,19 +117,21 @@
         }
         window.addEventListener('pageshow', update);
     }
+    // 浏览器后退时也可能回填明文验证码。
+    if (code) {
+        const protectCode = event => {
+            if (code.value) event.viewTransition?.skipTransition();
+        };
+        window.addEventListener('pageswap', protectCode);
+        window.addEventListener('pagereveal', protectCode);
+    }
     const send = document.getElementById('send-code');
     if (!send) return;
-    // 浏览器后退时也可能回填明文验证码。
-    const protectCode = event => {
-        if (code.value) event.viewTransition?.skipTransition();
-    };
-    window.addEventListener('pageswap', protectCode);
-    window.addEventListener('pagereveal', protectCode);
     const confirm = document.getElementById('confirm-code');
     send.addEventListener('click', event => {
         if (!address.reportValidity() || (domain && !domain.reportValidity())) event.preventDefault();
     });
-    send.form.addEventListener('keydown', event => {
+    address.form.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing && event.target.tagName === 'INPUT') {
             event.preventDefault();
             if ((event.target === address || event.target === domain) && !send.disabled) send.click();
@@ -137,7 +139,7 @@
         }
     });
     if (send.dataset.sent === '1') {
-        const until = Date.now() + 60000;
+        const until = Date.now() + Number(send.dataset.retryAfter ?? 60) * 1000;
         const tick = () => {
             const seconds = Math.ceil((until - Date.now()) / 1000);
             send.disabled = seconds > 0 && unchanged();

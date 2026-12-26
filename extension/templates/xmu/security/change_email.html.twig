@@ -12,9 +12,7 @@
   <div class="padding">
     <div class="ui segment">
       <h1 class="ui small dividing header">修改邮箱</h1>
-      {% for message in app.flashes('xmu_email_changed') %}
-        <div class="ui positive message" role="status">{{ message }}</div>
-      {% endfor %}
+      {% include 'xmu/partials/flashes.html.twig' %}
       {% if error %}<div class="ui negative message" role="alert">{{ error }}</div>{% endif %}
       <form class="ui form" method="post" action="{{ path('xmu_change_email') }}">
         <input type="hidden" name="_token" value="{{ csrf_token(token) }}">
@@ -34,17 +32,32 @@
         {% if sent %}
           <div class="field">
             <label for="mail-code">邮箱验证码</label>
-            <input id="mail-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
-                   autocomplete="one-time-code" placeholder="6 位数字" autofocus>
+            <div class="xmu-code-row">
+              <input id="mail-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
+                     autocomplete="one-time-code" placeholder="6 位数字" autofocus>
+              {% if retryAfter is not null %}
+                <button id="send-code" class="ui basic primary button" type="submit" form="resend-code" name="mail_action" value="resend"
+                        data-sent="1" data-retry-after="{{ retryAfter }}">重新发送</button>
+              {% endif %}
+            </div>
             <p class="xmu-code-status" role="status">请查收新邮箱中的验证码，10 分钟内有效。</p>
           </div>
-          <button class="ui fluid primary button" type="submit" name="mail_action" value="confirm">确认修改</button>
+          <button id="confirm-code" class="ui fluid primary button" type="submit" name="mail_action" value="confirm">确认修改</button>
         {% else %}
           <button class="ui fluid primary button" type="submit" name="mail_action" value="send">发送验证码</button>
         {% endif %}
       </form>
+      {% if retryAfter is not null %}
+        <form id="resend-code" method="post" action="{{ path('xmu_change_email') }}" hidden>
+          <input type="hidden" name="_token" value="{{ csrf_token(token) }}">
+          <input type="hidden" name="email" value="{{ email }}">
+        </form>
+      {% endif %}
     </div>
-    {% if sent %}<p class="registration-return"><a href="{{ path('xmu_change_email') }}">重新填写</a></p>{% endif %}
+    <p class="registration-return">
+      {% if sent %}<a href="{{ path('xmu_change_email') }}">重新填写</a>{% endif %}
+      <a href="{{ path('xmu_profile') }}">返回修改资料</a>
+    </p>
   </div>
 </main>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% set routes = {
-    jury_contests: ['比赛', 'jury_contest_add', '新建比赛', 'contests', '导入比赛'],
+    jury_contests: ['完整比赛表', 'jury_contest_add', '新建比赛', 'contests', '导入比赛'],
     jury_problems: ['题目管理', 'jury_problem_add', '新建题目', 'problemarchive', '导入题包'],
     jury_teams: ['选手与队伍', 'jury_team_add', '添加参赛者', 'teams', '批量导入'],
     jury_users: ['人员管理'],
@@ -11,11 +11,16 @@
 } %}
 {% set route = app.request.attributes.get('_route') %}
 {% set page = routes[route] %}
+{% if route == 'jury_contests' %}
+  <div class="xjury-crumb"><a href="{{ path('jury_index') }}">← 比赛</a></div>
+{% elseif route == 'jury_problems' %}
+  <div class="xjury-crumb"><a href="{{ path('jury_xmu_tools') }}">← 运维工具</a></div>
+{% endif %}
 <header class="xjury-list-header">
   <h1 class="visually-hidden">{{ page[0] }}</h1>
   <div class="xjury-list-top">
     <div class="xjury-list-filters">
-      {% set searchLabel = '搜索' ~ page[0]|replace({'管理':''}) %}
+      {% set searchLabel = '搜索' ~ page[0]|replace({'完整':'','管理':'','表':''}) %}
       {% if route == 'jury_users' %}
         {% set searchLabel = admin ? '搜索账号、姓名、学号或学院' : '搜索账号或参赛者' %}
         {% if solo %}

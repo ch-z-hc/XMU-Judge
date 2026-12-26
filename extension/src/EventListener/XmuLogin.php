@@ -39,7 +39,9 @@ final class XmuLogin
 
         $query = $request->query;
         $section = $query->get('section');
-        if (($pid = $query->getInt('problem')) > 0) {
+        if ($query->get('team') === '1') {
+            $target = $this->urls->generate('xmu_register_team');
+        } elseif (($pid = $query->getInt('problem')) > 0) {
             $target = $this->urls->generate('xmu_problemset_show', ['pid' => $pid, '_fragment' => 'submit_code']);
         } elseif (($cid = $query->getInt('resume')) > 0) {
             $target = $this->urls->generate('xmu_after_view', [
@@ -65,15 +67,27 @@ final class XmuLogin
         $request = $event->getRequest();
         $response = $event->getResponse();
         $route = (string)$request->attributes->get('_route');
-        if ($route === 'login' && $request->isMethod('GET') && $response instanceof RedirectResponse
-            && $response->getTargetUrl() === $this->urls->generate('root')
-            && $this->auth->isGranted('ROLE_TEAM') && !$this->auth->isGranted('ROLE_JURY')) {
-            $target = $request->attributes->get('xmu_login_target') ?? $this->urls->generate('xmu_contests');
-            $response->setTargetUrl($target);
+        // 仅处理登录后的默认回跳，保留题目、比赛和受限页面指定的目标。
+        if ($route === 'login' && $response instanceof RedirectResponse &&
+            in_array($response->getTargetUrl(), [
+                $this->urls->generate('root'),
+                $this->urls->generate('root', [], UrlGeneratorInterface::ABSOLUTE_URL),
+            ], true)) {
+            $target = match (true) {
+                $this->auth->isGranted('ROLE_JURY') => $this->urls->generate('jury_index'),
+                $this->auth->isGranted('ROLE_TEAM') => $request->attributes->get('xmu_login_target')
+                    ?? $this->urls->generate('xmu_contests'),
+                $this->auth->isGranted('ROLE_BALLOON') => $this->urls->generate('jury_balloons'),
+                $this->auth->isGranted('ROLE_CLARIFICATION_RW') => $this->urls->generate('jury_clarifications'),
+                default => null,
+            };
+            if ($target !== null) {
+                $response->setTargetUrl($target);
+            }
         }
 
         // 后退和前进会复用旧的登录表单、用户菜单及 CSRF 令牌，普通的 must-revalidate 不能阻止历史回放。
-        if (in_array($route, ['login', 'logout', 'jury_users', 'jury_teams'], true) ||
+        if (in_array($route, ['login', 'logout', 'jury_users', 'jury_teams'], true) || $request->attributes->get('_xmu_login_required') === true ||
             (str_starts_with((string)$response->headers->get('Content-Type'), 'text/html') &&
             (str_starts_with($route, 'public_') || str_starts_with($route, 'team_') || str_starts_with($route, 'xmu_')))) {
             $response->setPrivate();

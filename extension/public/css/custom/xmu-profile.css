@@ -41,8 +41,8 @@
     border-color: #dde5ec;
 }
 #xmu-profile-dialog .modal-footer button { margin: 0; font-size: .95rem; font-weight: 600; padding: .6rem 1.3rem; line-height: 1.25; border-radius: .28571429rem; }
-#xmu-profile-dialog .btn-primary { background: #2185d0; border-color: #2185d0; color: #fff; }
-#xmu-profile-dialog .btn-primary:hover { background: #1678c2; border-color: #1678c2; }
+#xmu-profile-dialog .btn-primary { background: #1979bd; border-color: #1979bd; color: #fff; }
+#xmu-profile-dialog .btn-primary:hover { background: #1769aa; border-color: #1769aa; }
 #xmu-profile-dialog .btn-secondary { background: #fff; color: #475a6d; border-color: #ced8e1; }
 #xmu-profile-dialog .btn-secondary:hover { background: #f4f7fa; border-color: #acbdcc; }
 
@@ -79,7 +79,7 @@
     height: 1.55rem;
     border: 2px solid #fff;
     border-radius: 50%;
-    background: #2185d0;
+    background: #1979bd;
     color: #fff;
     font-size: .76rem;
 }
@@ -96,12 +96,13 @@
 .xmu-photo-actions button:first-child { border-radius: .3rem 0 0 .3rem; }
 .xmu-photo-actions button:last-child { border-radius: 0 .3rem .3rem 0; margin-left: -1px; }
 .xmu-photo-actions button:hover { background: #f1f5f9; }
-.xmu-profile-email { align-self: flex-start; padding-block: .8rem; white-space: nowrap; }
+.xmu-profile-email { align-self: flex-start; padding-block: .8rem; white-space: nowrap; color: #1769aa; }
 @media (pointer: coarse) {
     .xmu-profile-photo, .xmu-photo-actions button { min-height: 44px; }
 }
 .xmu-profile-photo:focus-visible, .xmu-photo-actions button:focus-visible, .xmu-profile-email:focus-visible,
-.xmu-profile-awards a:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
+.xmu-profile-awards a:focus-visible, #xmu-profile-dialog button:focus-visible,
+#xmu-person-form :is(.form-control, .form-select):focus-visible { outline: 2px solid #1769aa; outline-offset: 2px; }
 .xmu-profile-header [role="alert"] { flex-basis: 100%; }
 :is(.xmu-profile-header, #xmu-person-form) [role="alert"]:empty { display: none; }
 
@@ -124,8 +125,8 @@
     border-radius: .32rem;
 }
 #xmu-person-form :is(.form-control, .form-select):focus {
-    border-color: #2185d0;
-    box-shadow: 0 0 0 2px #2185d020;
+    border-color: #1979bd;
+    box-shadow: 0 0 0 2px #1979bd20;
 }
 
 .xmu-profile-details {

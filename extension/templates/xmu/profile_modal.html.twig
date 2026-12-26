@@ -2,7 +2,7 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                {% include 'xmu/partials/profile_header.html.twig' %}
+                {% include 'xmu/partials/profile_header.html.twig' with {profileModal: true} %}
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
             </div>
             <div class="modal-body">

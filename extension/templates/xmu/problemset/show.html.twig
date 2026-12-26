@@ -1,5 +1,6 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}#{{ problem.probid }}. {{ problem.name }}{% endblock %}
+{% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -16,15 +17,8 @@
     kt: 'kotlin', lua: 'lua', pl: 'perl', r: 'r', rs: 'rust', swift: 'swift', bash: 'shell', sh: 'shell'
 } %}
 <main class="ui main container xmu-problem-page">
-  {% for label, messages in app.flashes %}
-    {% for msg in messages %}
-      <div class="ui {{ label == 'success' ? 'positive' : 'error' }} message" style="margin-bottom: 1rem;">
-        {{ msg }}
-      </div>
-    {% endfor %}
-  {% endfor %}
-
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-problem-heading">
       <h1 class="ui header">#{{ problem.probid }}. {{ problem.name }}{% if not meta.public %} <span class="ui tiny label">私有</span>{% endif %}</h1>
       <div class="xmu-problem-meta">
@@ -90,7 +84,7 @@
     {% if liveContestLocked|default(false) and meta.sourceContest %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">你已报名正在进行的比赛，比赛过程中不能在题库提交代码。</div></div></div>
     {% elseif not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and meta.sourceContest %}
-      <div class="row"><div class="column">当前账号不能提交本题，请检查账号组别和比赛的提交设置。</div></div>
+      <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">当前账号不能提交本题，请检查账号组别和比赛的提交设置。</div></div></div>
     {% endif %}
     {% if canEdit and statementLint|default([]) is not empty %}
       <div class="row">
@@ -108,7 +102,7 @@
     {% endif %}
     <div class="row" data-xmu-ybtoj-section-host>
       <div class="column">
-        <h4 class="ui top attached block header">题目描述</h4>
+        <h2 class="ui small top attached block header">题目描述</h2>
         <div class="ui bottom attached segment font-content">
           {% if statement.mode == 'html-inline' %}
             <div class="xmu-statement-body" data-xmu-ybtoj-split>
@@ -139,7 +133,7 @@
                 data-limit="{{ xmu_source_limit() }}" data-lib="{{ asset('js/loj/')|split('?')|first }}"
                 data-basic-languages="{{ asset('js/monaco/vs/basic-languages') }}"
                 data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
-                data-editor="{{ asset('js/loj/self/monaco-editor.js') }}">
+                data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=2">
             {% include 'xmu/partials/judge_notice.html.twig' %}
             <input type="hidden" name="_token" value="{{ csrf_token('problemset-submit-' ~ problem.probid) }}">
             {% set labels = xmu_language_labels() %}
@@ -189,6 +183,6 @@
   </div>
 </main>
 {% if canSubmit and languages is not empty %}
-<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=7" defer></script>
+<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=8" defer></script>
 {% endif %}
 {% endblock %}

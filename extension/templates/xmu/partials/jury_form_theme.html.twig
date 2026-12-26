@@ -61,12 +61,13 @@
   }[name]|default({}) %}
   {% if name == 'subject' and options|first is iterable %}
     {{ parent() }}
-  {% elseif single or labels or name in ['sortorder', 'medalCategories', 'verdicts'] %}
+  {% elseif single or labels or name in ['entity-type', 'sortorder', 'medalCategories', 'category_id', 'verdicts', 'result'] %}
     {% for choice in options %}
-      {% if name == 'verdicts' %}
+      {% if name in ['verdicts', 'result', 'entity-type'] or attr['data-filter-field']|default('') == 'type' %}
         {% import 'xmu/partials/jury_config_label.html.twig' as text %}
-        {% set caption = text.choice('results_remap', choice.value, choice.label) %}
-      {% elseif name == 'medalCategories' %}
+        {% set key = {'entity-type':'entity-type', type:'warning_type'}[name]|default('results_remap') %}
+        {% set caption = text.choice(key, choice.value, choice.label) %}
+      {% elseif name in ['medalCategories', 'category_id'] %}
         {% set caption = choice.data|xmu_category_label %}
       {% elseif name == 'sortorder' %}
         {% set caption = choice.value ~ '（' ~ choice.data.categories|join('、') ~ '）' %}

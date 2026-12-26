@@ -12,13 +12,14 @@
                     <i class="fas fa-camera" aria-hidden="true"></i>
                 </button>
             {% endif %}
-            <h1 id="xmu-profile-name" class="modal-title">
+            {% set heading = profileModal|default(false) ? 'h2' : 'h1' %}
+            <{{ heading }} id="xmu-profile-name" class="modal-title">
                 {% include 'xmu/partials/profile_account.html.twig' with {xmuImages: images, hideAvatar: editable} %}
-            </h1>
+            </{{ heading }}>
         </div>
         {% if editable and custom %}
             <div id="xmu-photo-actions" class="xmu-photo-actions" hidden>
-                <button type="button" data-pick-image aria-label="更换榜单图片">更换图片</button>
+                <button type="button" data-pick-image>更换图片</button>
                 <button type="submit" name="remove" value="1" aria-label="恢复默认榜单图片">恢复默认</button>
             </div>
         {% endif %}
@@ -26,7 +27,7 @@
             <input type="hidden" name="_token" value="{{ csrf_token('xmu_image_' ~ team.teamid) }}">
             <label class="xmu-profile-file">
                 <noscript>更换榜单图片</noscript>
-                <input type="file" name="image" class="visually-hidden" tabindex="-1" accept="image/jpeg,image/png,image/webp">
+                <input type="file" name="image" class="visually-hidden" tabindex="-1" aria-label="更换榜单图片" accept="image/jpeg,image/png,image/webp">
             </label>
             <button type="submit" class="btn btn-sm btn-primary" data-save hidden>保存图片</button>
             <noscript>

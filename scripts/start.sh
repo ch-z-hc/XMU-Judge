@@ -20,14 +20,14 @@ if ! managed web; then
 fi
 ready=0
 for _ in {1..24}; do
-  if [[ $(curl --noproxy '*' -s --max-time 5 "$DJ_URL/contests" -o /dev/null -w '%{http_code}') == 200 ]]; then
+  if [[ $(curl --noproxy '*' -s --max-time 5 "$DJ_URL/" -o /dev/null -w '%{http_code}') == 200 ]]; then
     ready=1
     break
   fi
   sleep 0.25
 done
 if [[ $ready == 0 ]] || ! managed web; then
-  echo "比赛页面未能就绪。请查看 $BASE/web.log 和 $SERVER/webapp/var/log/prod.log" >&2
+  echo "首页未能就绪。请查看 $BASE/web.log 和 $SERVER/webapp/var/log/prod.log" >&2
   exit 1
 fi
 

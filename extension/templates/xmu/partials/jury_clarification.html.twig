@@ -79,7 +79,7 @@
   </article>
 {% endfor %}
 <div class="xjury-answer-actions">
-  <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#collapsereplyform" aria-expanded="{{ form.vars.valid ? 'false' : 'true' }}" aria-controls="collapsereplyform">
+  <button type="button" class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#collapsereplyform" aria-expanded="{{ form.vars.valid ? 'false' : 'true' }}" aria-controls="collapsereplyform">
     <i class="fas fa-reply" aria-hidden="true"></i>回复
   </button>
   <form action="{{ path('jury_clarification_claim', {clarId:origclar.clarid}) }}" method="post">

@@ -6,6 +6,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {% include 'xmu/partials/browser_tab.html.twig' with {pageTitle:title} only %}
+    <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}">
+    {% if statement.mode == 'html-inline' %}
+        <link rel="stylesheet" href="{{ asset('css/custom/xmu-problems.css') }}">
+        {% include 'xmu/partials/statement_math.html.twig' %}
+    {% endif %}
     <style>
         body { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #24272b; line-height: 1.75; overflow-wrap: anywhere; }
         header { position: relative; margin-bottom: 1.25rem; }
@@ -32,7 +37,7 @@
             @view-transition { navigation: auto; }
             ::view-transition-group(root) { animation-duration: .15s; }
         }
-        @media print { .back { display: none; } body { margin: 0; padding: 0; } h1, h2 { break-after: avoid; } }
+        @media print { .back, .xmu-sample-copy-btn { display: none; } body { margin: 0; padding: 0; } h1, h2 { break-after: avoid; } }
     </style>
 </head>
 <body>

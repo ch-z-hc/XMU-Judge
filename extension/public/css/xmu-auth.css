@@ -2,15 +2,16 @@
 .xmu-registration.xmu-compact > .padding { max-width: 32rem; }
 .xmu-registration .ui.segment { padding: 1.5rem; }
 .xmu-registration .registration-return { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; }
+.xmu-registration :is(.registration-return a, .xmu-change-email) { color: #1769aa; }
+.xmu-registration :is(a, .ui.button, input:not([type=checkbox]), select):focus-visible,
+.xmu-registration .ui.checkbox:has(input:focus-visible) { outline: 2px solid #1769aa; outline-offset: 2px; }
 @media (max-width: 575.98px) {
     .xmu-registration .ui.segment { padding: 1rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .xmu-registration.xmu-compact .ui.segment:has(> h1, > nav) { view-transition-name: xmu-auth-panel; }
+    .xmu-registration.xmu-compact .ui.segment:has(> h1) { view-transition-name: xmu-auth-panel; }
     .xmu-registration.xmu-compact .registration-return { view-transition-name: xmu-auth-links; }
     ::view-transition-old(root) { animation-duration: .065s; }
-    ::view-transition-new(xmu-register-tabs):only-child,
-    ::view-transition-new(xmu-register-indicator):only-child,
     ::view-transition-new(xmu-auth-panel),
     ::view-transition-new(xmu-auth-links) {
         animation-delay: .04s;

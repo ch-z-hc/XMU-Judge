@@ -6,9 +6,11 @@
     <meta name="description" content="XMU Judge 命令行提交（submit）一行安装命令。">
     <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=7">
 {% endblock %}
+{% block messages %}{% endblock %}
 {% block content %}
 <main class="ui main container xmu-guide">
   <div class="padding">
+    {% include 'xmu/partials/flashes.html.twig' %}
     <header class="guide-head">
       <h1 class="guide-title">命令行提交</h1>
       <p class="guide-subtitle">使用 submit 在终端直接提交代码</p>

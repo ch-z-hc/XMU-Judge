@@ -2,6 +2,7 @@
 {% set identity = app.request.attributes.get('xmu') %}
 {% set member = is_granted('ROLE_TEAM') ? app.user.team : null %}
 {% set jury = is_granted('ROLE_JURY') %}
+{% set signedIn = is_granted('IS_AUTHENTICATED_FULLY') %}
 {% set juryArea = juryArea|default(false) %}
 {% set training = route in ['xmu_after_view','xmu_after_statement','xmu_after_form','xmu_after_submission','xmu_after_code','xmu_after_history','xmu_team_source'] and event is defined %}
 {% if training %}{% set activeContest = event %}{% endif %}
@@ -16,7 +17,7 @@
 {% set inProblemset = route starts with 'xmu_problemset' %}
 {% set submissionTab = route in ['xmu_submissions', 'xmu_problemset_submission'] %}
 {% set problemTab = inProblemset and not submissionTab %}
-{% set inContest = activeContest and not managing and not inProblemset and route not in ['xmu_contests','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_submissions','public_team','team_team'] %}
+{% set inContest = signedIn and activeContest and not managing and not inProblemset and route not in ['xmu_home','xmu_contests','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_teams','xmu_register_team','xmu_submissions','public_team','team_team'] %}
 {% set started = inContest and (virtual ? stage != 'upcoming' : activeContest.freezeData.started) %}
 {% set finished = inContest and (virtual ? stage == 'finished' : activeContest.freezeData.stopped) %}
 {% set section = tab|default(route in ['team_problems','public_problems','team_submit','xmu_after_statement','xmu_team_problem','xmu_public_problem'] ? 'upsolve' :
@@ -59,9 +60,11 @@
             (section == 'board' and freeze and freeze > 'now'|date('U') ? freeze : activeContest.endtime)) %}
         {% if next %}data-phase-change="{{ next - ('now'|date('U')) }}"{% endif %}
     {% endif %}>
-<nav class="navbar navbar-expand-{{ expand }} {{ teamView ? 'navbar-dark bg-dark' : 'navbar-light bg-light' }} fixed-top">
+<nav aria-label="Contest navigation" class="navbar navbar-expand-{{ expand }} {{ teamView ? 'navbar-dark bg-dark' : 'navbar-light bg-light' }} fixed-top">
   <div class="container-fluid">
-    <a class="navbar-brand hidden-sm-down" href="{{ member and (matching or virtual) ? recordsUrl : boardUrl }}">XMU Judge</a>
+    <a class="navbar-brand hidden-sm-down" href="{{ member and (matching or virtual) ? recordsUrl : boardUrl }}">
+        {% include 'xmu/partials/xmu_brand.html.twig' %}
+    </a>
     <button class="navbar-toggler order-1" type="button" data-bs-toggle="collapse" data-bs-target="#menuDefault"
             aria-controls="menuDefault" aria-expanded="false" aria-label="Toggle navigation">
         <span class="navbar-toggler-icon"></span>
@@ -74,71 +77,71 @@
                     <li class="nav-item">
                         <a class="nav-link{{ not submitting and section == 'records' ? ' active' }}"
                            href="{{ member ? recordsUrl : path('login', loginParams|merge({section:'records'})) }}">
-                            <i class="fas fa-home"></i> Home
+                            <i class="fas fa-home" aria-hidden="true"></i> Home
                         </a>
                     </li>
                 {% endif %}
                 <li class="nav-item">
                     {% if started or jury or training %}
                         <a class="nav-link{{ not submitting and section in ['upsolve', 'problems'] ? ' active' }}" href="{{ problemsUrl }}">
-                            <i class="fas fa-book-open"></i> Problemset
+                            <i class="fas fa-book-open" aria-hidden="true"></i> Problemset
                         </a>
                     {% else %}
-                        <a class="nav-link disabled"><i class="fas fa-book-open"></i> Problemset</a>
+                        <a class="nav-link disabled" aria-disabled="true"><i class="fas fa-book-open" aria-hidden="true"></i> Problemset</a>
                     {% endif %}
                 </li>
                 {% if official and show_languages_to_teams %}
                     <li class="nav-item">
                         <a class="nav-link{{ route == 'team_languages' ? ' active' }}" href="{{ path('team_languages') }}">
-                            <i class="fas fa-language"></i> Languages
+                            <i class="fas fa-language" aria-hidden="true"></i> Languages
                         </a>
                     </li>
                 {% endif %}
                 {% if official and have_printing %}
                     <li class="nav-item">
                         <a class="nav-link{{ route == 'team_print' ? ' active' }}" href="{{ path('team_print') }}">
-                            <i class="fas fa-file-alt"></i> Print
+                            <i class="fas fa-file-alt" aria-hidden="true"></i> Print
                         </a>
                     </li>
                 {% endif %}
                 {% if enable_ranking %}
                     <li class="nav-item">
                         <a class="nav-link{{ not submitting and section == 'board' ? ' active' }}" href="{{ boardUrl }}">
-                            <i class="fas fa-list-ol"></i> Scoreboard
+                            <i class="fas fa-list-ol" aria-hidden="true"></i> Scoreboard
                         </a>
                     </li>
                 {% endif %}
                 {% if official and doc_links is not empty %}
                     <li class="nav-item">
                         <a class="nav-link{{ route == 'team_docs' ? ' active' }}" href="{{ path('team_docs') }}">
-                            <i class="fas fa-file-alt"></i> Docs
+                            <i class="fas fa-file-alt" aria-hidden="true"></i> Docs
                         </a>
                     </li>
                 {% endif %}
             {% else %}
                 <li class="nav-item">
                     <a class="nav-link{{ not submitting and section == 'board' ? ' active' }}" href="{{ boardUrl }}">
-                        <i class="fas fa-list-ol"></i> Scoreboard
+                        <i class="fas fa-list-ol" aria-hidden="true"></i> Scoreboard
                     </a>
                 </li>
                 <li class="nav-item">
                     {% if started or jury or training %}
                         <a class="nav-link{{ not submitting and section == 'upsolve' ? ' active' }}" href="{{ problemsUrl }}">
-                            <i class="fas fa-book-open"></i> Problemset
+                            <i class="fas fa-book-open" aria-hidden="true"></i> Problemset
                         </a>
                     {% else %}
-                        <a class="nav-link disabled"><i class="fas fa-book-open"></i> Problemset</a>
+                        <a class="nav-link disabled" aria-disabled="true"><i class="fas fa-book-open" aria-hidden="true"></i> Problemset</a>
                     {% endif %}
                 </li>
                 {% if member and matching %}
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ recordsUrl }}"><i class="fas fa-arrow-right"></i> Team</a>
+                        <a class="nav-link" href="{{ recordsUrl }}"><i class="fas fa-arrow-right" aria-hidden="true"></i> Team</a>
                     </li>
                 {% endif %}
             {% endif %}
             {% if jury or is_granted('ROLE_BALLOON') %}
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ path('jury_index') }}"><i class="fas fa-arrow-right"></i> Jury</a>
+                    <a class="nav-link" href="{{ path('jury_index') }}"><i class="fas fa-arrow-right" aria-hidden="true"></i> Jury</a>
                 </li>
             {% endif %}
         </ul>
@@ -147,10 +150,10 @@
             {% if official or (virtual and not finished) %}
                 <div class="ml-auto me-3">
                     <button type="button" class="btn btn-warning btn-sm d-none" id="notify_enable">
-                        <i class="fas fa-bell fa-fw"></i> Enable Notifications
+                        <i class="fas fa-bell fa-fw" aria-hidden="true"></i> Enable Notifications
                     </button>
                     <button type="button" class="btn btn-secondary btn-sm d-none" id="notify_disable">
-                        <i class="fas fa-bell-slash fa-fw"></i> Disable Notifications
+                        <i class="fas fa-bell-slash fa-fw" aria-hidden="true"></i> Disable Notifications
                     </button>
                     <script>
                         if ('Notification' in window) {
@@ -164,16 +167,16 @@
                 {% if (official and jury) or (matching and identity and identity.canSubmit and activeContest.allowSubmit and (training or not finished)) %}
                     {% if submitting %}
                         <a class="nav-link" href="#submit_problem_problem">
-                            <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt"></i> Submit</span>
+                            <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Submit</span>
                         </a>
                     {% elseif started or jury %}
                         <a class="nav-link" data-ajax-modal data-ajax-modal-after="initSubmitModal" aria-haspopup="dialog"
                            href="{{ official ? path('team_submit', {cid:cid, teamId:member.teamid|default(0)}) : path(submitRoute, {cid:cid}) }}">
-                            <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt"></i> Submit</span>
+                            <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Submit</span>
                         </a>
                     {% else %}
-                        <a class="nav-link">
-                            <span class="btn btn-success btn-sm disabled"><i class="fas fa-cloud-upload-alt"></i> Submit</span>
+                        <a class="nav-link" aria-disabled="true">
+                            <span class="btn btn-success btn-sm disabled"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Submit</span>
                         </a>
                     {% endif %}
                 {% elseif matching and identity and identity.needsProfile %}
@@ -186,7 +189,7 @@
 
         {% if is_granted('IS_AUTHENTICATED_FULLY') %}
             <a class="btn btn-info btn-sm me-2" href="{{ path('xmu_contests') }}">
-                <i class="fas fa-arrow-left"></i> Back
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
             </a>
         {% else %}
             {% include 'partials/menu_login_logout_button.html.twig' with {confirmLogout: teamView, loginParams: loginParams} %}
@@ -200,28 +203,30 @@
 
 {% else %}
 {# ==================== Exact YbtOJ / SYZOJ Fixed Menu (header.ejs) ==================== #}
-<header class="xmu-navigation xmu-loj-header">
-<div class="ui fixed borderless menu xmu-loj-menu{{ juryArea ? ' fixed-top' }}" id="menuDefault"
+<header class="xmu-navigation xmu-loj-header{{ not signedIn ? ' xmu-guest' }}">
+<nav aria-label="主导航" class="ui fixed borderless menu xmu-loj-menu{{ juryArea ? ' fixed-top' }}" id="menuDefault"
     {% if juryArea and (jury or is_granted('ROLE_BALLOON')) %}data-update-url="{{ path('jury_ajax_updates') }}"
     {% elseif teamView %}data-update-url="{{ path('team_ajax_updates') }}"{% endif %}>
     <div class="ui container">
-        {% set homeRoute = 'xmu_contests' %}
-        <a class="header item" href="{{ path(homeRoute) }}">
-            <span style="font-size: 1.5em; font-weight: 600;">XMU Judge</span>
+        {% set homeRoute = 'xmu_home' %}
+        <a class="header item" href="{{ path(homeRoute) }}" aria-label="XMU Judge 首页"{% if route == homeRoute %} aria-current="page"{% endif %}>
+            {% include 'xmu/partials/xmu_brand.html.twig' %}
         </a>
-        {% set contestTab = managing or route == 'xmu_contests' %}
-        <a class="item{{ contestTab ? ' active' }}" href="{{ path('xmu_contests') }}"{% if contestTab %} aria-current="page"{% endif %}>
-            <i class="calendar icon" aria-hidden="true"></i> 比赛
-        </a>
-        <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>
-            <i class="list icon" aria-hidden="true"></i> 题库
-        </a>
-        <a class="item{{ submissionTab ? ' active' }}" href="{{ path('xmu_submissions') }}"{% if submissionTab %} aria-current="page"{% endif %}>
-            <i class="tasks icon" aria-hidden="true"></i> 评测
-        </a>
-        <a class="item{{ route == 'xmu_rating' ? ' active' }}" href="{{ path('xmu_rating') }}"{% if route == 'xmu_rating' %} aria-current="page"{% endif %}>
-            <i class="signal icon" aria-hidden="true"></i> 积分榜
-        </a>
+        {% if signedIn %}
+            {% set contestTab = managing or route == 'xmu_contests' %}
+            <a class="item{{ contestTab ? ' active' }}" href="{{ path('xmu_contests') }}"{% if contestTab %} aria-current="page"{% endif %}>
+                <i class="calendar icon" aria-hidden="true"></i> 比赛
+            </a>
+            <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>
+                <i class="list icon" aria-hidden="true"></i> 题库
+            </a>
+            <a class="item{{ submissionTab ? ' active' }}" href="{{ path('xmu_submissions') }}"{% if submissionTab %} aria-current="page"{% endif %}>
+                <i class="tasks icon" aria-hidden="true"></i> 评测
+            </a>
+            <a class="item{{ route == 'xmu_rating' ? ' active' }}" href="{{ path('xmu_rating') }}"{% if route == 'xmu_rating' %} aria-current="page"{% endif %}>
+                <i class="signal icon" aria-hidden="true"></i> 积分榜
+            </a>
+        {% endif %}
         <a class="item{{ route == 'xmu_seasons' ? ' active' }}" href="{{ path('xmu_seasons') }}"{% if route == 'xmu_seasons' %} aria-current="page"{% endif %}>
             <i class="trophy icon" aria-hidden="true"></i> 赛季成绩
         </a>
@@ -229,53 +234,55 @@
             <i class="book icon" aria-hidden="true"></i> 指南
         </a>
         {% if jury or is_granted('ROLE_BALLOON') or is_granted('ROLE_CLARIFICATION_RW') %}
-            <a class="item xmu-jury-link{{ juryArea ? ' active' }}" href="{{ path('jury_index') }}" title="Jury"{% if juryArea %} aria-current="page"{% endif %}>
+            <a class="item xmu-jury-link{{ juryArea ? ' active' }}" href="{{ path('jury_index') }}" title="评委后台"{% if juryArea %} aria-current="page"{% endif %}>
                 <i class="gavel icon" aria-hidden="true"></i> 评委后台
             </a>
         {% endif %}
 
         <div class="right menu xmu-account">
-            {% if route == homeRoute %}
-                <a class="item xmu-feedback-entry" href="{{ path('xmu_feedback') }}"
-                   {% if is_granted('IS_AUTHENTICATED_FULLY') %}data-feedback-count="{{ path('xmu_feedback_count') }}"{% endif %}>
-                    <i class="bug icon" aria-hidden="true"></i>Bug 反馈<span hidden></span>
-                </a>
-            {% endif %}
-            {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+            {% if signedIn %}
+                {% set canManageTeams = identity and identity.category == 'xmu-solo' and app.user.roleList == ['team'] %}
+                {% set invitations = canManageTeams ? xmu_invite_count(identity.userId) : 0 %}
                 <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_change_email', 'xmu_sessions'] ? ' active' }}">
                     <summary>
                         <span class="visually-hidden">账号菜单，</span>
                         <span class="xmu-account-name">{{ member ? member.effectiveName : app.user.username }}</span>
+                        {% if invitations %}<span class="ui mini blue circular label" aria-label="{{ invitations }} 个组队邀请">{{ invitations }}</span>{% endif %}
                         <i class="dropdown icon" aria-hidden="true"></i>
                     </summary>
                     <div class="menu">
+                        {% if canManageTeams %}
+                            <a class="item{{ route == 'xmu_teams' ? ' active' }}" href="{{ path('xmu_teams') }}"{% if route == 'xmu_teams' %} aria-current="page"{% endif %}><i class="users icon" aria-hidden="true"></i>我的队伍{% if invitations %}（{{ invitations }}）{% endif %}</a>
+                        {% endif %}
                         {% if member %}
-                            <a class="item{{ route in ['xmu_profile', 'xmu_change_email'] ? ' active' }}" href="{{ path('xmu_profile') }}"{% if route == 'xmu_profile' %} aria-current="page"{% endif %} data-ajax-modal aria-haspopup="dialog"><i class="edit icon"></i>修改资料</a>
+                            <a class="item{{ route in ['xmu_profile', 'xmu_change_email'] ? ' active' }}" href="{{ path('xmu_profile') }}"{% if route == 'xmu_profile' %} aria-current="page"{% else %} data-ajax-modal aria-haspopup="dialog"{% endif %}><i class="edit icon" aria-hidden="true"></i>修改资料</a>
                         {% endif %}
                         <a class="item{{ route == 'xmu_sessions' ? ' active' }}" href="{{ path('xmu_sessions') }}"{% if route == 'xmu_sessions' %} aria-current="page"{% endif %}><i class="desktop icon" aria-hidden="true"></i>登录管理</a>
                         {% if juryArea %}
-                            {% if member %}<a class="item" href="{{ path('team_index') }}"><i class="user icon"></i>参赛端</a>{% endif %}
-                            <button type="button" class="item d-none" id="notify_enable"><i class="bell icon"></i>开启通知</button>
-                            <button type="button" class="item d-none" id="notify_disable"><i class="bell slash icon"></i>关闭通知</button>
+                            {% if member %}<a class="item" href="{{ path('team_index') }}"><i class="user icon" aria-hidden="true"></i>参赛端</a>{% endif %}
+                            <button type="button" class="item d-none" id="notify_enable"><i class="bell icon" aria-hidden="true"></i>开启通知</button>
+                            <button type="button" class="item d-none" id="notify_disable"><i class="bell slash icon" aria-hidden="true"></i>关闭通知</button>
                             {% if refresh is defined and refresh %}
                                 <button type="button" class="item" id="refresh-navitem" data-enable="开启自动刷新" data-disable="关闭自动刷新">
                                     <i class="refresh icon" aria-hidden="true"></i>
                                     <span id="refresh-toggle">{{ refresh_flag ? '关闭自动刷新' : '开启自动刷新' }}</span>（{{ refresh.after }} 秒）
                                 </button>
                             {% endif %}
-                            <button type="button" class="item d-none" id="keys_enable"><i class="keyboard icon"></i>开启快捷键</button>
-                            <button type="button" class="item d-none" id="keys_disable"><i class="keyboard icon"></i>关闭快捷键</button>
+                            <button type="button" class="item d-none" id="keys_enable"><i class="keyboard icon" aria-hidden="true"></i>开启快捷键</button>
+                            <button type="button" class="item d-none" id="keys_disable"><i class="keyboard icon" aria-hidden="true"></i>关闭快捷键</button>
                         {% endif %}
-                        <a class="item" href="{{ path('logout') }}"><i class="power icon"></i>注销</a>
+                        <a class="item" href="{{ path('logout') }}"><i class="power icon" aria-hidden="true"></i>注销</a>
                     </div>
                 </details>
             {% else %}
-                <div class="item">
-                    <a class="ui button" href="{{ path('login', loginParams) }}">登录</a>
-                </div>
+                {% if allow_registration and xmu_registration_open('xmu-solo') %}
+                    {% set registering = route in ['register', 'xmu_register'] %}
+                    <a class="item{{ registering ? ' active' }}" href="{{ path('register') }}"{% if registering %} aria-current="page"{% endif %}>注册</a>
+                {% endif %}
+                <a class="item{{ route in ['login', 'xmu_password_reset'] ? ' active' }}" href="{{ path('login', loginParams) }}"{% if route == 'login' %} aria-current="page"{% endif %}>登录</a>
             {% endif %}
         </div>
     </div>
-</div>
+</nav>
 </header>
 {% endif %}

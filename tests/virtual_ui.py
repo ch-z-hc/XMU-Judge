@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 
 def start_virtual(page, root, cid):
-    """仅在调用者指定了隔离实例的测试场次时，验证列表可以一键开赛。"""
+    """仅在调用者指定的隔离场次中验证确认后立即计时。"""
     path = f'/team/virtual/{cid}'
     assert page.goto(root + '/contests').ok
     form = page.locator(f'form[action="{path}/start"]')
@@ -19,13 +19,25 @@ def start_virtual(page, root, cid):
     assert page.request.get(root + path + '/setup').url == root + '/contests'
     assert page.request.post(root + path + '/start', form={'_token': 'invalid'}).status == 403
     token = form.locator('[name=_token]').input_value()
+    assert page.request.post(root + path + '/start', form={'_token': token}).url == root + '/contests'
+    trigger = page.locator(f'[commandfor="virtual-confirm-{cid}"]')
+    dialog = page.locator(f'#virtual-confirm-{cid}')
+    assert trigger.is_visible() and not dialog.is_visible()
+    trigger.press('Enter')
+    assert dialog.is_visible() and dialog.get_by_role('button', name='取消').evaluate('e => e === document.activeElement')
+    page.keyboard.press('Escape')
+    assert not dialog.is_visible() and trigger.evaluate('e => e === document.activeElement')
+    trigger.click()
+    dialog.get_by_role('button', name='取消').click()
+    assert not dialog.is_visible() and page.request.get(root + path + '/setup').url == root + '/contests'
+    trigger.click()
     with page.expect_response(root + path + '/start') as response:
-        form.locator('button').press('Enter')
+        dialog.get_by_role('button', name='确认开始').press('Enter')
     assert response.value.status == 303
     page.wait_for_url(root + path)
     page.locator('.problem-list .card').first.wait_for()
     times = page.evaluate('[starttime, endtime]')
-    repeated = page.request.post(root + path + '/start', form={'_token': token})
+    repeated = page.request.post(root + path + '/start', form={'_token': token, 'confirm': '1'})
     assert repeated.url == root + path
     assert page.reload().ok and page.evaluate('[starttime, endtime]') == times
 

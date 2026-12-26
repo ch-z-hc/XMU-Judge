@@ -1,0 +1,194 @@
+{% extends "jury/base.html.twig" %}
+{% import "jury/jury_macros.twig" as macros %}
+
+{% block title %}题目 #{{ problem.probid }}{% endblock %}
+
+{% block extrahead %}
+    {{ parent() }}
+    {{ macros.table_extrahead() }}
+    {{ knp_pagination_rel_links(submissions) }}
+{% endblock %}
+
+{% block content %}
+    <div class="xjury-crumb">
+        <a href="{{ path('jury_problems') }}">← 题目管理</a>
+    </div>
+    <header class="xjury-person-header">
+        <h1><small class="xjury-kind">题目 #{{ problem.probid }}</small> {{ problem.name }}</h1>
+        <div class="button-row">
+            {% if is_granted('ROLE_ADMIN') and not lockedProblem %}
+                {{ button(path('jury_problem_edit', {'probId': problem.probid}), '编辑', 'primary', 'edit') }}
+            {% endif %}
+            <a class="btn btn-outline-secondary" href="{{ path('jury_problem_testcases', {'probId': problem.probid}) }}">
+                测试数据{% if problem.testcases is not empty %}（{{ problem.testcases.count }}）{% endif %}
+            </a>
+            <details class="ui dropdown xmu-action-menu xjury-inline-menu">
+                <summary class="btn btn-outline-secondary">
+                    <span>更多</span>
+                    <i class="dropdown icon" aria-hidden="true"></i>
+                </summary>
+                <div class="menu">
+                    {% if problem.problemstatementType is not empty %}
+                        <a class="item" href="{{ path('jury_problem_statement', {'probId': problem.probid}) }}">查看题面</a>
+                    {% endif %}
+                    <a class="item" href="{{ path('jury_export_problem', {'problemId': problem.probid}) }}">导出题包</a>
+                    <button type="button" class="item" data-bs-toggle="modal" data-bs-target="#rejudge-modal">重判本题提交</button>
+                    {% if is_granted('ROLE_ADMIN') %}
+                        <a class="item" href="{{ path('jury_problem_request_remaining', {'probId': problem.probid}) }}">评测剩余测试点</a>
+                        {% if not lockedProblem %}
+                            <div class="divider"></div>
+                            <a class="item xjury-danger-item" href="{{ path('jury_problem_delete', {'probId': problem.probid}) }}" data-ajax-modal>删除题目</a>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </details>
+        </div>
+    </header>
+    {% include 'jury/partials/rejudge_form.html.twig' with {table: 'problem', id: problem.probid, hideButton: true} %}
+
+    <dl class="xjury-facts xjury-person">
+        <div>
+            <dt>时间限制</dt>
+            <dd>{{ problem.timelimit }} 秒</dd>
+        </div>
+        <div>
+            <dt>内存限制</dt>
+            <dd>
+                {% if problem.memlimit == null %}
+                    {{ (defaultMemoryLimit * 1024)|printSize }}（默认）
+                {% else %}
+                    {{ (problem.memlimit * 1024)|printSize }}
+                {% endif %}
+            </dd>
+        </div>
+        <div>
+            <dt>题面</dt>
+            <dd>
+                {% if problem.problemstatementType is not empty %}
+                    <a href="{{ path('jury_problem_statement', {'probId': problem.probid}) }}">查看题面</a>
+                    {% set lintErrors = xmu_statement_lint(problem) %}
+                    {% if lintErrors is empty %}
+                        <span class="ms-2 text-success">规范检查通过</span>
+                    {% else %}
+                        <span class="ms-2 text-danger">规范检查未通过</span>
+                        <ul class="mb-0 mt-1 ps-3 text-danger small">
+                            {% for issue in lintErrors %}
+                                <li>{{ issue }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                {% else %}
+                    <span class="text-muted">未上传</span>
+                {% endif %}
+            </dd>
+        </div>
+    </dl>
+
+    <details class="xjury-more">
+        <summary>评测脚本与更多限制</summary>
+        <dl class="xjury-facts xjury-person">
+            <div><dt>编号</dt><dd>p{{ problem.probid }}</dd></div>
+            <div><dt>外部 ID</dt><dd>{{ problem.externalid }}</dd></div>
+            <div>
+                <dt>输出限制</dt>
+                <dd>
+                    {% if problem.outputlimit == null %}
+                        {{ (defaultOutputLimit * 1024)|printSize }}（默认）
+                    {% else %}
+                        {{ (problem.outputlimit * 1024)|printSize }}
+                    {% endif %}
+                </dd>
+            </div>
+            {% if type is not empty %}
+                <div><dt>题型</dt><dd>{{ {'pass-fail':'通过制', scoring:'计分制'}[type]|default(type) }}</dd></div>
+            {% endif %}
+            <div>
+                <dt>运行脚本</dt>
+                <dd class="filename">
+                    {% if problem.runExecutable is not empty %}
+                        <a href="{{ path('jury_executable', {'execId': problem.runExecutable.execid}) }}">{{ problem.runExecutable.execid }}</a>
+                    {% else %}
+                        <a href="{{ path('jury_executable', {'execId': defaultRunExecutable}) }}">{{ defaultRunExecutable }}</a>（默认）
+                    {% endif %}
+                </dd>
+            </div>
+            <div>
+                <dt>答案比较器</dt>
+                <dd class="filename">
+                    {% if problem.isInteractiveProblem %}
+                        由运行脚本完成比较
+                    {% elseif problem.compareExecutable is not empty %}
+                        <a href="{{ path('jury_executable', {'execId': problem.compareExecutable.execid}) }}">{{ problem.compareExecutable.execid }}</a>
+                    {% else %}
+                        <a href="{{ path('jury_executable', {'execId': defaultCompareExecutable}) }}">{{ defaultCompareExecutable }}</a>（默认）
+                    {% endif %}
+                </dd>
+            </div>
+            {% if problem.specialCompareArgs is not empty %}
+                <div><dt>比较器参数</dt><dd class="filename">{{ problem.specialCompareArgs }}</dd></div>
+            {% endif %}
+            <div>
+                <dt>评测语言</dt>
+                <dd>
+                    {% if problem.languages is empty %}
+                        跟随比赛设置
+                    {% else %}
+                        {% include 'xmu/partials/jury_languages.html.twig' with {languages: problem.languages, globalScope: false} only %}
+                    {% endif %}
+                </dd>
+            </div>
+        </dl>
+    </details>
+
+    <h2>关联比赛</h2>
+    {% if problem.contestProblems is empty %}
+        <p class="xjury-empty">暂无关联比赛</p>
+    {% else %}
+        <div class="table-responsive">
+            <table class="data-table table table-hover table-sm">
+                <thead>
+                <tr>
+                    <th>编号</th>
+                    <th>简称</th>
+                    <th>比赛名称</th>
+                    <th>题号</th>
+                    <th>允许提交</th>
+                    <th>允许评测</th>
+                    <th>颜色</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for contestProblem in problem.contestProblems %}
+                    {% set link = path('jury_contest', {'contestId': contestProblem.cid}) %}
+                    <tr>
+                        <td><a href="{{ link }}" tabindex="-1">c{{ contestProblem.cid }}</a></td>
+                        <td><a href="{{ link }}" tabindex="-1">{{ contestProblem.contest.shortname }}</a></td>
+                        <td><a href="{{ link }}">{{ contestProblem.contest.name|xmu_contest_label }}</a></td>
+                        <td><a href="{{ link }}" tabindex="-1">{{ contestProblem.shortname }}</a></td>
+                        <td>{% include 'jury/partials/problem_toggle.html.twig' with {type: 'submit', enabled: contestProblem.allowSubmit} %}</td>
+                        <td>{% include 'jury/partials/problem_toggle.html.twig' with {type: 'judge', enabled: contestProblem.allowJudge} %}</td>
+                        {% if contestProblem.color is empty %}
+                            <td><a href="{{ link }}" tabindex="-1" aria-label="查看比赛 {{ contestProblem.contest.shortname }}">&nbsp;</a></td>
+                        {% else %}
+                            <td title="{{ contestProblem.color }}">
+                                <a href="{{ link }}" tabindex="-1">{{ contestProblem | problemBadge }}</a>
+                            </td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    {% include 'xmu/partials/jury_attachments.html.twig' %}
+
+    <h2>提交记录</h2>
+    <div data-ajax-refresh-target>
+        {%- include 'jury/partials/submission_list.html.twig' with {showTestcases: false} %}
+    </div>
+{% endblock %}
+
+{% block extrafooter %}
+    {{ macros.toggle_autosubmit_extrafooter() }}
+{% endblock %}

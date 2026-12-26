@@ -26,6 +26,7 @@
         document.body.classList.toggle('show-list', open);
         listButton.setAttribute('aria-expanded', String(open));
         $('#history').inert = narrow.matches && !open;
+        $('.top').inert = open;
         $('main').inert = open;
         if (open) $('.close').focus();
     }

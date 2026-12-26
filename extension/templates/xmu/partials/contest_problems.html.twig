@@ -4,7 +4,7 @@
     {% if contest %}{% include 'xmu/partials/contest_name.html.twig' with {contest:contest} only %}{% else %}Contest{% endif %} problems
     {% if contest and show_contest_problemset and contest.contestProblemsetType %}
         <a class="btn btn-secondary" role="button" href="{{ path(contest_problemset_path, {cid:contest.cid}) }}">
-            <i class="fas fa-file-{{ contest.contestProblemsetType }}"></i>
+            <i class="fas fa-file-{{ contest.contestProblemsetType }}" aria-hidden="true"></i>
             problemset
         </a>
     {% endif %}
@@ -13,7 +13,7 @@
 {% if contest and not contest.freezeData.started %}
     <div class="container">
         <div class="alert alert-secondary">
-            {% if contest.starttime %}{{ contest.starttime|printtime('Y-m-d H:i:s') }} 开赛{% else %}开赛时间待定{% endif %}
+            {% if contest.starttime %}Contest starts at {{ contest.starttime|printtime('Y-m-d H:i:s') }}{% else %}Contest start time has not been set.{% endif %}
         </div>
     </div>
 {% elseif problems is empty %}
@@ -45,7 +45,7 @@
                             </h3>
                             {% if showLimits %}
                                 <h4 class="card-subtitle mb-2 text-muted">
-                                    Limits: {{ item.timelimit }} second{% if item.timelimit > 1 %}s{% endif %}{% if timeFactorDiffers %}<sup>*</sup>{% endif %} / {{ ((item.memlimit|default(defaultMemoryLimit)) * 1024)|printSize }}
+                                    Limits: {{ item.timelimit }} second{% if item.timelimit != 1 %}s{% endif %}{% if timeFactorDiffers %}<sup>*</sup>{% endif %} / {{ ((item.memlimit|default(defaultMemoryLimit)) * 1024)|printSize }}
                                 </h4>
                             {% endif %}
                             {% if is_granted('ROLE_JURY') or item.typesAsString != 'pass-fail' %}
@@ -62,13 +62,13 @@
                                     <a data-ajax-modal data-ajax-modal-after="initSubmitModal" class="btn btn-success" role="button"
                                        href="{{ archived ? path(vp is defined ? 'xmu_virtual_submit' : 'xmu_after_form', params)
                                            : path('team_submit', {problem:id, cid:contest.cid, teamId:app.user.team.teamid}) }}">
-                                        <i class="fas fa-cloud-upload-alt"></i> Submit
+                                        <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Submit
                                     </a>
                                 {% endif %}
                                 {% if (not archived or vp is defined) and team|default(null) and clarifications[id]|default([]) %}
                                     {% set unread = vp is defined ? 0 : clarifications[id]|filter(c => team.unreadClarifications.contains(c))|length %}
                                     <a data-ajax-modal class="btn btn-secondary" role="button" href="{{ path(vp is defined ? 'xmu_virtual_problem_clarifications' : 'team_clarification_by_prob', params) }}">
-                                        <i class="fas fa-question-circle"></i>
+                                        <i class="fas fa-question-circle" aria-hidden="true"></i>
                                         <span class="badge {{ unread ? 'text-bg-danger' : 'text-bg-info' }}">{{ clarifications[id]|length }}</span>
                                         clarifications
                                     </a>
@@ -78,13 +78,13 @@
                                     {% if viewUrl %}
                                         {% set stmtIcon = item.problemstatementType == 'pdf' ? 'fa-file-pdf' : (item.problemstatementType == 'html' ? 'fa-file-code' : 'fa-file-alt') %}
                                         <a class="btn btn-secondary" role="button" href="{{ viewUrl }}">
-                                            <i class="fas {{ stmtIcon }}"></i>
+                                            <i class="fas {{ stmtIcon }}" aria-hidden="true"></i>
                                             statement
                                         </a>
                                     {% endif %}
                                     {% if numsamples > 0 %}
                                         <a class="btn btn-secondary" role="button" href="{{ path(problem_sample_zip_path, params) }}">
-                                            <i class="fas fa-file-archive"></i> samples
+                                            <i class="fas fa-file-archive" aria-hidden="true"></i> samples
                                         </a>
                                     {% endif %}
                                     {% set fileCount = item.attachments|length %}

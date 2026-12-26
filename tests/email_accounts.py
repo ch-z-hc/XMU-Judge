@@ -13,19 +13,18 @@ from playwright.sync_api import sync_playwright
 
 
 def mailbox(folder, address):
-    assert address.lower().endswith('@example.invalid') or re.fullmatch(
-        r'solo[0-9a-f]{10}\+test@stu\.xmu\.edu\.cn', address.lower())
+    assert address.lower().endswith('@example.invalid')
     for path in sorted(folder.glob('*.eml'), key=lambda p: p.stat().st_mtime_ns, reverse=True):
         message = BytesParser(policy=policy.default).parsebytes(path.read_bytes())
         if str(message['To']).strip('<>').lower() == address.lower():
             yield message.get_body().get_content()
 
 
-def receive(folder, address, action):
+def receive(folder, address, action, previous=0):
     for _ in range(50):
-        for text in mailbox(folder, address):
-            if action in text:
-                return re.search(r'\b[0-9]{6}\b', text).group()
+        messages = [text for text in mailbox(folder, address) if action in text]
+        if len(messages) > previous:
+            return re.search(r'\b[0-9]{6}\b', messages[0]).group()
         time.sleep(.1)
     raise AssertionError('隔离邮箱没有收到验证码')
 
@@ -148,7 +147,7 @@ def check(browser, root, folder, legacy):
 
     suffix = secrets.token_hex(5)
     name = 'solo' + suffix
-    address = name + '+test@stu.xmu.edu.cn'
+    address = name + '+test@example.invalid'
     password, new, other = (secrets.token_urlsafe(18) for _ in range(3))
     # 先确认预置账号的找回邮件进入本地收件目录。
     r = tab()
@@ -158,9 +157,10 @@ def check(browser, root, folder, legacy):
     layout(r)
     reveal(r)
     blocked(r, {'email': legacy, 'mail_action': 'send'})
+    previous = sum('重置密码' in text for text in mailbox(folder, legacy))
     request_code(r, legacy.upper())
     notice = r.locator('.xmu-code-status').text_content()
-    code = receive(folder, legacy, '重置密码')
+    code = receive(folder, legacy, '重置密码', previous)
 
     p = tab()
     p.goto(root + '/')
@@ -223,8 +223,7 @@ def check(browser, root, folder, legacy):
     empty_teams(owner, root)
     team = tab()
     team.goto(root + '/register/team')
-    assert team.url == root + '/login'
-    team.goto(root + '/login?team=1')
+    assert team.url == root + '/login?team=1'
     reveal(team)
     team.fill('#username', address)
     team.fill('#inputPassword', password)
@@ -275,6 +274,8 @@ def check(browser, root, folder, legacy):
     changed.locator('.xmu-account summary').click()
     changed.locator('#menuDefault a[href="/team/profile"]').click()
     profile = changed.locator('#xmu-profile-dialog')
+    profile.locator('h2#xmu-profile-name').wait_for()
+    assert not profile.locator('h1').count()
     profile.locator('[name=college]').fill('未保存的学院')
     with changed.expect_popup() as popup:
         profile.get_by_role('link', name='修改邮箱').click()
@@ -284,6 +285,10 @@ def check(browser, root, folder, legacy):
     assert address.lower() not in changed.inner_text('main').lower()
     assert changed.input_value('#mail-domain') == 'stu.xmu.edu.cn'
     layout(changed)
+    resend = dict(_token=changed.locator('main [name=_token]').input_value(), email=updated, mail_action='resend')
+    denied = changed.request.post(changed.url, form=resend)
+    assert denied.status == 422 and '重新输入当前密码' in denied.text()
+    assert not list(mailbox(folder, updated))
     for secret, status in [(password, 422), (other, 200)]:
         changed.fill('#mail-address', updated)
         assert changed.input_value('#mail-address') == updated.split('@')[0]
@@ -291,13 +296,44 @@ def check(browser, root, folder, legacy):
         changed.fill('#current-password', secret)
         visit_form(changed, 'button[value=send]', status)
     assert changed.locator('#mail-address').is_editable() is False
+    assert changed.locator('#send-code').is_disabled()
+    assert not changed.locator('#current-password').count()
+    assert address.lower() not in changed.inner_html('main').lower() and not urlsplit(changed.url).query
+    layout(changed)
+    limited = changed.request.post(changed.url, form=resend)
+    assert limited.status == 422 and '频繁' in limited.text()
+    assert 'no-store' in limited.headers['cache-control']
+    assert changed.request.post(changed.url, form=resend | {'_token': ''}).status == 403
+    wrong_address = 'other' + updated
+    denied = changed.request.post(changed.url, form=resend | {'email': wrong_address})
+    assert denied.status == 422 and '重新输入当前密码' in denied.text()
+    assert not list(mailbox(folder, wrong_address))
+    sibling = tab()
+    login(sibling, root, name, other)
+    sibling.goto(changed.url)
+    denied = sibling.request.post(sibling.url, form=resend | {'_token': sibling.locator('main [name=_token]').input_value()})
+    assert denied.status == 422 and '重新输入当前密码' in denied.text()
+    sibling.close()
     token = receive(folder, updated, '修改邮箱')
     changed.fill('#mail-code', str((int(token) + 1) % 1000000).zfill(6))
     visit_form(changed, 'button[value=confirm]', 422)
     assert not changed.input_value('#mail-code')
-    changed.fill('#mail-code', token)
+    assert changed.locator('#send-code').is_disabled()
+    changed.locator('#send-code:enabled').wait_for(timeout=65000)
+    with changed.expect_request(lambda request: request.method == 'POST' and request.url == changed.url) as pending:
+        visit_form(changed, '#send-code')
+    assert set(parse_qs(pending.value.post_data)) == {'_token', 'email', 'mail_action'}
+    assert changed.locator('#send-code').is_disabled()
+    assert changed.input_value('#mail-address') == updated and not urlsplit(changed.url).query
+    latest = receive(folder, updated, '修改邮箱', previous=1)
+    if token != latest:
+        changed.fill('#mail-code', token)
+        visit_form(changed, 'button[value=confirm]', 422)
+    changed.fill('#mail-code', latest)
     visit_form(changed, 'button[value=confirm]')
     assert '邮箱已修改' in changed.inner_text('main')
+    assert changed.locator('main a[href="/team/profile"]').is_visible()
+    assert updated.lower() not in changed.inner_html('main').lower()
     login(tab(), root, address, other, 401)
     login(tab(), root, updated.upper(), other)
 

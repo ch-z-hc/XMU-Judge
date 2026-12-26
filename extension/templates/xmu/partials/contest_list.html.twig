@@ -4,8 +4,9 @@
   <div class="ui mini">
     <div class="inline fields xmu-contest-toolbar">
       <details class="ui dropdown xmu-action-menu" id="select_category">
-        <summary class="ui labeled icon mini blue button">
-          <i class="angle down icon" aria-hidden="true"></i> <span data-xmu-filter-label>{{ xmu_divisions[selected]|default('全部组别') }}</span>
+        <summary class="ui small basic button">
+          <span data-xmu-filter-label>{{ xmu_divisions[selected]|default('全部组别') }}</span>
+          <i class="angle down icon" aria-hidden="true"></i>
         </summary>
         <div class="menu">
           {% for key, label in {'all':'全部组别'}|merge(xmu_divisions) %}
@@ -69,6 +70,7 @@
         {% set url = archive[id] is defined ? path('xmu_after_view', {cid:id}) : path(accountGroup == group ? 'team_problems' : 'public_problems', {cid:id}) %}
         {% set stage = not c.freezeData.started ? 'upcoming' : (c.freezeData.stopped ? 'finished' : 'live') %}
       {% endif %}
+      {% set contestTitle = include('xmu/partials/contest_name.html.twig', {contest:c, group:group}, with_context = false) %}
       {% set label = xmu_divisions[group]|default(c.open_to_all_teams|default(false) ? '不限' : '其他') %}
       {% set isRegistered = registered is defined and registered[id] is defined %}
       {% set registrationOpen = participant and entry.draft is not defined and stage in ['live', 'upcoming'] %}
@@ -79,7 +81,7 @@
         <td>
           {% if canEnter %}
             <a href="{{ url }}"{% if juryList %} title="管理比赛"{% endif %}>
-              {% include 'xmu/partials/contest_name.html.twig' with {contest:c, group:group} only %}
+              {{ contestTitle }}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
               {% if registrationOpen and isRegistered %}
                 <span class="ui mini green basic label">已报名</span>
@@ -87,7 +89,7 @@
             </a>
           {% else %}
             <span class="xmu-contest-locked">
-              {% include 'xmu/partials/contest_name.html.twig' with {contest:c, group:group} only %}
+              {{ contestTitle }}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
               {% if isRegistered %}
                 <span class="ui mini green basic label">已报名</span>
@@ -102,7 +104,8 @@
           {% if juryList %}
             {% if c.locked %}<span class="ui mini basic label">已锁定</span>{% endif %}
             {% if stage in ['live', 'frozen'] %}
-              <a class="xjury-row-board" href="{{ path('jury_scoreboard') }}">榜单</a>
+              <a class="xjury-row-board" href="{{ path('jury_xmu_contest_scoreboard', {contestId: c.cid}) }}"
+                 aria-label="查看 {{ contestTitle }} 榜单">榜单</a>
             {% endif %}
           {% endif %}
         </td>
@@ -134,11 +137,27 @@
                 <a href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming'
                     ? (accountGroup == group ? '等待虚拟赛' : '查看预约')
                     : (accountGroup == group ? '进入虚拟赛' : '查看虚拟赛') }}</a>
+              {% elseif canStart and needsProfile|default(false) %}
+                <a href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">完善资料</a>
               {% elseif canStart %}
-                <form method="post" action="{{ path('xmu_virtual_start', {cid: id}) }}" class="xmu-virtual-start-form">
-                  <input type="hidden" name="_token" value="{{ csrf_token('virtual-start-' ~ id) }}">
-                  <button type="submit" class="ui mini blue button" aria-label="虚拟参赛，立即开始 {{ c.name|xmu_contest_label }}">虚拟参赛</button>
-                </form>
+                {% set seconds = max(60, (c.endtime - c.starttime)|round(0, 'ceil')) %}
+                {% set hours = seconds // 3600 %}
+                {% set minutes = (seconds % 3600) // 60 %}
+                <button type="button" class="xmu-virtual-open" aria-haspopup="dialog"
+                        commandfor="virtual-confirm-{{ id }}" command="show-modal"
+                        aria-label="虚拟参赛，{{ contestTitle }}">虚拟参赛</button>
+                <dialog id="virtual-confirm-{{ id }}" class="xmu-virtual-confirm" dismissedby="any"
+                        aria-labelledby="virtual-title-{{ id }}" aria-describedby="virtual-duration-{{ id }}">
+                  <form method="post" action="{{ path('xmu_virtual_start', {cid: id}) }}" class="xmu-virtual-start-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('virtual-start-' ~ id) }}">
+                    <h2 id="virtual-title-{{ id }}">{{ contestTitle }}</h2>
+                    <p id="virtual-duration-{{ id }}">虚拟参赛时长{% if hours %} {{ hours }} 小时{% endif %}{% if minutes %} {{ minutes }} 分钟{% endif %}{% if seconds % 60 %} {{ seconds % 60 }} 秒{% endif %}，确认后立即计时。</p>
+                    <div class="xmu-page-actions">
+                      <button type="submit" formmethod="dialog" class="ui small basic button" autofocus>取消</button>
+                      <button type="submit" name="confirm" value="1" class="ui small primary button">确认开始</button>
+                    </div>
+                  </form>
+                </dialog>
               {% elseif vpInfo and vpInfo.state == 'finished' %}
                 <a href="{{ path('xmu_virtual_view', {cid: id, tab: 'records'}) }}" title="查看虚拟参赛记录">已虚拟参赛</a>
               {% endif %}

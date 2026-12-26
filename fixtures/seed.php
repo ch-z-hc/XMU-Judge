@@ -100,7 +100,7 @@ function install(EntityManagerInterface $em, bool $preview): void
     foreach (GROUPS as $type => $name) {
         $id = 'xmu-' . $type;
         $category = (new TeamCategory())->setExternalid($id)->setName($type === 'solo' ? 'Individual' : 'Team')
-            ->setSortorder(1)->setVisible(true);
+            ->setSortorder(1)->setVisible(true)->setAllowSelfRegistration(true);
         $em->persist($category);
         if ($preview) {
             $team = (new Team())->setExternalid($id)->setLabel($type === 'solo' ? 'S01' : 'T01')
