@@ -5,14 +5,20 @@
 {% set juryArea = juryArea|default(false) %}
 {% set training = route in ['xmu_after_view','xmu_after_statement','xmu_after_form','xmu_after_submission','xmu_after_code','xmu_after_history','xmu_team_source'] and event is defined %}
 {% if training %}{% set activeContest = event %}{% endif %}
+{% set virtual = vp is defined %}
+{% if virtual %}
+    {% set activeContest = contest %}
+    {% set identity = state %}
+{% endif %}
+{% set official = not training and not virtual %}
 {% set managing = route starts with 'xmu_manage_' %}
 {% set managingContest = managing and contest is defined and contest and contest.cid %}
 {% set inProblemset = route starts with 'xmu_problemset' %}
 {% set submissionTab = route in ['xmu_submissions', 'xmu_problemset_submission'] %}
 {% set problemTab = inProblemset and not submissionTab %}
 {% set inContest = activeContest and not managing and not inProblemset and route not in ['xmu_contests','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_submissions','public_team','team_team'] %}
-{% set started = inContest and activeContest.freezeData.started %}
-{% set finished = inContest and activeContest.freezeData.stopped %}
+{% set started = inContest and (virtual ? stage != 'upcoming' : activeContest.freezeData.started) %}
+{% set finished = inContest and (virtual ? stage == 'finished' : activeContest.freezeData.stopped) %}
 {% set section = tab|default(route in ['team_problems','public_problems','team_submit','xmu_after_statement','xmu_team_problem','xmu_public_problem'] ? 'upsolve' :
     (route in ['team_index','team_clarification','team_clarification_add','team_submission','xmu_team_source'] ? 'records' : 'board')) %}
 {% set loginParams = route == 'xmu_problemset_show' ? {problem: app.request.attributes.get('pid')} : {contests:1} %}
@@ -20,20 +26,32 @@
     {% set cid = activeContest.cid %}
     {% set matching = member and (activeContest.teamCategories|first).externalid|default('') == member.category.externalid %}
     {% set loginParams = training ? {resume:cid,section:section} : {live:cid,section:section} %}
-    {% set problemsUrl = training ? path('xmu_after_view', {cid:cid}) : path(teamView ? 'team_problems' : 'public_problems', {cid:cid}) %}
-    {% set recordsUrl = training ? path('xmu_after_view', {cid:cid,tab:'records'}) : path('team_index', {cid:cid}) %}
-    {% set boardUrl = training ? path('xmu_after_view', {cid:cid,tab:'board'}) : path(teamView ? 'team_scoreboard' : 'public_index', {cid:cid}) %}
-    {% set submitting = route in ['team_submit', 'xmu_after_form'] %}
+    {% set viewRoute = virtual ? 'xmu_virtual_view' : 'xmu_after_view' %}
+    {% set submitRoute = virtual ? 'xmu_virtual_submit' : 'xmu_after_form' %}
+    {% set problemsUrl = official ? path(teamView ? 'team_problems' : 'public_problems', {cid:cid}) : path(viewRoute, {cid:cid}) %}
+    {% set recordsUrl = official ? path('team_index', {cid:cid}) : path(viewRoute, {cid:cid,tab:'records'}) %}
+    {% set boardUrl = official ? path(teamView ? 'team_scoreboard' : 'public_index', {cid:cid}) : path(viewRoute, {cid:cid,tab:'board'}) %}
+    {% set submitting = route in ['team_submit', 'xmu_after_form', 'xmu_virtual_submit'] %}
+    {% set clock = activeContest %}
+    {% if virtual %}
+        {# DOMjudge 的时钟以整秒计，题单和成绩仍使用原比赛。 #}
+        {% set clock = {
+            activatetime: 0, starttime: vp.starttime|round(0, 'ceil'), endtime: vp.endtime|round(0, 'ceil'),
+            countdownString: '', freezeData: {started:started, stopped:finished, progress:(100 * elapsed / duration)|round(2)}
+        } %}
+    {% endif %}
 {% endif %}
 
 {% if inContest %}
 {# 赛中队伍菜单还包含通知、提交及可选工具，为倒计时预留空间。 #}
 {% set expand = teamView and not training ? 'xl' : 'lg' %}
-{% if teamView and not training and (show_languages_to_teams or have_printing or doc_links is not empty) %}
+{% if teamView and official and (show_languages_to_teams or have_printing or doc_links is not empty) %}
     {% set expand = 'xxl' %}
 {% endif %}
-<header class="xmu-navigation xmu-dj-header"{% if not training %} data-current-contest="{{ cid }}"{% endif %}
-    {% if not training and not jury %}
+<header class="xmu-navigation xmu-dj-header"{% if official %} data-current-contest="{{ cid }}"{% endif %}
+    {% if virtual and not finished %}
+        data-phase-change="{{ (started ? vp.endtime : vp.starttime) - nowTs }}"
+    {% elseif official and not jury %}
         {% set freeze = activeContest.freezetime %}
         {% set next = not started ? activeContest.starttime : (finished ? activeContest.unfreezetime :
             (section == 'board' and freeze and freeze > 'now'|date('U') ? freeze : activeContest.endtime)) %}
@@ -47,10 +65,10 @@
         <span class="navbar-toggler-icon"></span>
     </button>
 
-    <div class="collapse navbar-collapse order-last order-{{ expand }}-0" id="menuDefault"{% if teamView %} data-update-url="{{ path('team_ajax_updates') }}"{% endif %}>
+    <div class="collapse navbar-collapse order-last order-{{ expand }}-0" id="menuDefault"{% if teamView and not virtual %} data-update-url="{{ path('team_ajax_updates') }}"{% endif %}>
         <ul class="navbar-nav me-auto">
             {% if teamView %}
-                {% if not member or matching %}
+                {% if not member or matching or virtual %}
                     <li class="nav-item">
                         <a class="nav-link{{ not submitting and section == 'records' ? ' active' }}"
                            href="{{ member ? recordsUrl : path('login', loginParams|merge({section:'records'})) }}">
@@ -60,21 +78,21 @@
                 {% endif %}
                 <li class="nav-item">
                     {% if started or jury or training %}
-                        <a class="nav-link{{ not submitting and section == 'upsolve' ? ' active' }}" href="{{ problemsUrl }}">
+                        <a class="nav-link{{ not submitting and section in ['upsolve', 'problems'] ? ' active' }}" href="{{ problemsUrl }}">
                             <i class="fas fa-book-open"></i> Problemset
                         </a>
                     {% else %}
                         <a class="nav-link disabled"><i class="fas fa-book-open"></i> Problemset</a>
                     {% endif %}
                 </li>
-                {% if not training and show_languages_to_teams %}
+                {% if official and show_languages_to_teams %}
                     <li class="nav-item">
                         <a class="nav-link{{ route == 'team_languages' ? ' active' }}" href="{{ path('team_languages') }}">
                             <i class="fas fa-language"></i> Languages
                         </a>
                     </li>
                 {% endif %}
-                {% if not training and have_printing %}
+                {% if official and have_printing %}
                     <li class="nav-item">
                         <a class="nav-link{{ route == 'team_print' ? ' active' }}" href="{{ path('team_print') }}">
                             <i class="fas fa-file-alt"></i> Print
@@ -88,7 +106,7 @@
                         </a>
                     </li>
                 {% endif %}
-                {% if not training and doc_links is not empty %}
+                {% if official and doc_links is not empty %}
                     <li class="nav-item">
                         <a class="nav-link{{ route == 'team_docs' ? ' active' }}" href="{{ path('team_docs') }}">
                             <i class="fas fa-file-alt"></i> Docs
@@ -124,7 +142,7 @@
         </ul>
 
         {% if teamView %}
-            {% if not training %}
+            {% if official %}
                 <div class="ml-auto me-3">
                     <button type="button" class="btn btn-warning btn-sm d-none" id="notify_enable">
                         <i class="fas fa-bell fa-fw"></i> Enable Notifications
@@ -141,14 +159,14 @@
             {% endif %}
 
             <div class="ml-auto me-3">
-                {% if (not training and jury) or (matching and identity and identity.canSubmit and activeContest.allowSubmit and (training or not finished)) %}
+                {% if (official and jury) or (matching and identity and identity.canSubmit and activeContest.allowSubmit and (training or not finished)) %}
                     {% if submitting %}
                         <a class="nav-link" href="#submit_problem_problem">
                             <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt"></i> Submit</span>
                         </a>
                     {% elseif started or jury %}
                         <a class="nav-link" data-ajax-modal data-ajax-modal-after="initSubmitModal" aria-haspopup="dialog"
-                           href="{{ training ? path('xmu_after_form', {cid:cid}) : path('team_submit', {cid:cid, teamId:member.teamid|default(0)}) }}">
+                           href="{{ official ? path('team_submit', {cid:cid, teamId:member.teamid|default(0)}) : path(submitRoute, {cid:cid}) }}">
                             <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt"></i> Submit</span>
                         </a>
                     {% else %}
@@ -172,11 +190,11 @@
             {% include 'partials/menu_login_logout_button.html.twig' with {confirmLogout: teamView, loginParams: loginParams} %}
         {% endif %}
     </div>
-    {% include 'partials/menu_countdown.html.twig' with {contest: activeContest} %}
+    {% include 'partials/menu_countdown.html.twig' with {contest: clock} %}
   </div>
 </nav>
 </header>
-{% include 'partials/scoreboard_progress_bar.html.twig' with {margin: -9, contest: activeContest} %}
+{% include 'partials/scoreboard_progress_bar.html.twig' with {margin: -9, contest: clock} %}
 
 {% else %}
 {# ==================== Exact YbtOJ / SYZOJ Fixed Menu (header.ejs) ==================== #}

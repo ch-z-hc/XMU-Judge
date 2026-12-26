@@ -5,7 +5,7 @@
         {% set peak = verdict == 'correct' ? stats.maxBucketSizeCorrect : stats.maxBucketSizeIncorrect %}
         <div class="problem-stats d-flex">
             {% for stat in stats.problems[id][verdict] %}
-                {% set frozen = not contest.freezeData.showFinal and contest.freezetime and stat.end.timestamp >= contest.freezetime %}
+                {% set frozen = stat.frozen ?? (not contest.freezeData.showFinal and contest.freezetime and stat.end.timestamp >= contest.freezetime) %}
                 {% set scale = frozen ? max(1, stats.maxBucketSizeCorrect, stats.maxBucketSizeIncorrect) : max(1, peak) %}
                 {% set level = (stat.count / scale * 9)|round(0, 'ceil') %}
                 <span class="problem-stats-item {{ frozen ? 'frozen' : verdict }}-{{ level }}"

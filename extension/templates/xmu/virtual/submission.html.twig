@@ -1,51 +1,31 @@
-{% extends 'xmu/virtual/base.html.twig' %}
-{% block virtual_title %}提交 #{{ submission.submitid }}{% endblock %}
+{% set modal = app.request.xmlHttpRequest %}
+{% extends modal ? 'partials/modal.html.twig' : 'xmu/virtual/base.html.twig' %}
+{% block title %}{{ modal ? 'Submission details' : '提交 #' ~ submission.submitid }}{% endblock %}
 {% block content %}
-<div class="container mt-4" style="max-width: 920px;">
-    {% set rel = submission.rel_time|round(0, 'floor') %}
-    {% set h = (rel // 3600)|round(0, 'floor') %}
-    {% set m = ((rel % 3600) // 60)|round(0, 'floor') %}
-    {% set sec = rel % 60 %}
     {% set st = submission.result ? (xmu_verdicts[submission.result]|default({label: submission.result})) : {label: 'Pending'} %}
-
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div class="d-flex flex-wrap align-items-baseline gap-2 min-w-0">
-            <h1 class="h4 mb-0 text-nowrap">提交 #{{ submission.submitid }}</h1>
-            <span class="text-muted text-break">{{ submission.shortname }}. {{ submission.prob_name }}</span>
+    <div class="container{{ not modal ? ' col-xl-8 mt-4' }}">
+        <div class="d-flex flex-wrap">
+            <div class="p-2 text-break">Problem: <b>{{ submission.shortname }} - {{ submission.prob_name }}</b></div>
+            <div class="p-2">Submitted:
+                <b title="{{ submission.submittime|printtime('Y-m-d H:i:s') }}">{{ submission.rel_time|round(0, 'floor')|printTimeRelative }}</b>
+            </div>
+            <div class="p-2">Language: <b>{{ submission.lang_name }}</b></div>
         </div>
-        <a class="btn btn-outline-secondary btn-sm text-nowrap flex-shrink-0" href="{{ path('xmu_virtual_view', {cid: contest.cid, tab: 'records'}) }}">返回提交记录</a>
-    </div>
-
-    <div class="card mb-3">
-        <div class="card-body d-flex flex-wrap gap-3 gap-md-4">
-            <div><span class="text-muted">状态：</span>
+        <div class="d-flex flex-wrap align-items-center">
+            <div class="p-2">Result:
                 <span class="badge {{ submission.result == 'correct' ? 'text-bg-success' : (submission.result ? 'text-bg-danger' : 'text-bg-info') }}">{{ st.label }}</span>
             </div>
-            <div><span class="text-muted">语言：</span>{{ submission.lang_name }}</div>
-            <div><span class="text-muted">虚拟赛时：</span>{{ '%d:%02d:%02d'|format(h, m, sec) }}</div>
-            <div><span class="text-muted">提交时间：</span>{{ submission.submittime|printtime('Y-m-d H:i:s') }}</div>
+            {% if not modal %}
+                <a class="ms-auto" href="{{ path('xmu_virtual_view', {cid:contest.cid, tab:'records'}) }}">Submissions</a>
+            {% endif %}
         </div>
+        {% if showCompile and submission.output_compile %}
+            <hr>
+            <h6 class="text-center">Compilation</h6>
+            <pre class="output_text pre-scrollable" tabindex="0">{{ submission.output_compile }}</pre>
+        {% endif %}
+        {% if files %}
+            {% include 'xmu/partials/source_files.html.twig' with {files:files, language:submission.langid} only %}
+        {% endif %}
     </div>
-
-    {% if showCompile and submission.output_compile %}
-        <div class="card mb-3">
-            <div class="card-header">编译输出</div>
-            <div class="card-body">
-                <pre class="mb-0" style="overflow-x: auto; white-space: pre;">{{ submission.output_compile }}</pre>
-            </div>
-        </div>
-    {% endif %}
-
-    {% for file in files %}
-        <div class="card mb-3 xmu-source">
-            <div class="card-header d-flex justify-content-between align-items-center gap-2 xmu-source-tools">
-                <span class="text-break">{{ file.filename }}</span>
-                <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap flex-shrink-0" data-copy-source><span>复制</span></button>
-            </div>
-            <div class="card-body p-0">
-                <pre class="m-0 border-0 rounded-0" tabindex="0"><code class="hl-code" data-highlight="{{ submission.langid }}">{{ file.sourcecode }}</code></pre>
-            </div>
-        </div>
-    {% endfor %}
-</div>
 {% endblock %}

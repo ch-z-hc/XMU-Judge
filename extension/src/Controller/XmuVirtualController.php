@@ -3,13 +3,15 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, User};
-use App\Service\{ConfigurationService, XmuContestRegistration, XmuHistory, XmuPractice, XmuScoreboardService, XmuVirtualService};
+use App\Form\Type\XmuArchiveSubmitType;
+use App\Service\{ConfigurationService, SubmissionService, XmuContestRegistration, XmuHistory, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use App\Utils\Utils;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\{FormError, FormFactoryInterface};
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
@@ -27,6 +29,7 @@ final class XmuVirtualController extends AbstractController
         private readonly XmuContestRegistration $registration,
         private readonly ConfigurationService $config,
         private readonly Connection $db,
+        private readonly FormFactoryInterface $forms,
     ) {}
 
     private function requireTeam(Request $request): array
@@ -46,6 +49,9 @@ final class XmuVirtualController extends AbstractController
         [$user, $team, $state] = $this->requireTeam($request);
         $contest = $this->practice->contest($cid);
         if ($this->virtual->find($cid, $team->getTeamid()) !== null) {
+            if (isset($this->virtual->officialContestIds($team->getTeamid(), [$cid])[$cid])) {
+                throw $this->createAccessDeniedException(XmuVirtualService::ALREADY_OFFICIAL);
+            }
             return $this->redirectToRoute('xmu_virtual_view', ['cid' => $cid]);
         }
         if ($error = $this->virtual->eligibilityError($contest, $team)) {
@@ -127,16 +133,30 @@ final class XmuVirtualController extends AbstractController
         return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
     }
 
-    // 预约后组别可能改变。保留原账号的查看和取消权限，仅按当前组别开放提交。
+    // 预约后可能调整组别或补录历史参赛身份。原账号仍可取消预约、查看已提交的记录。
     private function participation(Request $request, int $cid): array
     {
         [$user, $team, $state] = $this->requireTeam($request);
         $contest = $this->practice->contest($cid);
-        if ($error = $this->virtual->categoryError($contest, $team)) {
-            $state['categoryError'] = $error;
+        $state['official'] = isset($this->virtual->officialContestIds($team->getTeamid(), [$cid])[$cid]);
+        $error = $state['official'] ? XmuVirtualService::ALREADY_OFFICIAL : $this->virtual->categoryError($contest, $team);
+        if ($error) {
+            $state['participationError'] = $error;
             $state['canSubmit'] = false;
         }
         return [$user, $team, $state, $contest];
+    }
+
+    private function pageData(Contest $contest, array $vp, array $state, float $now, string $tab): array
+    {
+        $duration = max(60.0, $vp['endtime'] - $vp['starttime']);
+        $stage = $now < $vp['starttime'] ? 'upcoming' : ($now < $vp['endtime'] ? 'live' : 'finished');
+        return [
+            'contest' => $contest, 'current_team_contest' => $contest, 'vp' => $vp,
+            'tab' => $stage === 'upcoming' ? 'problems' : $tab, 'stage' => $stage,
+            'state' => $state, 'duration' => $duration, 'nowTs' => $now,
+            'elapsed' => max(0.0, min($now - $vp['starttime'], $duration)),
+        ];
     }
 
     #[Route('/{tab<problems|board|records>}', name: 'view', methods: ['GET'])]
@@ -157,50 +177,22 @@ final class XmuVirtualController extends AbstractController
         }
 
         $now = Utils::now();
-        $duration = max(60.0, $vp['endtime'] - $vp['starttime']);
-        $stage = $now < $vp['starttime'] ? 'upcoming' : ($now < $vp['endtime'] ? 'live' : 'finished');
-        $elapsed = max(0.0, min($now - $vp['starttime'], $duration));
-        $remaining = max(0.0, $vp['endtime'] - $now);
-        $untilStart = max(0.0, $vp['starttime'] - $now);
-
-        $data = [
-            'contest' => $contest,
-            'vp' => $vp,
-            'tab' => $tab,
-            'stage' => $stage,
-            'duration' => $duration,
-            'elapsed' => $elapsed,
-            'remaining' => $remaining,
-            'untilStart' => $untilStart,
-            'nowTs' => $now,
-            'team' => $team,
-            'state' => $state,
-        ];
-
+        $data = $this->pageData($contest, $vp, $state, $now, $tab);
+        $stage = $data['stage'];
+        if ($stage === 'live' && $state['official']) {
+            throw $this->createAccessDeniedException(XmuVirtualService::ALREADY_OFFICIAL);
+        }
+        $data['team'] = $team;
+        $data['submission_languages'] = [];
         if ($stage !== 'upcoming') {
             $problems = $this->practice->problems($contest);
             $data['problems'] = $problems;
             if ($tab === 'problems') {
                 $data += $this->practice->problemData($contest);
-                $mySubs = $this->virtual->submissionsForVirtual($vp['vpid']);
-                $statusByProb = [];
-                foreach (array_reverse($mySubs) as $s) {
-                    $p = (int)$s['probid'];
-                    if (($statusByProb[$p] ?? '') === 'ac') {
-                        continue;
-                    }
-                    if ($s['result'] === 'correct') {
-                        $statusByProb[$p] = 'ac';
-                    } elseif (!$s['result']) {
-                        $statusByProb[$p] = 'pending';
-                    } else {
-                        $statusByProb[$p] = 'tried';
-                    }
-                }
-                $data['problemStatus'] = $statusByProb;
+                $data['stats'] = $this->boards->getVirtualProblemStats($contest, $this->virtual, $data['elapsed'], $now);
             } else {
                 $data += $this->boards->getPracticeTwigData(
-                    $contest, $this->virtual, $teamId, $stage === 'finished' ? null : $elapsed, $now
+                    $contest, $this->virtual, $teamId, $stage === 'finished' ? null : $data['elapsed'], $now
                 );
                 if ($tab === 'board' && $stage === 'finished' && !empty($data['xmuHistory'])) {
                     $data['historyLinks'] = $this->history->links($contest);
@@ -214,6 +206,15 @@ final class XmuVirtualController extends AbstractController
                     $resp->headers->set('Cache-Control', 'private, no-store');
                     return $resp;
                 }
+                if ($stage === 'live') {
+                    $data['refresh'] = [
+                        'url' => $this->generateUrl('xmu_virtual_view', ['cid' => $cid, 'tab' => $tab]),
+                        'after' => $tab === 'records' ? 10 : 15, 'ajax' => true,
+                    ];
+                }
+            }
+            if ($stage === 'live' && $state['canSubmit']) {
+                $data['submission_languages'] = $this->practice->submissionLanguages($problems);
             }
         }
 
@@ -225,11 +226,14 @@ final class XmuVirtualController extends AbstractController
     #[Route('/problem/{pid<\d+>}', name: 'problem', methods: ['GET'])]
     public function problem(Request $request, int $cid, int $pid): Response
     {
-        [, $team] = $this->requireTeam($request);
-        $contest = $this->practice->contest($cid);
+        [, $team, $state, $contest] = $this->participation($request, $cid);
         $vp = $this->virtual->find($cid, $team->getTeamid());
-        if (!$vp || Utils::now() < $vp['starttime']) {
+        $now = Utils::now();
+        if (!$vp || $now < $vp['starttime']) {
             throw $this->createAccessDeniedException('虚拟参赛尚未开始，暂不能查看题面。');
+        }
+        if ($now < $vp['endtime'] && $state['official']) {
+            throw $this->createAccessDeniedException(XmuVirtualService::ALREADY_OFFICIAL);
         }
         $cp = $this->practice->problems($contest)[$pid] ?? null;
         if (!$cp || !$cp->getProblem()->getProblemstatementType()) {
@@ -271,8 +275,8 @@ final class XmuVirtualController extends AbstractController
         if ($now >= $vp['endtime']) {
             throw $this->createAccessDeniedException('本场虚拟参赛已结束，请前往题库进行补题。');
         }
-        if (isset($state['categoryError'])) {
-            throw $this->createAccessDeniedException($state['categoryError']);
+        if (isset($state['participationError'])) {
+            throw $this->createAccessDeniedException($state['participationError']);
         }
         if (!$this->registration->isCurrent($teamId, 'vp', $cid, $now)) {
             throw $this->createAccessDeniedException(XmuContestRegistration::CONFLICT);
@@ -281,6 +285,9 @@ final class XmuVirtualController extends AbstractController
             throw $this->createAccessDeniedException('请先完善个人资料后再提交代码。');
         }
 
+        if (!$contest->getAllowSubmit()) {
+            throw $this->createAccessDeniedException('该场比赛已暂停提交。');
+        }
         $problems = array_filter(
             $this->practice->problems($contest),
             static fn($cp) => $cp->getAllowJudge()
@@ -289,16 +296,16 @@ final class XmuVirtualController extends AbstractController
             throw $this->createNotFoundException('题目不存在或未开放提交。');
         }
         $languages = $this->practice->submissionLanguages($problems);
-        $selectedPid = $pid ?? (int)array_key_first($problems);
-        $selectedLang = isset($languages['cpp']) ? 'cpp' : (string)array_key_first($languages);
+        $selectedPid = $pid;
+        $selectedLang = null;
         $error = null;
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('virtual-submit-' . $cid, (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException('表单已过期，请刷新后再试。');
             }
-            $selectedPid = $request->request->getInt('problem_id', $selectedPid);
-            $selectedLang = trim((string)$request->request->get('language', $selectedLang));
+            $selectedPid = $request->request->getInt('problem_id', $selectedPid ?? 0);
+            $selectedLang = trim((string)$request->request->get('language', ''));
             $code = (string)$request->request->get('code', '');
             $entry = trim((string)$request->request->get('entry_point', ''));
             $file = $request->files->get('file');
@@ -317,32 +324,35 @@ final class XmuVirtualController extends AbstractController
                         return $sid;
                     });
                     $this->addFlash('success', "已提交（#{$submitId}），正在评测。");
-                    return $this->redirectToRoute('xmu_virtual_view', ['cid' => $cid, 'tab' => 'records'], Response::HTTP_SEE_OTHER);
+                    $url = $this->generateUrl('xmu_virtual_view', ['cid' => $cid, 'tab' => 'records']);
+                    return $request->isXmlHttpRequest() ? $this->json(['url' => $url]) : $this->redirect($url, Response::HTTP_SEE_OTHER);
                 } catch (DomainException $e) {
                     $error = $e->getMessage();
                 }
             }
         }
 
-        $duration = max(60.0, $vp['endtime'] - $vp['starttime']);
-        $response = $this->render('xmu/virtual/submit.html.twig', [
-            'contest' => $contest,
-            'vp' => $vp,
-            'tab' => 'submit',
-            'stage' => 'live',
-            'duration' => $duration,
-            'elapsed' => max(0.0, min($now - $vp['starttime'], $duration)),
-            'remaining' => max(0.0, $vp['endtime'] - $now),
-            'untilStart' => 0.0,
-            'nowTs' => $now,
-            'team' => $team,
-            'state' => $state,
-            'problems' => $problems,
-            'languages' => $languages,
-            'selectedPid' => $selectedPid,
-            'selectedLang' => $selectedLang,
-            'error' => $error,
+        if ($error && $request->isXmlHttpRequest()) {
+            return $this->json(['error' => $error], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        $modal = $request->isXmlHttpRequest();
+        $problem = isset($problems[$selectedPid]) ? $problems[$selectedPid]->getProblem() : null;
+        $form = $this->forms->createNamed('submit_problem', XmuArchiveSubmitType::class, [], [
+            'action' => $this->generateUrl('xmu_virtual_submit', ['cid' => $cid, 'pid' => $pid]),
+            'csrf_token_id' => 'virtual-submit-' . $cid,
+            'problems' => $problems, 'languages' => $languages, 'selected_problem' => $problem,
+            'selected_language' => $languages[$selectedLang] ?? null, 'virtual' => true,
+            'problem_separator' => $modal ? ' - ' : '. ',
         ]);
+        if ($error) {
+            $form->addError(new FormError($error));
+        }
+        $response = $this->render($modal ? 'team/submit_modal.html.twig' : 'xmu/virtual/submit.html.twig',
+            $this->pageData($contest, $vp, $state, $now, 'submit') + [
+                'submission_languages' => $languages, 'problem' => $problem, 'form' => $form,
+                'validFilenameRegex' => SubmissionService::FILENAME_REGEX,
+                'isPractice' => !$modal,
+            ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
     }
@@ -387,23 +397,11 @@ final class XmuVirtualController extends AbstractController
         $compileMode = (int)$this->config->get('show_compile');
         $showCompile = $compileMode === 2 || ($compileMode === 1 && $row['result'] === 'compiler-error');
         $now = Utils::now();
-        $duration = max(60.0, $vp['endtime'] - $vp['starttime']);
-        $stage = $now < $vp['starttime'] ? 'upcoming' : ($now < $vp['endtime'] ? 'live' : 'finished');
-
-        $response = $this->render('xmu/virtual/submission.html.twig', [
-            'contest' => $contest,
-            'vp' => $vp,
-            'tab' => 'records',
-            'stage' => $stage,
-            'duration' => $duration,
-            'elapsed' => max(0.0, min($now - $vp['starttime'], $duration)),
-            'remaining' => max(0.0, $vp['endtime'] - $now),
-            'untilStart' => max(0.0, $vp['starttime'] - $now),
-            'nowTs' => $now,
-            'state' => $state,
-            'submission' => $row,
-            'files' => $files,
-            'showCompile' => $showCompile,
+        $data = $this->pageData($contest, $vp, $state, $now, 'records');
+        $response = $this->render('xmu/virtual/submission.html.twig', $data + [
+            'submission' => $row, 'files' => $files, 'showCompile' => $showCompile,
+            'submission_languages' => !$request->isXmlHttpRequest() && $data['stage'] === 'live' && $state['canSubmit']
+                ? $this->practice->submissionLanguages($this->practice->problems($contest)) : [],
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;

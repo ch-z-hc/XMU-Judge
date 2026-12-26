@@ -12,6 +12,7 @@ use DomainException;
 final class XmuVirtualService
 {
     public const HISTORY_PENALTY = 20;
+    public const ALREADY_OFFICIAL = '你已报名或参加过该场正式比赛，无法再进行虚拟参赛。';
 
     public function __construct(
         private readonly Connection $db,
@@ -106,7 +107,7 @@ final class XmuVirtualService
     }
 
     /**
-     * 返回该队伍曾正式报名或有赛内正式提交的比赛 ID 集合。
+     * 正式报名、有效赛时提交和导入的历史名单均算正式参赛。
      *
      * @param list<int> $cids
      * @return array<int, true>
@@ -116,22 +117,12 @@ final class XmuVirtualService
         if (!$cids) {
             return [];
         }
-        $ids = array_values(array_unique(array_map('intval', $cids)));
-        $set = $this->registration->registeredContestIds($teamId, $ids);
         $rows = $this->db->fetchFirstColumn(
-            'SELECT DISTINCT s.cid
-               FROM submission s
-               JOIN contest c ON c.cid = s.cid
-               LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
-              WHERE s.teamid = ? AND s.cid IN (?) AND s.valid = 1 AND u.submitid IS NULL
-                AND s.submittime >= c.starttime AND s.submittime < c.endtime',
-            [$teamId, $ids],
-            [1 => ArrayParameterType::INTEGER]
+            'SELECT v.cid FROM (SELECT cid, ? AS teamid FROM contest WHERE cid IN (?)) v
+              WHERE ' . XmuContestRegistration::OFFICIAL_PARTICIPANT,
+            [$teamId, $cids], [1 => ArrayParameterType::INTEGER]
         );
-        foreach ($rows as $cid) {
-            $set[(int)$cid] = true;
-        }
-        return $set;
+        return array_fill_keys($rows, true);
     }
 
     public function categoryError(Contest $contest, Team $team): ?string
@@ -165,7 +156,7 @@ final class XmuVirtualService
         $cid = $contest->getCid();
         $teamId = $team->getTeamid();
         if (isset($this->officialContestIds($teamId, [$cid])[$cid])) {
-            return '你已报名或参加过该场正式比赛，无法再进行虚拟参赛。';
+            return self::ALREADY_OFFICIAL;
         }
         if ($this->find($cid, $teamId, $now) !== null) {
             return '你已预约或参加过该场比赛的虚拟参赛。';
@@ -272,14 +263,15 @@ final class XmuVirtualService
     {
         $this->pruneEmptyFinished($cid, null, $now);
         $ids = $this->db->fetchFirstColumn(
-            'SELECT teamid FROM xmu_virtual_participation WHERE cid = ? AND starttime <= ?',
+            'SELECT v.teamid FROM xmu_virtual_participation v WHERE v.cid = ? AND v.starttime <= ?
+                AND NOT ' . XmuContestRegistration::OFFICIAL_PARTICIPANT,
             [$cid, $now]
         );
-        return $ids ? array_diff_key(array_fill_keys($ids, true), $this->registration->scoreboardTeamIds($cid)) : [];
+        return array_fill_keys($ids, true);
     }
 
     /**
-     * 旧站账号只用于匹配显示名。负数是请求内的榜单行号，不关联真实队伍或参赛资格。
+     * 历史成绩仍按原站名次行独立回放。负数只是请求内的榜单行号，不是本站队伍 ID。
      * @return array<int, Team>
      */
     public function historicalTeams(Contest $contest): array
@@ -300,32 +292,17 @@ final class XmuVirtualService
         return $teams;
     }
 
-    /**
-     * 按相对时间重建榜单，结果只在本次请求内有效。历史赛的正式队与打星队采用同一计分规则。
-     * @param array<int, Team> $teams
-     * @param array<int, true> $stars
-     * @return array{list<ScoreCache>, array<int, RankCache>}
-     */
-    public function replayScores(
-        Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now,
-        bool $history = false, ?int $viewer = null
-    ): array {
+    // 题卡和榜单走同一条回放时间轴。非历史赛的终榜从原生缓存读取正式队成绩。
+    private function replayEvents(
+        Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now, bool $history
+    ): iterable {
         $cid = $contest->getCid();
         $duration = (float)$contest->getEndtime() - (float)$contest->getStarttime();
         $limit = min($duration, max(0.0, $elapsedLimit ?? $duration));
-        $problems = $this->practice->problems($contest);
-        $penalty = $history ? self::HISTORY_PENALTY : (int)$this->config->get('penalty_time');
-        $compilePenalty = $history || (bool)$this->config->get('compile_penalty');
-        $seconds = $history || (bool)$this->config->get('score_in_seconds');
-        $freeze = null;
-        if ($history && $limit < $duration && $contest->getFreezetime() !== null) {
-            $freeze = $contest->getFreezetime() - $contest->getStarttime();
-        }
-
         $events = [];
         if ($elapsedLimit !== null || $history) {
             $sql = 'SELECT s.teamid, s.probid, s.submittime - c.starttime AS rel_time, j.result,
-                           0 AS starred, s.submitid AS event_id
+                           0 AS starred, s.submitid AS event_id, j.verified
                       FROM submission s
                       JOIN contest c ON c.cid = s.cid
                       LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
@@ -336,16 +313,16 @@ final class XmuVirtualService
             $params = [$cid, $limit];
             if ($history) {
                 $sql .= ' UNION ALL
-                    SELECT -CAST(slot AS SIGNED), probid, rel_time, result, 0, source_id
+                    SELECT -CAST(slot AS SIGNED), probid, rel_time, result, 0, source_id, 1
                       FROM xmu_history_submission
-                     WHERE cid = ? AND rel_time < ? AND rel_time <= ?';
+                     WHERE cid = ? AND rel_time >= 0 AND rel_time < ? AND rel_time <= ?';
                 array_push($params, $cid, $duration, $limit);
             }
             $events[] = $this->db->iterateAssociative($sql . ' ORDER BY rel_time, event_id', $params);
         }
         if ($stars) {
             $events[] = $this->db->iterateAssociative(
-                'SELECT vs.teamid, s.probid, vs.rel_time, j.result, 1 AS starred
+                'SELECT vs.teamid, s.probid, vs.rel_time, j.result, 1 AS starred, j.verified
                    FROM xmu_virtual_submission vs
                    JOIN xmu_virtual_participation vp ON vp.vpid = vs.vpid
                    JOIN submission s ON s.submitid = vs.submitid
@@ -357,46 +334,114 @@ final class XmuVirtualService
             );
         }
 
-        $cells = $ranks = $lastSolve = $first = [];
         foreach ($events as $submissions) {
             foreach ($submissions as $sub) {
                 $tid = (int)$sub['teamid'];
-                $pid = (int)$sub['probid'];
-                if (!isset($teams[$tid], $problems[$pid]) || isset($stars[$tid]) !== (bool)$sub['starred']) {
-                    continue;
+                if (isset($teams[$tid]) && isset($stars[$tid]) === (bool)$sub['starred']) {
+                    yield $sub;
                 }
-                $result = $sub['result'];
-                if ($result === 'compiler-error' && !$compilePenalty) {
-                    continue;
-                }
-                $cell = $cells[$tid][$pid] ??= (new ScoreCache())->setContest($contest)
-                    ->setTeam($teams[$tid])->setProblem($problems[$pid]->getProblem());
-                if ($cell->getIsCorrectRestricted()) {
-                    continue;
-                }
-                // 封榜期间看得到别人的提交次数，看不到判定。自己的打星成绩照常更新。
-                if (!$result || ($freeze !== null && $tid !== $viewer && $sub['rel_time'] >= $freeze)) {
-                    $cell->setPendingRestricted($cell->getPendingRestricted() + 1);
-                    continue;
-                }
-                $cell->setSubmissionsRestricted($cell->getSubmissionsRestricted() + 1);
-                if ($result !== 'correct') {
-                    continue;
-                }
-
-                $time = (float)$sub['rel_time'];
-                $cell->setIsCorrectRestricted(true)->setSolvetimeRestricted($time);
-                if (!isset($stars[$tid]) && !isset($first[$pid])) {
-                    $cell->setIsFirstToSolve(true);
-                    $first[$pid] = true;
-                }
-                $rank = $ranks[$tid] ??= (new RankCache())->setContest($contest)->setTeam($teams[$tid]);
-                $solve = Utils::scoretime($time, $seconds);
-                $wrong = Utils::calcPenaltyTime(true, $cell->getSubmissionsRestricted(), $penalty, $seconds);
-                $rank->setPointsRestricted($rank->getPointsRestricted() + $problems[$pid]->getPoints());
-                $rank->setTotaltimeRestricted($rank->getTotaltimeRestricted() + $solve + $wrong);
-                $lastSolve[$tid] = max($lastSolve[$tid] ?? 0, $solve);
             }
+        }
+    }
+
+    /** 使用 DOMjudge 题卡的分时统计格式，封榜区间的两行只给出相同的总次数。 */
+    public function replayProblemStats(
+        Contest $contest, array $teams, array $stars, float $elapsed, float $now, bool $history
+    ): array {
+        $bins = StatisticsService::NUM_GROUPED_BINS;
+        $start = (float)$contest->getStarttime();
+        $duration = (float)$contest->getEndtime() - $start;
+        $freeze = $elapsed < $duration ? $contest->getFreezetime() : null;
+        $verified = (bool)$this->config->get('verification_required');
+        $buckets = [];
+        for ($i = 0; $i < $bins; ++$i) {
+            $end = $start + ($i + 1) * $duration / $bins;
+            $buckets[] = [
+                'start' => ['timestamp' => (int)($start + $i * $duration / $bins)],
+                'end' => ['timestamp' => (int)$end],
+                'frozen' => $freeze !== null && $end > $freeze,
+                'count' => 0,
+            ];
+        }
+        $stats = ['problems' => [], 'maxBucketSizeCorrect' => 0, 'maxBucketSizeIncorrect' => 0];
+        foreach ($this->practice->problems($contest) as $pid => $problem) {
+            $stats['problems'][$pid] = ['correct' => $buckets, 'incorrect' => $buckets];
+        }
+        foreach ($this->replayEvents($contest, $teams, $stars, $elapsed, $now, $history) as $sub) {
+            $pid = $sub['probid'];
+            if (!$sub['result'] || ($verified && !$sub['verified']) || !isset($stats['problems'][$pid])) {
+                continue;
+            }
+            $i = min($bins - 1, (int)($sub['rel_time'] * $bins / $duration));
+            $verdict = $sub['result'] === 'correct' ? 'correct' : 'incorrect';
+            foreach ($buckets[$i]['frozen'] ? ['correct', 'incorrect'] : [$verdict] as $key) {
+                $count = ++$stats['problems'][$pid][$key][$i]['count'];
+                $peak = 'maxBucketSize' . ucfirst($key);
+                $stats[$peak] = max($stats[$peak], $count);
+            }
+        }
+        return $stats;
+    }
+
+    /**
+     * 按相对时间重建榜单，结果只在本次请求内有效。历史赛的正式队与打星队采用同一计分规则。
+     * @param array<int, Team> $teams
+     * @param array<int, true> $stars
+     * @return array{list<ScoreCache>, array<int, RankCache>}
+     */
+    public function replayScores(
+        Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now,
+        bool $history = false, ?int $viewer = null
+    ): array {
+        $duration = (float)$contest->getEndtime() - (float)$contest->getStarttime();
+        $limit = min($duration, max(0.0, $elapsedLimit ?? $duration));
+        $problems = $this->practice->problems($contest);
+        $penalty = $history ? self::HISTORY_PENALTY : (int)$this->config->get('penalty_time');
+        $compilePenalty = $history || (bool)$this->config->get('compile_penalty');
+        $seconds = $history || (bool)$this->config->get('score_in_seconds');
+        $freeze = null;
+        if ($history && $limit < $duration && $contest->getFreezetime() !== null) {
+            $freeze = $contest->getFreezetime() - $contest->getStarttime();
+        }
+
+        $cells = $ranks = $lastSolve = $first = [];
+        foreach ($this->replayEvents($contest, $teams, $stars, $elapsedLimit, $now, $history) as $sub) {
+            $tid = (int)$sub['teamid'];
+            $pid = (int)$sub['probid'];
+            if (!isset($problems[$pid])) {
+                continue;
+            }
+            $result = $sub['result'];
+            if ($result === 'compiler-error' && !$compilePenalty) {
+                continue;
+            }
+            $cell = $cells[$tid][$pid] ??= (new ScoreCache())->setContest($contest)
+                ->setTeam($teams[$tid])->setProblem($problems[$pid]->getProblem());
+            if ($cell->getIsCorrectRestricted()) {
+                continue;
+            }
+            // 封榜期间看得到别人的提交次数，看不到判定。自己的打星成绩照常更新。
+            if (!$result || ($freeze !== null && $tid !== $viewer && $sub['rel_time'] >= $freeze)) {
+                $cell->setPendingRestricted($cell->getPendingRestricted() + 1);
+                continue;
+            }
+            $cell->setSubmissionsRestricted($cell->getSubmissionsRestricted() + 1);
+            if ($result !== 'correct') {
+                continue;
+            }
+
+            $time = (float)$sub['rel_time'];
+            $cell->setIsCorrectRestricted(true)->setSolvetimeRestricted($time);
+            if (!isset($stars[$tid]) && !isset($first[$pid])) {
+                $cell->setIsFirstToSolve(true);
+                $first[$pid] = true;
+            }
+            $rank = $ranks[$tid] ??= (new RankCache())->setContest($contest)->setTeam($teams[$tid]);
+            $solve = Utils::scoretime($time, $seconds);
+            $wrong = Utils::calcPenaltyTime(true, $cell->getSubmissionsRestricted(), $penalty, $seconds);
+            $rank->setPointsRestricted($rank->getPointsRestricted() + $problems[$pid]->getPoints());
+            $rank->setTotaltimeRestricted($rank->getTotaltimeRestricted() + $solve + $wrong);
+            $lastSolve[$tid] = max($lastSolve[$tid] ?? 0, $solve);
         }
         foreach ($ranks as $tid => $rank) {
             $rank->setSortKeyRestricted(ScoreboardService::getICPCScoreKey(

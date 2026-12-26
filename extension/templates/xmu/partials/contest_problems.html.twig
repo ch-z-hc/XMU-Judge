@@ -1,4 +1,4 @@
-{# 赛中与赛后共用题卡，下载链接沿用各自的比赛路由。 #}
+{# 正式赛、虚拟赛和赛后补题共用题卡，提交和题面分别回到当前场次。 #}
 {% set archived = xmuArchive|default(false) %}
 <h1 class="mt-4 text-center">
     {% if contest %}{% include 'xmu/partials/contest_name.html.twig' with {contest:contest} only %}{% else %}Contest{% endif %} problems
@@ -60,7 +60,7 @@
                             <div class="text-center">
                                 {% if showSubmit and (not archived or problem.allowJudge) %}
                                     <a data-ajax-modal data-ajax-modal-after="initSubmitModal" class="btn btn-success" role="button"
-                                       href="{{ archived ? path('xmu_after_form', params)
+                                       href="{{ archived ? path(vp is defined ? 'xmu_virtual_submit' : 'xmu_after_form', params)
                                            : path('team_submit', {problem:id, cid:contest.cid, teamId:app.user.team.teamid}) }}">
                                         <i class="fas fa-cloud-upload-alt"></i> Submit
                                     </a>

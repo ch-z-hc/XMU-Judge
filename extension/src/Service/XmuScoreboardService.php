@@ -62,6 +62,34 @@ final class XmuScoreboardService extends ScoreboardService
         ];
     }
 
+    /** 题卡统计和榜单仅回放相同的可见队伍。 */
+    private function replayTeams(Contest $contest, array $historicalTeams, array $stars): array
+    {
+        $teams = $historicalTeams + $this->getTeamsInOrder($contest, restricted: true);
+        if ($stars) {
+            $participants = $this->em->createQueryBuilder()
+                ->select('t, tc, ta')->from(Team::class, 't', 't.teamid')
+                ->join('t.category', 'tc')->leftJoin('t.affiliation', 'ta')
+                ->where('t.teamid IN (:ids) AND t.enabled = 1 AND tc.visible = 1')
+                ->setParameter('ids', array_keys($stars))->getQuery()->getResult();
+            $teams += $participants;
+            $stars = array_intersect_key($stars, $participants);
+        }
+        return [$teams, $stars];
+    }
+
+    public function getVirtualProblemStats(
+        Contest $contest, XmuVirtualService $virtual, float $elapsed, float $now
+    ): array {
+        if (!$this->config->get('show_public_stats')) {
+            return [];
+        }
+        $historicalTeams = $virtual->historicalTeams($contest);
+        $stars = $virtual->starredTeams($contest->getCid(), $now);
+        [$teams, $stars] = $this->replayTeams($contest, $historicalTeams, $stars);
+        return $virtual->replayProblemStats($contest, $teams, $stars, $elapsed, $now, (bool)$historicalTeams);
+    }
+
     /**
      * 赛后与虚拟赛共用原生榜单。正式赛、评委端和积分榜仍走 getScoreboard()。
      *
@@ -79,17 +107,7 @@ final class XmuScoreboardService extends ScoreboardService
             return ['scoreboard' => $this->getScoreboard($contest), 'xmuStars' => []];
         }
 
-        $teams = $historicalTeams + $this->getTeamsInOrder($contest, restricted: true);
-        if ($stars) {
-            $participants = $this->em->createQueryBuilder()
-                ->select('t, tc, ta')->from(Team::class, 't', 't.teamid')
-                ->join('t.category', 'tc')->leftJoin('t.affiliation', 'ta')
-                ->where('t.teamid IN (:ids) AND t.enabled = 1 AND tc.visible = 1')
-                ->setParameter('ids', array_keys($stars))->getQuery()->getResult();
-            $teams += $participants;
-            $stars = array_intersect_key($stars, $participants);
-        }
-
+        [$teams, $stars] = $this->replayTeams($contest, $historicalTeams, $stars);
         [$cells, $ranks] = $virtual->replayScores($contest, $teams, $stars, $elapsedLimit, $now, $history, $viewer);
         if (!$history && $elapsedLimit === null) {
             foreach ($this->getScorecache($contest) as $cell) {

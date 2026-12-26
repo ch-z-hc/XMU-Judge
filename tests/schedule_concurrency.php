@@ -28,6 +28,7 @@ check($db->fetchNumeric('SELECT @@datadir, @@socket, DATABASE()') === ["$root/db
 $tables = $db->fetchFirstColumn("SELECT table_name FROM information_schema.tables
     WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'");
 check(!array_diff(['team_category', 'team', 'user', 'contest', 'contestteamcategory', 'xmu_roster',
+    'xmu_person', 'xmu_history_player',
     'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'submission', 'xmu_upsolve'], $tables),
     '缺少本站测试表。');
 foreach ($tables as $table) {

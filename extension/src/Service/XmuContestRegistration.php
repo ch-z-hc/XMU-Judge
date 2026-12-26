@@ -10,6 +10,21 @@ final class XmuContestRegistration
 {
     public const LIVE_PROBLEMSET_SUBMIT_DENIED = '你已报名正在进行的比赛，比赛过程中不能在题库提交代码。';
 
+    // v 是待检查的场次和队伍。预约后补录正式身份时，保留原记录，排期和榜单均不再计入虚拟参赛。
+    // 历史个人赛按完整学号匹配同场名单，不依赖提交记录或源码。
+    public const OFFICIAL_PARTICIPANT = '(
+        EXISTS (SELECT 1 FROM xmu_contest_registration r WHERE r.cid = v.cid AND r.teamid = v.teamid)
+        OR EXISTS (SELECT 1 FROM submission s
+                     JOIN contest c ON c.cid = s.cid
+                     LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
+                    WHERE s.cid = v.cid AND s.teamid = v.teamid AND s.valid = 1 AND u.submitid IS NULL
+                      AND s.submittime >= c.starttime AND s.submittime < c.endtime)
+        OR EXISTS (SELECT 1 FROM xmu_history_player h
+                     JOIN xmu_person p ON p.student_number = h.student_number
+                     JOIN user u ON u.userid = p.userid AND u.enabled = 1
+                    WHERE h.cid = v.cid AND u.teamid = v.teamid)
+    )';
+
     public function __construct(private readonly Connection $db) {}
 
     public function isRegistered(int $cid, int $teamId, bool $lock = false): bool
@@ -98,6 +113,7 @@ final class XmuContestRegistration
             'SELECT teamid FROM xmu_roster WHERE userid IN (?)' . $read, [array_keys($users)], [ArrayParameterType::INTEGER]
         ) : [];
         $teams = array_values(array_unique(array_filter([$teamId, ...array_values($users), ...$others])));
+        $official = self::OFFICIAL_PARTICIPANT;
         $rows = $this->db->fetchAllAssociative(
             "(SELECT 'contest' AS mode, r.cid, r.teamid, GREATEST(c.activatetime, c.starttime) AS starttime,
                     LEAST(c.endtime, COALESCE(c.deactivatetime, c.endtime)) AS endtime
@@ -106,7 +122,7 @@ final class XmuContestRegistration
               UNION ALL
             (SELECT 'vp', v.cid, v.teamid, v.starttime, v.endtime
                FROM xmu_virtual_participation v JOIN contest c USING (cid)
-              WHERE v.teamid IN (?) AND c.enabled = 1$read)",
+              WHERE v.teamid IN (?) AND c.enabled = 1 AND NOT $official$read)",
             [$teams, $teams], [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER]
         );
         return array_map(static fn(array $r) => [

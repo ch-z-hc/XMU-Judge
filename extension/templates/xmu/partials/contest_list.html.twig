@@ -123,7 +123,9 @@
                 <button type="submit" class="ui mini blue button">报名</button>
               </form>
             {% elseif entry.draft is not defined and stage == 'finished' and archive[id] is defined %}
-              {% if vpInfo and vpInfo.state in ['upcoming', 'live'] %}
+              {% if vpInfo and vpInfo.state == 'upcoming' and isOfficialEnded %}
+                <a href="{{ path('xmu_virtual_view', {cid: id}) }}">查看预约</a>
+              {% elseif vpInfo and vpInfo.state in ['upcoming', 'live'] and not isOfficialEnded %}
                 <a href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming'
                     ? (accountGroup == group ? '等待虚拟赛' : '查看预约')
                     : (accountGroup == group ? '进入虚拟赛' : '查看虚拟赛') }}</a>

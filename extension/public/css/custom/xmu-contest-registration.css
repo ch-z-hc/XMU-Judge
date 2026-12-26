@@ -341,32 +341,10 @@
     margin-top: 1.35rem;
 }
 
-/* 虚拟赛内场 */
-.xmu-vp-badge {
-    display: inline-flex;
-    align-items: center;
-    margin-left: .5rem;
-    padding: .18rem .48rem;
-    border-radius: .25rem;
-    font-size: .72rem;
-    font-weight: 600;
-    line-height: 1.25;
-    color: #9ed2fa;
-    background: rgba(108, 190, 245, .16);
-    border: 1px solid rgba(108, 190, 245, .32);
-    vertical-align: middle;
-}
-
+/* 预约等待页 */
 .xmu-vp-title {
     text-wrap: balance;
     overflow-wrap: anywhere;
-}
-
-.xmu-vp-limits {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .25rem .9rem;
-    font-variant-numeric: tabular-nums;
 }
 
 .xmu-vp-countdown {

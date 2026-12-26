@@ -1,4 +1,4 @@
-{# Render a list of historical in-contest submissions on the archive records page #}
+{# 历史回放和虚拟参赛都用相对赛时，提交详情只链接到各自的记录。 #}
 {% if historySubmissions is empty %}
     <div class="alert alert-warning">No submissions</div>
 {% else %}
@@ -13,11 +13,13 @@
         </thead>
         <tbody>
         {%- for submission in historySubmissions %}
-            {% set link = path('xmu_after_history', {cid: contest.cid, pid: submission.probid, submitId: submission.source_id}) %}
-            <tr id="hs{{ submission.source_id }}" data-problem="{{ submission.probid }}">
+            {% set link = vp is defined
+                ? path('xmu_submission', {submitId:submission.submitid})
+                : path('xmu_after_history', {cid:contest.cid, pid:submission.probid, submitId:submission.source_id}) %}
+            <tr id="{{ vp is defined ? 's' ~ submission.submitid : 'hs' ~ submission.source_id }}" data-problem="{{ submission.probid }}">
                 <td>
                     <a data-ajax-modal href="{{ link }}">
-                        {{- '%08s'|format(submission.rel_time | printTimeRelative) -}}
+                        {{- '%08s'|format(submission.rel_time|round(0, 'floor')|printTimeRelative) -}}
                     </a>
                 </td>
                 <td class="probid">
@@ -26,13 +28,13 @@
                     </a>
                 </td>
                 <td class="langid">
-                    <a data-ajax-modal href="{{ link }}" title="{{ submission.language }}">
+                    <a data-ajax-modal href="{{ link }}" title="{{ submission.lang_name ?? submission.language }}">
                         {{ submission.langid ?? submission.language }}
                     </a>
                 </td>
                 <td>
                     <a data-ajax-modal href="{{ link }}">
-                        {{- submission.result | printResult -}}
+                        {{- submission.result|default('')|printResult -}}
                     </a>
                 </td>
             </tr>

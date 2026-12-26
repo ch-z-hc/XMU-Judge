@@ -120,6 +120,7 @@ $config = new class extends ConfigurationService {
             'penalty_time' => 20,
             'compile_penalty' => false,
             'score_in_seconds' => false,
+            'show_public_stats' => true,
             default => null,
         };
     }
@@ -141,7 +142,9 @@ $tFresh = $makeTeam(106, 'FreshSolo', $another->find(TeamCategory::class, 6));
 $tWrongGroup = $makeTeam(107, 'TeamAccount', $catTeam);
 
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) === null, '未报名且无正式赛进行时应允许虚拟参赛');
-assertOk(str_contains((string)$virtual->eligibilityError($contest, $tOfficial, $now), '已报名'), '已报名正式赛的账号不能再虚拟参赛');
+$officialError = $virtual->eligibilityError($contest, $tOfficial, $now);
+assertOk($virtual->officialContestIds(101, [50]) === [50 => true] && str_contains((string)$officialError, '已报名'),
+    '已报名正式赛的账号即使没有提交也不能再虚拟参赛');
 assertOk(str_contains((string)$virtual->eligibilityError($contest, $tWrongGroup, $now), '个人赛'), '组别不符的账号不能虚拟参赛');
 
 // 存在正在进行的正式比赛时禁止发起虚拟参赛
@@ -404,7 +407,15 @@ assertOk((int)$conn->fetchOne('SELECT COUNT(*) FROM rankcache') === 2, '回放�
 // 5. 没有正式队时所有队伍打星，按 DOMjudge 本身的顺序排名。
 $conn->beginTransaction();
 $conn->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 50');
+assertOk($virtual->officialContestIds(101, [50, 51]) === [50 => true]
+    && $virtual->eligibilityError($contest, $tOfficial, $now) === $officialError,
+    '没有报名记录时，本站有效赛时提交仍算正式参赛');
 $conn->executeStatement('UPDATE submission SET valid = 0 WHERE cid = 50 AND teamid = 101');
+assertOk($virtual->eligibilityError($contest, $tOfficial, $now) === null, '无效提交不算正式参赛');
+$addSub(1004, 106, 501, $cEnd + 60, 'correct');
+$conn->insert('xmu_upsolve', ['submitid' => 1004]);
+assertOk(!$virtual->officialContestIds(106, [50]) && $virtual->eligibilityError($contest, $tFresh, $now) === null,
+    '仅有赛后补题时仍可虚拟参赛');
 $onlyStars = $boards->getPracticeScoreboard($contest, $virtual, now: $now);
 $scores = $onlyStars['scoreboard']->getScores();
 assertOk(array_keys($scores) === [102, 104, 103] && array_column($scores, 'rank') === [1, 2, 3],
@@ -427,11 +438,41 @@ assertOk(isset($boardAfterEmpty['xmuStars'][102]), '已有提交且已结束的�
 $vpRetry = $virtual->create($contest, $uFresh, $afterEmptyEnd + 60, $afterEmptyEnd);
 assertOk($vpRetry['vpid'] > $vpEmpty['vpid'], '自动视为未参加后应能成功再次创建虚拟参赛');
 
-// 7. 历史赛果来自独立的时间轴，学号匹配只影响显示名。
+// 7. 历史参赛资格按完整学号匹配，成绩仍按原站的独立时间轴回放。
 $conn->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 50');
 $conn->executeStatement('UPDATE submission SET valid = 0 WHERE cid = 50 AND teamid = 101');
 $contest->setFreezetime((string)($cStart + 14400))->setUnfreezetime((string)$cEnd);
 $conn->insert('xmu_history_player', ['cid' => 50, 'slot' => 1, 'student_number' => 'test0071', 'display_order' => 1]);
+foreach ([220 => 'test0071', 221 => 'other0071'] as $uid => $number) {
+    $conn->insert('xmu_person', ['userid' => $uid, 'student_number' => $number,
+        'college' => '测试学院', 'full_name' => '测试选手', 'gender' => '其他']);
+}
+assertOk($virtual->officialContestIds(120, [50, 51]) === [50 => true] && !$virtual->officialContestIds(120, [51]),
+    '历史名单按场次匹配，不依赖历史提交或详情');
+assertOk($virtual->eligibilityError($contest, $actors[120]->getTeam(), $now) === $officialError,
+    '已参加过历史赛的个人账号不能再虚拟参赛');
+assertOk(!$virtual->officialContestIds(121, [50]) && $virtual->eligibilityError($contest, $actors[121]->getTeam(), $now) === null,
+    '同名且学号末 4 位相同的其他选手仍可虚拟参赛');
+foreach ([null, $now + 600] as $at) {
+    try {
+        $book(120, $at);
+        assertOk(false, '不能绕过比赛列表直接发起或预约已参加过的历史赛');
+    } catch (DomainException $e) {
+        assertOk($e->getMessage() === $officialError && $virtual->find(50, 120, $now) === null,
+            '创建时应复查历史参赛资格并拒绝写入');
+    }
+}
+$conn->update('user', ['enabled' => 0], ['userid' => 220]);
+assertOk(!$virtual->officialContestIds(120, [50]), '停用账号不参与历史名单匹配');
+$conn->update('user', ['enabled' => 1], ['userid' => 220]);
+// 已预约后才补录历史身份。保留这条记录，但不再占用本人和队友的赛程，也不重复上榜。
+$conn->insert('xmu_virtual_participation', [
+    'cid' => 50, 'teamid' => 120, 'userid' => 220, 'starttime' => $now - 30, 'endtime' => $now + 17970,
+]);
+assertOk($virtual->find(50, 120, $now) !== null && !$reg->running(120, $now) && !$reg->running(123, $now)
+    && !isset($virtual->starredTeams(50, $now)[120]), '补录历史参赛者后，旧场次不能提交、占用赛程或重复上榜');
+$conn->delete('xmu_virtual_participation', ['cid' => 50, 'teamid' => 120]);
+$conn->executeStatement('DELETE FROM xmu_person WHERE userid IN (220, 221)');
 foreach ([
     [501, 301, 'compiler-error'], [501, 461, 'correct'], [501, 462, 'wrong-answer'],
     [502, 14400, 'wrong-answer'], [502, 14450, 'correct'],
@@ -443,6 +484,17 @@ foreach ([
 }
 $replay = static fn(?float $limit) =>
     $boards->getPracticeScoreboard($contest, $virtual, $limit, $now, 103)['scoreboard'];
+$stats = static fn(float $limit) => $boards->getVirtualProblemStats($contest, $virtual, $limit, $now)['problems'];
+assertOk($stats(300.99)[501]['incorrect'][0]['count'] === 0 && $stats(301)[501]['incorrect'][0]['count'] === 1,
+    '题卡统计不能包含同一时间段内尚未发生的历史提交');
+assertOk($stats(360)[501]['correct'][0]['count'] === 1 && $stats(461)[501]['correct'][0]['count'] === 2,
+    '打星队和历史选手的提交按同一条虚拟时间轴统计');
+$hidden = $stats(14450)[502];
+assertOk($hidden['correct'][16]['frozen'] && $hidden['correct'][16]['count'] === 2
+    && $hidden['correct'][16] === $hidden['incorrect'][16], '封榜后的分时统计只显示总次数');
+$shown = $stats(18000)[502];
+assertOk(!$shown['correct'][16]['frozen'] && $shown['correct'][16]['count'] === 1
+    && $shown['incorrect'][16]['count'] === 1, '结束后恢复分时统计的判定结果');
 $early = $replay(300.99);
 assertOk($early->getScores()[-1]->team->getName() === '0071' &&
     !$early->getMatrix()[-1][501]->numSubmissions, '未注册的选手只显示学号末 4 位，禁止显示未来提交');

@@ -352,8 +352,8 @@ TWIG,
     {% set showAffiliations = false %}
     {% set showAffiliationLogos = false %}
 {% endif %}
-{% set xmuHome = xmuBoard and not public and vp is not defined and limitToTeams is not null and submissions is defined %}
-{% set xmuUpsolves = xmuBoard and showTeamSubmissions and (not xmuArchive|default(false) or xmuHome) ? xmu_upsolves(contest) : {} %}
+{% set xmuHome = xmuBoard and not public and limitToTeams is not null and submissions is defined %}
+{% set xmuUpsolves = xmuBoard and vp is not defined and showTeamSubmissions and (not xmuArchive|default(false) or xmuHome) ? xmu_upsolves(contest) : {} %}
 {% set xmuSolo = xmuBoard and (contest.teamCategories|first).externalid|default('') == 'xmu-solo' %}
 {% set xmuImages = xmu_images(scores|map(score => score.team.teamid)) %}
 {% set showFlags = scores is not empty %}
