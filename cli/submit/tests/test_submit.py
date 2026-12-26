@@ -95,6 +95,8 @@ class Website(BaseHTTPRequestHandler):
         if self.path == "/contests":
             return self.reply('<a href="/logout">退出</a>')
         if self.path == "/team/current-contest":
+            if s.current_replies:
+                return self.reply(*s.current_replies.pop(0))
             return self.reply(json.dumps({"mode": "contest", "cid": 18, "teamId": 42}))
         if self.path == "/p/13":
             return self.reply(FORM)
@@ -173,6 +175,7 @@ class CliTest(unittest.TestCase):
         self.server.active = self.server.ambiguous = False
         self.server.calls = []
         self.server.results = []
+        self.server.current_replies = []
         self.server.uploads = []
         self.server.responses = {}
         self.store = MemoryStore()
@@ -238,15 +241,18 @@ class CliTest(unittest.TestCase):
 
     def test_binding_vp_overrides_and_unbind(self):
         self.cli("bind", "vp", "17")
+        self.assertIn("手动绑定不符", self.cli("a.cpp", code=1))
+        self.assertFalse(self.server.uploads)
+        self.server.responses["/team/current-contest"] = (json.dumps({"mode": "vp", "cid": 17, "teamId": 42}),)
         self.assertIn("Wrong Answer", self.cli("a.cpp"))
-        self.assertNotIn(("GET", "/team/current-contest"), self.server.calls)
+        self.assertEqual(self.server.calls.count(("GET", "/team/current-contest")), 3)
         self.assertEqual(self.server.uploads[0]["file"], CODE)
         self.assertEqual(self.server.uploads[0]["problem_id"], b"13")
         self.cli("13.cpp", code=1)
         self.cli("--practice", "--no-wait", "13.cpp")
-        self.assertEqual(self.store.state["binding"], ["vp", "17"])
+        self.assertEqual(self.store.state["manual_binding"], ["vp", "17"])
         self.cli("unbind")
-        self.assertNotIn("binding", self.store.state)
+        self.assertNotIn("manual_binding", self.store.state)
         self.assertIn("题库  13", self.cli("--dry-run", "13.cpp"))
         self.assertIn("当前场次  A", self.cli("--dry-run", "a.cpp"))
 
@@ -288,18 +294,59 @@ class CliTest(unittest.TestCase):
         self.assertFalse(self.server.calls)
         self.prompt.assert_not_called()
 
-    def test_problem_b_with_explicit_and_inferred_letter(self):
+    def test_legacy_binding_does_not_override_current_contest_or_vp(self):
+        self.cli("login")
+        self.store.state["binding"] = ["contest", "9"]
         self.server.responses["/team/problems?cid=18"] = (HEADER + card(False).replace(">A<", ">B<"),)
         self.server.responses["/team/submit/13?cid=18&teamId=42"] = (LIVE_FORM.replace("A - ", "B - "),)
         self.assertIn("Accepted", self.cli("-p", "B", "main.cpp"))
+        self.assertNotIn("binding", self.store.state)
+        self.assertNotIn(("GET", "/team/problems?cid=9"), self.server.calls)
         self.assertEqual(self.server.uploads[-1]["submit_problem[problem]"], b"13")
+        self.store.state["binding"] = ["contest", "18"]
         self.server.responses["/team/current-contest"] = (json.dumps({"mode": "vp", "cid": 17, "teamId": 42}),)
         self.server.responses["/team/virtual/17"] = (card(True).replace(">A<", ">B<"),)
         with patch(__name__ + ".VP_FORM", VP_FORM.replace("A. ", "B. ")):
             self.assertIn("Wrong Answer", self.cli("b.cpp"))
+        self.assertNotIn("binding", self.store.state)
+        self.assertEqual(self.server.calls.count(("GET", "/team/current-contest")), 4)
+        self.prompt.assert_called_once()
         self.assertEqual(self.server.uploads[-1]["problem_id"], b"13")
         log = self.cli("--dry-run", "--practice", "-p", "13", "main.cpp", "-l", "cpp23")
         self.assertIn("题库  13  main.cpp  cpp23", log)
+
+    def test_legacy_binding_no_contest_and_explicit_targets(self):
+        self.cli("login")
+        self.store.state["binding"] = ["contest", "18"]
+        self.server.responses["/team/current-contest"] = (json.dumps({"error": "no_contest"}), 404)
+        self.assertIn("没有正在进行", self.cli("b.cpp", code=1))
+        self.assertFalse(self.server.uploads)
+        self.assertNotIn(("GET", "/team/problems?cid=18"), self.server.calls)
+        for args in [("13.cpp",), ("--practice", "-p", "13", "main.cpp"),
+                     ("--vp", "17", "a.cpp"), ("--contest", "18", "a.cpp")]:
+            with self.subTest(args=args):
+                self.store.state["binding"] = ["vp", "9"]
+                self.server.uploads.clear()
+                self.cli(*args)
+                self.assertEqual(len(self.server.uploads), 1)
+                self.assertNotIn("binding", self.store.state)
+        self.assertEqual(self.server.calls.count(("GET", "/team/current-contest")), 1)
+        self.prompt.assert_called_once()
+
+    def test_current_contest_or_identity_changed_before_upload(self):
+        live = {"mode": "contest", "cid": 18, "teamId": 42}
+        vp = {"mode": "vp", "cid": 17, "teamId": 42}
+        for start, end, status in [(live, dict(live, cid=19), 200), (live, vp, 200), (vp, live, 200),
+                                   (live, dict(live, teamId=43), 200), (vp, {"error": "conflict"}, 409),
+                                   (live, {"error": "no_contest"}, 404), (live, {"error": "switch_account"}, 403)]:
+            with self.subTest(start=start, end=end):
+                self.server.current_replies = [(json.dumps(start),), (json.dumps(end), status)]
+                self.cli("a.cpp", code=1)
+                self.assertFalse(self.server.current_replies)
+                self.assertFalse(self.server.uploads)
+        self.server.current_replies = [(json.dumps(dict(live, teamId=43)),)]
+        self.assertIn("参赛身份不符", self.cli("a.cpp", code=1))
+        self.assertFalse(self.server.uploads)
 
     def test_bare_filename_auto_contest_vp_and_practice(self):
         # Bare numeric filename still targets practice without querying current-contest.

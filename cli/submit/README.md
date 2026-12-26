@@ -51,7 +51,7 @@ curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh -s -- --uninstall
 
 示例中的 `18` 和 `17` 请替换成实际比赛编号。正式赛需要已报名且正在进行，VP 需要先在网页开始。拿到提交编号就想返回终端时加 `--no-wait`。网络中断后先查[评测记录](https://xmuxcpc.cn/submissions)，避免重复提交。
 
-题号只能指定一次。例如 `submit -p B main.cpp` 和 `submit b.cpp` 都提交 B 题。若已有绑定，先执行 `submit unbind` 才会自动识别当前场次。场次冲突时请先在网页核对，冲突解除后再提交。
+题号只能指定一次。例如 `submit -p B main.cpp` 和 `submit b.cpp` 都提交 B 题。从 1.1.1 或更早版本升级时保留有效登录，旧绑定自动解除。新版用 `submit bind` 手动绑定后，当前场次须与绑定一致，解除绑定用 `submit unbind`。若场次冲突或上传前参赛身份发生变化，程序会停止，请在网页核对后再试。
 
 程序根据扩展名识别 C、C++、Java 和 Python 3。`.cpp` 默认使用 `cpp`，加 `-l cpp23`（或 `--lang cpp23`）可为本次提交选择 GNU C++23，具体以题目和比赛开放的语言为准。其他语言也可用 `-l` / `--lang` 指定语言编号，入口可用 `-e` / `--entry` 指定。源文件名用英文字母、数字、点、加减号和下划线，首字符用英文字母、数字或下划线。目录名可以包含中文，路径有空格时加双引号。
 

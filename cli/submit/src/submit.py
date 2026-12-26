@@ -23,7 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 SITE = "https://xmuxcpc.cn"
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 SESSION_KEY = b"xmuoj-submit-v1"
 IDLE = 30 * 60
 LIFETIME = 6 * 3600
@@ -420,10 +420,10 @@ def resolve_current(client):
         raise Expired()
     if status == 200:
         obj = json_response(body)
-        mode, cid = obj.get("mode"), obj.get("cid")
-        if mode in ("contest", "vp") and isinstance(cid, int) and cid > 0:
-            return mode, str(cid)
-        raise Error("无法识别当前参赛场次，请用 --contest 或 --vp 明确指定。")
+        mode, cid, team = obj.get("mode"), obj.get("cid"), obj.get("teamId")
+        if mode in ("contest", "vp") and all(type(n) is int and n > 0 for n in (cid, team)):
+            return mode, str(cid), str(team)
+        raise Error("无法确认当前场次或参赛身份，未提交。请在网页核对后再试。")
     code = json_response(body).get("error") if body.strip().startswith("{") else None
     if status == 404 or code == "no_contest":
         raise Error("当前没有正在进行的正式赛或虚拟参赛，请先在网页报名或开始 VP，或使用 --practice 提交题库。")
@@ -433,7 +433,7 @@ def resolve_current(client):
         raise Error("检测到多个同时进行的场次，未提交。请在网页核对正式赛和 VP，待场次冲突解除后再试。")
     if status == 403 or code in ("forbidden", "unavailable"):
         raise Error("当前账号暂不能提交到该场次，请检查资料完善状态和比赛设置。")
-    raise Error(f"无法查询当前场次（HTTP {status}），请用 --contest 或 --vp 明确指定。")
+    raise Error(f"无法查询当前场次（HTTP {status}），未提交。请稍后再试。")
 
 
 def prepare(client, mode, cid, problem, lang, entry, filename, data):
@@ -511,9 +511,14 @@ def json_response(body):
     return value
 
 
-def send(client, mode, cid, lang, prepared):
+def send(client, mode, cid, lang, prepared, current=None):
     pid, ref, action, payload = prepared
     before = team_rows(client, cid)[1] if mode == "contest" else {}
+    if current is not None:
+        if mode == "contest" and urllib.parse.parse_qs(urllib.parse.urlsplit(ref).query).get("teamId") != [current[2]]:
+            raise Error("提交表单与当前参赛身份不符，未提交。")
+        if resolve_current(client) != current:
+            raise Error("当前场次或参赛身份已变化，未提交。请在网页核对后再试。")
     try:
         status, redirect, body = client.request(action, payload, ref, xhr=mode == "practice")
     except (Error, KeyboardInterrupt):
@@ -690,6 +695,8 @@ def source(args, binding):
 
 def run(cmd, args, store):
     state = store.load() or {}
+    # 旧版绑定可能指向已结束的比赛。保留登录，仅沿用新版主动设置的绑定。
+    state.pop("binding", None)
     now = time.time()
     valid = (state.get("site") == SITE and 0 <= now - state.get("seen", 0) < IDLE
              and 0 <= now - state.get("start", 0) < LIFETIME)
@@ -705,7 +712,7 @@ def run(cmd, args, store):
             print("当前未登录。")
         return 0
     if cmd == "submit":
-        spec = source(args, state.get("binding") if valid else None)
+        spec = source(args, state.get("manual_binding") if valid else None)
         mode, cid, problem, lang, entry, filename, data = spec
         print(f"{target_name(mode, cid)}  {problem}  {filename}  {lang}  {len(data)} B")
         if args.dry_run:
@@ -737,30 +744,34 @@ def run(cmd, args, store):
         print("本机无法安全保存会话，仅本次有效。", file=sys.stderr)
     try:
         if cmd == "unbind":
-            state.pop("binding", None)
+            state.pop("manual_binding", None)
             if not save():
                 raise Error("无法清除绑定，请执行 submit logout。")
             print("已解除绑定。")
         elif cmd == "bind":
             cards = contest_cards(client, args.mode, args.cid)
-            state["binding"] = [args.mode, args.cid]
+            state["manual_binding"] = [args.mode, args.cid]
             if not save():
                 raise Error("本机无法安全保存绑定，请在提交时用 --contest 或 --vp 指定场次。")
             print(f"已绑定 {target_name(args.mode, args.cid)}，可提交题目 {' '.join(cards)}。")
         elif cmd == "status":
             if not any(a.get("href") == "/logout" for a in Page(client.get("/contests")).nodes("a")):
                 raise Expired()
-            print(state["username"], target_name(*(state.get("binding") or ("practice", None))))
+            print(state["username"], target_name(*(state.get("manual_binding") or ("auto", None))))
             if state.get("last"):
                 show_result(client, state["last"])
         elif cmd == "submit":
-            if mode == "auto":
-                mode, cid = resolve_current(client)
+            current = None
+            if mode != "practice" and not (args.contest or args.vp):
+                current = resolve_current(client)
+                if mode != "auto" and (mode, cid) != current[:2]:
+                    raise Error("当前场次与手动绑定不符，未提交。请核对场次，或执行 submit unbind 解除绑定。")
+                mode, cid = current[:2]
                 spec = (mode, cid, problem, lang, entry, filename, data)
                 print(f"已识别 {target_name(mode, cid)}", flush=True)
             prepared = prepare(client, *spec)
             print(f"正在以 {state['username']} 提交…", flush=True)
-            sid = send(client, mode, cid, lang, prepared)
+            sid = send(client, mode, cid, lang, prepared, current)
             state["last"] = [mode, cid, prepared[0], sid]
             if not transient and not save():
                 print("未能保存提交编号，请保留下面的链接。", file=sys.stderr)
