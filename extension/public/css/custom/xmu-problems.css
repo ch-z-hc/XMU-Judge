@@ -26,26 +26,49 @@
     flex: 0 1 20rem;
     min-width: 0;
 }
-.xmu-problem-tools .ui.button[data-xmu-prob-filter] {
+.xmu-problem-tools .form-switch {
+    display: inline-flex;
+    align-items: center;
     gap: .45rem;
-    padding-inline: 1rem;
+    min-height: var(--xmu-control-height, 38px);
+    padding: 0;
+    color: #526071;
+    cursor: pointer;
+    white-space: nowrap;
 }
-.xmu-problem-tools [data-xmu-prob-filter] span {
-    font-size: .92em;
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
+.xmu-problem-tools .form-switch .form-check-input {
+    width: 2.35rem;
+    height: 1.28rem;
+    margin: 0;
+    border: 0;
+    background-color: #cbd5e1;
+    box-shadow: inset 0 1px 2px rgba(15, 37, 60, .12);
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23fff'/%3e%3c/svg%3e");
+    transition: background-position .15s ease, background-color .15s ease;
+    cursor: pointer;
+}
+.xmu-problem-tools .form-switch .form-check-input:checked { background-color: #2185d0; box-shadow: none; }
+.xmu-problem-tools .form-switch input:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
+@media (forced-colors: active) {
+    .xmu-problem-tools .form-switch input.form-check-input {
+        appearance: auto;
+        width: 1.25rem;
+        height: 1.25rem;
+        background-image: none;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .xmu-problem-tools .form-switch .form-check-input { transition: none; }
 }
 @media (max-width: 767.98px) {
     .xmu-problem-tools .ui.search.xmu-list-search { flex: 1 1 11rem; }
 }
 @media (max-width: 419.98px) {
     .xmu-problem-tools { gap: .5rem; }
-    .xmu-problem-tools .ui.button[data-xmu-prob-filter] { padding-inline: .75rem; }
     .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button { padding-inline: .8rem !important; }
     .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button > i.icon { display: none; }
 }
 @media (max-width: 359.98px) {
-    .xmu-problem-tools .ui.button[data-xmu-prob-filter] { padding-inline: .5rem; }
     .xmu-problem-tools:has([data-xmu-prob-filter]) .ui.search.xmu-list-search {
         flex-basis: 8rem;
         & .prompt { padding-inline: .45rem !important; }

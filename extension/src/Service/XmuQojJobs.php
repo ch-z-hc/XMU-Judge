@@ -7,6 +7,8 @@ use DomainException;
 
 final class XmuQojJobs
 {
+    public const PAUSED_STATUS = '比赛期间暂停领取新任务';
+
     public function __construct(private readonly Connection $db, private readonly XmuQojDesktop $desktop) {}
 
     /** @return list<string> */
@@ -128,6 +130,8 @@ final class XmuQojJobs
     {
         $worker = $this->db->fetchAssociative('SELECT status, heartbeat>=NOW()-INTERVAL 30 SECOND AS online
             FROM xmu_qoj_worker WHERE id=1');
+        $workerState = !$worker || !$worker['online'] ? 'offline'
+            : ($worker['status'] === self::PAUSED_STATUS ? 'paused' : 'online');
         $active = (int)$this->db->fetchOne("SELECT COUNT(*) FROM xmu_qoj_job WHERE userid=? AND state IN ('queued','running')", [$uid]);
         $rows = $this->db->fetchAllAssociative('SELECT id,source,parentid,title,state,stage,percent,detail,history,
             account_version, payload IS NOT NULL AS uploaded,
@@ -140,6 +144,6 @@ final class XmuQojJobs
             $row['history'] = json_decode($row['history'] ?? '[]', true);
         }
         $account = $this->desktop->view($uid);
-        return compact('jobs', 'active', 'worker', 'page', 'more', 'account');
+        return compact('jobs', 'active', 'worker', 'workerState', 'page', 'more', 'account');
     }
 }

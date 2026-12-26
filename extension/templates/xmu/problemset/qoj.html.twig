@@ -8,7 +8,6 @@
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
-{% set workerOnline = worker and worker.online %}
 <main class="ui main container xmu-qoj">
   <div class="padding">
     <header class="xmu-page-heading">
@@ -55,7 +54,7 @@
     </div>
     <div id="qoj-notice" class="ui warning message" role="status" hidden></div>
     <div id="qoj-live" role="status" class="visually-hidden"></div>
-    <section id="qoj-progress" aria-label="导入记录" data-url="{{ path('xmu_problemset_qoj',{page:page,progress:1}) }}" data-active="{{ active }}"{% if not jobs and workerOnline %} hidden{% endif %}>
+    <section id="qoj-progress" aria-label="导入记录" data-url="{{ path('xmu_problemset_qoj',{page:page,progress:1}) }}" data-active="{{ active }}"{% if not jobs and workerState == 'online' %} hidden{% endif %}>
       {% include 'xmu/problemset/_qoj_jobs.html.twig' %}
     </section>
   </div>

@@ -626,7 +626,7 @@
             const pageSize = Math.max(1, Number(probRoot.dataset.pageSize) || 15);
             const baseUrl = probRoot.dataset.baseUrl || location.pathname;
             const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-            let mode = mine?.getAttribute('aria-pressed') === 'true' ? 'mine' : 'all';
+            let mode = mine?.checked ? 'mine' : 'all';
             let currentPage = Math.max(1, Number(probRoot.dataset.page) || 1);
             let pageAnim = null;
 
@@ -809,13 +809,15 @@
 
             const selectMode = value => {
                 mode = mine && value === 'mine' ? 'mine' : 'all';
-                mine?.classList.toggle('primary', mode === 'mine');
-                mine?.setAttribute('aria-pressed', String(mode === 'mine'));
+                if (mine) mine.checked = mode === 'mine';
             };
-            mine?.addEventListener('click', () => {
-                selectMode(mode === 'mine' ? 'all' : 'mine');
+            mine?.addEventListener('change', () => {
+                selectMode(mine.checked ? 'mine' : 'all');
                 currentPage = 1;
                 apply();
+            });
+            mine?.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && !event.repeat) mine.click();
             });
 
             pager?.addEventListener('click', event => {

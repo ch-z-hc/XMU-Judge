@@ -27,7 +27,7 @@
                 <div>
                     <dt>提交号</dt>
                     <dd>
-                        <a href="{{ path('xmu_problemset_submission', {pid: cp.probid, submitId: selected.source_id}) }}"
+                        <a href="{{ path('xmu_problemset_submission', {pid: cp.probid, submitId: selected.source_id, history: event.cid}) }}"
                            target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ selected.source_id }}">#{{ selected.source_id }}</a>
                     </dd>
                 </div>

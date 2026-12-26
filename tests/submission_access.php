@@ -10,6 +10,7 @@ use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Security\Core\Authentication\Token\{Storage\TokenStorage, UsernamePasswordToken};
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
@@ -33,7 +34,7 @@ $db = DriverManager::getConnection([
     'user' => $user,
 ]);
 
-foreach (['contest', 'contestproblem', 'problem', 'language', 'team', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_roster', 'xmu_problem_author', 'xmu_contest_author'] as $table) {
+foreach (['contest', 'contestproblem', 'problem', 'language', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_roster', 'xmu_problem_author', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -87,6 +88,18 @@ $em = new class($db, $hydrateContest) extends \Doctrine\ORM\Decorator\EntityMana
         private readonly \Closure $hydrate,
     ) {}
     public function getConnection(): \Doctrine\DBAL\Connection { return $this->db; }
+    public function find($className, $id, $lockMode = null, $lockVersion = null)
+    {
+        $row = $this->db->fetchAssociative('SELECT * FROM contest WHERE cid = ?', [$id]);
+        if ($className !== \App\Entity\Contest::class || !$row) return null;
+        $contest = ($this->hydrate)($row);
+        foreach ($this->db->fetchAllAssociative('SELECT * FROM contestproblem WHERE cid = ?', [$id]) as $cp) {
+            $problem = (new \App\Entity\Problem())->setProbid((int)$cp['probid'])->setName('测试题');
+            $contest->addProblem((new \App\Entity\ContestProblem())->setProblem($problem)
+                ->setShortname($cp['shortname'])->setAllowSubmit((bool)$cp['allow_submit']));
+        }
+        return $contest;
+    }
     public function createQueryBuilder(): \Doctrine\ORM\QueryBuilder
     {
         return new class($this->db, $this->hydrate) extends \Doctrine\ORM\QueryBuilder {
@@ -262,14 +275,10 @@ expect($runGuard($practice, ['ROLE_JUDGEHOST'], $noTeam, 'v4_app_api_submission_
 
 // 3. 验证真实控制器 XmuPracticeController 与 XmuProblemsetController 的赛时拦截与非赛时查询逻辑。
 $mockContainer = static function (array $roles, ?User $user, array &$rendered) {
-    $token = new class($user) {
-        public function __construct(private readonly ?User $u) {}
-        public function getUser(): ?User { return $this->u; }
-    };
-    $tokenStorage = new class($token) {
-        public function __construct(private readonly object $t) {}
-        public function getToken(): object { return $this->t; }
-    };
+    $tokenStorage = new TokenStorage();
+    if ($user) {
+        $tokenStorage->setToken(new UsernamePasswordToken($user, 'main', $roles));
+    }
     $auth = new class($roles) implements AuthorizationCheckerInterface {
         public function __construct(private readonly array $roles) {}
         public function isGranted(mixed $attribute, mixed $subject = null): bool
@@ -589,4 +598,33 @@ $reqDl = Request::create('/public/p/11/testdata/download');
 $reqDl->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 101]);
 $assertDenied(fn() => $psCtrl->testdataDownloadZip($reqDl, 11), '普通用户下载全部测试数据 ZIP 必须返回 403');
 
-echo "赛时提交记录权限隔离、403 提示、非赛时自由查看与 Option A 测试点数据权限检查全部通过。\n";
+// 本地和两场历史赛都有题目 11 的提交 #101。由列表和榜单带来的场次必须优先于本地编号。
+$insertContest(5, ['starttime' => $now - 1800, 'endtime' => $now - 900]);
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, allow_judge, lazy_eval_results)
+                       VALUES (5, 11, 'A', 1, 1, 0)");
+foreach ([4, 5] as $cid) {
+    $db->insert('xmu_history_player', ['cid' => $cid, 'slot' => 1, 'student_number' => 'test001', 'display_order' => 1]);
+    $db->insert('xmu_history_submission', ['cid' => $cid, 'source_id' => 101, 'slot' => 1, 'probid' => 11,
+        'rel_time' => 100, 'result' => 'correct']);
+    $db->insert('xmu_history_detail', ['cid' => $cid, 'source_id' => 101, 'language' => 'C++',
+        'sourcecode' => "test-$cid", 'score' => 100, 'tests' => '[]']);
+}
+$security = new \Symfony\Bundle\SecurityBundle\Security($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $rendered));
+$psRef->getProperty('history')->setValue($psCtrl, new \App\Service\XmuHistory($db, $security, $practice));
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $rendered));
+foreach ([4, 5] as $cid) {
+    $historical = Request::create("/team/p/11/submission/101?history=$cid");
+    $psCtrl->submissionDetail($historical, 11, 101);
+    expect($rendered['params']['submission']['practice_id'] === $cid &&
+        $rendered['params']['files'][0]['sourcecode'] === "test-$cid", '历史提交必须来自指定场次');
+}
+$psCtrl->submissionDetail($reqDetail, 11, 101);
+expect($rendered['params']['submission']['practice_id'] === null, '同题同号的本地提交仍应可查看');
+$db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now + 3600]);
+try {
+    $psCtrl->submissionDetail($historical, 11, 101);
+    throw new RuntimeException('赛时不应通过历史深链查看已归档提交');
+} catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+}
+
+echo "提交记录隔离、历史同号提交与测试点权限检查全部通过。\n";

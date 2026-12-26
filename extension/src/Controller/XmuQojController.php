@@ -64,6 +64,7 @@ final class XmuQojController extends AbstractController
             return $this->file(dirname(__DIR__, 2) . '/resources/qoj/example.json', 'qoj-example.json');
         }
         $text = '';
+        $anonymous = false;
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('qoj', (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException();
@@ -78,6 +79,7 @@ final class XmuQojController extends AbstractController
                     $jobs->change($uid, $request->request->getInt('id'), $action === 'cancel', $version);
                 } else {
                     $text = (string)$request->request->get('sources');
+                    $anonymous = $version === '';
                     $file = $request->files->get('statement');
                     $payload = null;
                     if ($file !== null) {
@@ -89,7 +91,7 @@ final class XmuQojController extends AbstractController
                             throw new DomainException('请使用 UTF-8 格式的 HTML 或 JSON 题面。');
                         }
                     }
-                    $count = $jobs->enqueue($uid, XmuQojJobs::sources($text), $payload, version: $version);
+                    $count = $jobs->enqueue($uid, XmuQojJobs::sources($text), $payload, version: $anonymous ? null : $version);
                     $this->addFlash('success', $count ? "已添加 $count 项任务。" : '所选题目已在队列中。');
                 }
                 return $this->redirectToRoute('xmu_problemset_qoj', [], 303);
@@ -101,7 +103,7 @@ final class XmuQojController extends AbstractController
         $part = $request->isMethod('GET') && $request->query->getBoolean('progress');
         $view = $part ? '_qoj_jobs' : 'qoj';
         $response = $this->render("xmu/problemset/$view.html.twig", $params + [
-            'sources' => $text, 'partial' => $part,
+            'sources' => $text, 'partial' => $part, 'anonymous' => $anonymous,
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         if ($part) {

@@ -2,10 +2,16 @@
 <div id="qoj-account" data-state="{{ account.state|default('none') }}" data-version="{{ account.version|default('') }}"
      data-checked="{{ account.checked_at|default('') }}">
   {% if ready %}
-    <input type="hidden" name="account_version" value="{{ account.version }}" form="qoj-add" data-account-version>
-    <span class="qoj-account-status" role="status" title="{{ account.hint ? account.hint ~ ' · ' : '' }}有效至 {{ account.expires_at|slice(0,16) }}">
-      <i class="check icon" aria-hidden="true"></i>已验证 QOJ
-    </span>
+    <div class="xmu-segmented" role="radiogroup" aria-label="本次导入方式">
+      <label>
+        <input class="visually-hidden" type="radio" name="account_version" value="" form="qoj-add" autocomplete="off"{{ anonymous ? ' checked' }}>
+        匿名导入
+      </label>
+      <label title="{{ account.hint }} 有效至 {{ account.expires_at|slice(0,16) }}">
+        <input class="visually-hidden" type="radio" name="account_version" value="{{ account.version }}" form="qoj-add" autocomplete="off"{{ not anonymous ? ' checked' }}>
+        使用 QOJ 账号
+      </label>
+    </div>
     <button type="button" class="qoj-link qoj-unlink" data-window-unlink>解绑</button>
   {% elseif account %}
     <span class="qoj-account-status" role="status">验证已过期</span>

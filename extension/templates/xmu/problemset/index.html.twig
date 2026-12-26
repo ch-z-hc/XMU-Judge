@@ -14,9 +14,10 @@
         {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目', value: searchQuery} only %}
       {% endif %}
       {% if mineCount > 0 and mineCount < totalCount %}
-        <button type="button" class="ui small button{{ mineOnly ? ' primary' }}" data-xmu-prob-filter="mine" aria-pressed="{{ mineOnly ? 'true' : 'false' }}">
-          我的 <span>{{ mineCount }}</span>
-        </button>
+        <label class="form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" data-xmu-prob-filter="mine" autocomplete="off"{{ mineOnly ? ' checked' }}>
+          我的
+        </label>
       {% endif %}
       {% if canAdd %}
         <div class="xmu-new-problem">

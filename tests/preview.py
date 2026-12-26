@@ -383,20 +383,21 @@ def check(page, root):
     my_rows = page.locator('[data-xmu-prob-row][data-xmu-mine="1"]')
     if 0 < my_rows.count() < rows.count():
         assert not page.locator('[data-xmu-prob-filter=all]').count()
-        mine_filter = page.locator('[data-xmu-prob-filter=mine]')
-        assert mine_filter.get_attribute('aria-pressed') == 'false'
-        assert mine_filter.locator('span').inner_text() == str(my_rows.count())
+        mine_filter = page.get_by_role('switch', name='我的', exact=True)
+        assert not mine_filter.is_checked()
+        page_size = int(page.locator('.xmu-problemset-page').get_attribute('data-page-size'))
         mine_filter.press('Space')
-        assert mine_filter.get_attribute('aria-pressed') == 'true'
-        assert page.locator('[data-xmu-prob-row]:visible').count() == my_rows.count()
+        assert mine_filter.is_checked() and 'mine=1' in page.url
+        assert page.locator('[data-xmu-prob-row]:visible').count() == min(page_size, my_rows.count())
+        assert not page.locator('[data-xmu-prob-row][data-xmu-mine="0"]:visible').count()
         owned = '#' + my_rows.first.get_attribute('data-xmu-prob-row')
         search.fill(owned)
         mine_filter.press('Enter')
-        assert mine_filter.get_attribute('aria-pressed') == 'false'
+        assert not mine_filter.is_checked() and 'mine=1' not in page.url
         assert search.input_value() == owned
         assert page.locator('[data-xmu-prob-row]:visible').count() == 1
         search.fill('')
-        assert page.locator('[data-xmu-prob-row]:visible').count() == rows.count()
+        assert page.locator('[data-xmu-prob-row]:visible').count() == min(page_size, rows.count())
     for width in [320, 360, 390, 430, 767, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate("""() => [...document.querySelectorAll('#menuDefault a')].every(a => {
@@ -405,7 +406,7 @@ def check(page, root):
         })"""), width
         assert first.evaluate('a => a.offsetHeight >= 42 && a.offsetWidth >= a.parentElement.clientWidth - 24'), width
         assert page.locator('.xmu-problem-tools').evaluate("""bar => {
-            const controls = [...bar.querySelectorAll('input, summary, [data-xmu-prob-filter]')];
+            const controls = [...bar.querySelectorAll('input[type=search], summary, .form-switch')];
             return bar.scrollWidth <= bar.clientWidth + 1 && controls.every(el =>
                 Math.abs(el.offsetHeight - controls[0].offsetHeight) <= 1);
         }"""), width

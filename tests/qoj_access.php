@@ -112,6 +112,12 @@ $listA = $jobs->listing(3, 1);
 $listB = $jobs->listing(4, 1);
 expect(count($listA['jobs']) === 2 && $listA['active'] === 2, 'Alice 应看到自己的 2 项任务');
 expect(count($listB['jobs']) === 0 && $listB['active'] === 0, 'Bob 不得看到 Alice 的任何任务');
+expect($listB['workerState'] === 'online', '导入服务应为在线状态');
+$db->executeStatement('UPDATE xmu_qoj_worker SET status = ? WHERE id = 1', [XmuQojJobs::PAUSED_STATUS]);
+expect($jobs->listing(4, 1)['workerState'] === 'paused', '无任务时也要提示赛中暂停');
+$db->executeStatement('UPDATE xmu_qoj_worker SET heartbeat = NOW() - INTERVAL 1 MINUTE WHERE id = 1');
+expect($jobs->listing(3, 1)['workerState'] === 'offline', '心跳过期时不能继续显示赛中暂停');
+$db->executeStatement("UPDATE xmu_qoj_worker SET heartbeat = NOW(), status = '造题服务在线' WHERE id = 1");
 
 $aliceJob1 = (int)$listA['jobs'][0]['id'];
 $aliceJob2 = (int)$listA['jobs'][1]['id'];
@@ -230,6 +236,14 @@ $makeController = static function (?int $uid, array $roles): XmuQojController {
     $container->set('security.authorization_checker', $auth);
     $container->set('security.csrf.token_manager', $csrf);
     $container->set('twig', $twig);
+    $request = Request::create('/p/qoj');
+    $request->setSession(new Session(new MockArraySessionStorage()));
+    $stack = new \Symfony\Component\HttpFoundation\RequestStack();
+    $stack->push($request);
+    $container->set('request_stack', $stack);
+    $container->set('router', new class {
+        public function generate(string $route): string { return '/p/qoj'; }
+    });
     $controller = new XmuQojController();
     $controller->setContainer($container);
     return $controller;
@@ -273,6 +287,22 @@ $resA = $aliceCtrl->index(Request::create('https://xmuxcpc.cn/p/qoj?progress=1',
 $resB = $bobCtrl->index(Request::create('https://xmuxcpc.cn/p/qoj?progress=1', 'GET'), $jobs);
 expect($resA->getStatusCode() === 200 && json_decode((string)$resA->getContent(), true)['jobs'] === 2, 'Alice 进度接口应返回自己的 2 项任务');
 expect($resB->getStatusCode() === 200 && json_decode((string)$resB->getContent(), true)['jobs'] === 0, 'Bob 进度接口应返回 0 项任务');
+
+// 单次匿名导入只影响新任务。无法连接验证服务时仍应成功，保留已有的绑定与排队任务。
+$version = 'w' . str_repeat('a', 31);
+$db->update('xmu_qoj_job', ['account_version' => $version], ['id' => $aliceJob1]);
+$res = $aliceCtrl->index(Request::create('/p/qoj', 'POST', [
+    '_token' => 'ok', 'sources' => '301', 'account_version' => '',
+]), $jobs);
+expect($res->getStatusCode() === 303 &&
+    $db->fetchOne("SELECT account_version FROM xmu_qoj_job WHERE userid=3 AND source='problem/301'") === null,
+    '匿名导入不得使用已绑定账号');
+expect($db->fetchOne('SELECT version FROM xmu_qoj_web WHERE userid=3') === $version &&
+    $db->fetchOne("SELECT account_version FROM xmu_qoj_job WHERE id=? AND state='queued'", [$aliceJob1]) === $version,
+    '切换到匿名导入不得解绑或修改已有任务');
+$jobs->enqueue(3, ['problem/302'], '{"sample":1}', version: $version);
+expect($db->fetchOne("SELECT account_version FROM xmu_qoj_job WHERE userid=3 AND source='problem/302'") === null,
+    '本地文件应优先使用上传内容');
 
 // 赛中限制：存在正在进行的启用比赛时，普通用户不得开启隔离浏览器，评委不受限制
 $now = microtime(true);

@@ -53,7 +53,7 @@ final class XmuQojCommand extends Command
                 $busy = $this->db->fetchOne('SELECT EXISTS(SELECT 1 FROM contest WHERE enabled=1
                     AND starttime<=UNIX_TIMESTAMP() AND endtime>UNIX_TIMESTAMP())');
                 if (time() >= $nextBeat) {
-                    $this->heartbeat($busy ? '比赛期间暂停领取新任务' : '造题服务在线');
+                    $this->heartbeat($busy ? XmuQojJobs::PAUSED_STATUS : '造题服务在线');
                     $nextBeat = time() + 9;
                 }
                 $job = $busy ? false : $this->nextJob($lastUid);

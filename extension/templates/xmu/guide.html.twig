@@ -4,14 +4,14 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <meta name="description" content="XMU Judge 命令行提交（submit）一行安装命令。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=7">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=8">
 {% endblock %}
 {% block content %}
 <main class="ui main container xmu-guide">
   <div class="padding">
     <header class="guide-head">
       <h1 class="guide-title">命令行提交</h1>
-      <p class="guide-subtitle">使用 submit 在终端直接提交代码</p>
+      <p class="guide-subtitle">在 Windows PowerShell 或 macOS、Linux 终端中运行安装命令。</p>
     </header>
 
     <section class="guide-box" aria-label="安装命令">
@@ -35,6 +35,32 @@
         </div>
       </div>
     </section>
+
+    <section class="guide-usage" aria-labelledby="guide-usage-title">
+      <h2 id="guide-usage-title">提交代码</h2>
+      <p>在代码目录下运行命令，首次提交时按提示登录。同一时间只能参加一场正式赛或 VP，工具会自动识别当前场次，无需填写比赛编号。</p>
+      <dl class="guide-box">
+        {% for label, command in {
+          '正式赛或 VP 的 B 题': 'submit -p B main.cpp',
+          '按文件名提交 B 题': 'submit b.cpp',
+          '指定 GNU C++23': 'submit -p B main.cpp -l cpp23',
+          '题库第 13 题': 'submit --practice -p 13 main.cpp',
+          '按文件名提交第 13 题': 'submit 13.cpp',
+          '离开机房前退出登录': 'submit logout'
+        } %}
+          <div class="guide-example">
+            <dt>{{ label }}</dt>
+            <dd>
+              <code>{{ command }}</code>
+              <button type="button" class="guide-copy" data-guide-copy aria-label="复制命令 {{ command }}">
+                <i class="copy outline icon" aria-hidden="true"></i>
+                <span aria-live="polite">复制</span>
+              </button>
+            </dd>
+          </div>
+        {% endfor %}
+      </dl>
+    </section>
   </div>
 </main>
 <script>
@@ -45,20 +71,14 @@
 
   const tabs = Array.from(tablist.querySelectorAll('[role="tab"][data-guide-os]'));
   const panels = Array.from(box.querySelectorAll('[role="tabpanel"][data-guide-os-panel]'));
-  const copyBtn = box.querySelector('button[data-guide-copy]');
-  const copyIcon = copyBtn?.querySelector('i.icon');
-  const copyLabel = copyBtn?.querySelector('span');
-  const defaultLabel = copyLabel?.textContent || '复制';
+  const installCopy = box.querySelector('button[data-guide-copy]');
   let currentOs = 'win';
-  let copyTimer = null;
 
-  const resetCopy = () => {
-    clearTimeout(copyTimer);
-    copyTimer = null;
-    if (!copyBtn || !copyLabel) return;
-    copyBtn.classList.remove('is-copied');
-    if (copyIcon) copyIcon.className = 'copy outline icon';
-    copyLabel.textContent = defaultLabel;
+  const resetCopy = button => {
+    clearTimeout(button._copyTimer);
+    button.classList.remove('is-copied');
+    button.querySelector('i.icon').className = 'copy outline icon';
+    button.querySelector('span').textContent = '复制';
   };
 
   const select = (os, moveFocus = false) => {
@@ -72,7 +92,7 @@
     for (const panel of panels) {
       panel.hidden = panel.dataset.guideOsPanel !== os;
     }
-    resetCopy();
+    resetCopy(installCopy);
   };
 
   tablist.addEventListener('click', event => {
@@ -99,11 +119,14 @@
     select('unix');
   }
 
-  copyBtn?.addEventListener('click', async () => {
-    const panel = panels.find(p => p.dataset.guideOsPanel === currentOs) || panels[0];
+  document.querySelector('.xmu-guide').addEventListener('click', async event => {
+    const button = event.target.closest('button[data-guide-copy]');
+    if (!button) return;
+    const panel = button === installCopy
+      ? panels.find(p => p.dataset.guideOsPanel === currentOs) : button.parentElement;
     const target = panel?.querySelector('code');
     const text = target?.textContent?.trim();
-    if (!target || !copyLabel || !text) return;
+    if (!text) return;
     let copied = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -113,11 +136,12 @@
       try { copied = document.execCommand('copy'); } catch {}
       if (copied) window.getSelection()?.removeAllRanges();
     }
-    clearTimeout(copyTimer);
-    copyBtn.classList.toggle('is-copied', copied);
-    if (copyIcon) copyIcon.className = copied ? 'check icon' : 'copy outline icon';
-    copyLabel.textContent = copied ? '已复制' : '已选中，请复制';
-    copyTimer = window.setTimeout(resetCopy, 1800);
+    if (panel.hidden) return;
+    clearTimeout(button._copyTimer);
+    button.classList.toggle('is-copied', copied);
+    button.querySelector('i.icon').className = copied ? 'check icon' : 'copy outline icon';
+    button.querySelector('span').textContent = copied ? '已复制' : '已选中，请复制';
+    button._copyTimer = window.setTimeout(() => resetCopy(button), 1800);
   });
 })();
 </script>

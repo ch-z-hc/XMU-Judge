@@ -109,7 +109,8 @@
 .xmu-guide .guide-panel[hidden] {
     display: none;
 }
-.xmu-guide .guide-panel code {
+.xmu-guide .guide-panel code { white-space: nowrap; }
+.xmu-guide code {
     display: block;
     padding: 0;
     background: transparent;
@@ -117,7 +118,33 @@
     font: 400 .95rem/1.6 var(--xmu-font);
     color: #1d3550;
     user-select: all;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+}
+.xmu-guide .guide-usage { margin-top: 1.75rem; }
+.xmu-guide .guide-usage h2 {
+    margin: 0 0 .45rem;
+    color: #1d3550;
+    font-size: 1.1rem;
+}
+.xmu-guide .guide-usage p { margin: 0 0 1rem; line-height: 1.75; }
+.xmu-guide .guide-example {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: center;
+    padding: .5rem .45rem .5rem 1.15rem;
+}
+.xmu-guide .guide-example + .guide-example { border-top: 1px solid #e4ebf2; }
+.xmu-guide .guide-example dt { font-size: .92rem; font-weight: 500; }
+.xmu-guide .guide-example dd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .35rem;
+    margin: 0;
+}
+@media (max-width: 639.98px) {
+    .xmu-guide .guide-example { grid-template-columns: minmax(0,1fr); padding-left: .9rem; }
+    .xmu-guide .guide-example dt { color: #5c7084; }
 }
 
 @media (max-width: 479.98px) {
@@ -125,6 +152,10 @@
     .xmu-guide .guide-tabs > button { padding-inline: .7rem; font-size: .88rem; }
     .xmu-guide .guide-copy { padding-inline: .5rem; font-size: .85rem; }
     .xmu-guide .guide-box-body { padding: .85rem .9rem; }
+}
+@media (max-width: 379.98px) {
+    .xmu-guide .guide-tabs > button { padding-inline: .4rem; }
+    .xmu-guide .guide-copy i.icon { display: none; }
 }
 @media (pointer: coarse) {
     .xmu-guide .guide-tabs > button,

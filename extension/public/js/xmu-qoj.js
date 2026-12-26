@@ -13,8 +13,9 @@
         fileToggle.textContent = supplied ? '移除文件' : offline.hidden ? '上传文件' : '收起';
         if (account) {
             account.hidden = supplied;
-            const version = account.querySelector('[data-account-version]');
-            if (version) version.disabled = supplied;
+            for (const choice of account.querySelectorAll('input[name=account_version]')) {
+                choice.disabled = supplied;
+            }
         }
     }
     function toggleFile(open) {
@@ -26,6 +27,13 @@
     }
     fileToggle.addEventListener('click', () => toggleFile(offline.hidden));
     file.addEventListener('change', updateMode);
+    // 同一绑定短暂过期后再恢复时，保留本次填写的选择。
+    let anonymous = !!document.querySelector('#qoj-account input[value=""]:checked');
+    document.addEventListener('change', event => {
+        if (event.target.matches('#qoj-account input[name=account_version]')) {
+            anonymous = event.target.value === '';
+        }
+    });
     function updateAccount(fragment, force) {
         const current = document.getElementById('qoj-account');
         const template = fragment.querySelector('#qoj-account-update');
@@ -40,9 +48,13 @@
         }
         if (force || current.dataset.state !== next.dataset.state || current.dataset.checked !== next.dataset.checked) {
             const focused = current.contains(document.activeElement);
+            if (current.dataset.version !== next.dataset.version) anonymous = false;
+            const choice = next.querySelector(anonymous ? 'input[value=""]' : 'input:not([value=""])');
+            if (choice) choice.checked = true;
+            const focusTarget = document.activeElement?.matches('input:checked') ? choice : null;
             current.replaceWith(next);
             updateMode();
-            if (focused) next.querySelector('[data-window-start], [data-window-unlink]')?.focus({preventScroll: true});
+            if (focused) (focusTarget || next.querySelector('[data-window-start], [data-window-unlink]'))?.focus({preventScroll: true});
         }
         return {ok: true, active};
     }
@@ -81,11 +93,12 @@
                 (focused.hasAttribute('data-supply') ? '[data-supply]' : focused.tagName) : null;
             if (tbody && incoming && tbody.rows.length === incoming.rows.length &&
                 Array.from(tbody.rows).every((item, i) => item.id === incoming.rows[i].id)) {
-                const oldOffline = box.querySelector('.qoj-worker-offline');
-                const newOffline = fragment.content.querySelector('.qoj-worker-offline');
-                if (oldOffline && newOffline) oldOffline.replaceWith(newOffline);
-                else if (oldOffline) oldOffline.remove();
-                else if (newOffline) box.prepend(newOffline);
+                const status = box.querySelector('.qoj-worker-status');
+                const incomingStatus = fragment.content.querySelector('.qoj-worker-status');
+                if (status?.dataset.worker !== incomingStatus?.dataset.worker) {
+                    status?.remove();
+                    if (incomingStatus) box.prepend(incomingStatus);
+                }
                 const oldHead = box.querySelector('.qoj-progress-head');
                 const newHead = fragment.content.querySelector('.qoj-progress-head');
                 if (oldHead && newHead) oldHead.replaceWith(newHead);
