@@ -25,6 +25,8 @@ FILES = (
     'scripts/email.sql', 'scripts/configure-mail.py', 'tests/email_accounts.py',
     'scripts/rating.sql', 'scripts/flags.sql', 'scripts/display.sql',
     'scripts/feedback.sql', 'tests/feedback.py',
+    'scripts/contest_registration.sql', 'tests/contest_registration.php', 'tests/schedule_concurrency.php',
+    'tests/problem_preservation.php', 'tests/submission_access.php', 'tests/virtual_ui.py',
     'scripts/members.sql', 'scripts/awards.sql', 'scripts/practice.sql', 'scripts/virtual_participation.sql', 'tests/virtual_participation.php', 'scripts/authors.sql', 'scripts/divisions.sql',
     'tests/rating.php', 'tests/awards.php', 'tests/images.php', 'tests/preview.py', 'tests/preflight.php', 'tests/problems.py', 'tests/jury.py',
     'tests/registration.py',

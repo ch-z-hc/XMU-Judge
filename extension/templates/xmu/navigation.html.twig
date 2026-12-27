@@ -25,7 +25,8 @@
 {% set loginParams = route == 'xmu_problemset_show' ? {problem: app.request.attributes.get('pid')} : {contests:1} %}
 {% if inContest %}
     {% set cid = activeContest.cid %}
-    {% set matching = member and (activeContest.teamCategories|first).externalid|default('') == member.category.externalid %}
+    {% set teamActions = member and not registeredLiveCid|default(false)
+        and (activeContest.teamCategories|first).externalid|default('') == member.category.externalid %}
     {% set loginParams = training ? {resume:cid,section:section} : {live:cid,section:section} %}
     {% set viewRoute = virtual ? 'xmu_virtual_view' : 'xmu_after_view' %}
     {% set submitRoute = virtual ? 'xmu_virtual_submit' : 'xmu_after_form' %}
@@ -62,7 +63,7 @@
     {% endif %}>
 <nav aria-label="Contest navigation" class="navbar navbar-expand-{{ expand }} {{ teamView ? 'navbar-dark bg-dark' : 'navbar-light bg-light' }} fixed-top">
   <div class="container-fluid">
-    <a class="navbar-brand hidden-sm-down" href="{{ member and (matching or virtual) ? recordsUrl : boardUrl }}">
+    <a class="navbar-brand hidden-sm-down" href="{{ member and (teamActions or virtual) ? recordsUrl : boardUrl }}">
         {% include 'xmu/partials/xmu_brand.html.twig' %}
     </a>
     <button class="navbar-toggler order-1" type="button" data-bs-toggle="collapse" data-bs-target="#menuDefault"
@@ -73,7 +74,7 @@
     <div class="collapse navbar-collapse order-last order-{{ expand }}-0" id="menuDefault"{% if teamView and not virtual %} data-update-url="{{ path('team_ajax_updates') }}"{% endif %}>
         <ul class="navbar-nav me-auto">
             {% if teamView %}
-                {% if not member or matching or virtual %}
+                {% if not member or teamActions or virtual %}
                     <li class="nav-item">
                         <a class="nav-link{{ not submitting and section == 'records' ? ' active' }}"
                            href="{{ member ? recordsUrl : path('login', loginParams|merge({section:'records'})) }}">
@@ -133,7 +134,7 @@
                         <a class="nav-link disabled" aria-disabled="true"><i class="fas fa-book-open" aria-hidden="true"></i> Problemset</a>
                     {% endif %}
                 </li>
-                {% if member and matching %}
+                {% if teamActions %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ recordsUrl }}"><i class="fas fa-arrow-right" aria-hidden="true"></i> Team</a>
                     </li>
@@ -164,7 +165,7 @@
             {% endif %}
 
             <div class="ml-auto me-3">
-                {% if (official and jury) or (matching and identity and identity.canSubmit and activeContest.allowSubmit and (training or not finished)) %}
+                {% if (official and jury) or (teamActions and identity and identity.canSubmit and activeContest.allowSubmit and (training or not finished)) %}
                     {% if submitting %}
                         <a class="nav-link" href="#submit_problem_problem">
                             <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Submit</span>
@@ -179,7 +180,7 @@
                             <span class="btn btn-success btn-sm disabled"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Submit</span>
                         </a>
                     {% endif %}
-                {% elseif matching and identity and identity.needsProfile %}
+                {% elseif teamActions and identity and identity.needsProfile %}
                     <a class="nav-link" href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">
                         <span class="btn btn-warning btn-sm">完善资料</span>
                     </a>

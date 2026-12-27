@@ -66,6 +66,14 @@ def check_virtual(page, root):
     assert entry.count() == 1
     contest = entry.get_attribute('href')
     assert contest.startswith('/team/virtual/') and contest.rsplit('/', 1)[1].isdigit()
+    # 比赛名和右侧入口应回到同一场，不能把选手带到普通补题。
+    title = page.locator('[data-xmu-contest-row]').filter(has=entry).locator('td:nth-child(2) a')
+    assert title.get_attribute('href') == contest
+    title.press('Enter')
+    page.wait_for_url(root + contest)
+    assert page.locator('#menuDefault a[data-ajax-modal]').get_attribute('href') == contest + '/submit'
+    page.get_by_role('link', name='Back', exact=True).click()
+    page.wait_for_url(root + '/contests')
     entry.press('Enter')
     page.wait_for_url(root + contest)
     menu = page.locator('#menuDefault')

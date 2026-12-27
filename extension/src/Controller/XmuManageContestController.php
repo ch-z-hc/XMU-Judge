@@ -2,7 +2,7 @@
 
 namespace App\Controller;
 
-use App\Entity\{Contest, ContestProblem, Problem, ProblemStatementContent, User};
+use App\Entity\{Contest, ContestProblem, Problem, User};
 use App\Form\Type\{ContestType, ProblemUploadType};
 use App\Service\{XmuContestCheck, XmuPractice, XmuProblemArchive};
 use DateTimeImmutable;
@@ -66,32 +66,21 @@ final class XmuManageContestController extends AbstractController
     /** @return array{Contest, bool} */
     private function owned(Request $request, int $id, bool $editing = false): array
     {
-        $isAdmin = $this->isAdmin();
-        if ($isAdmin) {
-            $row = $this->em->getConnection()->fetchAssociative(
-                'SELECT c.enabled, a.published_at FROM contest c LEFT JOIN xmu_contest_author a ON a.cid = c.cid
-                  WHERE c.cid = ?' . ($editing && $request->isMethod('POST') ? ' FOR UPDATE' : ''),
-                [$id]
-            );
-        } else {
-            $row = $this->em->getConnection()->fetchAssociative(
-                'SELECT c.enabled, a.published_at FROM xmu_contest_author a JOIN contest c ON c.cid = a.cid
-                  WHERE a.userid = ? AND a.cid = ?' . ($editing && $request->isMethod('POST') ? ' FOR UPDATE' : ''),
-                [$this->author($request), $id]
-            );
-        }
-        if (!$row) {
+        $this->author($request);
+        $row = $this->em->getConnection()->fetchOne(
+            'SELECT (' . XmuContestCheck::EDITABLE_DRAFT . ')
+               FROM contest c LEFT JOIN xmu_contest_author a ON a.cid = c.cid
+              WHERE c.cid = ?' . ($editing && $request->isMethod('POST') ? ' FOR UPDATE' : ''),
+            [$id]
+        );
+        if ($row === false) {
             throw $this->createNotFoundException();
         }
-        $contest = $this->em->find(Contest::class, $id);
-        $editable = $isAdmin
-            ? !$row['enabled']
-            : (!$row['enabled'] && !$row['published_at'] && !$contest->isLocked()
-                && $contest->getSubmissions()->isEmpty() && $contest->getTeams()->isEmpty()
-                && !$this->em->getConnection()->fetchOne('SELECT 1 FROM xmu_rated_contest WHERE cid = ?', [$id]));
+        $editable = (bool)$row;
         if ($editing && !$editable) {
-            throw new ConflictHttpException('这场比赛已发布或由管理员接管。');
+            throw new ConflictHttpException('仅可编辑未发布、未锁定且没有参赛记录的草稿比赛。');
         }
+        $contest = $this->em->find(Contest::class, $id);
         return [$contest, $editable];
     }
 
@@ -273,7 +262,7 @@ final class XmuManageContestController extends AbstractController
                 ? $this->redirectToRoute('xmu_after_view', ['cid' => $id])
                 : $this->redirectToRoute('team_problems', ['cid' => $id]);
         }
-        return $this->redirectToRoute('xmu_contests');
+        return $this->redirectToRoute('jury_contest', ['contestId' => $id]);
     }
 
     #[Route('/{id<\d+>}/problems/attach', name: 'problem_attach', methods: ['POST'])]
@@ -636,21 +625,11 @@ final class XmuManageContestController extends AbstractController
 
                     // 可选更新题面：在线编辑文本/Markdown 题面
                     if ($request->request->getBoolean('update_statement')) {
-                        $text = trim((string)$request->request->get('statement_text', ''));
-                        if ($text === '' || !mb_check_encoding($text, 'UTF-8') || strlen($text) > 2 * 1024 * 1024) {
-                            throw new DomainException('题面内容不能为空且须为有效的 UTF-8 文本。');
-                        }
-                        $fmt = (string)$request->request->get('statement_format', 'markdown');
-                        $content = $problem->getProblemStatementContent() ?? (new ProblemStatementContent())->setProblem($problem);
-                        if ($fmt === 'txt') {
-                            $content->setContent($text);
-                            $problem->setProblemstatementType('txt');
-                        } else {
-                            $content->setContent(XmuProblemArchive::renderMarkdownHtml($text));
-                            $problem->setProblemstatementType('html');
-                        }
-                        $problem->setProblemStatementContent($content);
-                        $this->em->persist($content);
+                        $text = (string)$request->request->get('statement_text', '');
+                        $plainText = $request->request->get('statement_format') === 'txt';
+                        $original = $plainText && $problem->getProblemstatementType() === 'txt'
+                            ? $problem->getProblemstatement() : null;
+                        XmuProblemArchive::updateStatement($problem, $text, $plainText, $original);
                     }
 
                     $this->em->flush();

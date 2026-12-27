@@ -44,7 +44,7 @@
         {% if canSubmit %}
           <a class="ui small primary button" href="#submit_code"><i class="send icon" aria-hidden="true"></i>提交</a>
         {% elseif needsProfile and not liveContestLocked|default(false) and meta.sourceContest %}
-          <a class="ui small primary button" href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">完善资料后提交</a>
+          <a class="ui small primary button" href="{{ path('xmu_profile') }}" data-ajax-modal data-xmu-complete-profile aria-haspopup="dialog">完善资料后提交</a>
         {% elseif not loggedIn and meta.sourceContest %}
           <a class="ui small primary button" href="{{ path('login', {problem: problem.probid}) }}">登录后提交</a>
         {% endif %}

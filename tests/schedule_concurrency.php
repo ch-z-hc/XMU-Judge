@@ -28,7 +28,7 @@ check($db->fetchNumeric('SELECT @@datadir, @@socket, DATABASE()') === ["$root/db
 $tables = $db->fetchFirstColumn("SELECT table_name FROM information_schema.tables
     WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'");
 check(!array_diff(['team_category', 'team', 'user', 'contest', 'contestteamcategory', 'xmu_roster',
-    'xmu_person', 'xmu_history_player',
+    'xmu_person', 'xmu_history_player', 'contestproblem', 'problem', 'language', 'contestlanguage', 'problemlanguage',
     'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'submission', 'xmu_upsolve'], $tables),
     '缺少本站测试表。');
 foreach ($tables as $table) {
@@ -85,6 +85,8 @@ try {
     check($id > 0, '第二个连接未就绪。');
     $now = time();
     $db->transactional(static function (Connection $db) use ($now): void {
+        $db->insert('language', ['langid' => 'cpp', 'name' => 'C++', 'extensions' => '["cpp"]']);
+        $db->insert('problem', ['probid' => 1, 'name' => 'Problem A', 'types' => 1, 'timelimit' => 1]);
         foreach ([1 => 'xmu-solo', 2 => 'xmu-team'] as $i => $group) {
             $db->insert('team_category', ['categoryid' => $i, 'name' => $group, 'externalid' => $group]);
             $db->insert('team', ['teamid' => $i, 'name' => $group, 'categoryid' => $i, 'enabled' => 1]);
@@ -94,6 +96,7 @@ try {
                 'activatetime_string' => '-0:13:20', 'starttime_string' => date(DATE_ATOM, $now - 7200),
                 'endtime_string' => '+1:00:00', 'enabled' => 1, 'public' => 1, 'starttime_enabled' => 1]);
             $db->insert('contestteamcategory', ['cid' => $i, 'categoryid' => $i]);
+            $db->insert('contestproblem', ['cid' => $i, 'probid' => 1, 'shortname' => 'A', 'lazy_eval_results' => 0]);
         }
         $db->insert('xmu_roster', ['teamid' => 2, 'seat' => 1, 'userid' => 1]);
     });
@@ -124,9 +127,12 @@ try {
     if ($seeded) {
         foreach ([1, 2] as $i) {
             foreach (['xmu_virtual_participation' => 'cid', 'xmu_roster' => 'teamid', 'contestteamcategory' => 'cid',
-                'contest' => 'cid', 'user' => 'userid', 'team' => 'teamid', 'team_category' => 'categoryid'] as $table => $key) {
+                'contestproblem' => 'cid', 'contest' => 'cid', 'user' => 'userid', 'team' => 'teamid',
+                'team_category' => 'categoryid'] as $table => $key) {
                 $db->delete($table, [$key => $i]);
             }
         }
+        $db->delete('problem', ['probid' => 1]);
+        $db->delete('language', ['langid' => 'cpp']);
     }
 }

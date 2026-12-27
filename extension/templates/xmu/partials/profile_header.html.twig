@@ -2,7 +2,8 @@
 {% set editable = canEditImage|default(false) %}
 {% set custom = images[team.teamid] is defined %}
 <form class="xmu-profile-header" method="post" action="{{ path('xmu_profile') }}" enctype="multipart/form-data"
-      data-xmu-image data-max-bytes="{{ maxImageBytes }}">
+      data-xmu-image data-max-bytes="{{ maxImageBytes }}" data-owner="{{ path('public_team', {teamId: team.teamid}) }}"
+      data-default-image="{{ asset('images/xmu-avatar.svg') }}">
     <div class="xmu-profile-editor">
         <div class="xmu-profile-identity">
             {% if editable %}
@@ -17,13 +18,11 @@
                 {% include 'xmu/partials/profile_account.html.twig' with {xmuImages: images, hideAvatar: editable} %}
             </{{ heading }}>
         </div>
-        {% if editable and custom %}
+        {% if editable %}
             <div id="xmu-photo-actions" class="xmu-photo-actions" hidden>
                 <button type="button" data-pick-image>更换图片</button>
                 <button type="submit" name="remove" value="1" aria-label="恢复默认榜单图片">恢复默认</button>
             </div>
-        {% endif %}
-        {% if editable %}
             <input type="hidden" name="_token" value="{{ csrf_token('xmu_image_' ~ team.teamid) }}">
             <label class="xmu-profile-file">
                 <noscript>更换榜单图片</noscript>
@@ -41,5 +40,8 @@
         <a class="xmu-profile-email" href="{{ path('xmu_change_email') }}" target="_blank" rel="noopener"
            title="在新标签页修改邮箱">修改邮箱</a>
     {% endif %}
-    {% if editable %}<div class="text-danger small" role="alert"></div>{% endif %}
+    {% if editable %}
+        <div class="text-danger small" role="alert"></div>
+        <div class="w-100 {{ profileModal|default(false) ? 'text-success small' : 'ui positive message' }}" role="status" data-profile-status hidden></div>
+    {% endif %}
 </form>

@@ -32,7 +32,8 @@ function expect(bool $condition, string $message): void
     }
 }
 
-foreach (['contestproblem', 'problem', 'problem_statement_content', 'language', 'executable',
+foreach (['contest', 'contestteam', 'xmu_contest_author', 'xmu_contest_registration',
+          'xmu_virtual_participation', 'xmu_history_player', 'contestproblem', 'problem', 'problem_statement_content', 'language', 'executable',
           'contestlanguage', 'problemlanguage', 'testcase', 'testcase_content', 'submission',
           'judging', 'judging_run', 'judgetask', 'judgehost', 'version', 'xmu_rated_contest'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
@@ -50,6 +51,22 @@ $db->executeStatement("INSERT INTO executable (execid, type, immutable_execid) V
 $db->executeStatement("INSERT INTO testcase (testcaseid, probid, ranknumber, sample, md5sum_input, md5sum_output)
                        VALUES (1, 1, 1, 1, MD5('1'), MD5('1')), (2, 1, 2, 0, MD5('2'), MD5('2'))");
 $db->executeStatement("INSERT INTO testcase_content (testcaseid, input, output) VALUES (1, '1', '1'), (2, '2', '2')");
+$db->executeStatement("INSERT INTO contest (cid, name, shortname, activatetime, starttime, endtime, activatetime_string,
+    starttime_string, endtime_string, enabled) VALUES (1, '草稿', 'draft', 1, 2, 3, '-1:00:00', '2026-01-01', '+5:00:00', 0)");
+$editable = fn() => (bool)$db->fetchOne('SELECT (' . XmuContestCheck::EDITABLE_DRAFT . ')
+    FROM contest c LEFT JOIN xmu_contest_author a ON a.cid = c.cid WHERE c.cid = 1');
+expect(!$editable(), '仅停用原生比赛不能将其变成可删除的草稿');
+$db->insert('xmu_contest_author', ['cid' => 1, 'userid' => 1]);
+expect($editable(), '新建草稿应可编辑');
+foreach (['c.enabled = 1', 'c.is_locked = 1', 'c.finalizetime = 123', 'a.published_at = NOW()'] as $set) {
+    $db->executeStatement("UPDATE contest c JOIN xmu_contest_author a USING (cid) SET $set WHERE c.cid = 1");
+    expect(!$editable(), '已启用、已锁定、已结束或已发布的比赛不可作为草稿删除');
+    $db->executeStatement('UPDATE contest c JOIN xmu_contest_author a USING (cid) SET c.enabled = 0, c.is_locked = 0,
+        c.finalizetime = NULL, a.published_at = NULL WHERE c.cid = 1');
+}
+$db->insert('xmu_contest_registration', ['cid' => 1, 'teamid' => 1]);
+expect(!$editable(), '已有报名记录的比赛不可作为草稿删除');
+$db->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 1');
 $draft = $check();
 expect(!$draft['errors'] && $draft['token'] && $draft['notice'], '离线、未试判时须提醒作者');
 $db->executeStatement('INSERT INTO xmu_rated_contest VALUES (1, UNIX_TIMESTAMP())');
@@ -106,6 +123,10 @@ foreach (['correct', 'wrong-answer', 'timelimit'] as $index => $result) {
     $db->executeStatement("INSERT INTO judging_run (judgingid, judgetaskid, testcaseid, runresult)
                            SELECT jobid, judgetaskid, testcase_id, ? FROM judgetask WHERE jobid = ?", [$result, $id]);
 }
+expect($editable(), '导入题包的试判不应阻止修改草稿');
+$db->executeStatement('UPDATE submission SET expected_results = NULL WHERE submitid = 1');
+expect(!$editable(), '已有正式提交时不可作为草稿删除');
+$db->executeStatement("UPDATE submission SET expected_results = ? WHERE submitid = 1", [json_encode(['CORRECT'])]);
 $ok = $check();
 expect(!$ok['errors'] && !$ok['token'] && !$ok['notice'], '标程、错解、慢解应符合预期 ' . json_encode($ok, JSON_UNESCAPED_UNICODE));
 $db->executeStatement("UPDATE submission SET valid = 0 WHERE submitid = 3");
@@ -123,7 +144,8 @@ $db->executeStatement("UPDATE problem SET timelimit = 1");
 $db->executeStatement("UPDATE judgetask SET testcase_hash = 'old' WHERE testcase_id = 2");
 expect((bool)$check()['errors'], '旧数据的判定不能用于新数据');
 $db->executeStatement("UPDATE judgetask j JOIN testcase t ON t.testcaseid = j.testcase_id SET j.testcase_hash = CONCAT(t.md5sum_input, '_', t.md5sum_output) WHERE j.testcase_id = 2");
-$db->executeStatement("UPDATE problem_statement_content SET content = '给定正整数$n$，要求 1 <= n <= 10^5，子任务 1 占 30% 分数' WHERE probid = 1");
+$db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1",
+    ['给定正整数$n$，要求 1 <= n <= 10^5，子任务 1 占 30% 分数']);
 $badStmt = $check();
 expect($badStmt['errors'] && str_contains($badStmt['errors'][0], '题面规范') && !$badStmt['token'], '不合规范的题面必须拦截发布');
 $db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1", [$goodStmt]);

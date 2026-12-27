@@ -2,7 +2,15 @@
 {% block title %}{{ {upsolve:'题单', board:'榜单', records:'提交记录'}[tab] }}{% endblock %}
 
 {% block content %}
-{% set canSend = teamId and state.canSubmit|default(false) %}
+{% set canSend = teamId and state.canSubmit|default(false) and not registeredLiveCid|default(false) %}
+{% if registeredLiveCid|default(null) %}
+    <div class="container mt-3">
+        <div class="alert alert-info" role="status">
+            已报名的比赛正在进行，暂时不能在这里补题或查看提交记录。
+            <a class="alert-link" href="{{ path('team_index', {cid: registeredLiveCid}) }}">返回当前比赛</a>
+        </div>
+    </div>
+{% endif %}
 {% if tab == 'board' %}
     <div data-ajax-refresh-target class="mt-3">
         {% include 'partials/scoreboard.html.twig' %}

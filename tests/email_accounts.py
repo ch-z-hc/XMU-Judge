@@ -69,12 +69,72 @@ def request_code(page, address):
     assert page.locator('.xmu-code-status').is_visible()
 
 
-def verify_registration(page, folder, address):
+def check_retry(page):
+    button = page.locator('#send-code')
+    assert button.is_disabled() and '秒后重发' in button.inner_text()
+    remaining = int(button.get_attribute('data-retry-after'))
+    assert 0 < remaining <= 60
+    return remaining
+
+
+def verify_registration(page, folder, address, *, retry=False):
     request_code(page, address)
-    page.fill('#mail-code', receive(folder, address, '注册个人账号'))
+    code = receive(folder, address, '注册个人账号')
+    if retry:
+        remaining = check_retry(page)
+        time.sleep(1.1)
+        page.fill('#mail-code', str((int(code) + 1) % 1000000).zfill(6))
+        visit_form(page, '#confirm-code', 422)
+        assert not page.input_value('#mail-code') and check_retry(page) < remaining
+        page.fill('#mail-domain', 'other.invalid')
+        assert page.locator('#send-code').is_enabled()
+        page.fill('#mail-domain', 'EXAMPLE.INVALID')
+        check_retry(page)
+        page.fill('#mail-domain', 'example.invalid')
+    page.fill('#mail-code', code)
     visit_form(page, '#confirm-code')
     assert page.input_value('#reg-email') == address
     assert page.locator('#reg-email').get_attribute('readonly') is not None
+
+
+def check_registration_expiry(page, root, folder, set_offset, *, same_address=True):
+    """在使用模拟时钟的隔离实例中验证过期回退。set_offset 接收相对真实时间的秒数。"""
+    suffix = secrets.token_hex(5)
+    address = 'expiry' + suffix + '@example.invalid'
+    page.goto(root + '/register')
+    verify_registration(page, folder, address)
+    verified = time.monotonic()
+    password = secrets.token_urlsafe(18)
+    draft = {'username': 'expiry' + suffix, 'college': '测试学院', 'grade': '2020'}
+    private = {'password': password, 'confirm_password': password, 'student_number': '00' + suffix, 'full_name': '模拟选手'}
+    for name, value in (draft | private).items():
+        page.fill(f'main [name={name}]', value)
+    page.select_option('[name=gender]', '其他')
+    token = page.locator('main [name=_token]').input_value()
+    try:
+        set_offset(1801)
+        visit_form(page, 'main form button[type=submit]')
+        assert page.url == root + '/register' and '邮箱验证已过期' in page.inner_text('main [role=alert]')
+        assert page.input_value('#mail-address') == address.split('@')[0]
+        assert page.input_value('#mail-domain') == 'example.invalid' and not page.input_value('#mail-code')
+        assert all(value not in page.content() for value in private.values())
+        assert page.request.post(root + '/register/username', form={'username': draft['username'], '_token': token}).status == 403
+        if same_address:
+            # 若只有控制器使用模拟时钟，邮件服务仍会执行真实的 60 秒发码间隔。
+            time.sleep(max(0, 61 - (time.monotonic() - verified)))
+        else:
+            address = 'other' + address
+            page.fill('#mail-address', address)
+        visit_form(page, '#send-code')
+        page.fill('#mail-code', receive(folder, address, '注册个人账号', previous=int(same_address)))
+        visit_form(page, '#confirm-code')
+        assert page.input_value('#reg-email') == address
+        for name, value in draft.items():
+            assert page.input_value(f'main [name={name}]') == (value if same_address else '')
+        for name in [*private, 'gender']:
+            assert not page.input_value(f'main [name={name}]')
+    finally:
+        set_offset(0)
 
 
 def username_check(page, taken, available):
@@ -161,6 +221,13 @@ def check(browser, root, folder, legacy):
     request_code(r, legacy.upper())
     notice = r.locator('.xmu-code-status').text_content()
     code = receive(folder, legacy, '重置密码', previous)
+    choose(r, code, new, other)
+    visit_form(r, '#confirm-code', 422)
+    assert not r.input_value('#new-password') and not r.input_value('#mail-code')
+    check_retry(r)
+    choose(r, str((int(code) + 1) % 1000000).zfill(6), new)
+    visit_form(r, '#confirm-code', 422)
+    check_retry(r)
 
     p = tab()
     p.goto(root + '/')
@@ -178,7 +245,7 @@ def check(browser, root, folder, legacy):
                 'mail_action': action, 'code': '000000',
             })
             assert rejected.status == 422 and '请填写有效的邮箱地址' in rejected.text()
-    verify_registration(p, folder, address)
+    verify_registration(p, folder, address, retry=True)
     username_check(p, 'xmu-solo', name)
     layout(p)
     reveal(p)
@@ -233,11 +300,6 @@ def check(browser, root, folder, legacy):
     reveal(team)
     layout(team)
 
-    choose(r, code, new, other)
-    visit_form(r, '#confirm-code', 422)
-    assert not r.input_value('#new-password') and not r.input_value('#mail-code')
-    choose(r, str((int(code) + 1) % 1000000).zfill(6), new)
-    visit_form(r, '#confirm-code', 422)
     choose(r, code, new)
     visit_form(r, '#confirm-code')
     assert r.url == root + '/login'
@@ -247,6 +309,7 @@ def check(browser, root, folder, legacy):
     replay.fill('#mail-address', legacy)
     choose(replay, code, other)
     visit_form(replay, '#confirm-code', 422)
+    assert replay.locator('#send-code').is_enabled()
     missing = 'none' + suffix + '@example.invalid'
     request_code(replay, missing)
     assert replay.locator('.xmu-code-status').text_content() == notice

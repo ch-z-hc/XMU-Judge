@@ -132,6 +132,13 @@
 
 .xmu-after-time { display: inline-flex; align-items: baseline; gap: .4rem; font-variant-numeric: tabular-nums; }
 .xmu-after-time small { font-size: .8em; color: #6c757d; }
+/* 等宽字体合成的小型大写过小，语言和判定使用完整的大写字形。 */
+.xmu-submissions td.langid a,
+.xmu-submissions .sol {
+    font-variant-caps: normal;
+    text-transform: uppercase;
+    font-size: .9em;
+}
 .xmu-submissions .xmu-subject { margin-left: .4rem; }
 .problem-list .card { transition: border-color .15s ease, box-shadow .15s ease; }
 .problem-list .card:hover { border-color: #adb5bd; box-shadow: 0 2px 8px rgba(0, 0, 0, .05); }

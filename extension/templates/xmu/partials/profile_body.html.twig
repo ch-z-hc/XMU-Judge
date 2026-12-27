@@ -1,4 +1,4 @@
-{% if state.category == 'xmu-solo' %}
+{% if state.category == 'xmu-solo' and not awardsOnly|default(false) %}
     {% import 'xmu/partials/person_fields.html.twig' as fields %}
     <form id="xmu-person-form" class="ui form" method="post" action="{{ path('xmu_personal') }}" data-xmu-person>
         <div class="xmu-profile-fields">
@@ -27,8 +27,11 @@
         </div>
         <input type="hidden" name="_token" value="{{ csrf_token('xmu_person_' ~ state.userId) }}">
         <div role="alert" class="text-danger small mt-1"></div>
+        <div class="{{ profileModal|default(false) ? 'text-success small mt-1' : 'ui positive message' }}" role="status" data-profile-status hidden></div>
     </form>
-    {% set medals = personal ? xmu_season_awards(team.teamid) : [] %}
+{% endif %}
+{% if state.category == 'xmu-solo' %}
+    {% set medals = personal ? xmu_season_awards(state.teamId) : [] %}
     {% if medals|default([]) %}
         {% include 'xmu/partials/profile_awards.html.twig' with {medals: medals} only %}
     {% endif %}

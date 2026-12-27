@@ -221,7 +221,7 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
     .xmu-seasons .season-badge { min-width: 0; gap: .18em; }
     .xmu-seasons thead th:nth-child(4) { min-width: 7ch; }
     .xmu-seasons .season-team {
-        --team-width: clamp(5rem, 100cqi - 18rem, 8.5rem);
+        --team-width: clamp(4.25rem, 100cqi - 18rem, 8.5rem);
         width: var(--team-width);
         min-width: var(--team-width);
     }

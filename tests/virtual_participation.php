@@ -36,7 +36,7 @@ $conn = DriverManager::getConnection($params);
 // 临时表隔离，断开连接自动销毁，不触碰线上正式数据。
 foreach ([
     'team_category', 'team', 'team_affiliation', 'contest', 'removed_interval', 'problem', 'contestproblem',
-    'contestteam', 'contestteamcategory', 'rankcache', 'scorecache',
+    'contestteam', 'contestteamcategory', 'contestlanguage', 'problemlanguage', 'rankcache', 'scorecache',
     'submission', 'judging', 'language', 'clarification', 'xmu_upsolve', 'xmu_contest_registration',
     'xmu_virtual_participation', 'xmu_virtual_submission',
     'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person', 'user', 'xmu_roster',
@@ -85,6 +85,7 @@ $conn->insert('contest', [
 ]);
 
 $conn->insert('contestteamcategory', ['cid' => 50, 'categoryid' => 6]);
+$conn->insert('language', ['langid' => 'cpp', 'name' => 'C++', 'extensions' => '["cpp"]']);
 foreach ([501 => 'A', 502 => 'B'] as $id => $letter) {
     $conn->insert('problem', ['probid' => $id, 'name' => "Problem $letter", 'types' => 1]);
     $conn->insert('contestproblem', [
@@ -146,12 +147,52 @@ $tOfficial = $makeTeam(101, 'OfficialOne', $catSolo);
 $another = new EntityManager($conn, $realEm->getConfiguration());
 $tFresh = $makeTeam(106, 'FreshSolo', $another->find(TeamCategory::class, 6));
 $tWrongGroup = $makeTeam(107, 'TeamAccount', $catTeam);
+$uFresh = $makeUser(206, $tFresh);
 
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) === null, '未报名且无正式赛进行时应允许虚拟参赛');
 $officialError = $virtual->eligibilityError($contest, $tOfficial, $now);
 assertOk($virtual->officialContestIds(101, [50]) === [50 => true] && str_contains((string)$officialError, '已报名'),
     '已报名正式赛的账号即使没有提交也不能再虚拟参赛');
 assertOk(str_contains((string)$virtual->eligibilityError($contest, $tWrongGroup, $now), '个人赛'), '组别不符的账号不能虚拟参赛');
+
+// 选手打开确认框后，评委可能暂停提交。即使原实体未刷新，创建事务也不能开启空场。
+$checkClosed = static function (string $case) use ($practice, $virtual, $contest, $tFresh, $uFresh, $now): void {
+    assertOk($practice->available($contest) && !$practice->submittableProblems([50]), "$case 时保留题面但没有开赛入口");
+    $error = $virtual->eligibilityError($contest, $tFresh, $now);
+    assertOk(str_contains((string)$error, '暂无可提交'), "$case 时应说明无法提交");
+    try {
+        $virtual->create($contest, $uFresh, null, $now);
+        assertOk(false, "$case 时不能开赛");
+    } catch (DomainException $e) {
+        assertOk($e->getMessage() === $error && !$virtual->find(50, 106, $now), "$case 时不能占用赛程");
+    }
+};
+foreach ([
+    ['contest', 'allow_submit', '比赛暂停提交'],
+    ['contestproblem', 'allow_submit', '全部题目关闭提交'],
+    ['contestproblem', 'allow_judge', '全部题目暂停评测'],
+    ['language', 'allow_submit', '语言关闭提交'],
+    ['language', 'allow_judge', '语言暂停评测'],
+] as [$table, $field, $reason]) {
+    $conn->executeStatement("UPDATE $table SET $field = 0");
+    $checkClosed($reason);
+    $conn->executeStatement("UPDATE $table SET $field = 1");
+}
+$conn->insert('language', ['langid' => 'disabled', 'name' => 'Disabled', 'allow_judge' => 0, 'extensions' => '["txt"]']);
+$conn->insert('contestlanguage', ['cid' => 50, 'langid' => 'disabled']);
+$checkClosed('比赛指定的语言均不可用');
+$conn->insert('problemlanguage', ['probid' => 501, 'langid' => 'cpp']);
+assertOk($practice->submittableProblems([50]) === [50 => [501 => true]]
+    && !$practice->submittableProblems([50], 502)
+    && $virtual->eligibilityError($contest, $tFresh, $now) === null,
+    '题目指定的可用语言优先于比赛设置，只要一题可提交即可开赛');
+$conn->delete('contestlanguage', ['cid' => 50]);
+$conn->update('problemlanguage', ['langid' => 'disabled'], ['probid' => 501]);
+$conn->update('contestproblem', ['allow_judge' => 0], ['probid' => 502]);
+$checkClosed('题目指定的语言不可用且另一题停止评测');
+$conn->delete('problemlanguage', ['probid' => 501]);
+$conn->delete('language', ['langid' => 'disabled']);
+$conn->update('contestproblem', ['allow_judge' => 1], ['probid' => 502]);
 
 // 存在正在进行的正式比赛时禁止发起虚拟参赛
 $conn->insert('contest', [
@@ -164,7 +205,6 @@ assertOk(str_contains((string)$virtual->eligibilityError($contest, $tFresh, $now
 $conn->executeStatement('DELETE FROM contest WHERE cid = 99');
 
 // 预约未来虚拟赛并测试取消功能
-$uFresh = $makeUser(206, $tFresh);
 $vpFutureBooked = $virtual->create($contest, $uFresh, $now + 600, $now);
 assertOk($vpFutureBooked['starttime'] > $now, '应支持预约未来时间开始虚拟参赛');
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) !== null, '重复预约应被拒绝');
@@ -260,7 +300,10 @@ foreach ([51 => $cStart, 52 => $now + 1800] as $cid => $at) {
     ]);
     $conn->insert('contestteamcategory', ['cid' => $cid, 'categoryid' => 7]);
 }
+$conn->insert('contestproblem', ['cid' => 51, 'probid' => 501, 'shortname' => 'A', 'lazy_eval_results' => 0]);
 $teamRace = $em->find(Contest::class, 51);
+assertOk(count($practice->submittableProblems([50, 51, 52], 501)) === 2,
+    '按题号批量检查比赛，空题单不开放虚拟参赛');
 $book = static fn(int $tid, ?float $at = null) =>
     $virtual->create($tid < 123 ? $contest : $teamRace, $actors[$tid], $at, $now);
 $conflict = static function (callable $action): void {
@@ -358,7 +401,6 @@ $addSub(1021, 103, 501, $currAStart + 720, 'correct', 2, 720);
 $addSub(1022, 103, 502, $currAStart + 1080, null, 2, 1080);
 
 // Home 使用正式赛的提交列表，但只能载入本队、本次虚拟参赛的提交和已公开公告。
-$conn->insert('language', ['langid' => 'cpp', 'name' => 'C++', 'extensions' => '["cpp"]']);
 $home = $practice->submissionData($contest, 103, vpid: 2);
 assertOk(array_map(static fn($submission) => $submission->getSubmitid(), $home['submissions']) === [1022, 1021]
     && (int)$home['relativeTimes'][1021] === 720, '虚拟提交应倒序排列且保留相对时间');

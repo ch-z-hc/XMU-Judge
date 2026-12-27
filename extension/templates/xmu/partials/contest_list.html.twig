@@ -54,6 +54,8 @@
     </thead>
     <tbody>
     {% for id, entry in entries %}
+      {% set vpInfo = virtualStates[id]|default(null) %}
+      {% set isOfficialEnded = officialEnded[id] is defined %}
       {% if juryList %}
         {% set c = entry %}
         {% set group = c.division|default('') %}
@@ -62,20 +64,29 @@
       {% elseif entry.draft is defined %}
         {% set c = entry.draft %}
         {% set group = entry.group %}
-        {% set url = path('xmu_manage_edit', {id: c.cid}) %}
-        {% set stage = c.published_at ? 'disabled' : 'draft' %}
+        {% set url = c.is_draft ? path('xmu_manage_edit', {id: c.cid}) : path('jury_contest', {contestId: c.cid}) %}
+        {% set stage = c.is_draft ? 'draft' : 'disabled' %}
       {% else %}
         {% set c = entry.contest %}
         {% set group = entry.group %}
-        {% set url = archive[id] is defined ? path('xmu_after_view', {cid:id}) : path(accountGroup == group ? 'team_problems' : 'public_problems', {cid:id}) %}
         {% set stage = not c.freezeData.started ? 'upcoming' : (c.freezeData.stopped ? 'finished' : 'live') %}
+        {% if entry.frozenBoard|default(false) %}
+          {% set stage = 'frozen' %}
+          {% set url = path('team_scoreboard', {cid:id}) %}
+        {% elseif archive[id] is defined %}
+          {% set resumeVirtual = participant and vpInfo and vpInfo.state == 'live' and not isOfficialEnded %}
+          {% set url = path(resumeVirtual ? 'xmu_virtual_view' : 'xmu_after_view', {cid:id}) %}
+        {% else %}
+          {% set url = path(accountGroup == group ? 'team_problems' : 'public_problems', {cid:id}) %}
+        {% endif %}
       {% endif %}
       {% set contestTitle = include('xmu/partials/contest_name.html.twig', {contest:c, group:group}, with_context = false) %}
       {% set label = xmu_divisions[group]|default(c.open_to_all_teams|default(false) ? '不限' : '其他') %}
       {% set isRegistered = registered is defined and registered[id] is defined %}
       {% set registrationOpen = participant and entry.draft is not defined and stage in ['live', 'upcoming'] %}
       {% set mismatched = registrationOpen and accountGroup != group %}
-      {% set canEnter = juryList or entry.draft is defined or archive[id] is defined or isAdmin|default(false) or (isRegistered and not mismatched) %}
+      {% set canEnter = juryList or entry.draft is defined or archive[id] is defined or isAdmin|default(false)
+          or (isRegistered and ((registrationOpen and not mismatched) or entry.frozenBoard|default(false))) %}
       <tr data-xmu-contest-row data-xmu-division="{{ group }}">
         <td>{{ label }}</td>
         <td>
@@ -101,8 +112,8 @@
               {% endif %}
             </span>
           {% endif %}
+          {% if (juryList or entry.draft is defined) and c.locked %}<span class="ui mini basic label">已锁定</span>{% endif %}
           {% if juryList %}
-            {% if c.locked %}<span class="ui mini basic label">已锁定</span>{% endif %}
             {% if stage in ['live', 'frozen'] %}
               <a class="xjury-row-board" href="{{ path('jury_xmu_contest_scoreboard', {contestId: c.cid}) }}"
                  aria-label="查看 {{ contestTitle }} 榜单">榜单</a>
@@ -113,10 +124,9 @@
           <td>{% if time %}<time datetime="{{ time|printtime('c') }}">{{ time|printtime('Y-m-d H:i:s') }}</time>{% else %}待定{% endif %}</td>
         {% endfor %}
         {% if participant %}
-          {% set vpInfo = virtualStates[id]|default(null) %}
-          {% set isOfficialEnded = officialEnded is defined and officialEnded[id] is defined %}
           {% set canStart = entry.draft is not defined and stage == 'finished' and archive[id] is defined
-              and not hasLiveContest|default(false) and accountGroup == group and not isOfficialEnded and not vpInfo %}
+              and not entry.submissionsClosed|default(false) and not hasLiveContest|default(false)
+              and accountGroup == group and not isOfficialEnded and not vpInfo %}
           {% set conflict = canStart ? virtualConflicts[id]|default(null)
               : (registrationOpen and not isRegistered and accountGroup == group ? registrationConflicts[id]|default(null) : null) %}
           <td class="xmu-contest-action-cell">
@@ -138,7 +148,7 @@
                     ? (accountGroup == group ? '等待虚拟赛' : '查看预约')
                     : (accountGroup == group ? '进入虚拟赛' : '查看虚拟赛') }}</a>
               {% elseif canStart and needsProfile|default(false) %}
-                <a href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">完善资料</a>
+                <a href="{{ path('xmu_profile') }}" data-ajax-modal data-xmu-complete-profile aria-haspopup="dialog">完善资料</a>
               {% elseif canStart %}
                 {% set seconds = max(60, (c.endtime - c.starttime)|round(0, 'ceil')) %}
                 {% set hours = seconds // 3600 %}

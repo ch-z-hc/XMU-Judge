@@ -161,6 +161,9 @@ final class XmuVirtualService
         if ($this->find($cid, $teamId, $now) !== null) {
             return '你已预约或参加过该场比赛的虚拟参赛。';
         }
+        if (!$this->practice->submittableProblems([$cid])) {
+            return '本场暂无可提交的题目，无法开始虚拟参赛。';
+        }
         return null;
     }
 

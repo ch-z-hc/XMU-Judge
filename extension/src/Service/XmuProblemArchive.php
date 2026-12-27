@@ -2,8 +2,9 @@
 
 namespace App\Service;
 
-use App\Entity\{Contest, Problem};
+use App\Entity\{Contest, Problem, ProblemStatementContent, Testcase, TestcaseContent};
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -16,11 +17,33 @@ final class XmuProblemArchive
     public function __construct(
         private readonly ImportProblemService $importer,
         private readonly Connection $db,
+        private readonly EntityManagerInterface $em,
+        private readonly EventLogService $events,
     ) {}
 
     private function testcaseCount(Problem $problem): int
     {
         return (int)$this->db->fetchOne('SELECT COUNT(*) FROM testcase WHERE probid = ? AND deleted = 0', [$problem->getProbid()]);
+    }
+
+    /** 只改标题时保留原文件。表单提交会把 LF 转为 CRLF。 */
+    public static function updateStatement(Problem $problem, string $text, bool $plainText, ?string $original): void
+    {
+        $normalize = static fn(string $value) => str_replace(["\r\n", "\r"], "\n", $value);
+        if ($original !== null && $normalize($text) === $normalize($original)) {
+            return;
+        }
+        if (trim($text) === '' || !mb_check_encoding($text, 'UTF-8') || strlen($text) > 2 * 1024 * 1024) {
+            throw new DomainException('题面内容不能为空，须为有效的 UTF-8 文本且不超过 2 MB。');
+        }
+        // 原生关联启用了 orphanRemoval。对已有正文重新设置关联会删除原记录。
+        $content = $problem->getProblemStatementContent();
+        if ($content === null) {
+            $content = new ProblemStatementContent();
+            $problem->setProblemStatementContent($content);
+        }
+        $content->setContent($plainText ? $text : self::renderMarkdownHtml($text));
+        $problem->setProblemstatementType($plainText ? 'txt' : 'html');
     }
 
     public function nextLabel(Contest $contest): string
@@ -200,44 +223,68 @@ final class XmuProblemArchive
     public function replaceTestdata(Problem $problem, array $inlineCases, ?UploadedFile $testdataZip = null): Problem
     {
         [$samples, $secrets] = $this->collectCases($inlineCases, $testdataZip);
-        $memMb = max(1, (int)round(($problem->getMemlimit() ?? 262144) / 1024));
-        $stmtType = strtolower((string)$problem->getProblemstatementType());
-        $stmtBytes = $problem->getProblemstatement();
-
-        $path = tempnam(sys_get_temp_dir(), 'xmu-tdata-');
-        $clean = new ZipArchive();
-        try {
-            if (!$path || $clean->open($path, ZipArchive::OVERWRITE) !== true) {
-                throw new DomainException('无法创建临时数据包。');
+        // 全题导入会清除附件和评测配置。仅更新测试点，保留已有评测引用的旧数据。
+        $this->db->transactional(function () use ($problem, $samples, $secrets) {
+            $existing = $problem->getTestcases();
+            // 导出包按样例、正式点分别编号。两组数量不变时，按原来的交错顺序逐点替换。
+            $order = array_map(static fn(Testcase $tc) => $tc->getSample(), $existing->toArray());
+            if (count($order) !== count($samples) + count($secrets) || count(array_filter($order)) !== count($samples)) {
+                $order = array_merge(array_fill(0, count($samples), true), array_fill(0, count($secrets), false));
             }
-            $clean->addFromString('domjudge-problem.ini', sprintf("short-name = \"A\"\ntimelimit = %g\n", $problem->getTimelimit()));
-            $clean->addFromString('problem.yaml', Yaml::dump([
-                'name' => $problem->getName(),
-                'limits' => ['memory' => $memMb, 'output' => 8],
-            ]));
-            if ($stmtBytes !== null && $stmtBytes !== '' && in_array($stmtType, ['pdf', 'html', 'txt'], true)) {
-                $clean->addFromString("problem_statement/problem.$stmtType", $stmtBytes);
+            $cases = [];
+            $sampleIndex = $secretIndex = 0;
+            foreach ($order as $sample) {
+                [$input, $output] = $sample ? $samples[$sampleIndex++] : $secrets[$secretIndex++];
+                $cases[] = [$input, $output, $sample];
             }
-            $this->writeCasesToZip($clean, $samples, $secrets);
-
-            if (!$clean->close() || $clean->open($path, ZipArchive::RDONLY) !== true) {
-                throw new DomainException('无法读取整理后的数据包。');
+            // 旧记录的校验值可能还在，但数据缺失或已损坏时必须重新写入。
+            $intact = array_fill_keys($this->db->fetchFirstColumn(
+                'SELECT t.testcaseid FROM testcase t JOIN testcase_content c USING (testcaseid)
+                  WHERE t.probid = ? AND t.deleted = 0
+                    AND t.md5sum_input = MD5(c.input) AND t.md5sum_output = MD5(c.output)',
+                [$problem->getProbid()]
+            ), true);
+            $changed = false;
+            foreach ($existing->toArray() as $case) {
+                $offset = $case->getRank() - 1;
+                if (isset($cases[$offset], $intact[$case->getTestcaseid()])
+                    && $case->getMd5sumInput() === md5($cases[$offset][0])
+                    && $case->getMd5sumOutput() === md5($cases[$offset][1])) {
+                    if ($case->getSample() !== $cases[$offset][2]) {
+                        $case->setSample($cases[$offset][2]);
+                        $changed = true;
+                    }
+                    unset($cases[$offset]);
+                    continue;
+                }
+                $changed = true;
+                $case->setDeleted(true)->setProblem(null);
+                $existing->removeElement($case);
             }
-            $file = ($problem->getExternalid() ?: 'xmu-p' . $problem->getProbid()) . '.zip';
-            $messages = [];
-            $updated = $this->importer->importZippedProblem($clean, $file, $problem, null, $messages);
-            if (!$updated || $messages['danger'] || $this->testcaseCount($updated) === 0) {
+            if (!$changed && !$cases) {
+                return;
+            }
+            // 先释放旧序号，避免同一题的序号冲突。
+            $this->em->flush();
+            foreach ($cases as $offset => [$in, $out, $sample]) {
+                $case = (new Testcase())
+                    ->setProblem($problem)
+                    ->setRank($offset + 1)
+                    ->setOrigInputFilename(sprintf('%04d', $offset + 1))
+                    ->setSample($sample)
+                    ->setMd5sumInput(md5($in))
+                    ->setMd5sumOutput(md5($out))
+                    ->setContent((new TestcaseContent())->setInput($in)->setOutput($out));
+                $problem->addTestcase($case);
+                $this->em->persist($case);
+            }
+            $this->em->flush();
+            if ($this->testcaseCount($problem) !== count($samples) + count($secrets)) {
                 throw new DomainException('更新测试数据失败，请检查数据格式。');
             }
-            return $updated;
-        } finally {
-            if ($clean->filename !== '') {
-                $clean->close();
-            }
-            if ($path && is_file($path)) {
-                unlink($path);
-            }
-        }
+            $this->events->log('problem', $problem->getProbid(), EventLogService::ACTION_UPDATE);
+        });
+        return $problem;
     }
 
     /**
@@ -671,11 +718,20 @@ final class XmuProblemArchive
             $entries = [];
             for ($i = 0; $i < $zip->numFiles; ++$i) {
                 $name = $zip->getNameIndex($i);
-                if (!is_string($name) || str_ends_with($name, '/') || str_contains($name, '..') || str_starts_with($name, '__MACOSX/')) {
+                if (!is_string($name)) {
                     continue;
                 }
-                if (!preg_match('/\.(in|out|ans)$/i', $name)) {
+                $name = (string)preg_replace('~^(?:\./)+~', '', str_replace('\\', '/', $name));
+                if (str_ends_with($name, '/') || str_contains($name, '..') || str_starts_with($name, '__MACOSX/')) {
                     continue;
+                }
+                if (!preg_match('/^(.+)\.(in|out|ans)$/iD', $name, $match)) {
+                    continue;
+                }
+                $base = $match[1];
+                $part = strtolower($match[2]) === 'in' ? 'input' : 'answer';
+                if (isset($entries[$base][$part])) {
+                    throw new DomainException("测试点 {$base} 存在重复的输入或答案，每组只能有一份输入和一份答案。");
                 }
                 $size = $zip->statIndex($i)['size'];
                 if ($size < 0 || $size > 8 * 1024 * 1024 || ($totalBytes + $size) > 32 * 1024 * 1024) {
@@ -686,31 +742,22 @@ final class XmuProblemArchive
                     throw new DomainException('测试数据包损坏或已加密。');
                 }
                 $totalBytes += $size;
-                $entries[$name] = $bytes;
+                $entries[$base][$part] = $bytes;
             }
             ksort($entries, SORT_NATURAL | SORT_FLAG_CASE);
             $samples = [];
             $secrets = [];
-            foreach ($entries as $name => $data) {
-                if (!preg_match('/^(.+)\.in$/i', $name, $m)) {
-                    continue;
+            foreach ($entries as $key => $pair) {
+                $base = (string)$key;
+                if (!isset($pair['input'], $pair['answer'])) {
+                    throw new DomainException("测试点 {$base} 需要一份 .in 和一份 .ans 或 .out 文件。");
                 }
-                $base = $m[1];
-                $ansKey = null;
-                foreach ([$base . '.ans', $base . '.out', $base . '.ANS', $base . '.OUT'] as $cand) {
-                    if (array_key_exists($cand, $entries)) {
-                        $ansKey = $cand;
-                        break;
-                    }
-                }
-                if ($ansKey === null) {
-                    throw new DomainException("测试数据包中缺少与 {$name} 配对的 .ans 或 .out 文件。");
-                }
-                $isSample = (bool)preg_match('#(?:^|/)sample#i', $name);
-                if ($isSample) {
-                    $samples[] = [$data, $entries[$ansKey]];
+                // 正式数据目录优先，兼容站内导出的根目录 sample1.in 等文件。
+                $secret = preg_match('~(?:^|/)secret/~i', $base);
+                if (!$secret && (preg_match('~(?:^|/)samples?/~i', $base) || preg_match('/^sample(?:[-_]?\d+)?$/iD', $base))) {
+                    $samples[] = [$pair['input'], $pair['answer']];
                 } else {
-                    $secrets[] = [$data, $entries[$ansKey]];
+                    $secrets[] = [$pair['input'], $pair['answer']];
                 }
             }
             if (!$samples && !$secrets) {

@@ -6,7 +6,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
             </div>
             <div class="modal-body">
-                {% include 'xmu/partials/profile_body.html.twig' %}
+                {% include 'xmu/partials/profile_body.html.twig' with {profileModal: true} %}
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>

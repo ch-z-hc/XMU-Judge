@@ -34,7 +34,7 @@ $db = DriverManager::getConnection([
     'user' => $user,
 ]);
 
-foreach (['contest', 'contestproblem', 'problem', 'language', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'xmu_roster', 'xmu_problem_author', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
+foreach (['contest', 'contestproblem', 'problem', 'language', 'contestlanguage', 'problemlanguage', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'xmu_roster', 'xmu_problem_author', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -363,6 +363,15 @@ $psRef = new ReflectionClass(XmuProblemsetController::class);
 /** @var XmuProblemsetController $psCtrl */
 $psCtrl = $psRef->newInstanceWithoutConstructor();
 $psRef->getProperty('db')->setValue($psCtrl, $db);
+$config = new class extends \App\Service\ConfigurationService {
+    public bool $verify = false;
+    public function __construct() {}
+    public function get(string $name, bool $onlyIfPublic = false)
+    {
+        return $name === 'verification_required' && $this->verify;
+    }
+};
+$psRef->getProperty('config')->setValue($psCtrl, $config);
 $psRef->getProperty('practice')->setValue($psCtrl, $practice);
 $psRef->getProperty('registration')->setValue($psCtrl, $registration);
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered));
@@ -485,6 +494,9 @@ $db->executeStatement("INSERT INTO judging_run (runid, judgingid, testcaseid, ru
     (21, 2, 1, 'correct', 0.01), (22, 2, 2, 'wrong-answer', 0.02), (23, 2, 3, 'wrong-answer', 0.03)");
 $db->executeStatement("INSERT INTO judging_run_output (runid, output_run, output_error, team_message) VALUES
     (21, 'beta-out-1', 'beta-err-1', 'beta-msg-1'), (22, 'beta-out-2', 'beta-err-2', 'beta-msg-2')");
+
+// 原生队列在判题前即为所有测试点建立运行记录，包括后续跳过的点。
+$db->executeStatement('INSERT INTO judging_run (runid, judgingid, testcaseid) VALUES (13, 1, 3), (14, 1, 4), (24, 2, 4)');
 
 // 历史测试点只对应原数字文件。题面样例可能夹在中间，原文件名也不一定从 1 开始。
 $db->executeStatement("UPDATE testcase SET orig_input_filename = CASE ranknumber
@@ -658,6 +670,21 @@ foreach ([4, 5] as $cid) {
 $psCtrl->submissionDetail($reqDetail, 11, 101);
 expect($rendered['params']['submission']['practice_id'] === null, '同题同号的本地提交仍应可查看');
 $history = $psRef->getProperty('history')->getValue($psCtrl);
+
+// 复用题目的最新归档可以展示，但只允许从同组、开放且有可用语言的来源提交。
+$source = $psRef->getMethod('submissionSource');
+$archives = $practice->archive(onlyPid: 11);
+$solo = (new Team())->setCategory((new \App\Entity\TeamCategory())->setExternalid('xmu-solo'));
+$other = (new Team())->setCategory((new \App\Entity\TeamCategory())->setExternalid('xmu-team'));
+expect($source->invoke($psCtrl, 11, $archives, $solo)?->getCid() === 5, '优先选最近的可提交来源');
+expect($source->invoke($psCtrl, 11, $archives, $other) === null, '不能跨组别借用可提交来源');
+$db->executeStatement('UPDATE contest SET allow_submit = 0 WHERE cid = 5');
+expect($source->invoke($psCtrl, 11, $archives, $solo)?->getCid() === 4, '最新比赛暂停提交时使用同组较早比赛');
+$db->executeStatement('UPDATE contest SET allow_submit = 1 WHERE cid = 5');
+$db->executeStatement("INSERT INTO contestlanguage (cid, langid) VALUES (5, 'unavailable')");
+expect($source->invoke($psCtrl, 11, $archives, $solo)?->getCid() === 4, '最新比赛没有可用语言时使用同组较早比赛');
+$db->executeStatement("DELETE FROM contestlanguage WHERE cid = 5");
+
 // #106 是跨题、跨赛的历史重号，#200 与私有比赛中另一题的有效本地提交重号。
 $db->executeStatement("INSERT INTO problem (probid, externalid, name, timelimit, types) VALUES (12, 'p12', 'B', 1, 0)");
 $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, allow_judge, lazy_eval_results)
@@ -712,6 +739,33 @@ try {
     throw new RuntimeException('短链接不允许用场次参数改变提交归属');
 } catch (NotFoundHttpException) {
 }
+// 替换第 2 点后，旧判定仍来自原运行记录，不能显示新测试点的文件或提供错误下载。
+$db->executeStatement('UPDATE testcase SET deleted = 1, probid = NULL WHERE testcaseid = 2');
+$db->executeStatement("INSERT INTO testcase (testcaseid, probid, ranknumber, sample, deleted, md5sum_input, md5sum_output)
+    VALUES (6, 11, 2, 1, 0, 'm6', 'o6')");
+$db->executeStatement("INSERT INTO testcase_content (testcaseid, input, output) VALUES (6, 'in6', 'out6')");
+$short(102);
+$prior = $rendered['params']['cases'];
+expect(count($prior) === 4 && $prior[1]['runresult'] === 'wrong-answer' && (float)$prior[1]['runtime'] === 0.02
+    && !$prior[1]['can_view_data'] && $prior[1]['input_data'] === null && $prior[1]['answer_data'] === null
+    && $prior[0]['input_data'] === 'in1', '测试数据更新后，旧判定不能丢失或与新答案混用');
+$db->executeStatement('DELETE FROM testcase_content WHERE testcaseid = 6');
+$db->executeStatement('DELETE FROM testcase WHERE testcaseid = 6');
+$db->executeStatement('UPDATE testcase SET deleted = 0, probid = 11 WHERE testcaseid = 2');
+$config->verify = true;
+$db->executeStatement('UPDATE judging SET verified = 0 WHERE submitid = 101');
+$short(101);
+$pending = $rendered['params'];
+expect($pending['submission']['result'] === null && $pending['submission']['judgingid'] === null
+    && $pending['submission']['output_compile'] === null && !$pending['cases'] && $pending['totalMs'] === null,
+    '未审核的提交详情不得提前暴露结果、输出或运行数据');
+expect(json_decode($short(101, true)->getContent(), true) === ['result' => null], '未审核的判定在轮询中保持待判');
+$psCtrl->setContainer($mockContainer(['ROLE_JURY'], $teamA, $rendered));
+expect(json_decode($short(101, true)->getContent(), true) === ['result' => 'correct'], '评委可核对待审判定');
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $rendered));
+$db->executeStatement('UPDATE judging SET verified = 1 WHERE submitid = 101');
+expect(json_decode($short(101, true)->getContent(), true) === ['result' => 'correct'], '判定核准后对本人可见');
+$config->verify = false;
 $short(101);
 expect($rendered['params']['cases'] === $ownCases, '本地有效提交优先，保留本人运行输出');
 $short(102);
@@ -811,15 +865,21 @@ $checkArchive = static function (
     $identity->activate(new ControllerArgumentsEvent($kernel, static fn() => null, [], $request, HttpKernelInterface::MAIN_REQUEST));
     $state = $request->attributes->get('xmu');
     $teamId = $practiceCtrlRef->getMethod('teamId')->invoke($practiceCtrl, $contest, $request);
-    $html = $views->render('xmu/practice.html.twig', [
+    $params = [
         'app' => ['user' => $user, 'request' => $request], 'tab' => 'upsolve', 'teamId' => $teamId, 'state' => $state,
         'event' => ['cid' => 4, 'teamCategories' => $contest->getTeamCategories(), 'allowSubmit' => true,
             'freezeData' => ['started' => true, 'stopped' => true]],
         'problems' => [['probid' => 11, 'allowJudge' => true, 'problem' => ['name' => '测试题', 'attachments' => []]]],
-    ]);
+    ];
+    $html = $views->render('xmu/practice.html.twig', $params);
     $label = implode(',', $roles) . " $category / $group";
     expect(str_contains($html, '测试题') && str_contains($html, 'href="/xmu_after_form"') === $submit,
         "归档题卡或补题权限异常 $label");
+    if ($submit && in_array('team', $roles, true)) {
+        $locked = $views->render('xmu/practice.html.twig', $params + ['registeredLiveCid' => 3]);
+        expect(str_contains($locked, '测试题') && str_contains($locked, 'href="/team_index"')
+            && !str_contains($locked, 'href="/xmu_after_form"'), "已报名参赛时只给看题及返回当前比赛入口 $label");
+    }
     // 归档赛 4 为个人赛。使用不存在的题号，获准后才检查题目，不创建提交。
     if ($group === 'xmu-solo') {
         $formCtrl->setContainer($container);
@@ -851,6 +911,17 @@ $checkArchive = static function (
         && str_contains($list, '仅限') === ($account !== null && $account !== $group)
         && str_contains($list, 'action="/xmu_contest_register"') === ($account === $group),
         "比赛列表身份与报名入口不符 $label");
+    if ($account === $group) {
+        $frozen = $rows;
+        unset($frozen['archive'][5], $frozen['virtualStates'][5]);
+        $frozen['entries'][5]['frozenBoard'] = true;
+        $frozen['registered'] = [5 => true];
+        expect(str_contains($views->render('xmu/partials/contest_list.html.twig', $frozen), 'href="/team_scoreboard"'),
+            "延迟解冻时已报名队伍保留封榜入口 $label");
+        $frozen['registered'] = [];
+        expect(!str_contains($views->render('xmu/partials/contest_list.html.twig', $frozen), 'href="/team_scoreboard"'),
+            "延迟解冻时无资格队伍不能获得封榜入口 $label");
+    }
     $available = array_replace($rows, ['virtualStates' => [], 'officialEnded' => [5 => true]]);
     $start = $views->render('xmu/partials/contest_list.html.twig', $available);
     expect(substr_count($start, 'method="post" action="/xmu_virtual_start"') === (int)($account === $group)

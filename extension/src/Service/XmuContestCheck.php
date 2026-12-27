@@ -7,6 +7,16 @@ use Doctrine\DBAL\Connection;
 
 final class XmuContestCheck
 {
+    // 只有本站创建、未发布且没有实际参赛记录的草稿可以走简化编辑。题包试判不算参赛。
+    public const EDITABLE_DRAFT = "c.enabled = 0 AND c.is_locked = 0 AND c.finalizetime IS NULL
+        AND a.cid IS NOT NULL AND a.published_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM contestteam t WHERE t.cid = c.cid)
+        AND NOT EXISTS (SELECT 1 FROM xmu_contest_registration r WHERE r.cid = c.cid)
+        AND NOT EXISTS (SELECT 1 FROM xmu_virtual_participation v WHERE v.cid = c.cid)
+        AND NOT EXISTS (SELECT 1 FROM xmu_history_player h WHERE h.cid = c.cid)
+        AND NOT EXISTS (SELECT 1 FROM submission s WHERE s.cid = c.cid
+            AND (s.source IS NULL OR s.source <> '" . SubmissionSource::PROBLEM_IMPORT->value . "' OR s.expected_results IS NULL))";
+
     private readonly XmuStatementLint $lint;
 
     public function __construct(
@@ -167,12 +177,7 @@ final class XmuContestCheck
             'SELECT cp.probid, l.langid, l.name
                FROM contestproblem cp CROSS JOIN language l
                JOIN executable e ON e.execid = l.compile_script AND e.immutable_execid IS NOT NULL
-              WHERE cp.cid = ? AND l.allow_submit = 1 AND l.allow_judge = 1 AND
-                CASE WHEN EXISTS (SELECT 1 FROM problemlanguage p WHERE p.probid = cp.probid)
-                     THEN EXISTS (SELECT 1 FROM problemlanguage p WHERE p.probid = cp.probid AND p.langid = l.langid)
-                     ELSE NOT EXISTS (SELECT 1 FROM contestlanguage c WHERE c.cid = cp.cid)
-                       OR EXISTS (SELECT 1 FROM contestlanguage c WHERE c.cid = cp.cid AND c.langid = l.langid)
-                 END ORDER BY cp.probid, l.langid', [$cid]
+              WHERE cp.cid = ? AND ' . XmuPractice::LANGUAGE_ALLOWED . ' ORDER BY cp.probid, l.langid', [$cid]
         );
         foreach ($rows as $row) {
             $result[$row['probid']][$row['langid']] = $row['name'];

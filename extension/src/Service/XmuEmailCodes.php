@@ -12,6 +12,7 @@ final class XmuEmailCodes
 {
     public const REGISTER = 'register';
     public const RESET = 'reset';
+    public const RESEND_DELAY = 60;
 
     public function __construct(
         private readonly Connection $db,
@@ -66,7 +67,7 @@ final class XmuEmailCodes
             $now = time();
             $this->charge('site', 300, 0, $now);
             $this->charge('ip:' . $ip, 30, 0, $now);
-            $this->charge('email:' . strtolower($email), 5, 60, $now);
+            $this->charge('email:' . strtolower($email), 5, self::RESEND_DELAY, $now);
             $this->db->executeStatement('DELETE FROM xmu_email_code WHERE expires_at <= ? LIMIT 100', [$now]);
             $this->db->executeStatement('DELETE FROM xmu_email_limit WHERE last_sent < ? LIMIT 100', [$now - 3600]);
             // 对未绑定的找回请求做相同的写入，但不发信。重发覆盖旧码。

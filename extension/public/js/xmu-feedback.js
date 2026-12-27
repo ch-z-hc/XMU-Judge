@@ -7,6 +7,7 @@
     const send = $('.send');
     const viewer = $('#viewer');
     const stream = $('#stream');
+    const replies = stream?.getElementsByClassName('theirs');
     const state = document.body.dataset;
     const ajax = {'X-Requested-With': 'XMLHttpRequest'};
     const files = [];
@@ -17,7 +18,10 @@
         following = true;
         if (stream) stream.scrollTop = stream.scrollHeight;
     };
-    stream?.addEventListener('load', () => { if (following) bottom(); }, true);
+    stream?.addEventListener('load', () => {
+        if (following) bottom();
+        markRead();
+    }, true);
 
     const listButton = $('.list-toggle');
     const narrow = window.matchMedia('(max-width: 760px)');
@@ -29,6 +33,7 @@
         $('.top').inert = open;
         $('main').inert = open;
         if (open) $('.close').focus();
+        else requestAnimationFrame(markRead);
     }
     if (listButton) {
         drawer(false);
@@ -53,7 +58,10 @@
         if (e.target.tagName === 'IMG') viewer.classList.toggle('full');
         else viewer.close();
     });
-    viewer.addEventListener('close', () => viewer.querySelector('img').removeAttribute('src'));
+    viewer.addEventListener('close', () => {
+        viewer.querySelector('img').removeAttribute('src');
+        markRead();
+    });
     stream?.addEventListener('click', e => {
         const link = e.target.closest('.attachments a');
         if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -121,16 +129,29 @@
     }
 
     async function markRead() {
-        if (!form || state.inbox === '1' || state.unread !== '1' || document.hidden || lastRead === state.last) return;
-        if (stream.scrollHeight - stream.scrollTop - stream.clientHeight > 80) return;
-        lastRead = state.last;
+        if (!stream || state.inbox === '1' || state.unread !== '1' || lastRead === state.last) return;
+        if (document.hidden || viewer.open || document.body.classList.contains('show-list')) return;
+        // 最后一条消息可能是自己补充的内容。确认最新管理员回复的正文或图片确实可见。
+        const reply = replies[replies.length - 1];
+        if (!reply || (!reply.querySelector('.text') && !reply.querySelector('img')?.naturalWidth)) return;
+        const panel = stream.getBoundingClientRect();
+        const content = reply.lastElementChild.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const top = Math.max(panel.top, viewport?.offsetTop ?? 0);
+        const end = Math.min(panel.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
+        if (!content.height || content.bottom <= top || content.bottom > end + 1) return;
+        const last = state.last;
+        lastRead = last;
         const data = new FormData();
         data.set('_token', form.elements._token.value);
-        data.set('read', lastRead);
+        data.set('read', last);
         try {
             const result = await fetch(form.action, {method: 'POST', headers: ajax, body: data});
-            if (result.status !== 204) lastRead = 0;
-        } catch { lastRead = 0; }
+            if (result.status !== 204) throw new Error();
+            if (state.last === last) state.unread = '0';
+        } catch {
+            if (lastRead === last) lastRead = 0;
+        }
     }
 
     async function refresh(force = false) {
@@ -245,8 +266,9 @@
     document.fonts.ready.then(bottom);
     stream?.addEventListener('scroll', () => {
         following = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
-        if (following) markRead();
+        markRead();
     }, {passive: true});
+    window.visualViewport?.addEventListener('resize', markRead);
     markRead();
     window.setInterval(refresh, 12000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

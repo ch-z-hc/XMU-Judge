@@ -26,6 +26,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 final class XmuEmailController extends AbstractController
 {
     private const VERIFIED = 'xmu_verified_registration';
+    private const DRAFT = 'xmu_registration_draft';
+    private const RESEND = 'xmu_email_resend';
     private const CHANGE_AUTH = 'xmu_change_email_auth';
     private const DEFAULT_EMAIL_DOMAIN = 'stu.xmu.edu.cn';
 
@@ -125,8 +127,14 @@ final class XmuEmailController extends AbstractController
         if (!$this->open('xmu-solo')) {
             throw $this->createAccessDeniedException('该组别暂未开放注册。');
         }
+        $session = $request->getSession();
+        $draft = $session->get(self::DRAFT);
+        if ($draft && ($draft['until'] <= time() || $request->query->has('change'))) {
+            $session->remove(self::DRAFT);
+            $draft = null;
+        }
         $verified = $this->verifiedRegistration($request);
-        if ($verified && $verified['until'] > time() && !$request->query->has('change')
+        if ($verified && !$request->query->has('change')
             && !$request->request->has('mail_action')) {
             if (!self::validEmail($verified['email'])) {
                 $request->getSession()->remove(self::VERIFIED);
@@ -146,7 +154,30 @@ final class XmuEmailController extends AbstractController
                     $request->request->set('college', $request->request->getString('college_other'));
                 }
             }
+            if ($draft) {
+                $session->remove(self::DRAFT);
+                if ($request->isMethod('GET') && strcasecmp($draft['email'], $verified['email']) === 0) {
+                    $request->attributes->set(self::DRAFT, $draft['values']);
+                }
+            }
             $request->attributes->set('xmu_verified_email', $verified['email']);
+            return;
+        }
+        // 资料表单与验证码表单的令牌不同。验证过期时先回到 GET，刷新也不会重发含密码的请求。
+        $form = $request->request;
+        if (!$verified && $route === 'xmu_register' && $request->isMethod('POST') && !$form->has('mail_action')
+            && $this->isCsrfTokenValid('register_solo', $form->getString('_token'))) {
+            $session->remove(self::VERIFIED);
+            $session->set(self::DRAFT, [
+                'until' => time() + 600,
+                'email' => mb_substr(trim($form->getString('email')), 0, 254),
+                'values' => [
+                    'username' => mb_substr($form->getString('username'), 0, 32),
+                    'grade' => mb_substr($form->getString('grade'), 0, 4),
+                    'college' => mb_substr($form->getString('college'), 0, 100),
+                ],
+            ]);
+            $event->setController(fn() => $this->redirectToRoute('register', [], Response::HTTP_SEE_OTHER));
             return;
         }
         $event->setController(fn() => $this->form($request, false));
@@ -266,7 +297,7 @@ final class XmuEmailController extends AbstractController
                         $auth = ['scope' => $scope, 'until' => time() + 600];
                     }
                     $this->codes->issueChange($user, $email, (string)$request->getClientIp(), $session->getId());
-                    $auth['resendAt'] = time() + 60;
+                    $auth['resendAt'] = time() + XmuEmailCodes::RESEND_DELAY;
                     $session->set(self::CHANGE_AUTH, $auth);
                     $sent = true;
                 } elseif ($action === 'confirm') {
@@ -311,10 +342,19 @@ final class XmuEmailController extends AbstractController
         $purpose = $reset ? XmuEmailCodes::RESET : XmuEmailCodes::REGISTER;
         $token = 'email_' . $purpose;
         $form = $request->request;
+        $session = $request->getSession();
         $email = $reset ? trim($form->getString('email')) : self::readEmail($form);
         $error = null;
         $sent = false;
         $status = Response::HTTP_OK;
+        if (!$reset && $request->isMethod('GET') && ($draft = $session->get(self::DRAFT))) {
+            $email = $draft['email'];
+            $error = '邮箱验证已过期，请重新获取验证码。10 分钟内验证原邮箱可恢复用户名、学院和入学年份。';
+        }
+
+        // 只显示本会话申请过的倒计时，避免透露其他人是否使用过这个邮箱。
+        $recipient = hash('sha256', strtolower($email));
+        $resend = array_filter($session->get(self::RESEND, []), static fn(int $until): bool => $until > time());
 
         if (!$this->mail->configured()) {
             $error = '邮件服务暂不可用，请联系管理员。';
@@ -329,6 +369,8 @@ final class XmuEmailController extends AbstractController
                 }
                 if ($form->getString('mail_action') === 'send') {
                     $this->codes->issue($purpose, $email, (string)$request->getClientIp());
+                    $resend[$recipient] = time() + XmuEmailCodes::RESEND_DELAY;
+                    $session->set(self::RESEND, $resend);
                     $sent = true;
                 } elseif ($reset) {
                     $password = $form->getString('password');
@@ -364,6 +406,7 @@ final class XmuEmailController extends AbstractController
 
         return $this->render('xmu/security/email.html.twig', [
             'reset' => $reset, 'sent' => $sent, 'error' => $error,
+            'retryAfter' => max(0, ($resend[$recipient] ?? 0) - time()),
             'minimum' => $this->minimum, 'token' => $token,
             ...self::emailFields($email),
         ], new Response(status: $status));

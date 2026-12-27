@@ -30,7 +30,8 @@
             <input id="mail-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
                    autocomplete="one-time-code" placeholder="6 位数字"{% if sent %} autofocus{% endif %}>
             <button id="send-code" class="ui basic primary button" type="submit" formnovalidate
-                    name="mail_action" value="send" data-sent="{{ sent ? '1' : '0' }}">发送验证码</button>
+                    name="mail_action" value="send" data-sent="{{ sent or retryAfter > 0 ? '1' : '0' }}"
+                    data-retry-after="{{ retryAfter }}">发送验证码</button>
           </div>
           {% if sent %}
             <p class="xmu-code-status" role="status">{{ reset ? '如果该邮箱绑定了可找回的账号，请查收验证码。' : '请查收注册验证码。' }}验证码在 10 分钟内有效。</p>

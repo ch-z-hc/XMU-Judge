@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, User};
-use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuVirtualService};
+use App\Service\{DOMJudgeService, XmuContestCheck, XmuContestRegistration, XmuPractice, XmuVirtualService};
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -56,8 +56,9 @@ final class XmuContestsController extends AbstractController
         $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
         $canCreate = $isAdmin;
         $hasLiveContest = $practice->hasLiveContest();
+        // 展示期内已结束但尚未解冻的比赛仍须用报名记录判断原生榜单入口。
         $registered = $team && !$isAdmin
-            ? $registration->registeredContestIds($team->getTeamid(), array_keys($current))
+            ? $registration->registeredContestIds($team->getTeamid(), array_keys($active))
             : [];
         $endedIds = array_keys($ended);
         $officialEnded = $team && !$isAdmin
@@ -77,9 +78,21 @@ final class XmuContestsController extends AbstractController
                     $registrationConflicts[$cid] = XmuContestRegistration::CONFLICT;
                 }
             }
-            foreach ($ended as $cid => $contest) {
+            foreach (array_intersect_key($ended, $registered) as $cid => $contest) {
+                if (isset($events[$cid]) && $events[$cid]['group'] === $accountGroup
+                    && $contest->getFreezetime() !== null && !$contest->getFreezeData()->showFinal()) {
+                    $events[$cid]['frozenBoard'] = true;
+                }
+            }
+            $candidates = $hasLiveContest ? [] : array_diff_key($archive, $virtualStates, $officialEnded);
+            $submittable = $practice->submittableProblems(array_keys($candidates));
+            foreach ($candidates as $cid => $contest) {
+                if (!isset($submittable[$cid])) {
+                    $events[$cid]['submissionsClosed'] = true;
+                    continue;
+                }
                 $duration = max(60.0, $contest->getEndtime() - $contest->getStarttime());
-                if (!isset($virtualStates[$cid]) && $registration::overlaps($schedule, $now, $now + $duration)) {
+                if ($registration::overlaps($schedule, $now, $now + $duration)) {
                     $virtualConflicts[$cid] = XmuContestRegistration::CONFLICT;
                 }
             }
@@ -87,7 +100,8 @@ final class XmuContestsController extends AbstractController
         $drafts = [];
         if ($canCreate) {
             $rows = $db->fetchAllAssociative(
-                'SELECT c.cid, c.name, c.starttime, c.endtime, c.enabled, a.published_at,
+                'SELECT c.cid, c.name, c.starttime, c.endtime, c.is_locked AS locked,
+                        (' . XmuContestCheck::EDITABLE_DRAFT . ') AS is_draft,
                         (SELECT tc.externalid FROM contestteamcategory ctc
                            JOIN team_category tc ON tc.categoryid = ctc.categoryid
                           WHERE ctc.cid = c.cid LIMIT 1) AS category
@@ -99,7 +113,7 @@ final class XmuContestsController extends AbstractController
             foreach ($rows as $row) {
                 $cid = (int)$row['cid'];
                 $cat = (string)($row['category'] ?? 'xmu-solo');
-                if (!$row['enabled'] && in_array($cat, ['xmu-solo', 'xmu-team'], true)) {
+                if (in_array($cat, ['xmu-solo', 'xmu-team'], true)) {
                     $drafts[$cid] = ['group' => $cat, 'draft' => $row];
                 }
             }

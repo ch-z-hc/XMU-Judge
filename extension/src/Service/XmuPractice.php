@@ -14,6 +14,14 @@ use Symfony\Component\HttpKernel\Exception\{BadRequestHttpException, NotFoundHtt
 
 final class XmuPractice
 {
+    // 与 languages() 一致，题目指定的语言优先，其次是比赛设置，均未指定时使用全站开放的语言。
+    public const LANGUAGE_ALLOWED = 'l.allow_submit = 1 AND l.allow_judge = 1 AND
+        CASE WHEN EXISTS (SELECT 1 FROM problemlanguage pl WHERE pl.probid = cp.probid)
+             THEN EXISTS (SELECT 1 FROM problemlanguage pl WHERE pl.probid = cp.probid AND pl.langid = l.langid)
+             ELSE NOT EXISTS (SELECT 1 FROM contestlanguage cl WHERE cl.cid = cp.cid)
+               OR EXISTS (SELECT 1 FROM contestlanguage cl WHERE cl.cid = cp.cid AND cl.langid = l.langid)
+         END';
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly DOMJudgeService $dj,
@@ -204,6 +212,31 @@ final class XmuPractice
         $problems = [];
         foreach ($rows as $row) {
             $problems[(int)$row['cid']][(int)$row['probid']] = (string)$row['shortname'];
+        }
+        return $problems;
+    }
+
+    /**
+     * 批量核对可提交的题目。归档可读和提交开放分别判断，开赛事务也重新查询当前设置。
+     * @param list<int> $cids 已检查可见性的比赛
+     * @return array<int, array<int, true>> cid => [probid => true]
+     */
+    public function submittableProblems(array $cids, ?int $onlyPid = null): array
+    {
+        if (!$cids) {
+            return [];
+        }
+        $sql = 'SELECT cp.cid, cp.probid FROM contestproblem cp JOIN contest c ON c.cid = cp.cid
+                 WHERE cp.cid IN (?) AND c.allow_submit = 1 AND cp.allow_submit = 1 AND cp.allow_judge = 1
+                   AND EXISTS (SELECT 1 FROM language l WHERE ' . self::LANGUAGE_ALLOWED . ')';
+        $params = [$cids];
+        if ($onlyPid !== null) {
+            $sql .= ' AND cp.probid = ?';
+            $params[] = $onlyPid;
+        }
+        $problems = [];
+        foreach ($this->em->getConnection()->iterateAssociative($sql, $params, [ArrayParameterType::INTEGER]) as $row) {
+            $problems[(int)$row['cid']][(int)$row['probid']] = true;
         }
         return $problems;
     }

@@ -53,9 +53,24 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
                     el.getBoundingClientRect().right <= innerWidth)"""), width
 
     def send(page):
-        with page.expect_response(lambda r: r.request.method == 'POST' and '/feedback' in r.url) as res:
+        with page.expect_response(lambda r: r.request.method == 'POST' and '/feedback' in r.url and r.status != 204) as res:
             page.keyboard.press('Enter')
         assert res.value.status == 200, res.value.status
+
+    def lose_response(page):
+        # 让服务器先落库，只丢弃浏览器收到的响应。
+        saved = []
+
+        def drop(route):
+            saved.append(route.fetch())
+            route.abort()
+
+        page.route(page.locator('form').evaluate('el => el.action'), drop, times=1)
+        page.focus('textarea')
+        page.keyboard.press('Enter')
+        expect(page.locator('#feedback-error')).to_contain_text('内容已保留')
+        assert len(saved) == 1 and saved[0].status == 200
+        return saved[0].json()['url']
 
     reporter = login(owner, via_home=True)
     assert reporter.url.startswith(root + '/feedback')
@@ -80,9 +95,13 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     assert reporter.evaluate("""() => document.querySelector('textarea').dispatchEvent(
         new KeyboardEvent('keydown', {key:'Enter', isComposing:true, bubbles:true, cancelable:true}))""")
     capture(reporter, 'draft')
+    first_url = lose_response(reporter)
+    expect(reporter.locator('#previews img')).to_be_visible()
+    expect(reporter.locator('textarea')).to_have_value(re.compile('比赛列表'))
     send(reporter)
     reporter.wait_for_url(re.compile(r'/feedback/\d+$'))
     thread = reporter.url
+    assert urlsplit(thread).path == first_url
     expect(reporter.locator('article')).to_have_count(1)
     picture = reporter.locator('article img').get_attribute('src')
     assert reporter.request.get(root + picture).headers['content-type'] == 'image/webp'
@@ -146,6 +165,73 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     expect(staff.locator('article.theirs')).to_have_count(2, timeout=22000)
     expect(staff.locator('.entry[aria-current]')).to_contain_text('待回复')
     print('新会话读取、未读清除、窄屏列表、纯图片追问和后台自动更新通过', flush=True)
+
+    phone.fill('textarea', '原稿')
+    lose_response(phone)
+    phone.fill('textarea', '改过的正文')
+    send(phone)
+    mine = phone.locator('article.mine')
+    expect(mine).to_have_count(4)
+    expect(mine.nth(2)).to_contain_text('原稿')
+    expect(mine.nth(3)).to_contain_text('改过的正文')
+
+    picker = phone.locator('input[type=file]')
+    phone.fill('textarea', '替换同名截图')
+    picker.set_input_files({'name': 'screen.png', 'mimeType': 'image/png', 'buffer': image})
+    lose_response(phone)
+    phone.locator('.remove').click()
+    picker.set_input_files({'name': 'screen.png', 'mimeType': 'image/png', 'buffer': wide})
+    send(phone)
+    expect(mine).to_have_count(6)
+    pictures = [mine.nth(i).locator('img').get_attribute('src') for i in (4, 5)]
+    assert phone.request.get(root + pictures[0]).body() != phone.request.get(root + pictures[1]).body()
+    print('丢失响应后原稿重试不重复，改正文、换同名图片均保留新消息', flush=True)
+
+    def refresh_phone():
+        phone.bring_to_front()
+        phone.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+
+    def reply_while_covered(body):
+        staff.fill('textarea', body)
+        send(staff)
+        refresh_phone()
+        expect(phone.locator('article.theirs').last).to_contain_text(body)
+        assert phone.request.get(root + '/feedback/count').json()['count'] == 1
+
+    def is_read(response):
+        return response.request.method == 'POST' and response.url == thread and response.status == 204
+
+    phone.locator('.list-toggle').click()
+    reply_while_covered('历史列表打开时收到')
+    with phone.expect_response(is_read):
+        phone.locator('.close').click()
+    assert phone.request.get(root + '/feedback/count').json()['count'] == 0
+
+    phone.locator('article.mine img').last.click()
+    expect(phone.locator('#viewer')).to_be_visible()
+    reply_while_covered('查看截图时收到')
+    with phone.expect_response(is_read):
+        phone.keyboard.press('Escape')
+    assert phone.request.get(root + '/feedback/count').json()['count'] == 0
+
+    # 另一个客户端补充长消息，原窗口收起列表时最新回复已滚出视口。
+    phone.locator('.list-toggle').click()
+    reply_while_covered('需要滚回去才能看到的回复')
+    result = phone.request.post(thread, headers={'X-Requested-With': 'XMLHttpRequest'}, form={
+        '_token': phone.input_value('[name="_token"]'), 'key': phone.input_value('[name="key"]'),
+        'body': '补充信息\n' * 80,
+    })
+    assert result.status == 200
+    refresh_phone()
+    expect(mine).to_have_count(7)
+    phone.locator('.close').click()
+    reply = phone.locator('article.theirs').last
+    expect(reply).not_to_be_in_viewport()
+    assert phone.request.get(root + '/feedback/count').json()['count'] == 1
+    with phone.expect_response(is_read):
+        reply.scroll_into_view_if_needed()
+    assert phone.request.get(root + '/feedback/count').json()['count'] == 0
+    print('历史列表、图片查看器和长消息遮挡时保留未读，回复显示后确认已读', flush=True)
 
 
 if __name__ == '__main__':

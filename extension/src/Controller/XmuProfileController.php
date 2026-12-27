@@ -10,7 +10,7 @@ use Doctrine\DBAL\{Connection, ParameterType};
 use InvalidArgumentException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpFoundation\{Request, Response};
+use Symfony\Component\HttpFoundation\{JsonResponse, Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -29,7 +29,8 @@ final class XmuProfileController extends AbstractController
         try {
             $data = XmuPersonalData::read($request->request);
             // 学号也有唯一索引，不能用 ON DUPLICATE KEY UPDATE 覆盖另一人的资料。
-            if ($db->fetchOne('SELECT 1 FROM xmu_person WHERE userid = ?', [$uid])) {
+            $previousName = $db->fetchOne('SELECT full_name FROM xmu_person WHERE userid = ?', [$uid]);
+            if ($previousName !== false) {
                 $db->update('xmu_person', $data, ['userid' => $uid]);
             } else {
                 $db->insert('xmu_person', ['userid' => $uid] + $data);
@@ -39,15 +40,24 @@ final class XmuProfileController extends AbstractController
         } catch (UniqueConstraintViolationException) {
             return new Response('该学号已绑定，请核对后重试或联系管理员。', 422);
         }
-        return $this->saved($request, '个人资料已保存。');
+        $update = ['completed' => $previousName === false];
+        if ($request->isXmlHttpRequest() && $previousName !== $data['full_name']) {
+            // 姓名变更可能改变赛季奖项归属，仅更新奖项区域。
+            $update['awards'] = $this->renderView('xmu/partials/profile_body.html.twig', [
+                'state' => $state, 'personal' => $data, 'awardsOnly' => true,
+            ]);
+        }
+        return $this->saved($request, '个人资料已保存。', $update);
     }
 
-    private function saved(Request $request, string $message): Response
+    private function saved(Request $request, string $message, array $update): Response
     {
+        if ($request->isXmlHttpRequest()) {
+            // 只在原表单提示结果，避免下次访问无关页面时重复显示。
+            return new JsonResponse(['message' => $message] + $update, headers: ['Cache-Control' => 'private, no-store']);
+        }
         $this->addFlash('success', $message);
-        return $request->isXmlHttpRequest()
-            ? new Response(null, Response::HTTP_NO_CONTENT)
-            : $this->redirectToRoute('xmu_profile', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('xmu_profile', [], Response::HTTP_SEE_OTHER);
     }
 
     #[Route('/team/profile', name: 'xmu_profile', methods: ['GET', 'POST'])]
@@ -82,7 +92,9 @@ final class XmuProfileController extends AbstractController
                     [$id, $png], [ParameterType::INTEGER, ParameterType::BINARY]
                 );
             }
-            return $this->saved($request, $remove ? '已恢复默认榜单图片。' : '榜单图片已保存。');
+            return $this->saved($request, $remove ? '已恢复默认榜单图片。' : '榜单图片已保存。', [
+                'image' => $remove ? null : 'data:image/png;base64,' . base64_encode($png),
+            ]);
         }
 
         $personal = $state['category'] === 'xmu-solo' ? $db->fetchAssociative(

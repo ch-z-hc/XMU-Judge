@@ -10,24 +10,28 @@ final class XmuFeedbackImage
     public const MAX_BYTES = 8 * 1024 * 1024;
     public const MAX_COUNT = 4;
 
-    /** @return list<string> */
-    public static function prepare(array $files): array
+    /** @return list<string> 在转码前按原始内容和顺序识别重试，文件名不参与比较。 */
+    public static function fingerprints(array $files): array
     {
         if (count($files) > self::MAX_COUNT) {
             throw new DomainException('每次最多发送 ' . self::MAX_COUNT . ' 张图片。');
         }
-        $images = [];
+        $hashes = [];
         foreach ($files as $file) {
             if (!$file instanceof UploadedFile || !$file->isValid() || $file->getSize() > self::MAX_BYTES) {
                 throw new DomainException('图片上传失败，请确认每张图片不超过 8 MB。');
             }
-            $images[] = self::encode($file);
+            $hash = hash_file('sha256', $file->getPathname());
+            if ($hash === false) {
+                throw new DomainException('无法读取图片，请换一张重试。');
+            }
+            $hashes[] = $hash;
         }
-        return $images;
+        return $hashes;
     }
 
     // 按文件内容判断类型。只保存重新编码的像素，不保留原文件名和元数据。
-    private static function encode(UploadedFile $file): string
+    public static function encode(UploadedFile $file): string
     {
         $path = $file->getPathname();
         $info = @getimagesize($path);

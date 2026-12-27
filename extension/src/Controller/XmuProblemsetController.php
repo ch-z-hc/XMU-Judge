@@ -2,10 +2,10 @@
 
 namespace App\Controller;
 
-use App\Entity\{Contest, Problem, ProblemAttachment, ProblemStatementContent, Team, User};
+use App\Entity\{Contest, Problem, ProblemAttachment, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
-use App\Service\{DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemArchive, XmuStatementLint};
+use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemArchive, XmuStatementLint};
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,11 +31,20 @@ final class XmuProblemsetController extends AbstractController
         private readonly XmuContestRegistration $registration,
         private readonly DOMJudgeService $dj,
         private readonly XmuStatementLint $lint,
+        private readonly ConfigurationService $config,
     ) {}
 
     private function isAdmin(): bool
     {
         return $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
+    }
+
+    // 审核前仍显示这条提交，但筛选、统计、详情和轮询都只能看到待判状态。
+    private function judgingJoin(): string
+    {
+        $verified = !$this->isAdmin() && $this->config->get('verification_required');
+        return 'LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1'
+            . ($verified ? ' AND j.verified = 1' : '');
     }
 
     private function soloUid(Request $request): ?int
@@ -113,6 +122,22 @@ final class XmuProblemsetController extends AbstractController
         return [$pids, $publicMeta, $authored, $archive];
     }
 
+    /** @param array<int, Contest> $archive 已解冻、包含该题的公开比赛，按开赛时间倒序 */
+    private function submissionSource(int $pid, array $archive, ?Team $team): ?Contest
+    {
+        // 题目展示仍保留原始来源，提交则优先选择最近一场同组且实际可判的比赛。
+        if (!$this->isAdmin()) {
+            $archive = array_filter($archive, fn(Contest $c) => $this->practice->matchesCategory($c, $team));
+        }
+        $open = $this->practice->submittableProblems(array_keys($archive), $pid);
+        foreach ($archive as $cid => $contest) {
+            if (isset($open[$cid][$pid])) {
+                return $contest;
+            }
+        }
+        return null;
+    }
+
     /**
      * 计算所有公开题库题（来自已结束并解冻的公开比赛）与当前作者的私有题。
      *
@@ -125,6 +150,7 @@ final class XmuProblemsetController extends AbstractController
      *     public: bool,
      *     mine: bool,
      *     sourceContest: ?Contest,
+     *     submitContest: ?Contest,
      *     sourceShortname: ?string,
      *     sourceDivision: ?string,
      *     sampleCount: int,
@@ -137,7 +163,8 @@ final class XmuProblemsetController extends AbstractController
     private function visibleProblems(Request $request, ?int $onlyPid = null): array
     {
         [$pids, $publicMeta, $authored, $archive] = $this->problemAccess($request, $onlyPid);
-        $teamId = $request->attributes->get('xmu') ? $this->dj->getUser()?->getTeam()?->getTeamid() : null;
+        $team = $request->attributes->get('xmu') ? $this->dj->getUser()?->getTeam() : null;
+        $teamId = $team?->getTeamid();
         if (!$pids) {
             return [];
         }
@@ -155,7 +182,7 @@ final class XmuProblemsetController extends AbstractController
         );
 
         $records = "SELECT s.probid, s.teamid, j.result FROM submission s
-                      LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
+                      " . $this->judgingJoin() . "
                      WHERE s.probid IN ($ph) AND s.valid = 1";
         $history = $this->history->recordsSql($archive);
         if ($history !== null) {
@@ -193,6 +220,7 @@ final class XmuProblemsetController extends AbstractController
                 'public' => $pub !== null,
                 'mine' => isset($authored[$pid]),
                 'sourceContest' => $pub['contest'] ?? null,
+                'submitContest' => $onlyPid !== null && $pub ? $this->submissionSource($pid, $archive, $team) : null,
                 'sourceShortname' => $pub['shortname'] ?? null,
                 'sourceDivision' => $pub['division'] ?? null,
                 'sampleCount' => (int)$r['sample_cnt'],
@@ -208,6 +236,10 @@ final class XmuProblemsetController extends AbstractController
     /** @return array{Problem, bool, bool} [problem, canEdit, canDelete] */
     private function checkOwnedEditable(Request $request, int $pid, bool $requireEditable = false): array
     {
+        // 替换数据前先拿行锁，再读取权限和原测试点，避免并发上传复用旧的事务快照。
+        if ($requireEditable && $this->db->isTransactionActive()) {
+            $this->db->fetchOne('SELECT probid FROM problem WHERE probid = ? FOR UPDATE', [$pid]);
+        }
         $uid = $this->soloUid($request);
         $problem = $this->em->find(Problem::class, $pid);
         if (!$problem) {
@@ -348,13 +380,13 @@ final class XmuProblemsetController extends AbstractController
         $team = $state && $user instanceof User ? $user->getTeam() : null;
         $liveContestLocked = !$isAdmin && $team !== null && $this->registration->hasRegisteredLiveContest($team->getTeamid());
         $submitTeam = $isAdmin && $user instanceof User ? $this->adminSubmitTeam($user) : $team;
-        $sourceContest = $meta['sourceContest'];
+        $sourceContest = $meta['submitContest'];
         $canSubmit = false;
         $languages = [];
         $defaultLang = '';
         if (!$liveContestLocked && $sourceContest && $submitTeam && $user instanceof User && $user->getEnabled() && $submitTeam->getEnabled()
             && $sourceContest->getAllowSubmit()
-            && ($isAdmin || (!empty($state['canSubmit']) && $team?->getCategory()?->getExternalid() === $meta['sourceDivision']))) {
+            && ($isAdmin || !empty($state['canSubmit']))) {
             $cp = $this->practice->problems($sourceContest)[$pid] ?? null;
             if ($cp && $cp->getAllowJudge()) {
                 $languages = array_values($this->practice->languages($cp));
@@ -471,7 +503,7 @@ final class XmuProblemsetController extends AbstractController
                           JOIN contest c ON c.cid = s.cid
                           JOIN language l ON l.langid = s.langid
                           JOIN team t ON t.teamid = s.teamid
-                          LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
+                          ' . $this->judgingJoin() . '
                          WHERE ' . implode(' AND ', $where);
             if ($history !== null) {
                 $records .= " UNION ALL $history";
@@ -563,9 +595,10 @@ final class XmuProblemsetController extends AbstractController
             }
             throw $this->createAccessDeniedException('表单已过期，请刷新页面后重试。');
         }
-        [, $publicMeta] = $this->problemAccess($request, $pid);
-        $meta = $publicMeta[$pid] ?? throw $this->createNotFoundException();
-        $sourceContest = $meta['contest'];
+        [, $publicMeta, , $archive] = $this->problemAccess($request, $pid);
+        if (!isset($publicMeta[$pid])) {
+            throw $this->createNotFoundException();
+        }
         $state = $request->attributes->get('xmu');
         $user = $this->getUser();
         $isAdmin = $this->isAdmin();
@@ -578,9 +611,10 @@ final class XmuProblemsetController extends AbstractController
             throw $this->createAccessDeniedException($msg);
         }
         $submitTeam = $isAdmin && $user instanceof User ? $this->adminSubmitTeam($user) : $team;
+        $sourceContest = $this->submissionSource($pid, $archive, $team);
         if (!$sourceContest || !$submitTeam || !$user instanceof User || !$user->getEnabled() || !$submitTeam->getEnabled()
             || !$sourceContest->getAllowSubmit()
-            || (!$isAdmin && (empty($state['canSubmit']) || $team?->getCategory()?->getExternalid() !== $meta['division']))) {
+            || (!$isAdmin && empty($state['canSubmit']))) {
             throw $this->createAccessDeniedException('当前账号无法提交该题，请确认已登录并完善资料。');
         }
         $cp = $this->practice->problems($sourceContest)[$pid] ?? null;
@@ -746,7 +780,7 @@ final class XmuProblemsetController extends AbstractController
         }
         $row = $this->db->fetchAssociative(
             "SELECT $fields FROM submission s $joins
-               LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
+               " . $this->judgingJoin() . "
               WHERE " . implode(' AND ', $where),
             $params
         );
@@ -785,18 +819,18 @@ final class XmuProblemsetController extends AbstractController
         $isOwner = $myTeamId !== null && (int)$row['teamid'] === $myTeamId;
         $cases = [];
         $released = !$isAdmin && $liveCids === [] && $this->dataReleased($pid, isset($publicMeta[$pid]));
-        if ($isAdmin || $released) {
+        if ($row['judgingid'] !== null && ($isAdmin || $released)) {
             [$cases] = $this->loadTestcases($pid, (int)$row['judgingid']);
             $allowData = $isAdmin
                 || (!$liveRestricted && $this->canViewReleasedTestdata($user instanceof User ? $user : null, $pid, released: true));
             $allowRunOutput = $isAdmin || ($allowData && $isOwner);
             foreach ($cases as &$tc) {
-                $tc['can_view_data'] = $allowData;
-                if (!$allowData) {
+                $tc['can_view_data'] = $allowData && !$tc['deleted'];
+                if (!$tc['can_view_data']) {
                     $tc['input_data'] = null;
                     $tc['answer_data'] = null;
                 }
-                if (!$allowRunOutput) {
+                if (!$allowRunOutput || $tc['deleted']) {
                     $tc['user_output'] = null;
                     $tc['stderr'] = null;
                     $tc['message'] = null;
@@ -927,20 +961,23 @@ final class XmuProblemsetController extends AbstractController
         $preview = $withFiles || $judgingId !== null;
         $fields = $preview ? ', LEFT(tc.input, 4097) AS input_data, LEFT(tc.output, 4097) AS answer_data' : '';
         $joins = '';
+        $where = 't.probid = ? AND t.deleted = 0';
         if ($judgingId !== null) {
-            $fields .= ', r.runresult, r.runtime, LEFT(o.metadata, 4096) AS metadata,
+            // DOMjudge 建队列时为每个测试点写入运行记录。换数据后，旧判定仍按当时的测试点显示。
+            $where = 'r.judgingid = ? AND (t.probid = ? OR (t.probid IS NULL AND t.deleted = 1))';
+            $fields .= ', t.deleted, r.runresult, r.runtime, LEFT(o.metadata, 4096) AS metadata,
                          LEFT(o.output_run, 4097) AS user_output, LEFT(o.output_error, 4097) AS stderr,
                          LEFT(o.team_message, 4097) AS message';
-            $joins = 'LEFT JOIN judging_run r ON r.testcaseid = t.testcaseid AND r.judgingid = ?
+            $joins = 'JOIN judging_run r ON r.testcaseid = t.testcaseid
                       LEFT JOIN judging_run_output o ON o.runid = r.runid';
         }
         $rows = $this->db->fetchAllAssociative(
             "SELECT t.ranknumber, t.sample, t.orig_input_filename,
                     OCTET_LENGTH(tc.input) AS in_size, OCTET_LENGTH(tc.output) AS out_size
                     $fields
-               FROM testcase t JOIN testcase_content tc ON tc.testcaseid = t.testcaseid
+               FROM testcase t LEFT JOIN testcase_content tc ON tc.testcaseid = t.testcaseid AND t.deleted = 0
                $joins
-              WHERE t.probid = ? AND t.deleted = 0 ORDER BY t.ranknumber ASC",
+              WHERE $where ORDER BY t.ranknumber ASC",
             $judgingId !== null ? [$judgingId, $pid] : [$pid]
         );
         $sampleIdx = 0;
@@ -1110,7 +1147,8 @@ final class XmuProblemsetController extends AbstractController
     {
         $this->requireSoloUid($request);
         [$problem] = $this->checkOwnedEditable($request, $pid, true);
-        $fields = ['title' => $problem->getName()] + XmuProblemArchive::extractYbtOjSections($problem);
+        $sections = XmuProblemArchive::extractYbtOjSections($problem);
+        $fields = ['title' => $problem->getName()] + $sections;
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid("problemset-edit-$pid", (string)$request->request->get('_token'))) {
@@ -1125,7 +1163,7 @@ final class XmuProblemsetController extends AbstractController
                 'limit_and_hint' => (string)$request->request->get('limit_and_hint', ''),
             ];
             try {
-                $this->db->transactional(function () use ($request, $pid, $fields) {
+                $this->db->transactional(function () use ($request, $pid, $fields, $sections) {
                     [$problem] = $this->checkOwnedEditable($request, $pid, true);
                     $name = $fields['title'];
                     if ($name === '' || mb_strlen($name) > 120 || !mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1f<>]/', $name)) {
@@ -1141,13 +1179,8 @@ final class XmuProblemsetController extends AbstractController
                         $fields['limit_and_hint'],
                     );
                     if ($markdown !== '') {
-                        if (!mb_check_encoding($markdown, 'UTF-8') || strlen($markdown) > 2 * 1024 * 1024) {
-                            throw new DomainException('题面内容须为有效的 UTF-8 文本且不超过 2 MB。');
-                        }
-                        $content = $problem->getProblemStatementContent() ?? (new ProblemStatementContent())->setProblem($problem);
-                        $content->setContent(XmuProblemArchive::renderMarkdownHtml($markdown));
-                        $problem->setProblemstatementType('html')->setProblemStatementContent($content);
-                        $this->em->persist($content);
+                        $original = XmuProblemArchive::composeYbtOjMarkdown(...array_values($sections));
+                        XmuProblemArchive::updateStatement($problem, $markdown, false, $original);
                     }
                     $this->em->flush();
                 });

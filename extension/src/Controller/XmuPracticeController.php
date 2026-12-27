@@ -74,9 +74,16 @@ final class XmuPracticeController extends AbstractController
         if ($pid && !isset($problems[$pid])) {
             throw $this->createNotFoundException();
         }
+        $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
+        $registeredLiveCid = $teamId && !$isAdmin
+            ? ($this->registration->registeredLiveContestIds($teamId)[0] ?? null) : null;
+        if ($tab === 'records' && $registeredLiveCid !== null) {
+            throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+        }
         $data = [
             'tab' => $tab, 'event' => $contest, 'problems' => $problems, 'teamId' => $teamId,
-            'current_contest' => $contest, 'submission_languages' => $this->practice->submissionLanguages($problems),
+            'current_contest' => $contest, 'registeredLiveCid' => $registeredLiveCid,
+            'submission_languages' => $registeredLiveCid === null ? $this->practice->submissionLanguages($problems) : [],
             'state' => $request->attributes->get('xmu'),
         ];
         $user = $this->getUser();
@@ -96,10 +103,6 @@ final class XmuPracticeController extends AbstractController
             }
         } elseif ($tab === 'records' && $teamId) {
             $data += $this->boards->getPracticeTwigData($contest, $this->virtual, $teamId);
-        }
-        $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
-        if ($tab === 'records' && !$isAdmin && $teamId && $this->registration->hasRegisteredLiveContest($teamId)) {
-            throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
         }
         if ($tab === 'board' && $teamId && !empty($data['state']['canSubmit']) && $contest->getAllowSubmit()
             && ($isAdmin || !$this->practice->hasLiveContest())) {
@@ -161,7 +164,8 @@ final class XmuPracticeController extends AbstractController
                 )];
             }
         } elseif ($tab === 'upsolve') {
-            if ($pid && $teamId && !empty($data['state']['canSubmit']) && $contest->getAllowSubmit() && $problems[$pid]->getAllowJudge()) {
+            if ($pid && $teamId && $registeredLiveCid === null && !empty($data['state']['canSubmit'])
+                && $contest->getAllowSubmit() && $problems[$pid]->getAllowJudge()) {
                 return $this->redirectToRoute('xmu_after_form', ['cid' => $cid, 'pid' => $pid]);
             }
             $data += $this->practice->problemData($contest);

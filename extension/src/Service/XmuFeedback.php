@@ -77,10 +77,11 @@ final class XmuFeedback
             WHERE owner_id = ? AND id = ? AND last_message = ? AND unread = 1', [$uid, $id, $last]);
     }
 
-    private function previous(int $uid, string $key): int
+    private function previous(int $uid, string $key, ?string $formKey = null): array|false
     {
-        return (int)$this->db->fetchOne('SELECT thread_id FROM xmu_feedback_message
-            WHERE sender_id = ? AND request_key = ?', [$uid, $key]);
+        return $this->db->fetchAssociative('SELECT id, thread_id, request_key, staff, body, image_count
+            FROM xmu_feedback_message WHERE sender_id = ? AND request_key IN (?, ?)
+            ORDER BY (request_key = ?) DESC LIMIT 1', [$uid, $key, $formKey, $key]);
     }
 
     public function send(int $uid, bool $inbox, int $id, string $key, string $body, array $files): int
@@ -100,8 +101,23 @@ final class XmuFeedback
         if (!$files && !preg_match('/[^\p{Z}\p{C}\s]/u', $body)) {
             throw new DomainException('请填写内容或添加图片。');
         }
-        if ($previous = $this->previous($uid, $key)) {
-            return $previous;
+        // 断网重试会沿用表单标识。同一份图文只保存一次，改稿或换图是新消息。
+        $formKey = $key;
+        $hashes = XmuFeedbackImage::fingerprints($files);
+        $key = substr(hash('sha256', serialize([$formKey, $inbox, $id, $body, $hashes])), 0, 32);
+        $previous = $this->previous($uid, $key, $formKey);
+        if ($previous && $previous['request_key'] === $key) {
+            return (int)$previous['thread_id'];
+        }
+        // 发布前已送达、发布后才重试的消息只有旧表单标识，需核对已保存的正文和图片。
+        if ($previous && (!$id || $id === (int)$previous['thread_id']) && $inbox === (bool)$previous['staff']
+            && $body === $previous['body'] && count($files) === (int)$previous['image_count']) {
+            $images = array_map(XmuFeedbackImage::encode(...), array_values($files));
+            $stored = $files ? $this->db->fetchFirstColumn('SELECT SHA2(content, 256) FROM xmu_feedback_image
+                WHERE message_id = ? ORDER BY position', [$previous['id']]) : [];
+            if ($stored === array_map(static fn(string $image) => hash('sha256', $image), $images)) {
+                return (int)$previous['thread_id'];
+            }
         }
         $recent = $this->db->fetchAssociative('SELECT COUNT(*) AS total, COALESCE(SUM(image_count),0) AS images
             FROM xmu_feedback_message WHERE sender_id = ? AND created_at >= ?', [$uid, time() - 60]);
@@ -109,7 +125,7 @@ final class XmuFeedback
             throw new TooManyRequestsHttpException(60, '发送较频繁，请稍后再试。');
         }
 
-        $images = XmuFeedbackImage::prepare($files);
+        $images ??= array_map(XmuFeedbackImage::encode(...), array_values($files));
         try {
             return $this->db->transactional(function (Connection $db) use ($uid, $id, $inbox, $key, $body, $images): int {
                 if ($id) {
@@ -132,14 +148,18 @@ final class XmuFeedback
                         'message_id' => $mid, 'position' => $pos, 'content' => $image,
                     ], ['content' => ParameterType::BINARY]);
                 }
-                $db->update('xmu_feedback', [
-                    'last_message' => $mid, 'pending' => (int)!$inbox, 'unread' => (int)$inbox,
-                ], ['id' => $id]);
+                // 补充信息不代表已看过管理员回复，只有浏览器确认可见后才清除未读。
+                $changes = ['last_message' => $mid, 'pending' => (int)!$inbox];
+                if ($inbox) {
+                    $changes['unread'] = 1;
+                }
+                $db->update('xmu_feedback', $changes, ['id' => $id]);
                 return $id;
             });
         } catch (UniqueConstraintViolationException $error) {
             // 发送后断网，重试同一条消息不会重复建单或重复回复。
-            return $this->previous($uid, $key) ?: throw $error;
+            $previous = $this->previous($uid, $key) ?: throw $error;
+            return (int)$previous['thread_id'];
         }
     }
 }

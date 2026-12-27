@@ -82,7 +82,8 @@
     const address = document.getElementById('mail-address');
     const domain = document.getElementById('mail-domain');
     const code = document.getElementById('mail-code');
-    const unchanged = () => address.value === address.defaultValue && (!domain || domain.value === domain.defaultValue);
+    const same = field => field.value.trim().toLowerCase() === field.defaultValue.trim().toLowerCase();
+    const unchanged = () => same(address) && (!domain || same(domain));
     if (domain) {
         let previous = address.defaultValue + '@' + domain.defaultValue;
         const status = address.form.querySelector('.xmu-code-status');
@@ -116,6 +117,12 @@
             });
         }
         window.addEventListener('pageshow', update);
+    } else if (address && code) {
+        address.addEventListener('input', () => {
+            code.value = '';
+            const status = address.form.querySelector('.xmu-code-status');
+            if (status) status.hidden = !unchanged();
+        });
     }
     // 浏览器后退时也可能回填明文验证码。
     if (code) {

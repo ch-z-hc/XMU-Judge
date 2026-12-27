@@ -4,9 +4,91 @@ import secrets
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from email_accounts import verify_registration
+
+
+def check_profile(page, root, owner):
+    def guarded():
+        return page.evaluate("!window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
+
+    person = page.locator('#xmu-person-form')
+    image = page.locator('form[data-xmu-image]')
+    photo = image.locator('.xmu-profile-photo')
+    file = image.locator('input[type=file]')
+    save_image = image.locator('[data-save]')
+    save_person = page.locator('button[form="xmu-person-form"]')
+
+    def save(form, button, message):
+        url = form.evaluate('el => el.action')
+        with page.expect_response(lambda r: r.request.method == 'POST' and r.url == url) as pending:
+            button.click()
+        response = pending.value
+        assert response.status == 200 and 'no-store' in response.headers['cache-control']
+        assert response.json()['message'] == message
+        status = form.locator('[data-profile-status]')
+        expect(status).to_have_text(message)
+        expect(status).to_be_visible()
+        assert page.evaluate('window.sameProfilePage === true')
+
+    page.goto(root + '/team/profile')
+    page.evaluate('window.sameProfilePage = true')
+    assert page.locator('h1#xmu-profile-name').is_visible()
+    assert page.input_value('[name=student_number]') == '00' + owner
+    assert page.input_value('[name=grade]') == '2020'
+    assert not guarded()
+    picture = {'name': 'avatar.png', 'mimeType': 'image/png', 'buffer': photo.screenshot()}
+    default = photo.locator('img').get_attribute('src')
+    file.set_input_files(picture)
+    save_image.wait_for()
+    page.fill('#xmu-grade', '9999')
+    save_person.click()
+    expect(person.locator('[role=alert]')).to_contain_text('入学年份')
+    assert guarded() and save_image.is_visible()
+    page.fill('#xmu-grade', '2021')
+    page.fill('#xmu-name', '修改后的模拟选手')
+    page.select_option('#xmu-gender', '男')
+    save(person, save_person, '个人资料已保存。')
+    assert page.input_value('#xmu-grade') == '2021' and not person.locator('[role=alert]').inner_text()
+    assert save_image.is_visible() and file.evaluate('input => input.files.length') == 1 and guarded()
+    save(image, save_image, '榜单图片已保存。')
+    assert not guarded() and not file.input_value() and save_image.is_hidden()
+    assert photo.locator('img').get_attribute('src').startswith('data:image/png;base64,')
+    photo.click()
+    save(image, image.locator('[name=remove]'), '已恢复默认榜单图片。')
+    assert photo.locator('img').get_attribute('src') == default and not guarded()
+    assert photo.get_attribute('aria-expanded') is None
+    page.reload()
+    assert page.input_value('#xmu-grade') == '2021' and page.input_value('#xmu-gender') == '男'
+    assert page.input_value('#xmu-name') == '修改后的模拟选手'
+    assert not page.locator('main .ui.positive.message:visible').count()
+
+    # 从真实账号菜单打开弹窗，任何保存都不得重载承载页面或丢掉另一张表单。
+    page.goto(root + '/contests')
+    page.evaluate('window.sameProfilePage = true')
+    page.locator('#menuDefault .xmu-account summary').click()
+    page.locator('#menuDefault a[href="/team/profile"]').click()
+    modal = page.locator('#xmu-profile-dialog')
+    modal.locator('h2#xmu-profile-name').wait_for()
+    page.fill('#xmu-college', '待保存的学院')
+    file.set_input_files(picture)
+    save(image, save_image, '榜单图片已保存。')
+    assert modal.is_visible() and page.input_value('#xmu-college') == '待保存的学院' and guarded()
+    page.once('dialog', lambda dialog: dialog.dismiss())
+    modal.locator('.btn-close').click()
+    assert modal.is_visible() and guarded()
+    photo.click()
+    save(image, image.locator('[name=remove]'), '已恢复默认榜单图片。')
+    assert page.input_value('#xmu-college') == '待保存的学院' and guarded()
+    save(person, save_person, '个人资料已保存。')
+    assert not guarded()
+    modal.locator('.btn-close').click()
+    modal.wait_for(state='detached')
+    assert page.evaluate('window.sameProfilePage === true')
+    page.goto(root + '/team/profile')
+    assert page.input_value('#xmu-college') == '待保存的学院'
+    assert photo.locator('img').get_attribute('src') == default
 
 
 def check(browser, root, maildir):
@@ -163,7 +245,7 @@ def check(browser, root, maildir):
     invited.on('dialog', lambda dialog: dialog.accept())
     click(invited, 'leave')
     captain.reload()
-    captain.on('dialog', lambda dialog: dialog.accept())
+    captain.once('dialog', lambda dialog: dialog.accept())
     click(captain, 'remove')
     assert not captain.locator('button[value=remove]').count()
 
@@ -180,27 +262,7 @@ def check(browser, root, maildir):
     assert group.get_by_role('link', name='注销当前账号').is_visible()
     assert group.locator('main').get_by_role('link', name='返回首页').is_visible()
     assert not group.locator('main form').count()
-    captain.goto(root + '/team/profile')
-    assert captain.locator('h1#xmu-profile-name').is_visible()
-    assert captain.input_value('[name=student_number]') == '00' + owner
-    assert captain.input_value('[name=grade]') == '2020'
-    fill(captain, grade='2021')
-    with captain.expect_navigation():
-        captain.locator('button[form="xmu-person-form"], #xmu-person-form button[type=submit]').first.click()
-    assert captain.input_value('[name=grade]') == '2021'
-    status = captain.locator('main .ui.positive.message[role=status]')
-    assert status.inner_text() == '个人资料已保存。'
-    avatar = captain.locator('main .xmu-profile-photo')
-    captain.locator('main [data-xmu-image] input[type=file]').set_input_files({
-        'name': 'avatar.png', 'mimeType': 'image/png', 'buffer': avatar.screenshot(),
-    })
-    with captain.expect_navigation():
-        captain.locator('main [data-xmu-image] [data-save]').click()
-    assert status.inner_text() == '榜单图片已保存。'
-    avatar.click()
-    with captain.expect_navigation():
-        captain.locator('main #xmu-photo-actions [name=remove]').click()
-    assert status.inner_text() == '已恢复默认榜单图片。'
+    check_profile(captain, root, owner)
 
 
 if __name__ == '__main__':
