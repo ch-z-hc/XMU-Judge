@@ -20,17 +20,18 @@
         get('error').textContent = message;
     };
     const fields = get('fields');
-    const samples = Number(root.dataset.samples);
+    let samples = Number(root.dataset.samples);
     const tests = Number(root.dataset.tests);
-    const linked = root.dataset.linked === '1';
+    let linked = root.dataset.linked === '1';
     const editors = new Map();
     const languages = {cpp: 'cpp', cpp23: 'cpp', py3: 'python'};
     const roles = {AC: '正解', WA: '错解', TLE: '慢解'};
     let job = JSON.parse(get('job').textContent);
-    const draft = job.draft ?? {};
+    let draft = job.draft ?? {};
     let last, saved, poll, verify, recheck;
     let pending = false;
     let dirty = false;
+    let sampleDirty = false;
     let conflict = false;
     const busy = () => ['running', 'queued'].includes(job.state);
     const current = () => last && !dirty && !conflict && !job.stale && last.version === job.version;
@@ -51,7 +52,6 @@
         }
         const language = block.querySelector('[data-lang-name]');
         if (language) language.textContent = value ? lang.selectedOptions[0].textContent : '';
-        block.querySelector('.trial-code').classList.toggle('has-code', !!value);
     }
     async function mount(block) {
         if (!(await editorReady) || block.matches('details:not([open])') || fields.hidden || !block.isConnected) return;
@@ -72,9 +72,6 @@
                 lineNumbersMinChars: 3, lineDecorationsWidth: 0,
                 readOnly: fields.disabled, scrollBeyondLastLine: false, renderLineHighlight: 'none'});
             const box = target.parentElement;
-            const alignHint = () => box.style.setProperty('--code-left', editor.getLayoutInfo().contentLeft + 'px');
-            alignHint();
-            editor.onDidLayoutChange(alignHint);
             box.onmousedown = event => {
                 if (event.target === box) {
                     event.preventDefault();
@@ -146,6 +143,209 @@
         });
     }
 
+    function showSamples(open) {
+        get('preview').hidden = !open;
+        get('toggle-samples').setAttribute('aria-expanded', String(open));
+    }
+    function focusSample(index, field) {
+        showSamples(true);
+        const pair = get('preview').children[index - 1];
+        const target = pair?.querySelectorAll('textarea')[field === 'output' ? 1 : 0];
+        if (!target) return get('toggle-samples').focus();
+        target.focus({preventScroll: true});
+        target.select();
+        target.scrollIntoView({block: 'center'});
+    }
+    function sampleError(message) {
+        const alert = get('sample-error');
+        alert.hidden = !message;
+        alert.textContent = message;
+        if (message) alert.scrollIntoView({block: 'nearest'});
+    }
+    function setupSamples() {
+        const form = get('samples');
+        const preview = get('preview');
+        const toggle = get('toggle-samples');
+        const addButton = get('add-sample');
+        const pairs = () => [...preview.querySelectorAll('[data-sample-pair]')];
+        const original = pairs();
+        const dialog = get('sample-confirm');
+        function resize(input) {
+            input.rows = Math.max(2, input.value.split('\n', 8).length);
+        }
+        function checkChanges(rows) {
+            sampleError('');
+            const modified = rows.length !== original.length || rows.some((row, index) => row !== original[index]
+                || [...row.querySelectorAll('textarea')].some(area => area.value !== area.defaultValue));
+            if (sampleDirty === modified) return;
+            sampleDirty = modified;
+            get('sample-actions').hidden = !modified;
+            controls();
+        }
+        function update() {
+            const rows = pairs();
+            rows.forEach((row, index) => {
+                const title = '样例 ' + (index + 1);
+                row.querySelectorAll('textarea').forEach((area, col) => {
+                    const name = col ? '输出' : '输入';
+                    area.setAttribute('aria-label', title + ' ' + name);
+                    area.previousElementSibling.textContent = rows.length > 1 ? name + ' ' + (index + 1) : name;
+                    resize(area);
+                });
+                const remove = row.querySelector('[data-sample-remove]');
+                if (remove) {
+                    remove.hidden = false;
+                    remove.setAttribute('aria-label', '移除' + title);
+                }
+            });
+            if (!addButton) return;
+            addButton.hidden = rows.length >= 100;
+            toggle.querySelector('span').textContent = rows.length + ' 组';
+            checkChanges(rows);
+        }
+        toggle.onclick = () => {
+            if (preview.hidden && addButton && !preview.childElementCount && !sampleDirty) return addButton.click();
+            showSamples(preview.hidden);
+        };
+        update();
+        if (!addButton) return;
+        addButton.onclick = () => {
+            preview.append(get('sample-template').content.cloneNode(true));
+            update();
+            focusSample(pairs().length, 'input');
+        };
+        preview.onclick = event => {
+            const remove = event.target.closest('[data-sample-remove]');
+            if (!remove) return;
+            const row = remove.closest('[data-sample-pair]');
+            const next = row.nextElementSibling ?? row.previousElementSibling;
+            row.remove();
+            update();
+            (next?.querySelector('[data-sample-remove]') ?? addButton).focus();
+        };
+        preview.oninput = event => {
+            resize(event.target);
+            checkChanges(pairs());
+        };
+        get('cancel-samples').onclick = () => {
+            preview.replaceChildren(...original);
+            form.reset();
+            update();
+            if (!original.length) showSamples(false);
+            toggle.focus();
+        };
+        form.onsubmit = event => {
+            event.preventDefault();
+            if (pending || !sampleDirty || conflict || busy() || verify || dialog.open) return;
+            const removed = original.filter(row => !row.isConnected ||
+                [...row.querySelectorAll('textarea')].every(area => !area.value.trim())
+                && [...row.querySelectorAll('textarea')].some(area => area.defaultValue.trim())).length;
+            if (!removed && dialog.dataset.impact !== '1') return saveSamples();
+            const note = dialog.querySelector('[data-sample-removals]');
+            note.hidden = !removed;
+            note.textContent = '将移除 ' + removed + ' 组公开样例。';
+            dialog.returnValue = '';
+            dialog.showModal();
+        };
+        dialog.onclose = () => { if (dialog.returnValue === 'save') saveSamples(); };
+    }
+
+    async function saveSamples() {
+        if (pending || !sampleDirty || conflict || busy() || verify) return;
+        const form = get('samples');
+        const body = new FormData(form);
+        body.set('action', 'samples');
+        body.set('confirm', 'yes');
+        body.set('_token', root.dataset.token);
+        body.set('revision', form.dataset.revision);
+        body.set('version', job.version);
+        body.set('impact', root.dataset.impact);
+        body.set('fingerprint', root.dataset.fingerprint);
+        body.set('count', body.getAll('sample_input[]').length);
+        pending = true;
+        controls();
+        sampleError('');
+        let result;
+        try {
+            result = await request(root.dataset.url, {method: 'POST', body});
+            if (result.error) {
+                sampleError(result.error);
+                const number = /样例 (\d+)/.exec(result.error);
+                if (number) {
+                    const index = Number(number[1]);
+                    const areas = get('preview').children[index - 1]?.querySelectorAll('textarea');
+                    const missingOutput = areas?.[0].value.trim() && !areas[1].value.trim();
+                    requestAnimationFrame(() => focusSample(index, missingOutput ? 'output' : 'input'));
+                }
+                return;
+            }
+            const response = await fetch(root.dataset.url, {cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000)});
+            if (!response.ok) throw new Error();
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const fresh = page.getElementById('trial');
+            const state = JSON.parse(page.getElementById('trial-job').textContent);
+            if (fresh.dataset.fingerprint !== result.fingerprint || state.version !== result.version
+                || fresh.dataset.impact !== root.dataset.impact) throw new Error();
+            updateSamples(fresh, state);
+        } catch {
+            conflict = true;
+            sampleError(result ? '样例已保存，页面内容已变化，请保留修改后刷新。' : '未能确认样例是否保存，请保留修改后刷新。');
+        } finally {
+            pending = false;
+            controls();
+            if (!sampleDirty) {
+                get('toggle-samples').focus();
+                root.dispatchEvent(new Event('trial-samples-saved'));
+            }
+        }
+    }
+    function updateSamples(fresh, state) {
+        // 只替换与样例有关的控件，保留当前代码、光标、生成参数及手填数据。
+        const local = JSON.parse(collect());
+        const baseline = JSON.parse(saved);
+        const relinked = state.version !== job.version;
+        job = state;
+        draft = job.draft ?? {};
+        Object.assign(root.dataset, fresh.dataset);
+        samples = Number(root.dataset.samples);
+        linked = root.dataset.linked === '1';
+        for (const selector of ['#trial-data > header', '#trial-samples', '#trial-sample-confirm']) {
+            const replacement = fresh.querySelector(selector);
+            if (replacement) root.querySelector(selector).replaceWith(replacement);
+        }
+        get('release')?.remove();
+        get('confirm')?.remove();
+        const release = fresh.querySelector('#trial-release');
+        if (release) get('run').after(release);
+        const dialog = fresh.querySelector('#trial-confirm');
+        if (dialog) root.append(dialog);
+        setupApply();
+        const keep = get('keep');
+        const validKeep = value => {
+            if (!keep) return samples ? 'all' : 'none';
+            return [...keep.options].some(option => option.value === value) ? value : 'none';
+        };
+        if (keep) keep.value = validKeep(local.keep);
+        baseline.keep = validKeep(baseline.keep);
+        baseline.base = baseline.keep === 'previous' ? draft.base : undefined;
+        if (relinked) {
+            // 旧题首次关联时，服务端会清理草稿里已写入题面的样例副本。
+            if (JSON.stringify(local.manual) === JSON.stringify(baseline.manual)) {
+                get('manual').replaceChildren();
+                for (const pair of draft.manual) add('manual', pair);
+                if (get('inputs').open) openManual();
+                numberBlocks();
+            }
+            baseline.manual = draft.manual;
+        }
+        saved = serialize(baseline);
+        dirty = collect() !== saved;
+        sampleDirty = false;
+        setupSamples();
+        showSamples(!!get('preview').childElementCount);
+        renderLint(job.initialLint ?? job.report?.lint ?? []);
+    }
+
     function openManual() {
         const inputs = get('inputs');
         if (!inputs.open) inputs.open = true;
@@ -185,10 +385,7 @@
             const [input, output] = block.querySelectorAll('textarea');
             input.value = value.input ?? '';
             output.value = value.output ?? '';
-            const sample = block.querySelector('input');
-            sample.checked = !!value.sample;
-            sample.onchange = () => { block.querySelector('small').hidden = !sample.checked; };
-            sample.onchange();
+            block.querySelector('input').checked = !!value.sample;
         } else {
             setup(block, value);
         }
@@ -446,7 +643,7 @@
             return;
         }
         if (source === 'keep' && get('keep')) return get('keep').focus();
-        if (source === 'sample') return root.querySelector('#trial-data a[href$="#samples"]').focus();
+        if (source === 'sample') return focusSample(index, field);
         if (['data', 'manual', 'keep'].includes(source)) {
             openManual();
             const target = get('manual').querySelector('textarea');
@@ -475,11 +672,11 @@
             fields.setAttribute('aria-busy', String(locked));
             for (const editor of editors.values()) editor.updateOptions({readOnly: locked});
         }
-        const disabled = pending || !!verify || conflict;
+        const disabled = pending || !!verify || conflict || sampleDirty;
         const generator = counts();
         const run = get('run');
         if (get('assist')) get('assist').disabled = !window.xmuTrialAssist || disabled || busy();
-        get('program-files').hidden = !job.version;
+        if (get('save-samples')) get('save-samples').disabled = pending || !!verify || conflict;
         get('save').disabled = disabled || !dirty;
         get('save').hidden = busy() || ready;
         run.disabled = get('cancel').disabled = disabled;
@@ -504,10 +701,10 @@
             get('report').classList.toggle('trial-stale', !active);
             get('report-title').textContent = active ? '试判结果' : '上次试判（已失效）';
             get('edit-sample').hidden = fix !== 'sample';
-            if (fix === 'sample') {
-                get('edit-sample').hash = '#sample-' + target.index + '-' + target.field;
-            }
+            get('edit-sample').textContent = get('save-samples') ? '修改样例' : '查看样例';
+            get('edit-sample').disabled = pending || sampleDirty;
             const change = get('change');
+            change.disabled = pending || sampleDirty;
             change.hidden = fix === 'sample' || busy();
             change.setAttribute('aria-expanded', String(!fields.hidden));
             change.textContent = fix ? ({data: '修改数据', manual: '修改数据', keep: '调整沿用范围',
@@ -515,11 +712,12 @@
                 solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '收起程序和数据';
         }
         const msg = get('message');
-        msg.dataset.state = dirty || conflict || job.stale ? 'draft' : job.state;
+        msg.dataset.state = dirty || sampleDirty || conflict || job.stale ? 'draft' : job.state;
         if (verify) msg.textContent = '正在核对操作结果…';
         else if (pending) msg.textContent = '正在提交…';
         else if (busy()) msg.textContent = job.message;
         else if (conflict) msg.textContent = '请保留当前修改再刷新。';
+        else if (sampleDirty) msg.textContent = '样例未保存';
         else if (job.stale) msg.textContent = '题目已更改，请重新试判。';
         else if (dirty) msg.textContent = last ? '内容已变更，请重新试判。' : '有未保存的修改';
         else if (job.state === 'applied') msg.textContent = '数据已应用';
@@ -630,7 +828,7 @@
         }
     }
     async function post(action) {
-        if (pending || verify || conflict || (action === 'apply' && (!valid() || job.report?.reportOnly || job.state !== 'ready'))) return;
+        if (pending || sampleDirty || verify || conflict || (action === 'apply' && (!valid() || job.report?.reportOnly || job.state !== 'ready'))) return;
         if (action === 'run' && !code(src('solution')).trim()) {
             error('请先填写标程。');
             showFields(true);
@@ -712,7 +910,7 @@
         numberBlocks();
     }
     function restore(source) {
-        if (dirty || conflict || pending || verify || busy()) return;
+        if (dirty || sampleDirty || conflict || pending || verify || busy()) return;
         for (const role of ['solution', 'generator']) {
             const block = src(role);
             const lang = block.querySelector('[data-language]');
@@ -737,21 +935,22 @@
     });
     fillData(draft);
     saved = collect();
-    if (get('toggle-samples')) get('toggle-samples').onclick = () => {
-        const preview = get('preview');
-        preview.hidden = !preview.hidden;
-        get('toggle-samples').setAttribute('aria-expanded', String(!preview.hidden));
+    setupSamples();
+    get('edit-sample').onclick = () => {
+        showFields(true);
+        focusCorrection(correction());
     };
     for (const button of all('[data-add]')) button.onclick = () => add(button.dataset.add, {}, true);
     fields.addEventListener('input', event => {
-        if (event.target.closest('.editor') || event.target.type === 'file') return;
+        if (event.target.closest('.editor, #trial-samples') || event.target.type === 'file') return;
         if (event.target.matches('[data-expected]')) numberBlocks();
         changed();
     });
     get('save').onclick = () => post('save');
     get('run').onclick = () => post('run');
     get('cancel').onclick = () => post('cancel');
-    if (get('apply')) {
+    function setupApply() {
+        if (!get('apply')) return;
         const dialog = get('confirm');
         get('apply').onclick = () => {
             dialog.querySelector('[data-new-samples]').textContent = last.samples;
@@ -761,11 +960,12 @@
         };
         dialog.onclose = () => { if (dialog.returnValue === 'apply') post('apply'); };
     }
+    setupApply();
     window.addEventListener('beforeunload', e => {
-        if (dirty) { e.preventDefault(); e.returnValue = ''; }
+        if (dirty || sampleDirty) { e.preventDefault(); e.returnValue = ''; }
     });
     window.addEventListener('pageshow', e => {
-        if (e.persisted && !dirty) location.reload();
+        if (e.persisted && !dirty && !sampleDirty) location.reload();
     });
     renderLint(job.initialLint ?? job.report?.lint ?? []);
     display();
@@ -775,7 +975,7 @@
         get('assist').textContent = 'AI 暂不可用';
     } else if (get('assist')) window.xmuTrialAssist(root, {
         collect, serialize, restore, version: () => job.version, dirty: () => dirty,
-        locked: () => pending || !!verify || conflict || busy(),
+        locked: () => pending || sampleDirty || !!verify || conflict || busy(),
         adopted: () => { dirty = false; location.reload(); },
     });
 })();

@@ -26,14 +26,6 @@ final class XmuProblemReview
         private readonly XmuProblemTrial $trial,
     ) {}
 
-    public static function mayEditText(Problem $problem, array $fields, bool $mayApply): bool
-    {
-        return $mayApply && $fields['samplesEditable'] && !$fields['extractedSamples']
-            && $problem->getProblemstatementType() === 'html'
-            && XmuProblemArchive::isOnlineHtml((string)$problem->getProblemstatement())
-            && XmuProblemArchive::linkedSamples($problem);
-    }
-
     /** 大文件只送有明确长度标注的预览。完整数据从未经过模型，复测直接读原文件。 */
     private function previews(int $pid, int $count): array
     {
@@ -114,15 +106,35 @@ final class XmuProblemReview
     public static function propose(array $reply, array $text, array $draft, bool $canEdit): array
     {
         $validText = static fn($s, int $max) => is_string($s) && strlen($s) <= $max && !str_contains($s, "\0");
-        if (!$validText($reply['summary'] ?? null, 3000) || !is_array($reply['concerns'] ?? null)
+        if (!$validText($reply['summary'] ?? null, 3000) || !is_array($reply['questions'] ?? null)
             || !is_array($reply['changes'] ?? null) || !is_array($reply['extraTests'] ?? null)
-            || count($reply['concerns']) > 20 || count($reply['changes']) > 16 || count($reply['extraTests']) > 10) {
+            || !array_is_list($reply['questions']) || count($reply['questions']) > 4
+            || count($reply['changes']) > 16 || count($reply['extraTests']) > 10) {
             throw new DomainException('建议格式无效或修改过多。');
         }
-        foreach ($reply['concerns'] as $item) {
-            if (!$validText($item, 2500)) {
-                throw new DomainException('无法读取检查结论。');
+        $questions = [];
+        foreach ($reply['questions'] as $item) {
+            $path = $item['path'] ?? null;
+            $question = $item['question'] ?? null;
+            $choices = $item['options'] ?? null;
+            if (!is_string($path) || !isset(self::SECTIONS[$path]) || !$validText($question, 800) || trim($question) === ''
+                || !is_array($choices) || !array_is_list($choices) || count($choices) < ($canEdit ? 2 : 1) || count($choices) > 3) {
+                throw new DomainException('请提供具体的题面问题和可选改句。');
             }
+            $options = [];
+            foreach ($choices as $option) {
+                foreach (['label' => 180, 'wording' => 2500, 'impact' => 900] as $key => $limit) {
+                    if (!$validText($option[$key] ?? null, $limit) || trim($option[$key]) === '') {
+                        throw new DomainException('请补全选项名称、题面改句和影响。');
+                    }
+                }
+                if (in_array($option['label'], array_column($options, 'label'), true)
+                    || in_array($option['wording'], array_column($options, 'wording'), true)) {
+                    throw new DomainException('题面改句的选项重复。');
+                }
+                $options[] = array_intersect_key($option, array_flip(['label', 'wording', 'impact']));
+            }
+            $questions[] = compact('path', 'question', 'options') + ['section' => self::SECTIONS[$path]];
         }
         $reasons = [];
         foreach ($reply['changes'] as $change) {
@@ -155,7 +167,7 @@ final class XmuProblemReview
             $draft['manual'][] = ['input' => $case['input'], 'output' => $case['output'], 'sample' => false];
         }
         $draft = XmuBuildJobs::draft(XmuAssistJobs::encode($draft));
-        return compact('text', 'draft', 'reasons');
+        return compact('text', 'draft', 'reasons', 'questions');
     }
 
     private function changes(array $original, array $text, array $before, array $draft, array $reasons): array
@@ -163,7 +175,8 @@ final class XmuProblemReview
         $changes = [];
         $record = static function (string $path, string $label, string $old, string $new) use (&$changes, $reasons): void {
             if ($old !== $new) {
-                $changes[] = ['label' => $label, 'before' => $old, 'after' => $new, 'reason' => $reasons[$path]];
+                $changes[] = ['label' => $label, 'before' => $old, 'after' => $new,
+                    'reason' => $reasons[$path], 'prose' => isset(self::SECTIONS[$path])];
             }
         };
         foreach (self::SECTIONS as $key => $label) {
@@ -194,11 +207,28 @@ final class XmuProblemReview
             throw new DomainException('题目已不存在。');
         }
         $fields = $this->editor->fields($problem);
-        $original = $text = array_intersect_key($fields, self::SECTIONS);
         $linked = XmuProblemArchive::linkedSamples($problem);
-        $canEdit = self::mayEditText($problem, $fields, $this->access->permissions($pid, $uid, true)[2]);
+        $statementFields = XmuReviewStatement::editable($problem, $fields, $this->access->permissions($pid, $uid, true)[2]);
+        $canEdit = $statementFields !== null;
+        $original = $text = array_intersect_key($statementFields ?? $fields, self::SECTIONS);
         $before = $draft = XmuBuildJobs::draft($task['draft']);
         $lint = $this->lint->lintProblem($problem);
+        $initialLint = $lint;
+        $reasons = [];
+        $revision = json_decode($task['review'] ?? 'null', true, flags: JSON_THROW_ON_ERROR);
+        if (isset($revision['base'])) {
+            $base = $revision['base'];
+            $draft = XmuBuildJobs::draft(XmuAssistJobs::encode($base['draft']));
+            $reasons = $base['reasons'];
+            if ($base['statement'] !== $original) {
+                if (!$canEdit) {
+                    throw new DomainException('题面已不可修改，请重新检查。');
+                }
+                $text = $base['statement'];
+                $body = XmuReviewStatement::render($problem, $statementFields, $text);
+                $lint = $this->lint->lint('html', $body);
+            }
+        }
         $editable = [...array_keys(self::PROGRAMS), 'seeds'];
         foreach (array_keys($draft['trials']) as $i) {
             $editable[] = "trials.$i.code";
@@ -211,28 +241,33 @@ final class XmuProblemReview
             'outputKiB' => $snapshot['problem']['outputlimit'], 'type' => $problem->getProblemstatementType(),
             'compare' => $snapshot['problem']['special_compare'] ?: 'compare',
             'compareArgs' => $snapshot['problem']['special_compare_args'], 'linkedSamples' => $linked,
+            'sampleNotes' => $statementFields['example'] ?? '',
             'editable' => $editable, 'caseCount' => count($snapshot['cases']),
             'testPreviews' => $this->previews($pid, count($snapshot['cases'])),
         ];
+        if (isset($revision['guidance'])) {
+            $context['revision'] = $revision['guidance'];
+        }
         // 比较器可能由多道题共用，只在本机参与判定。
         if (!trim(implode('', $text))) {
             throw new DomainException('无法读取正文。请先提供可编辑的文字题面。');
         }
         $trial = $this->verify($pid, $snapshot, $draft, $linked, $progress);
-        $reasons = [];
+        $context['allowExtraTests'] = !isset($context['revision']) || !$trial['passed'];
         $rounds = 0;
         $initial = $trial;
-        $initialLint = $lint;
         while (++$rounds <= 2) {
             $progress($rounds === 1 ? 'GPT-6.3 Astra 正在检查题目' : '根据复测结果修正建议', true);
             $reply = $this->model->review($context + compact('text', 'draft', 'lint', 'trial'), $progress);
             $progress('正在核对修改范围', true);
             try {
+                if (!$context['allowExtraTests'] && !empty($reply['extraTests'])) {
+                    throw new DomainException('只修改上轮指出的问题，不新增测试点。');
+                }
                 $proposal = self::propose($reply, $text, $draft, $canEdit);
                 $next = $proposal['text'];
                 if ($next !== $text) {
-                    $body = XmuProblemArchive::renderMarkdownHtml(XmuProblemEditor::markdown($next + $fields),
-                        XmuProblemEditor::pairs($fields, $fields['savedSamples']), true);
+                    $body = XmuReviewStatement::render($problem, $statementFields, $next);
                     $lint = $this->lint->lint('html', $body);
                 }
             } catch (DomainException $e) {
@@ -269,15 +304,16 @@ final class XmuProblemReview
         } else {
             $checks[] = '复测未通过，' . $trial['error'];
         }
-        $concerns = array_values(array_unique(array_merge($reply['concerns'], $lint)));
+        $questions = $proposal['questions'];
         $summary = $reply['summary'];
         $changes = $this->changes($original, $text, $before, $draft, $reasons);
         if (!$statement && $initialLint && $canEdit && $lint && $passed) {
             $checks[] = '程序复测通过，原题面仍需处理。';
         }
-        $result = compact('passed', 'statement', 'rounds', 'summary', 'concerns', 'checks', 'changes');
+        $result = compact('passed', 'statement', 'rounds', 'summary', 'questions', 'canEdit', 'lint', 'checks', 'changes');
         if ($passed && $changes) {
-            $result['candidate'] = ['statement' => $text, 'draft' => $draft];
+            $result['candidate'] = ['statement' => $text, 'draft' => $draft, 'reasons' => $reasons,
+                'bodyHash' => $statement ? hash('sha256', $body) : null];
         }
         return $result;
     }

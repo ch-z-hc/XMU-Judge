@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=1">
+<link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=2">
 <section id="assist-panel" class="xmu-assist" tabindex="-1" hidden aria-labelledby="assist-title"
          data-url="{{ path('xmu_problemset_assist', {pid:problem.probid}) }}"
          data-token="{{ csrf_token('xmu-assist-' ~ problem.probid) }}">
@@ -24,12 +24,12 @@
 </section>
 <dialog class="xmu-data-confirm" id="assist-confirm" aria-labelledby="assist-confirm-title">
   <h2 id="assist-confirm-title">检查并修复这道题？</h2>
-  <p>将本题的题面、样例、含隐藏数据的测试点预览、当前草稿和试判结果发给 OpenAI 的 GPT-6.3 Astra，使用本机 Codex 额度。</p>
-  <p>先在临时草稿中修改并复测，查看差异后由你决定是否采纳。</p>
-  <p id="assist-replace" hidden>重新检查会替换上一次的建议。</p>
+  <p>本题题面、样例、含隐藏数据的测试点预览、草稿和试判结果<span id="assist-context" hidden>，以及上次建议、本次选择和补充要求</span>将发送给 OpenAI 的 GPT-6.3 Astra，使用本机 Codex 额度。</p>
+  <label id="assist-feedback" hidden>补充要求（选填）<textarea id="assist-note" rows="2" maxlength="500"></textarea></label>
+  <p id="assist-replace" hidden>本次结果将替换上次建议。</p>
   <form method="dialog">
     <button type="submit" value="cancel" class="ui small basic button" autofocus>取消</button>
     <button type="submit" value="run" class="ui small primary button">开始检查</button>
   </form>
 </dialog>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=1"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=2"></script>

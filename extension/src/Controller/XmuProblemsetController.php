@@ -14,7 +14,7 @@ use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpFoundation\{Request, Response, StreamedResponse};
+use Symfony\Component\HttpFoundation\{InputBag, Request, Response, StreamedResponse};
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -1192,8 +1192,8 @@ final class XmuProblemsetController extends AbstractController
         if (!$canEdit && $request->query->has('download')) {
             throw $this->createAccessDeniedException('题目已锁定，不能下载题包。');
         }
-        if (!$canEdit || ($request->isMethod('GET') && ($request->query->has('programs') || $request->query->has('program')))) {
-            return $this->myPrograms($request, $problem, $uid, $canEdit ? null : $lockReason, $jobs, $cid);
+        if (!$canEdit) {
+            return $this->myPrograms($request, $problem, $uid, $lockReason, $jobs, $cid);
         }
         try {
             if ($request->isMethod('POST')) {
@@ -1202,6 +1202,9 @@ final class XmuProblemsetController extends AbstractController
                     throw $this->createAccessDeniedException('表单已过期，请刷新后再试。');
                 }
                 $action = $form->getString('action');
+                if ($action === 'samples') {
+                    return $this->json($this->saveTrialSamples($request, $pid, $uid, $files, $jobs), 200, $private);
+                }
                 $contests = $action === 'apply' ? $this->access->contests($pid) : [];
                 $this->db->transactional(function () use ($request, $pid, $uid, $form, $jobs, $action, $contests) {
                     if ($action === 'apply') {
@@ -1241,17 +1244,8 @@ final class XmuProblemsetController extends AbstractController
             if ($job['stale'] || !isset($job['report']['lint'])) {
                 $job['initialLint'] = $lint->lintProblem($problem);
             }
-            $samplePreview = $this->db->fetchAllAssociative(
-                'SELECT LEFT(c.input, 101) AS input, LEFT(c.output, 101) AS output
-                   FROM testcase t JOIN testcase_content c USING (testcaseid)
-                  WHERE t.probid = ? AND t.deleted = 0 AND t.sample = 1 ORDER BY t.ranknumber LIMIT 3', [$pid]
-            );
-            foreach ($samplePreview as &$pair) {
-                foreach ($pair as $part => $value) {
-                    $pair[$part] = strlen($value) > 100 ? mb_strcut($value, 0, 100, 'UTF-8') . '…' : $value;
-                }
-            }
-            unset($pair);
+            $impact = $this->access->impact($pid, $this->isAdmin());
+            $fields = $this->editor->fields($problem, !$impact['locked']);
             $previousTests = $previousSamples = null;
             $base = $job['draft']['base'] ?? [];
             if ($base) {
@@ -1268,9 +1262,9 @@ final class XmuProblemsetController extends AbstractController
                 'linkedSamples' => XmuProblemArchive::linkedSamples($problem),
                 'agentEnabled' => $this->isGranted('ROLE_ADMIN') && $this->isGranted('IS_AUTHENTICATED_FULLY')
                     && !$this->isGranted('IS_IMPERSONATOR') && $assist->available($pid, $uid),
-                'impact' => $canApply ? $this->access->impact($pid, $this->isAdmin()) : null,
+                'impact' => $impact, 'sampleFields' => $fields,
                 'lockReason' => $lockReason,
-                'samplePreview' => $samplePreview, 'previousTests' => $previousTests, 'previousSamples' => $previousSamples,
+                'previousTests' => $previousTests, 'previousSamples' => $previousSamples,
                 'memory' => (int)ceil($snapshot['problem']['memlimit'] / 1024),
             ]);
             $response->headers->set('Cache-Control', $private['Cache-Control']);
@@ -1289,6 +1283,37 @@ final class XmuProblemsetController extends AbstractController
             $this->addFlash('warning', $e->getMessage());
             return $this->redirectToRoute('xmu_problemset_show', ['pid' => $pid]);
         }
+    }
+
+    private function saveTrialSamples(Request $request, int $pid, int $uid, XmuBuildFiles $files, XmuBuildJobs $jobs): array
+    {
+        $form = $request->request;
+        $inputs = $form->all('sample_input');
+        $outputs = $form->all('sample_output');
+        if ($form->getString('confirm') !== 'yes' || $form->getInt('count', -1) !== count($inputs)
+            || count($inputs) !== count($outputs)) {
+            throw new DomainException('请核对要保存的样例。');
+        }
+        $contests = $this->access->contests($pid);
+        return $this->db->transactional(function () use ($request, $form, $pid, $uid, $contests, $files, $jobs, $inputs, $outputs) {
+            $this->access->lockForApply($pid, $contests, $form->getString('impact'));
+            [$problem] = $this->checkOwnedEditable($request, $pid, true);
+            $files->snapshot($pid, $form->getString('fingerprint'));
+            $job = $jobs->status($pid, $uid);
+            if ($job['version'] !== $form->getInt('version', -1) || in_array($job['state'], ['queued', 'running'], true)) {
+                throw new DomainException('试判稿已变化或正在运行，请刷新后再修改样例。');
+            }
+            $original = $this->editor->fields($problem, !$this->access->impact($pid, false)['locked']);
+            // 只接受样例两列。题面、标题和限制使用锁内读取的原值。
+            $fields = $original;
+            $fields['revision'] = $form->getString('revision');
+            $fields['samples'] = XmuProblemEditor::submitted(new InputBag([
+                'samples_form' => '1', 'sample_input' => $inputs, 'sample_output' => $outputs,
+            ]), $original)['samples'];
+            $this->editor->save($problem, $uid, $original, $fields, true, $original['samplesEditable']);
+            $this->em->flush();
+            return ['fingerprint' => $files->snapshot($pid)['fingerprint'], 'version' => $jobs->status($pid, $uid)['version']];
+        });
     }
 
     /** 保持题目锁定，只允许登录用户取回自己上次保存的源程序。每次下载都重查参赛状态。 */

@@ -33,9 +33,12 @@ final class XmuProblemAssistController extends AbstractController
                     throw $this->createAccessDeniedException();
                 }
                 $action = $form->getString('action');
-                if ($action === 'start' && $form->getString('confirm') === 'yes') {
+                if (in_array($action, ['start', 'revise'], true) && $form->getString('confirm') === 'yes') {
                     $jobs->enqueue($pid, $uid, $form->getInt('version', -1), $form->getString('fingerprint'),
-                        $form->getString('draft'));
+                        $form->getString('draft'), $action === 'revise' ? [
+                            'id' => $form->getString('id'), 'selection' => $form->getString('selection'),
+                            'note' => $form->getString('note'),
+                        ] : null);
                 } elseif ($action === 'discard') {
                     $jobs->discard($pid, $uid, $form->getString('id'));
                 } elseif ($action === 'accept' && $form->getString('confirm') === 'yes') {

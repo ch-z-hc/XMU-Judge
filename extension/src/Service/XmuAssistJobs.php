@@ -77,10 +77,37 @@ final class XmuAssistJobs
         }
     }
 
-    public function enqueue(int $pid, int $uid, int $version, string $fingerprint, string $text): void
+    public static function canRevise(array $review): bool
+    {
+        return (!empty($review['questions']) && !empty($review['canEdit']))
+            || (!isset($review['questions']) && !empty($review['concerns']));
+    }
+
+    public static function guidance(array $review, string $selection, string $note): array
+    {
+        $indices = json_decode($selection, false, 3);
+        $questions = $review['questions'] ?? [];
+        if (!self::canRevise($review) || !is_array($indices) || !array_is_list($indices) || count($indices) !== count($questions)) {
+            throw new DomainException('请核对本次改稿的选项。');
+        }
+        if (!mb_check_encoding($note, 'UTF-8') || mb_strlen($note) > 500 || str_contains($note, "\0")) {
+            throw new DomainException('补充要求最多 500 字。');
+        }
+        $decisions = [];
+        foreach ($questions as $index => $item) {
+            $choice = $indices[$index];
+            if (!is_int($choice) || !isset($item['options'][$choice])) {
+                throw new DomainException('选项已失效，请刷新后重新选择。');
+            }
+            $decisions[] = ['path' => $item['path'], 'question' => $item['question'], 'answer' => $item['options'][$choice]];
+        }
+        return ['findings' => $review['concerns'] ?? [], 'decisions' => $decisions, 'note' => trim($note)];
+    }
+
+    public function enqueue(int $pid, int $uid, int $version, string $fingerprint, string $text, ?array $revision = null): void
     {
         $draft = self::encode(XmuBuildJobs::draft($text));
-        $this->db->transactional(function () use ($pid, $uid, $version, $fingerprint, $draft): void {
+        $this->db->transactional(function () use ($pid, $uid, $version, $fingerprint, $draft, $revision): void {
             $this->db->fetchOne('SELECT probid FROM problem WHERE probid = ? FOR UPDATE', [$pid]);
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
             $this->checkPermission($uid);
@@ -93,18 +120,36 @@ final class XmuAssistJobs
                 throw new DomainException('已有题目正在检查，请等它完成或先取消。');
             }
             $this->files->snapshot($pid, $fingerprint);
+            $impact = $this->access->impact($pid, false)['token'];
+            $context = null;
+            if ($revision !== null) {
+                $previous = $this->db->fetchAssociative("SELECT version, fingerprint, impact, draft, review FROM xmu_problem_assist
+                    WHERE probid = ? AND userid = ? AND request_id = ? AND state = 'ready' FOR UPDATE",
+                    [$pid, $uid, $revision['id']]);
+                if (!$previous || (int)$previous['version'] !== $version || $previous['fingerprint'] !== $fingerprint
+                    || $previous['impact'] !== $impact || $previous['draft'] !== $draft) {
+                    throw new DomainException('题目、建议或试判稿已变化，请核对后重新检查。');
+                }
+                $review = json_decode($previous['review'], true, flags: JSON_THROW_ON_ERROR);
+                $context = ['guidance' => self::guidance($review, $revision['selection'], $revision['note'])];
+                if (isset($review['candidate']['reasons'])) {
+                    $context['base'] = $review['candidate'];
+                }
+            }
             $this->db->delete('xmu_problem_assist', ['probid' => $pid, 'userid' => $uid]);
             $this->db->insert('xmu_problem_assist', [
                 'probid' => $pid, 'userid' => $uid, 'request_id' => bin2hex(random_bytes(16)), 'version' => $version,
-                'state' => 'queued', 'fingerprint' => $fingerprint, 'impact' => $this->access->impact($pid, false)['token'],
-                'draft' => $draft, 'message' => '等待检查',
+                'state' => 'queued', 'fingerprint' => $fingerprint, 'impact' => $impact,
+                'draft' => $draft, 'message' => $context ? '等待改稿' : '等待检查',
+                'review' => $context ? self::encode($context) : null,
             ]);
         });
     }
 
     public function status(int $pid, int $uid): array
     {
-        $row = $this->db->fetchAssociative("SELECT request_id AS id, version, state, message, review, fingerprint, impact,
+        $row = $this->db->fetchAssociative("SELECT request_id AS id, version, state, message, fingerprint, impact,
+                   IF(state = 'ready', review, NULL) AS review,
                    IF(state = 'ready', draft, NULL) AS draft
             FROM xmu_problem_assist WHERE probid = ? AND userid = ?", [$pid, $uid]);
         if (!$row) {
@@ -114,9 +159,10 @@ final class XmuAssistJobs
         $row['review'] = json_decode($row['review'] ?? 'null', true, flags: JSON_THROW_ON_ERROR);
         $row['stale'] = false;
         if ($row['state'] === 'ready') {
+            $row['review']['canRevise'] = self::canRevise($row['review']);
             try {
                 $this->checkSource($row + ['probid' => $pid, 'userid' => $uid]);
-                if (isset($row['review']['candidate'])) {
+                if ($row['review']['canRevise'] || isset($row['review']['candidate'])) {
                     // 刷新后可恢复本次检查时的原始输入，候选稿只供服务端采纳。
                     $row['original'] = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
                 }
@@ -158,18 +204,25 @@ final class XmuAssistJobs
             $this->verifyVersion($pid, $uid, $version);
             $this->files->snapshot($pid, $row['fingerprint']);
             $review = json_decode($row['review'], true, flags: JSON_THROW_ON_ERROR);
+            if (!empty($review['questions']) && self::canRevise($review)) {
+                throw new DomainException('请先按选定的题意生成改稿并复测。');
+            }
             if (!$review['passed'] || !$review['changes'] || !isset($review['candidate'])) {
                 throw new DomainException('这份建议没有通过复测的修改。');
             }
             $problem = $this->em->find(Problem::class, $pid);
             $candidate = $review['candidate'];
             if ($review['statement']) {
-                $original = $this->editor->fields($problem);
-                if (!XmuProblemReview::mayEditText($problem, $original, $this->access->permissions($pid, $uid, true)[2])) {
+                $editable = XmuReviewStatement::editable($problem, $this->editor->fields($problem),
+                    $this->access->permissions($pid, $uid, true)[2]);
+                if (!$editable) {
                     throw new DomainException('当前题面不允许写入，请核对关联比赛和提交。');
                 }
-                $fields = array_intersect_key($candidate['statement'], XmuProblemReview::SECTIONS) + $original;
-                $this->editor->save($problem, $uid, $original, $fields, false, false);
+                $html = XmuReviewStatement::render($problem, $editable, $candidate['statement']);
+                if (!hash_equals($candidate['bodyHash'] ?? '', hash('sha256', $html))) {
+                    throw new DomainException('题面与复测时的改稿不一致，请重新检查。');
+                }
+                $problem->getProblemStatementContent()->setContent($html);
                 $this->em->flush();
             }
             // 使用服务端保留的候选稿启动常规试判，客户端不能替换其中的程序或扩大写入范围。

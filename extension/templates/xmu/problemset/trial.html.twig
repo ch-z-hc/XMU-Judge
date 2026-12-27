@@ -6,10 +6,10 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=5">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=6">
 {% endblock %}
 
-{% macro source(role, name, hint) %}
+{% macro source(role, name) %}
 {% if role == 'solution' %}
 <div class="trial-source trial-solution" data-source="solution">
   <header class="trial-source-tools trial-section-head">
@@ -44,13 +44,11 @@
   <div class="trial-code">
     <textarea class="trial-fallback" aria-label="{{ name }}代码" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
     <div class="editor" hidden></div>
-    <span class="trial-hint">{{ hint }}</span>
   </div>
   {% if role == 'generator' %}
     <div id="trial-params">
       <label for="trial-seeds">生成参数</label>
-      <textarea rows="3" id="trial-seeds" placeholder="1 100&#10;2 1000" spellcheck="false" autocomplete="off" aria-describedby="trial-seed-hint"></textarea>
-      <p id="trial-seed-hint">每行生成一个正式点，参数同时传入命令行和标准输入。留空运行一次。</p>
+      <textarea rows="3" id="trial-seeds" spellcheck="false" autocomplete="off"></textarea>
     </div>
   {% endif %}
 {% if role == 'solution' %}</div>{% else %}</details>{% endif %}
@@ -68,8 +66,7 @@
   <div class="padding">
     <header class="xmu-page-heading">
       <h1 class="ui small header">我的试判稿 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
-      {% if lockReason %}<a href="{{ topic }}">返回题目</a>
-      {% else %}<a href="{{ path('xmu_problemset_trial', params) }}">返回试判</a>{% endif %}
+      <a href="{{ topic }}">返回题目</a>
     </header>
     {% if lockReason %}<p class="trial-readonly">{{ lockReason }}题目和数据已锁定，仅可取回自己保存的程序。</p>{% endif %}
     {% if paused %}
@@ -132,11 +129,10 @@
     </header>
     <fieldset id="trial-fields">
       <section aria-labelledby="trial-programs-title">
-        {{ _self.source('solution', '标程', '粘贴标程或导入文件') }}
+        {{ _self.source('solution', '标程') }}
         <div class="trial-tools">
           <button type="button" class="trial-link" data-add="validator">＋ 输入校验器</button>
           <button type="button" class="trial-link" data-add="trial">＋ 对拍程序</button>
-          <a id="trial-program-files" href="{{ path('xmu_problemset_trial', params|merge({programs:1})) }}" hidden>下载已保存的程序</a>
         </div>
         <div id="trial-extra"></div>
       </section>
@@ -158,33 +154,48 @@
             </select>
           {% endif %}
         </header>
-        <div class="trial-samples">
+        {% import 'xmu/problemset/edit.html.twig' as editor %}
+        {% set editable = sampleFields.samplesEditable %}
+        <form class="trial-samples" id="trial-samples" data-revision="{{ sampleFields.revision }}" autocomplete="off">
           <div class="trial-sample-head">
-            {% if samplePreview %}
-              <button type="button" id="trial-toggle-samples" aria-expanded="false" aria-controls="trial-preview">公开样例 <span>{{ samples }} 组</span></button>
-            {% else %}
-              <span>{{ samples ? '公开样例 ' ~ samples ~ ' 组' : '暂无公开样例' }}</span>
+            <button type="button" id="trial-toggle-samples" aria-expanded="false" aria-controls="trial-preview">公开样例 <span>{{ sampleFields.samples|length ?: samples }} 组</span></button>
+            {% if editable %}
+              <button type="button" id="trial-add-sample" class="trial-link">＋ 添加样例</button>
             {% endif %}
-            <a href="{{ edit }}#samples">{{ samples ? '编辑样例' : '添加样例' }}</a>
           </div>
-          {% if samplePreview %}
-            <div id="trial-preview" hidden>
-              {% for pair in samplePreview %}
-                <div class="trial-sample-pair">
-                  <div>输入{% if samples > 1 %} {{ loop.index }}{% endif %}<pre>{{ "\n" }}{{ pair.input }}</pre></div>
-                  <div>输出{% if samples > 1 %} {{ loop.index }}{% endif %}<pre>{{ "\n" }}{{ pair.output }}</pre></div>
-                </div>
-              {% endfor %}
-              {% if samples > samplePreview|length %}<a href="{{ edit }}#samples">查看全部 {{ samples }} 组样例</a>{% endif %}
+          <div id="trial-preview" hidden>
+            {% for pair in sampleFields.samples %}
+              {{ editor.sample(pair, loop.index, editable, sampleFields.samples|length > 1) }}
+            {% endfor %}
+            {% if sampleFields.samplesNotice %}<p>{{ sampleFields.samplesNotice }}</p>{% endif %}
+          </div>
+          {% if editable %}
+            <template id="trial-sample-template">{{ editor.sample({input:'',output:''}, 1, true) }}</template>
+            <p id="trial-sample-error" role="alert" hidden></p>
+            <div id="trial-sample-actions" hidden>
+              <button type="button" id="trial-cancel-samples" class="trial-link">取消</button>
+              <button type="submit" id="trial-save-samples" class="ui small primary button">保存样例</button>
             </div>
           {% endif %}
-        </div>
+        </form>
+        {% if editable %}
+          <dialog id="trial-sample-confirm" class="xmu-data-confirm" aria-labelledby="trial-sample-confirm-title"
+                  data-impact="{{ impact.count or impact.hasSubmissions ? '1' : '0' }}">
+            <h2 id="trial-sample-confirm-title">保存公开样例？</h2>
+            <p data-sample-removals hidden></p>
+            {% include 'xmu/partials/problem_impact.html.twig' with {impact:impact} only %}
+            <form method="dialog">
+              <button class="ui small basic button" value="cancel" autofocus>取消</button>
+              <button class="ui small primary button" value="save">确认保存</button>
+            </form>
+          </dialog>
+        {% endif %}
         <details class="trial-fold" id="trial-inputs">
           <summary><strong>手填数据</strong><span id="trial-manual-count"></span></summary>
           <div id="trial-manual"></div>
           <button type="button" data-add="manual" class="trial-link">＋ 添加一组</button>
         </details>
-        {{ _self.source('generator', '生成器', '每次输出一个正式点的输入，支持 testlib.h。') }}
+        {{ _self.source('generator', '生成器') }}
         <p id="trial-data-summary" hidden></p>
         <p id="trial-data-warning" hidden></p>
       </section>
@@ -193,7 +204,7 @@
       <header>
         <h2 id="trial-report-title">试判结果</h2>
         <button type="button" class="trial-link" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
-        <a id="trial-edit-sample" href="{{ edit }}#samples" hidden>修改样例</a>
+        <button type="button" class="trial-link" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
       </header>
       <div id="trial-verdict"></div>
       <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定" hidden>
@@ -232,8 +243,8 @@
       } only %}
     {% endif %}
   </div>
-  <template id="trial-validator-template">{{ _self.source('validator', '输入校验器', '从标准输入读取测试点。合法时退出码为 0，支持 testlib.h。') }}</template>
-  <template id="trial-trial-template">{{ _self.source('trial', '对拍程序', '选择预期结果，再填入待验证的代码。') }}</template>
+  <template id="trial-validator-template">{{ _self.source('validator', '输入校验器') }}</template>
+  <template id="trial-trial-template">{{ _self.source('trial', '对拍程序') }}</template>
   <template id="trial-manual-template">
     <section class="trial-pair">
       <header>
@@ -243,13 +254,12 @@
       </header>
       <div>
         <label>输入<textarea rows="3" spellcheck="false"></textarea></label>
-        <label>预期输出<textarea rows="3" placeholder="留空由标程生成" spellcheck="false"></textarea></label>
+        <label>预期输出（可选）<textarea rows="3" spellcheck="false"></textarea></label>
       </div>
-      <small hidden>{{ reportOnly ? '样例不计入正式点。' : (linkedSamples ? '应用时同步题面中的公开样例。' : '只加入样例文件，原题面保持不变。') }}</small>
     </section>
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=5" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=6" defer></script>
 {% endif %}
 {% endblock %}

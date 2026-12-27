@@ -3,7 +3,8 @@
 // 加载预览环境 scripts/env.sh 后执行 php tests/problem_preservation.php <webapp 目录>。
 use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
-use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuBuildFiles, XmuBuildJobs, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor};
+use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuBuildFiles, XmuBuildJobs, XmuProblemAccess,
+    XmuProblemArchive, XmuProblemEditor, XmuReviewStatement};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Symfony\Component\Dotenv\Dotenv;
@@ -257,6 +258,34 @@ try {
 $retried = XmuProblemEditor::submitted($formFor($pending), $editor->fields());
 expect(XmuProblemEditor::pairs($retried) === [["3 3\n", "9\n"]]
     && substr_count(XmuProblemEditor::markdown($retried), '请注意单位。') === 1, '新版新建表单不能重提旧样例和说明');
+// 未关联的旧版手写样例须按原位置和原格式保留，审阅候选时不提前迁移题面。
+$reviewFields = ['example' => "$handwritten\n\n这是正方形。"] + $sections;
+$reviewBody = XmuProblemArchive::renderMarkdownHtml(XmuProblemEditor::markdown($reviewFields));
+$problem = $load();
+$problem->getProblemStatementContent()->setContent($reviewBody);
+$original = $editor->fields($problem);
+$editable = XmuReviewStatement::editable($problem, $original, true);
+expect($original['extractedSamples'] && $editable && $editable['example'] === $reviewFields['example']
+    && $editable['limit_and_hint'] === $sections['limit_and_hint'] && $editable['savedSamples'] === $original['savedSamples'],
+    'AI 读入旧题时丢失样例或把说明并入可修改的字段');
+$clarify = ['description' => '求矩形的面积。'];
+expect(XmuReviewStatement::render($problem, $editable, $clarify) === str_replace($sections['description'], $clarify['description'], $reviewBody)
+    && $problem->getProblemstatement() === $reviewBody, '审阅旧题时改动了原文、样例或关联状态');
+expect(!XmuReviewStatement::editable($problem, $original, false)
+    && !XmuReviewStatement::editable($problem, $editor->fields($problem, false), true), '只读题面允许 AI 写入');
+foreach ([['example' => '新样例'], ['description' => "题目\n\n## 样例"], ['input_format' => "#### 样例输入 1\n\n3 4"]] as $invalid) {
+    try {
+        XmuReviewStatement::render($problem, $editable, $invalid);
+        throw new RuntimeException('AI 修改了样例或加入额外分栏');
+    } catch (DomainException) {
+    }
+}
+$linkedBody = XmuProblemArchive::renderMarkdownHtml($markdown, [['3 3', '9']], true);
+$problem->getProblemStatementContent()->setContent($linkedBody);
+$editable = XmuReviewStatement::editable($problem, $editor->fields($problem), true);
+expect($editable && XmuReviewStatement::render($problem, $editable, $clarify)
+    === str_replace($sections['description'], $clarify['description'], $linkedBody), 'AI 修改关联题面时改变了原样例或说明');
+
 $legacy = "矩形的面积\n\n## 样例\n\n$handwritten\n\n这是正方形。\n\n## 数据范围与提示\n\n原始提示。";
 $problem = $load();
 $problem->getProblemStatementContent()->setContent(XmuProblemArchive::renderMarkdownHtml($legacy, [['3 3', '9']]));
@@ -265,6 +294,7 @@ $problem = $load();
 $before = $rows();
 $fields = $editor->fields($problem);
 expect($fields['samples'] === [['input' => '3 3', 'output' => '9']] && $fields['samplesNotice'] === '', '旧样例未直接带入');
+expect(!XmuReviewStatement::editable($problem, $fields, true), '允许 AI 重建不能无损还原的旧题面');
 $form = $formFor($fields);
 $preview = $editor->preview($form, $problem, true);
 expect(substr_count($preview, '3 3') === 1 && str_contains($preview, '这是正方形。') && str_contains($preview, '原始提示。'),

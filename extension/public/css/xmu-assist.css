@@ -22,8 +22,36 @@
 .xmu-assist :is(#assist-progress[data-state="failed"], #assist-progress[data-state="ready"], #assist-error) {
     color: var(--error);
 }
-.xmu-assist .assist-concerns { margin-top: .85rem; }
-.xmu-assist .assist-concerns strong { color: #935212; }
+.xmu-assist .assist-question {
+    min-width: 0;
+    margin: .9rem 0;
+    padding: 0;
+    border: 0;
+}
+.xmu-assist .assist-question legend { padding: 0; font: inherit; font-weight: 600; max-width: 100%; }
+.xmu-assist .assist-choices, .xmu-assist .assist-choices label {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    min-width: 0;
+}
+.xmu-assist .assist-choices { flex-wrap: wrap; gap: .3rem 1rem; margin-top: .4rem; }
+.xmu-assist .assist-choices label { cursor: pointer; }
+.xmu-assist .assist-choices input { flex: none; margin: 0; accent-color: var(--blue); }
+.xmu-assist .assist-choices span { margin-left: auto; }
+.xmu-assist :is(.assist-impact, .assist-choices span) { color: var(--subtle); font-size: .93rem; }
+.xmu-assist .assist-wording { padding: .65rem .8rem; background: #f6f9fc; border-radius: .25rem; }
+#assist-feedback { display: block; margin-top: .8rem; }
+#assist-note {
+    display: block;
+    width: 100%;
+    margin-top: .35rem;
+    padding: .6rem .75rem;
+    border: 1px solid #cbd7e2;
+    border-radius: .2857rem;
+    font: inherit;
+    resize: vertical;
+}
 .xmu-assist summary {
     width: fit-content;
     padding: .45rem 0;
@@ -55,6 +83,7 @@
     border-radius: .25rem;
 }
 .xmu-assist pre:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.xmu-assist .assist-prose pre { white-space: pre-wrap; font: inherit; font-size: 1rem; }
 .xmu-assist pre span { color: var(--subtle); }
 .xmu-assist mark { padding: 0; color: inherit; background: #ffdfde; }
 .xmu-assist .assist-pair > :last-child mark { background: #cff1df; }
@@ -65,6 +94,9 @@
     white-space: nowrap;
 }
 @media (max-width: 600px) {
+    .xmu-assist .assist-choices label { flex-basis: 100%; padding: .2rem 0; }
+    .xmu-assist .assist-choices span { margin-left: 0; }
+    .xmu-assist .assist-choices button { margin-left: auto; }
     .xmu-assist .assist-pair { grid-template-columns: minmax(0, 1fr); }
     .xmu-assist .assist-buttons .ui.button { flex: 1; padding-inline: .6rem; }
     .xmu-assist summary { padding-block: .7rem; }

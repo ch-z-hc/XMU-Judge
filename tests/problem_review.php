@@ -31,7 +31,7 @@ $draft = XmuBuildJobs::draft(XmuAssistJobs::encode([
     'manual' => [['input' => '2', 'output' => '', 'sample' => false]],
     'trials' => [['expected' => 'wa', 'code' => 'print(3)', 'lang' => 'py3']],
 ]));
-$reply = ['summary' => '检查', 'concerns' => [], 'changes' => [], 'extraTests' => []];
+$reply = ['summary' => '检查', 'questions' => [], 'changes' => [], 'extraTests' => []];
 $edit = static fn(string $path, string $value = '新值') => ['path' => $path, 'value' => $value, 'reason' => '修正'];
 $propose = static fn(array $changes, bool $editable = true, array $extra = []) => XmuProblemReview::propose(
     ['changes' => $changes, 'extraTests' => $extra] + $reply, $text, $draft, $editable
@@ -52,6 +52,33 @@ foreach (["\0", " \n", str_repeat('X', 131073)] as $code) {
 }
 rejected(fn() => $propose([], true, [['output' => ''] + $point]), '新增点必须提供答案');
 rejected(fn() => $propose([], true, array_fill(0, 11, $point)), '拒绝一次添加过多数据');
+
+$question = ['path' => 'description', 'question' => '端点是否计入？', 'options' => [
+    ['label' => '计入', 'wording' => '区间包含两个端点。', 'impact' => '单点区间有一个元素。'],
+    ['label' => '不计入', 'wording' => '区间不包含两个端点。', 'impact' => '单点区间为空。'],
+]];
+$ask = static fn(array $q) => XmuProblemReview::propose(['questions' => $q] + $reply, $text, $draft, true);
+$review = $ask([$question]) + ['canEdit' => true];
+ensure($review['questions'][0]['section'] === '题目描述' && $review['text'] === $text, '待选方案不应提前写入正文');
+$copy = ['options' => [$question['options'][0]]] + $question;
+rejected(fn() => $ask([$copy]), '待选题意应提供不同方案');
+$readonly = XmuProblemReview::propose(['questions' => [$copy]] + $reply, $text, $draft, false);
+ensure($readonly['questions'][0]['options'] === $copy['options'] && !XmuAssistJobs::canRevise($readonly),
+    '只读题面应允许复制单条改句');
+$chosen = XmuAssistJobs::guidance($review, '[1]', ' 使用开区间 ');
+ensure($chosen['decisions'][0]['answer'] === $question['options'][1] && $chosen['note'] === '使用开区间', '改稿未采用选定规则');
+foreach (['[]', '[0,1]', '[2]', '[-1]', '["1"]', '[false]', 'null', '{"wording":"越权"}'] as $invalid) {
+    rejected(fn() => XmuAssistJobs::guidance($review, $invalid, ''), '拒绝篡改选项');
+}
+rejected(fn() => XmuAssistJobs::guidance(['canEdit' => false] + $review, '[0]', ''), '只读改句不可写入');
+rejected(fn() => XmuAssistJobs::guidance($review, '[0]', str_repeat('字', 501)), '补充要求过长');
+$old = XmuAssistJobs::guidance(['concerns' => ['未说明边界。']], '[]', '');
+ensure($old['findings'] === ['未说明边界。'] && $old['decisions'] === [], '应能继续处理已有报告');
+foreach ([['path' => 'example'], ['question' => ''], ['options' => []],
+          ['options' => array_fill(0, 2, $question['options'][0])], ['options' => [['label' => '无改句']]]] as $invalid) {
+    rejected(fn() => $ask([$invalid + $question]), '拒绝无效问题或改句');
+}
+rejected(fn() => $ask(array_fill(0, 5, $question)), '一次最多四个问题');
 
 $row = static fn(bool $sample, string ...$verdicts) =>
     ['sample' => $sample, 'results' => array_map(static fn($verdict) => compact('verdict'), $verdicts)];

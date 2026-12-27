@@ -135,14 +135,25 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial-preview')).to_be_hidden()
     samples.press('Enter')
     expect(samples).to_have_attribute('aria-expanded', 'true')
-    assert page.locator('#trial-preview pre').all_text_contents() == ['1 2\n', '3\n']
+    sample_in = page.locator('#trial-preview [name="sample_input[]"]')
+    sample_out = page.locator('#trial-preview [name="sample_output[]"]')
+    expect(sample_in).to_have_value('1 2\n')
+    expect(sample_out).to_have_value('3\n')
+    sample_in.fill('3 4')
+    expect(page.locator('#trial-run')).to_be_disabled()
+    page.once('dialog', stay)
+    page.get_by_role('link', name='编辑题面').click()
+    assert prompts == ['beforeunload', 'beforeunload']
+    page.click('#trial-cancel-samples')
+    expect(sample_in).to_have_value('1 2\n')
+    expect(samples).to_be_focused()
     samples.press('Space')
     expect(page.locator('#trial-preview')).to_be_hidden()
-    page.locator('a[href$="#samples"]').first.click()
+    assert not page.locator('#trial a[href*="#samples"]').count()
+    page.get_by_role('link', name='编辑题面').click()
     expect(page.locator('#public-samples')).to_be_visible()
     expect(page.locator('[name="sample_input[]"]')).to_have_value('1 2\n')
     expect(page.locator('[name="sample_output[]"]')).to_have_value('3\n')
-    expect(page.locator('[name="sample_input[]"]')).to_be_focused()
     assert page.input_value('#time_limit') == '1357' and page.input_value('#memory_limit') == '384'
     assert not page.locator('#sample-notes, [name=example], [name=link_samples], #samples .statement-notice').count()
     page.get_by_role('button', name='保存并返回试判').click()
@@ -153,6 +164,17 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial .monaco-editor')).to_have_count(1)
     token = page.locator('#trial').get_attribute('data-token')
     assert page.request.post(url, form={'action': 'run', '_token': 'bad'}).status == 403
+    sample_form = {
+        'action': 'samples', '_token': token, 'count': '1', 'confirm': 'yes', 'version': '0',
+        'fingerprint': page.locator('#trial').get_attribute('data-fingerprint'),
+        'revision': page.locator('#trial-samples').get_attribute('data-revision'),
+        'impact': page.locator('#trial').get_attribute('data-impact'),
+        'sample_input[]': '9 9', 'sample_output[]': '18',
+    }
+    for key, value in [('_token', 'bad'), ('confirm', ''), ('count', '0'), ('version', '1'),
+                       ('revision', 'bad'), ('impact', 'bad'), ('fingerprint', 'bad')]:
+        result = page.request.post(url, form={**sample_form, key: value})
+        assert result.status == (403 if key == '_token' else 422), (key, result.status)
     assert page.request.get(url + '?download=0', max_redirects=0).status == 302
 
     def fold(selector, opened):
@@ -190,24 +212,27 @@ def check(page, root, user, password, work=None):
                 return Math.abs(area.width - box.width) <= 3 && area.top >= box.top + 6 && area.bottom <= box.bottom - 6
             })""")
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            assert page.locator('.trial-pair:visible').evaluate_all("""pairs => pairs.every(pair => {
+            assert page.locator('.trial-pair:visible, #trial-preview .statement-pair:visible').evaluate_all("""pairs => pairs.every(pair => {
                 const [a,b] = [...pair.querySelectorAll('textarea')].map(el => el.getBoundingClientRect())
                 return a.right < b.left && b.right <= pair.getBoundingClientRect().right + 1
             })""")
+            save_samples = page.locator('#trial-save-samples')
+            if save_samples.is_visible():
+                assert save_samples.evaluate("""button => {
+                    button.scrollIntoView({block: 'end', behavior: 'instant'})
+                    const bounds = button.getBoundingClientRect()
+                    return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.bottom - 2))
+                }""")
 
     layout()
     solution = page.locator('[data-source=solution] .trial-code')
     expect(solution.locator('.margin-view-overlays .line-numbers').first).to_be_visible()
-    assert solution.evaluate("""box => {
-        const hint = box.querySelector('.trial-hint').getBoundingClientRect()
-        const line = box.querySelector('.view-line').getBoundingClientRect()
-        return Math.abs(hint.left - line.left) <= 1 && Math.abs(hint.top - line.top) <= 1
-    }""")
+    expect(page.locator('#trial .trial-hint, #trial-fields textarea[placeholder]')).to_have_count(0)
     expect(page.locator('#trial-inputs')).to_have_js_property('open', True)
     expect(page.locator('#trial-manual .trial-pair')).to_have_count(1)
     expect(page.locator('#trial-data-warning')).to_contain_text('正式点')
     expect(page.locator('#trial-seeds')).to_be_hidden()
-    expect(page.locator('#trial-program-files')).to_be_hidden()
+    expect(page.locator('#trial-program-files')).to_have_count(0)
     page.click('#trial-run')
     expect(page.locator('#trial-error')).to_contain_text('标程')
     expect(page.locator('[data-source=solution] .monaco-editor textarea')).to_be_focused()
@@ -227,7 +252,52 @@ def check(page, root, user, password, work=None):
     code('validator', 'assert max(map(int, input().split())) <= 100')
     page.click('[data-add=trial]')
     code('trial', 'print(sum(map(int, input().split())))')
+    source = 'monaco.editor.getModels().map(model => model.getValue())'
+    before = page.evaluate(source)
+    manual_input = page.locator('#trial-manual textarea').first
+    manual_input.fill('20 1')
+    page.click('#trial-add-sample')
+    expect(sample_in.nth(1)).to_be_focused()
+    long_input = '7' + ' ' * 180 + '2'
+    sample_in.nth(1).fill(long_input)
+    page.click('#trial-save-samples')
+    expect(page.locator('#trial-sample-error')).to_contain_text('样例 2')
+    expect(sample_out.nth(1)).to_be_focused()
+    sample_out.nth(1).fill('9')
     layout()
+    page.locator('#trial-samples').evaluate("""form => {
+        for (const name of ['title', 'description', 'time_limit', 'memory_limit', 'draft']) {
+            const extra = document.createElement('input')
+            extra.type = 'hidden'
+            extra.name = name
+            extra.value = '12345'
+            form.append(extra)
+        }
+    }""")
+    page.click('#trial-save-samples')
+    expect(page.locator('#trial-run')).to_be_enabled()
+    expect(sample_in.nth(1)).to_have_value(long_input + '\n')
+    expect(page.locator('#trial-data-summary')).to_contain_text('2 组样例、4 个正式点')
+    assert page.url == url and page.evaluate(source) == before
+    expect(manual_input).to_have_value('20 1')
+    expect(page.locator('#trial-seeds')).to_have_value('5\n11\n15')
+    assert page.request.post(url, form=sample_form).status == 422
+    page.get_by_role('button', name='移除样例 2').click()
+    page.click('#trial-save-samples')
+    expect(page.locator('#trial-sample-confirm')).to_be_visible()
+    page.keyboard.press('Escape')
+    page.click('#trial-cancel-samples')
+    expect(sample_in.nth(1)).to_have_value(long_input + '\n')
+    page.get_by_role('button', name='移除样例 2').click()
+    page.click('#trial-save-samples')
+    page.click('#trial-sample-confirm [value=save]')
+    expect(page.locator('#trial-run')).to_be_enabled()
+    expect(sample_in).to_have_value('1 2\n')
+    assert page.url == url and page.evaluate(source) == before
+    expect(manual_input).to_have_value('20 1')
+    manual_input.fill('')
+    expect(page.locator('#trial-data-summary')).to_contain_text('1 组样例、3 个正式点')
+    expect(page.locator('#trial-save')).to_be_enabled()
     # 已写入，但浏览器丢失了响应。版本和请求标识必须能安全核实这次操作。
     def drop_success(route):
         assert route.fetch().ok
@@ -236,12 +306,15 @@ def check(page, root, user, password, work=None):
     page.route(url, drop_success, times=1)
     page.click('#trial-save')
     expect(page.locator('#trial-message')).to_contain_text('已保存')
-    expect(page.locator('#trial-program-files')).to_be_visible()
+    expect(page.locator('#trial-program-files, #trial a[href*="programs=1"]')).to_have_count(0)
+    assert 'id="trial-fields"' in page.request.get(url + '?programs=1').text()
     assert page.request.get(url + '?status=1').json()['version'] == 1
     previous = page.request.post(url, form={'action': 'save', '_token': token, 'version': '0'})
     assert previous.status == 422 and '另一页' in previous.json()['error']
     page.reload()
     expect(page.locator('#trial [data-source]')).to_have_count(4)
+    expect(page.locator('.trial-heading')).to_contain_text('整数求和')
+    expect(page.locator('.trial-limits')).to_contain_text('1357 ms 384 MiB')
     assert page.locator('#trial-seeds').input_value() == '5\n11\n15'
     page.fill('#trial-seeds', '5\n\n999\n15')
     fold('[data-source=generator]', False)
@@ -360,10 +433,11 @@ def check(page, root, user, password, work=None):
     expect(last).to_be_focused()
     expect(last).to_be_in_viewport(ratio=1)
     page.keyboard.insert_text('10')
-    page.click('#submit_button')
-    page.wait_for_url(url)
-    if not page.locator('#trial-fields').is_visible():
-        page.click('#trial-change')
+    page.click('#trial-save-samples')
+    expect(page.locator('#trial-report-title')).to_contain_text('已失效')
+    expect(page.locator('#trial-run')).to_be_enabled()
+    expect(last).to_have_value('10\n')
+    assert page.url == url
     fold('#trial-inputs', True)
     page.click('[data-add=manual]')
     manual = page.locator('.trial-pair textarea')
