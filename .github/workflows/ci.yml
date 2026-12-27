@@ -54,31 +54,35 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/dj-9.0.2-base
-          key: domjudge-${{ env.DOMJUDGE_VERSION }}-php83-v1
+          key: domjudge-${{ env.DOMJUDGE_VERSION }}-php83-v2
 
-      - name: 下载、校验并准备 DOMjudge 9.0.2 webapp
+      - name: 下载、校验并准备 DOMjudge 9.0.2 运行目录
         if: steps.dj-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
+          rm -rf /tmp/dj-9.0.2-base
           mkdir -p /tmp/dj-9.0.2-base
           curl --proto '=https' -fsSL --retry 3 \
             "https://www.domjudge.org/releases/domjudge-${DOMJUDGE_VERSION}.tar.gz" \
             -o /tmp/dj-9.0.2-base/domjudge.tar.gz
           echo "${DOMJUDGE_SHA256}  /tmp/dj-9.0.2-base/domjudge.tar.gz" | sha256sum --check
-          tar -xzf /tmp/dj-9.0.2-base/domjudge.tar.gz -C /tmp/dj-9.0.2-base
+          tar -xzf /tmp/dj-9.0.2-base/domjudge.tar.gz -C /tmp/dj-9.0.2-base \
+            "domjudge-${DOMJUDGE_VERSION}/webapp" \
+            "domjudge-${DOMJUDGE_VERSION}/etc" \
+            "domjudge-${DOMJUDGE_VERSION}/sql"
           rm -f /tmp/dj-9.0.2-base/domjudge.tar.gz
           mv "/tmp/dj-9.0.2-base/domjudge-${DOMJUDGE_VERSION}/webapp" /tmp/dj-9.0.2-base/webapp
+          mv "/tmp/dj-9.0.2-base/domjudge-${DOMJUDGE_VERSION}/etc" /tmp/dj-9.0.2-base/etc
+          mv "/tmp/dj-9.0.2-base/domjudge-${DOMJUDGE_VERSION}/sql" /tmp/dj-9.0.2-base/sql
           rm -rf "/tmp/dj-9.0.2-base/domjudge-${DOMJUDGE_VERSION}"
           cd /tmp/dj-9.0.2-base/webapp
-          if [[ ! -f vendor/autoload.php ]]; then
-            composer install --no-dev --no-interaction --no-progress --no-plugins --no-scripts --optimize-autoloader
-          fi
+          composer dump-autoload --no-dev -o -a --no-interaction
 
       - name: 启动临时隔离 MariaDB（Unix 套接字）并准备 DOMserver
         run: |
           set -euo pipefail
           rm -rf /tmp/dj-run /tmp/ci-db
-          mkdir -p /tmp/ci-db/data /tmp/dj-run/etc /tmp/dj-run/webapp/var/{cache,log} /tmp/dj-run/webapp/public/js/custom
+          mkdir -p /tmp/ci-db/data /tmp/dj-run
           mariadb-install-db --no-defaults --basedir=/usr --datadir=/tmp/ci-db/data \
             --auth-root-authentication-method=socket --skip-test-db >/tmp/ci-db/init.log 2>&1
           nohup mariadbd --no-defaults --basedir=/usr --datadir=/tmp/ci-db/data \
@@ -103,7 +107,10 @@ jobs:
           FLUSH PRIVILEGES;
           SQL
 
-          cp -a /tmp/dj-9.0.2-base/webapp/. /tmp/dj-run/webapp/
+          cp -a /tmp/dj-9.0.2-base/webapp /tmp/dj-run/webapp
+          cp -a /tmp/dj-9.0.2-base/etc /tmp/dj-run/etc
+          cp -a /tmp/dj-9.0.2-base/sql /tmp/dj-run/sql
+          mkdir -p /tmp/dj-run/webapp/var/{cache,log} /tmp/dj-run/webapp/public/js/custom
           cat > /tmp/dj-run/etc/dbpasswords.secret <<'EOF'
           dummy:localhost:domjudge:domjudge:ci_domjudge_password:3306
           EOF
@@ -113,21 +120,21 @@ jobs:
           cat > /tmp/dj-run/webapp/config/static.yaml <<'EOF'
           parameters:
               domjudge.version: '9.0.2'
+              domjudge.installmethod: 'tarball'
               domjudge.bindir: '/tmp/dj-run/bin'
               domjudge.etcdir: '/tmp/dj-run/etc'
               domjudge.webappdir: '/tmp/dj-run/webapp'
               domjudge.libdir: '/tmp/dj-run/lib'
               domjudge.sqldir: '/tmp/dj-run/sql'
-              domjudge.libvendordir: '/tmp/dj-run/lib/vendor'
+              domjudge.vendordir: '/tmp/dj-run/webapp/vendor'
               domjudge.logdir: '/tmp/dj-run/webapp/var/log'
               domjudge.rundir: '/tmp/dj-run/webapp/var'
               domjudge.tmpdir: '/tmp/dj-run/webapp/var'
               domjudge.baseurl: 'http://127.0.0.1/'
-              domjudge.dbhost: 'localhost'
-              domjudge.dbport: '3306'
-              domjudge.dbname: 'domjudge'
-              domjudge.dbuser: 'domjudge'
-              domjudge.dbpass: 'ci_domjudge_password'
+          EOF
+          cat > /tmp/dj-run/webapp/config/autoload.php <<'EOF'
+          <?php declare(strict_types=1);
+          return require '/tmp/dj-run/webapp/vendor/autoload.php';
           EOF
           cat > /tmp/dj-run/webapp/config/load_db_secrets.php <<'EOF'
           <?php declare(strict_types=1);
