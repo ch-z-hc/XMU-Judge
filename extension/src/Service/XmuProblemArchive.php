@@ -84,7 +84,16 @@ final class XmuProblemArchive
             if (!$path || $clean->open($path, ZipArchive::OVERWRITE) !== true) {
                 throw new DomainException('无法创建临时题包。');
             }
-            $files = $this->read($zip);
+            // 仅当前账号保存的原封题包可以带回本站已存的附件和题面。
+            // 外部 ZIP（包括改动过的试判包）仍过滤附件，并隔离 HTML。
+            $ownBuild = false;
+            if (!$renderText && $authorUid !== null) {
+                $digest = hash_file('sha256', $upload->getPathname());
+                $ownBuild = $digest && $this->db->fetchOne("SELECT 1 FROM xmu_problem_build
+                    WHERE userid = ? AND state IN ('ready','applied') AND JSON_VALUE(report, '$.digest') = ?
+                      AND SHA2(package, 256) = ? LIMIT 1", [$authorUid, $digest, $digest]);
+            }
+            $files = $this->read($zip, $ownBuild);
             $this->metadata($files, $contest, $clean, $labelOverride);
             if ($renderText) {
                 // 仅内部生成的 UTF-8 纯文本走在线建题渲染器，网页和上传的 HTML 仍按原流程隔离。
@@ -100,7 +109,15 @@ final class XmuProblemArchive
                 }
                 $clean->addFromString('problem_statement/problem.html', self::renderMarkdownHtml($source, $samples));
             } else {
-                $this->statement($files, $clean);
+                $this->statement($files, $clean, $ownBuild);
+                if ($ownBuild) {
+                    foreach ($files as $name => $content) {
+                        if (str_starts_with($name, 'attachments/')) {
+                            $clean->addFromString($name, $content);
+                            $clean->setExternalAttributesName($name, ZipArchive::OPSYS_UNIX, 0100644 << 16);
+                        }
+                    }
+                }
             }
             $this->cases($files, $clean);
             if (!$clean->close() || $clean->open($path, ZipArchive::RDONLY) !== true) {
@@ -177,8 +194,10 @@ final class XmuProblemArchive
             throw new DomainException('请填写有效的 UTF-8 题面内容。');
         }
 
-        [$samples, $secrets] = $this->collectCases($spec['cases'] ?? [], $testdataZip, !empty($spec['allowPlaceholderCase']));
-        $html = self::renderMarkdownHtml($statementRaw, !empty($spec['skipAutoSampleSection']) ? [] : $samples);
+        // 私有题允许先写题面，再试判生成数据。赛内直接创建仍须提供测试点。
+        $emptyDraft = $contest === null && $authorUid !== null && empty($spec['cases']) && $testdataZip === null;
+        [$samples, $secrets] = $emptyDraft ? [[], []] : $this->collectCases($spec['cases'] ?? [], $testdataZip);
+        $html = self::renderMarkdownHtml($statementRaw, $samples);
 
         $path = tempnam(sys_get_temp_dir(), 'xmu-online-');
         $clean = new ZipArchive();
@@ -201,7 +220,7 @@ final class XmuProblemArchive
             $file = sprintf('%s-%s.zip', $prefix, bin2hex(random_bytes(10)));
             $messages = [];
             $problem = $this->importer->importZippedProblem($clean, $file, null, $contest, $messages);
-            if (!$problem || $messages['danger'] || $this->testcaseCount($problem) === 0) {
+            if (!$problem || $messages['danger'] || (!$emptyDraft && $this->testcaseCount($problem) === 0)) {
                 throw new DomainException('DOMjudge 未能完整创建题目，请检查题面和测试数据。');
             }
             return $problem;
@@ -223,6 +242,15 @@ final class XmuProblemArchive
     public function replaceTestdata(Problem $problem, array $inlineCases, ?UploadedFile $testdataZip = null): Problem
     {
         [$samples, $secrets] = $this->collectCases($inlineCases, $testdataZip);
+        return $this->replacePairs($problem, $samples, $secrets);
+    }
+
+    /** 已完成格式与大小校验的测试点，输入和答案原样保存。 */
+    public function replacePairs(Problem $problem, array $samples, array $secrets): Problem
+    {
+        if (!$samples && !$secrets) {
+            throw new DomainException('没有可写入的测试数据。');
+        }
         // 全题导入会清除附件和评测配置。仅更新测试点，保留已有评测引用的旧数据。
         $this->db->transactional(function () use ($problem, $samples, $secrets) {
             $existing = $problem->getTestcases();
@@ -291,7 +319,7 @@ final class XmuProblemArchive
      * @param list<array{input: string, output: string, sample: bool}> $inlineCases
      * @return array{0: list<array{0:string,1:string}>, 1: list<array{0:string,1:string}>}
      */
-    private function collectCases(array $inlineCases, ?UploadedFile $testdataZip, bool $allowPlaceholder = false): array
+    private function collectCases(array $inlineCases, ?UploadedFile $testdataZip): array
     {
         $samples = [];
         $secrets = [];
@@ -324,11 +352,7 @@ final class XmuProblemArchive
             $secrets = array_merge($secrets, $zipSecrets);
         }
         if (!$samples && !$secrets) {
-            if ($allowPlaceholder) {
-                $samples[] = ["1\n", "1\n"];
-            } else {
-                throw new DomainException('请至少填写一组测试数据，或上传包含 .in / .out(.ans) 配对的数据包 ZIP。');
-            }
+            throw new DomainException('请至少填写一组测试数据，或上传包含 .in / .out(.ans) 配对的数据包 ZIP。');
         }
         return [$samples, $secrets];
     }
@@ -769,7 +793,7 @@ final class XmuProblemArchive
         }
     }
 
-    private function read(ZipArchive $zip): array
+    private function read(ZipArchive $zip, bool $ownBuild): array
     {
         if ($zip->numFiles > 1024) {
             throw new DomainException('题包文件过多。');
@@ -785,7 +809,8 @@ final class XmuProblemArchive
             if (preg_match('~^(output_validators|run|compare)/~', $name)) {
                 throw new DomainException('自定义评测程序请交由管理员导入。');
             }
-            if (!preg_match('~^(?:domjudge-problem\.ini|problem\.yaml|\.timelimit|(?:problem_statement/)?problem\.(?:pdf|html|txt)|data/(?:sample|secret)/.+\.(?:in|ans))$~D', $name)) {
+            if (!($ownBuild && preg_match('~^attachments/[^/]+$~D', $name))
+                && !preg_match('~^(?:domjudge-problem\.ini|problem\.yaml|\.timelimit|(?:problem_statement/)?problem\.(?:pdf|html|txt)|data/(?:sample|secret)/.+\.(?:in|ans))$~D', $name)) {
                 continue;
             }
             $size = $zip->statIndex($i)['size'];
@@ -856,7 +881,7 @@ final class XmuProblemArchive
         ]]));
     }
 
-    private function statement(array $files, ZipArchive $clean): void
+    private function statement(array $files, ZipArchive $clean, bool $ownBuild): void
     {
         foreach (['pdf', 'html', 'txt'] as $type) {
             $key = "problem.$type";
@@ -867,7 +892,7 @@ final class XmuProblemArchive
             if ($type === 'pdf' ? !str_starts_with($text, '%PDF-') : !mb_check_encoding($text, 'UTF-8')) {
                 throw new DomainException('请使用有效的 PDF 或 UTF-8 题面。');
             }
-            if ($type === 'html') {
+            if ($type === 'html' && !$ownBuild) {
                 $policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
                 $doc = '<meta http-equiv="Content-Security-Policy" content="' . $policy . '">' . $text;
                 $text = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'

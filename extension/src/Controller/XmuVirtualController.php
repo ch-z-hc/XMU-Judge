@@ -377,8 +377,10 @@ final class XmuVirtualController extends AbstractController
         $selectedLang = null;
         $error = null;
 
+        // 旧窗口不能把前一场未交出的程序计入重新开始的虚拟赛。
+        $intent = sprintf('virtual-submit-%d-%d-%d-%d', $user->getUserid(), $teamId, $cid, $vp['vpid']);
         if ($request->isMethod('POST')) {
-            if (!$this->isCsrfTokenValid('virtual-submit-' . $cid, (string)$request->request->get('_token'))) {
+            if (!$this->isCsrfTokenValid($intent, (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException('表单已过期，请刷新后再试。');
             }
             $selectedPid = $request->request->getInt('problem_id', $selectedPid ?? 0);
@@ -417,7 +419,7 @@ final class XmuVirtualController extends AbstractController
         $problem = isset($problems[$selectedPid]) ? $problems[$selectedPid]->getProblem() : null;
         $form = $this->forms->createNamed('submit_problem', XmuArchiveSubmitType::class, [], [
             'action' => $this->generateUrl('xmu_virtual_submit', ['cid' => $cid, 'pid' => $pid]),
-            'csrf_token_id' => 'virtual-submit-' . $cid,
+            'csrf_token_id' => $intent,
             'problems' => $problems, 'languages' => $languages, 'selected_problem' => $problem,
             'selected_language' => $languages[$selectedLang] ?? null, 'virtual' => true,
             'problem_separator' => $this->isSubmitClient($request) ? '. ' : ' - ',

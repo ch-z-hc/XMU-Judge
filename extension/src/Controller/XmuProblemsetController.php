@@ -5,9 +5,9 @@ namespace App\Controller;
 use App\Entity\{Contest, Problem, ProblemAttachment, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
-use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemArchive, XmuStatementLint};
+use App\Service\{ConfigurationService, DOMJudgeService, XmuBuildFiles, XmuBuildJobs, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuStatementLint};
 use App\Utils\Utils;
-use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -22,15 +22,14 @@ use ZipArchive;
 final class XmuProblemsetController extends AbstractController
 {
     public const PROBLEMSET_PAGE_SIZE = 15;
-
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly Connection $db,
         private readonly XmuPractice $practice,
+        private readonly XmuProblemAccess $access,
         private readonly XmuHistory $history,
         private readonly XmuContestRegistration $registration,
         private readonly DOMJudgeService $dj,
-        private readonly XmuStatementLint $lint,
         private readonly ConfigurationService $config,
     ) {}
 
@@ -98,8 +97,7 @@ final class XmuProblemsetController extends AbstractController
 
         $authored = [];
         if ($uid !== null) {
-            $sql = 'SELECT probid FROM xmu_problem_author WHERE userid = ?'
-                . ' UNION SELECT cp.probid FROM xmu_contest_author a JOIN contestproblem cp ON cp.cid = a.cid WHERE a.userid = ?';
+            $sql = XmuProblemAccess::AUTHORED;
             $params = [$uid, $uid];
             if ($onlyPid !== null) {
                 $sql = "SELECT probid FROM ($sql) owned WHERE probid = ?";
@@ -136,6 +134,36 @@ final class XmuProblemsetController extends AbstractController
             }
         }
         return null;
+    }
+
+    /** 当前页和题目详情使用相同的审核、历史赛和个人状态规则。 */
+    private function submissionStats(array $pids, array $archive, ?int $teamId): array
+    {
+        if (!$pids) {
+            return [];
+        }
+        $records = "SELECT s.probid, s.teamid, j.result FROM submission s
+                      " . $this->judgingJoin() . "
+                     WHERE s.probid IN (:pids) AND s.valid = 1";
+        $history = $this->history->recordsSql($archive);
+        if ($history !== null) {
+            $records .= " UNION ALL SELECT probid, teamid, result FROM ($history) h WHERE h.probid IN (:pids)";
+        }
+        $stats = array_fill_keys($pids, ['acCount' => 0, 'subCount' => 0, 'userStatus' => '']);
+        foreach ($this->db->fetchAllAssociative(
+            "SELECT probid, COUNT(*) AS sub_cnt, SUM(result = 'correct') AS ac_cnt,
+                    MAX(teamid = :team) AS mine, MAX(teamid = :team AND result = 'correct') AS solved,
+                    MAX(teamid = :team AND (result IS NULL OR result = '')) AS pending
+               FROM ($records) r GROUP BY probid",
+            ['team' => $teamId, 'pids' => $pids], ['pids' => ArrayParameterType::INTEGER]
+        ) as $s) {
+            $stats[(int)$s['probid']] = [
+                'acCount' => (int)$s['ac_cnt'],
+                'subCount' => (int)$s['sub_cnt'],
+                'userStatus' => !$s['mine'] ? '' : ($s['solved'] ? 'ac' : ($s['pending'] ? 'pending' : 'tried')),
+            ];
+        }
+        return $stats;
     }
 
     /**
@@ -181,36 +209,11 @@ final class XmuProblemsetController extends AbstractController
             $pids
         );
 
-        $records = "SELECT s.probid, s.teamid, j.result FROM submission s
-                      " . $this->judgingJoin() . "
-                     WHERE s.probid IN ($ph) AND s.valid = 1";
-        $history = $this->history->recordsSql($archive);
-        if ($history !== null) {
-            $records .= " UNION ALL SELECT probid, teamid, result FROM ($history) h";
-            if ($onlyPid !== null) {
-                $records .= ' WHERE h.probid = ' . $onlyPid;
-            }
-        }
-        $subStats = $myStatus = [];
-        foreach ($this->db->fetchAllAssociative(
-            "SELECT probid, COUNT(*) AS sub_cnt, SUM(result = 'correct') AS ac_cnt,
-                    MAX(teamid = ?) AS mine, MAX(teamid = ? AND result = 'correct') AS solved,
-                    MAX(teamid = ? AND (result IS NULL OR result = '')) AS pending
-               FROM ($records) r GROUP BY probid",
-            [$teamId, $teamId, $teamId, ...$pids]
-        ) as $s) {
-            $pid = (int)$s['probid'];
-            $subStats[$pid] = [(int)$s['ac_cnt'], (int)$s['sub_cnt']];
-            if ($s['mine']) {
-                $myStatus[$pid] = $s['solved'] ? 'ac' : ($s['pending'] ? 'pending' : 'tried');
-            }
-        }
-
+        $stats = $this->submissionStats($pids, $archive, $teamId);
         $result = [];
         foreach ($rows as $r) {
             $pid = (int)$r['probid'];
             $pub = $publicMeta[$pid] ?? null;
-            [$ac, $sub] = $subStats[$pid] ?? [0, 0];
             $result[$pid] = [
                 'probid' => $pid,
                 'name' => (string)$r['name'],
@@ -225,15 +228,12 @@ final class XmuProblemsetController extends AbstractController
                 'sourceDivision' => $pub['division'] ?? null,
                 'sampleCount' => (int)$r['sample_cnt'],
                 'testCount' => (int)$r['test_cnt'],
-                'acCount' => $ac,
-                'subCount' => $sub,
-                'userStatus' => $myStatus[$pid] ?? '',
-            ];
+            ] + $stats[$pid];
         }
         return $result;
     }
 
-    /** @return array{Problem, bool, bool} [problem, canEdit, canDelete] */
+    /** @return array{Problem, bool, bool, bool} [problem, canEdit, canDelete, canApplyTrial] */
     private function checkOwnedEditable(Request $request, int $pid, bool $requireEditable = false): array
     {
         // 替换数据前先拿行锁，再读取权限和原测试点，避免并发上传复用旧的事务快照。
@@ -245,35 +245,11 @@ final class XmuProblemsetController extends AbstractController
         if (!$problem) {
             throw $this->createNotFoundException();
         }
-        $isAuthor = false;
-        if ($uid !== null) {
-            $isAuthor = (bool)$this->db->fetchOne('SELECT 1 FROM xmu_problem_author WHERE probid = ? AND userid = ?', [$pid, $uid])
-                || (bool)$this->db->fetchOne(
-                    'SELECT 1 FROM xmu_contest_author a JOIN contestproblem cp ON cp.cid = a.cid WHERE cp.probid = ? AND a.userid = ?',
-                    [$pid, $uid]
-                );
-        }
-        $lockedByContest = (bool)$this->db->fetchOne(
-            'SELECT 1 FROM contestproblem cp
-               JOIN contest c ON c.cid = cp.cid
-               LEFT JOIN xmu_contest_author a ON a.cid = c.cid
-               LEFT JOIN xmu_rated_contest r ON r.cid = c.cid
-              WHERE cp.probid = ? AND (c.enabled = 1 OR c.is_locked = 1 OR a.published_at IS NOT NULL OR r.cid IS NOT NULL)',
-            [$pid]
-        );
-        $hasSubs = (bool)$this->db->fetchOne('SELECT 1 FROM submission WHERE probid = ? LIMIT 1', [$pid]);
-        $boundCount = (int)$this->db->fetchOne('SELECT COUNT(*) FROM contestproblem WHERE probid = ?', [$pid]);
-        if ($this->isAdmin()) {
-            $canEdit = true;
-            $canDelete = !$hasSubs && $boundCount === 0;
-        } else {
-            $canEdit = $isAuthor && !$lockedByContest && !$hasSubs;
-            $canDelete = $canEdit && $boundCount === 0;
-        }
+        [$canEdit, $canDelete, $canApply] = $this->access->permissions($pid, $uid, $this->isAdmin());
         if ($requireEditable && !$canEdit) {
             throw new ConflictHttpException('该题目已绑定到已发布比赛或无编辑权限。');
         }
-        return [$problem, $canEdit, $canDelete];
+        return [$problem, $canEdit, $canDelete, $canApply];
     }
 
     /** @return list<int|null> 页码列表，null 表示省略号 */
@@ -298,11 +274,23 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/p', name: 'xmu_problemset', methods: ['GET'])]
     public function index(Request $request): Response
     {
-        $problems = $this->visibleProblems($request);
         $uid = $this->soloUid($request);
         $team = $request->attributes->get('xmu') ? $this->dj->getUser()?->getTeam() : null;
-        $totalCount = count($problems);
-        $mineCount = count(array_filter($problems, static fn($p) => $p['mine']));
+        $archive = $this->practice->archive();
+
+        // 与 problemAccess 一致。每道题只保留一行，题库列表无需加载整份题目和来源信息。
+        $from = ' FROM problem p
+                  LEFT JOIN (SELECT DISTINCT probid FROM contestproblem WHERE allow_submit = 1 AND cid IN (?)) pub
+                         ON pub.probid = p.probid
+                  LEFT JOIN (' . XmuProblemAccess::AUTHORED . ') owned ON owned.probid = p.probid
+                  WHERE ' . ($this->isGranted('ROLE_JURY') ? '1 = 1' : '(pub.probid IS NOT NULL OR owned.probid IS NOT NULL)');
+        $params = [array_keys($archive), $uid, $uid];
+        $types = [ArrayParameterType::INTEGER];
+        $counts = $this->db->fetchAssociative(
+            'SELECT COUNT(*) AS total, COUNT(owned.probid) AS mine' . $from, $params, $types
+        );
+        $totalCount = (int)$counts['total'];
+        $mineCount = (int)$counts['mine'];
 
         $queryParams = $request->query->all();
         $rawQuery = $queryParams['q'] ?? '';
@@ -313,37 +301,40 @@ final class XmuProblemsetController extends AbstractController
         $rawPage = $queryParams['page'] ?? 1;
         $requestedPage = is_scalar($rawPage) ? (int)$rawPage : 1;
 
-        $exactId = null;
-        if ($searchQuery !== '' && preg_match('/^#\s*0*(\d+)$/D', $searchQuery, $match)) {
-            $exactId = $match[1];
+        if ($mineOnly) {
+            $from .= ' AND owned.probid IS NOT NULL';
         }
-        $needle = mb_strtolower($searchQuery, 'UTF-8');
-        $matchedPids = [];
-        foreach ($problems as $pid => $p) {
-            if ($mineOnly && !$p['mine']) {
-                continue;
+        $filteredCount = $mineOnly ? $mineCount : $totalCount;
+        if ($searchQuery !== '') {
+            if (preg_match('/^#\s*0*(\d+)$/D', $searchQuery, $match)) {
+                $from .= ' AND p.probid = ?';
+                $params[] = $match[1];
+            } else {
+                // 题号和题名按字面子串匹配，保留 %、_ 和重音符号的差别。
+                $from .= " AND LOCATE(BINARY LOWER(?), BINARY CONCAT('#', p.probid, ' ', LOWER(p.name))) > 0";
+                $params[] = $searchQuery;
             }
-            if ($exactId !== null) {
-                if ((string)$pid !== $exactId) {
-                    continue;
-                }
-            } elseif ($needle !== '') {
-                $haystack = mb_strtolower('#' . $pid . ' ' . $p['name'], 'UTF-8');
-                if (!str_contains($haystack, $needle)) {
-                    continue;
-                }
-            }
-            $matchedPids[] = $pid;
+            $filteredCount = (int)$this->db->fetchOne('SELECT COUNT(*)' . $from, $params, $types);
         }
 
         $pageSize = self::PROBLEMSET_PAGE_SIZE;
-        $filteredCount = count($matchedPids);
         $pageCount = max(1, (int)ceil($filteredCount / $pageSize));
         $page = max(1, min($pageCount, $requestedPage));
-        $visiblePids = array_fill_keys(array_slice($matchedPids, ($page - 1) * $pageSize, $pageSize), true);
+        $offset = ($page - 1) * $pageSize;
+        $problems = $filteredCount ? $this->db->fetchAllAssociative(
+            'SELECT p.probid, p.name, pub.probid IS NOT NULL AS is_public, owned.probid IS NOT NULL AS mine'
+                . $from . " ORDER BY p.probid LIMIT $pageSize OFFSET $offset",
+            $params, $types
+        ) : [];
+        $stats = $this->submissionStats(array_column($problems, 'probid'), $archive, $team?->getTeamid());
+        foreach ($problems as $i => $problem) {
+            $problems[$i] += $stats[$problem['probid']];
+        }
 
-        return $this->render('xmu/problemset/index.html.twig', [
+        $template = $request->isXmlHttpRequest() ? 'xmu/problemset/results.html.twig' : 'xmu/problemset/index.html.twig';
+        $response = $this->render($template, [
             'problems' => $problems,
+            'totalCount' => $totalCount,
             'teamView' => $team !== null,
             'canAdd' => $uid !== null,
             'mineCount' => $mineCount,
@@ -352,11 +343,12 @@ final class XmuProblemsetController extends AbstractController
             'pageCount' => $pageCount,
             'pageSize' => $pageSize,
             'pageItems' => self::paginationItems($page, $pageCount),
-            'visiblePids' => $visiblePids,
             'filteredCount' => $filteredCount,
             'searchQuery' => $searchQuery,
             'mineOnly' => $mineOnly,
         ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     #[Route('/public/p/{pid<\d+>}', name: 'xmu_problemset_show', methods: ['GET'])]
@@ -429,7 +421,6 @@ final class XmuProblemsetController extends AbstractController
             'publicData' => $isAdmin && $this->dataReleased($pid, $meta['public']),
             'canEdit' => $canEdit,
             'canDelete' => $canDelete,
-            'statementLint' => $canEdit ? $this->lint->lintProblem($problem) : [],
             'needsProfile' => !$isAdmin && $team !== null && !empty($state['needsProfile']),
             'loggedIn' => $user instanceof User,
         ]);
@@ -1023,25 +1014,6 @@ final class XmuProblemsetController extends AbstractController
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
-    #[Route('/team/p/lint-markdown', name: 'xmu_problemset_lint', methods: ['POST'])]
-    public function lintMarkdown(Request $request): Response
-    {
-        $this->requireSoloUid($request);
-        if (!$this->isCsrfTokenValid('problemset-preview', (string)$request->request->get('_token'))) {
-            throw $this->createAccessDeniedException();
-        }
-        $markdown = XmuProblemArchive::composeYbtOjMarkdown(
-            (string)$request->request->get('description', ''),
-            (string)$request->request->get('input_format', ''),
-            (string)$request->request->get('output_format', ''),
-            (string)$request->request->get('example', ''),
-            (string)$request->request->get('limit_and_hint', ''),
-        );
-        $errors = $markdown === '' ? ['请填写题面内容'] : $this->lint->lint('txt', $markdown);
-        return $this->json(['errors' => $errors]);
-    }
-
-    #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
     #[Route('/team/p/new', name: 'xmu_problemset_new', methods: ['GET', 'POST'])]
     public function create(Request $request, XmuProblemArchive $archive): Response
     {
@@ -1089,16 +1061,16 @@ final class XmuProblemsetController extends AbstractController
                         'timelimit' => (string)$request->request->get('timelimit', '1'),
                         'memlimit' => (string)$request->request->get('memlimit', '256'),
                         'statement' => $statement,
-                        'cases' => [],
-                        'allowPlaceholderCase' => true,
-                        'skipAutoSampleSection' => true,
                     ];
                     $problem = $this->db->transactional(function () use ($uid, $spec, $archive) {
                         $p = $archive->createOnline(null, $spec, null, $uid);
                         $this->db->insert('xmu_problem_author', ['probid' => $p->getProbid(), 'userid' => $uid]);
                         return $p;
                     });
-                    $this->addFlash('success', "题目 #{$problem->getProbid()} 已创建，可点击「管理」或「测试数据」配置时空限制并上传数据包。");
+                    if ($request->request->getString('next') === 'trial') {
+                        return $this->redirectToRoute('xmu_problemset_trial', ['pid' => $problem->getProbid()]);
+                    }
+                    $this->addFlash('success', "题目 #{$problem->getProbid()} 已创建。");
                     return $this->redirectToRoute('xmu_problemset_show', ['pid' => $problem->getProbid()]);
                 } catch (DomainException $e) {
                     $this->addFlash('danger', $e->getMessage());
@@ -1198,8 +1170,80 @@ final class XmuProblemsetController extends AbstractController
             'formAction' => $this->generateUrl('xmu_problemset_edit', ['pid' => $pid]),
             'csrfIntent' => "problemset-edit-$pid",
             'fields' => $fields,
-            'statementLint' => $this->lint->lintProblem($problem),
         ]);
+    }
+
+    #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
+    #[Route('/team/p/{pid<\d+>}/trial', name: 'xmu_problemset_trial', methods: ['GET', 'POST'])]
+    public function trial(Request $request, int $pid, XmuBuildJobs $jobs, XmuBuildFiles $files, XmuStatementLint $lint): Response
+    {
+        $uid = $this->requireSoloUid($request);
+        [$problem, , , $canApply] = $this->checkOwnedEditable($request, $pid, true);
+        $private = ['Cache-Control' => 'private, no-store'];
+        $intent = "problem-trial-$pid-$uid";
+        try {
+            if ($request->isMethod('POST')) {
+                $form = $request->request;
+                if (!$this->isCsrfTokenValid($intent, $form->getString('_token'))) {
+                    throw $this->createAccessDeniedException('表单已过期，请刷新后再试。');
+                }
+                $action = $form->getString('action');
+                $contests = $action === 'apply' ? $this->access->contests($pid) : [];
+                $this->db->transactional(function () use ($request, $pid, $uid, $form, $jobs, $action, $contests) {
+                    if ($action === 'apply') {
+                        $this->access->lockForApply($pid, $contests);
+                    }
+                    [$problem, , , $mayReplace] = $this->checkOwnedEditable($request, $pid, true);
+                    if ($action === 'apply' && (!$mayReplace || $form->getString('confirm') !== 'yes')) {
+                        throw new DomainException('请确认替换。已发布或已有提交的题目不能在这里替换数据。');
+                    }
+                    $jobs->change($problem, $uid, $form->getInt('version', -1), $action,
+                        $form->getString('draft'), $form->getString('fingerprint'));
+                });
+                return $this->json($jobs->status($pid, $uid), 200, $private);
+            }
+            if ($request->query->has('download')) {
+                $zip = $jobs->download($pid, $uid, $request->query->getInt('download'));
+                return new Response($zip, 200, $private + [
+                    'Content-Type' => 'application/zip',
+                    'Content-Disposition' => "attachment; filename=\"problem-$pid.zip\"",
+                ]);
+            }
+            if ($request->query->has('status')) {
+                $job = $jobs->status($pid, $uid);
+                if ($job['state'] === 'queued' && !$this->db->fetchOne("SELECT IS_USED_LOCK('xmu_build_worker')")) {
+                    $job['message'] = '试判服务暂时离线，恢复后自动运行。';
+                }
+                return $this->json($job, 200, $private);
+            }
+            $snapshot = $files->snapshot($pid);
+            $job = $jobs->status($pid, $uid, true);
+            $job['stale'] = isset($job['fingerprint']) && $job['fingerprint'] !== $snapshot['fingerprint'];
+            // 只检查现有题面时，不必先提供标程，也不占用试判队列。
+            if ($job['stale'] || !isset($job['report']['lint'])) {
+                $job['initialLint'] = $lint->lintProblem($problem);
+            }
+            $response = $this->render('xmu/problemset/trial.html.twig', [
+                'problem' => $problem, 'job' => $job, 'intent' => $intent, 'fingerprint' => $snapshot['fingerprint'],
+                'samples' => $snapshot['samples'], 'tests' => count($snapshot['cases']) - $snapshot['samples'],
+                'canApply' => $canApply,
+                'memory' => (int)ceil($snapshot['problem']['memlimit'] / 1024),
+            ]);
+            $response->headers->set('Cache-Control', $private['Cache-Control']);
+            return $response;
+        } catch (DomainException $e) {
+            if ($request->isMethod('POST') || $request->query->has('status')) {
+                return $this->json(['error' => $e->getMessage()], 422, $private);
+            }
+            if (!$request->query->has('download')) {
+                // 自定义评测等特殊题型仍可在试判内查看题面检查，不能生成或应用普通题数据。
+                return $this->render('xmu/problemset/trial.html.twig', [
+                    'problem' => $problem, 'unavailable' => $e->getMessage(), 'issues' => $lint->lintProblem($problem),
+                ], new Response('', 200, $private));
+            }
+            $this->addFlash('warning', $e->getMessage());
+            return $this->redirectToRoute('xmu_problemset_show', ['pid' => $pid]);
+        }
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
@@ -1243,7 +1287,6 @@ final class XmuProblemsetController extends AbstractController
             'teamView' => true,
             'problem' => $problem,
             'memLimitMb' => (int)round(($problem->getMemlimit() ?? 262144) / 1024),
-            'statementLint' => $this->lint->lintProblem($problem),
             'tcRows' => $tcRows,
         ]);
     }

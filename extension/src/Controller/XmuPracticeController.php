@@ -173,6 +173,41 @@ final class XmuPracticeController extends AbstractController
         return $this->render('xmu/practice.html.twig', $data);
     }
 
+    #[IsGranted('ROLE_TEAM')]
+    #[Route('/team/practice/{cid<\d+>}/clarification/{clarId<\d+>}', name: 'xmu_after_clarification', methods: ['GET'])]
+    public function clarification(Request $request, int $cid, int $clarId): Response
+    {
+        $contest = $this->practice->contest($cid);
+        $teamId = $this->teamId($contest, $request);
+        if (!$teamId) {
+            throw $this->createNotFoundException();
+        }
+        if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY')
+            && $this->registration->hasRegisteredLiveContest($teamId)) {
+            throw $this->createAccessDeniedException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+        }
+
+        // 与赛后 Home 使用同一场次和队伍。广播回复的原提问可能只对另一队可见。
+        $team = $this->getUser()->getTeam();
+        $visible = static fn(Clarification $message): bool => $message->getContest()->getCid() === $cid
+            && $team->canViewClarification($message)
+            && ($message->getSender() === null || $message->getSender()->getTeamid() === $teamId);
+        $message = $this->em->getRepository(Clarification::class)->findOneBy(['contest' => $contest, 'clarid' => $clarId]);
+        if (!$message || !$visible($message)) {
+            throw $this->createNotFoundException();
+        }
+        $parent = $message->getInReplyTo();
+        $root = $parent && $visible($parent) ? $parent : $message;
+        $response = $this->render('xmu/archived_clarification.html.twig', [
+            'event' => $contest, 'tab' => 'records', 'team' => $team, 'clarification' => $root,
+            'replies' => $root->getReplies()->filter($visible), 'categories' => $this->config->get('clar_categories'),
+            'submission_languages' => $request->isXmlHttpRequest() ? []
+                : $this->practice->submissionLanguages($this->practice->problems($contest)),
+        ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
+    }
+
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/team/practice/{cid<\d+>}/{pid<\d+>}/history/{submitId<\d+>}', name: 'xmu_after_history', methods: ['GET'])]
     public function history(int $cid, int $pid, int $submitId): Response

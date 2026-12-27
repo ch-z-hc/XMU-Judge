@@ -1,10 +1,12 @@
 // 浏览器可直接恢复整页快照，跳过服务器。只记录登录状态的变化，不保存账号或会话信息。
 let xmuPageState;
+// 赛内导航只在登录后显示，没有赛外的账号菜单。离开和恢复时必须识别同一批页面。
+const xmuSessionPage = '.xmu-dj-header, .xmu-navigation .xmu-account, #loginform';
 window.addEventListener('pageshow', event => {
-    const account = document.querySelector('.xmu-navigation .xmu-account');
-    if (!account && !document.getElementById('loginform')) return;
+    const page = document.querySelector(xmuSessionPage);
+    if (!page) return;
     const key = 'xmu.loginState';
-    const state = account?.querySelector('a[href*="/logout"]') ? 'in:' : 'out:';
+    const state = page.matches('.xmu-dj-header') || page.querySelector('a[href*="/logout"]') ? 'in:' : 'out:';
     try {
         const current = localStorage.getItem(key);
         if (!event.persisted) {
@@ -31,10 +33,46 @@ window.addEventListener('pagehide', event => {
             }
         } catch { /* 浏览器禁用存储时继续使用原生滚动恢复。 */ }
     }
-    if (event.persisted && document.querySelector('.xmu-navigation, #loginform')) {
+    if (event.persisted && document.querySelector(xmuSessionPage)) {
         document.body.style.visibility = 'hidden';
     }
 });
+
+// DOMjudge 只在轮询成功时安排下一次刷新。请求中断后沿用原计时器和局部更新，避免重复绑定滚动事件。
+function xmuWatchContestRefresh(url, seconds) {
+    if (!document.querySelector('.xmu-dj-header') || !document.querySelector('[data-ajax-refresh-target]')) return;
+    const delay = seconds * 1000;
+    const indicator = $('.xmu-dj-header .loading-indicator');
+    function resume() {
+        if (!refreshEnabled) return;
+        const timer = refreshHandler;
+        indicator.addClass('ajax-loader');
+        $.ajax({url, cache: false}).done((html, status, xhr) => {
+            indicator.removeClass('ajax-loader');
+            if (!refreshEnabled || timer !== refreshHandler) return;
+            processAjaxResponse(xhr, html);
+            refreshHandler = setTimeout(resume, delay);
+        });
+    }
+    $.ajaxPrefilter((options, original, request) => {
+        if (options.type !== 'GET' || original.url !== url || original.cache !== false || !indicator.hasClass('ajax-loader')) return;
+        // 用户在请求尚未返回时停刷，原生成功回调仍会排一次定时器。
+        if (!refreshEnabled) {
+            indicator.removeClass('ajax-loader');
+            request.abort();
+            return;
+        }
+        const timer = refreshHandler;
+        options.timeout = 45000;
+        request.fail((xhr, reason) => {
+            indicator.removeClass('ajax-loader');
+            if (!refreshEnabled || timer !== refreshHandler || xhr.getResponseHeader('X-Login-Page')) return;
+            if ((xhr.status === 0 && (reason === 'error' || reason === 'timeout')) || xhr.status >= 500) {
+                refreshHandler = setTimeout(resume, delay);
+            }
+        });
+    });
+}
 
 // 异步弹窗、切换版本和独立详情页共用同一份源码预览。
 const xmuSourceModule = '../xmu-submission.js' + new URL(document.currentScript.src).search;

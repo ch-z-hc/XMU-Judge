@@ -9,7 +9,7 @@
 <main class="ui main container xmu-testdata-page">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
-    {% include 'xmu/problemset/_heading.html.twig' %}
+    {% include 'xmu/problemset/_heading.html.twig' with {showTrial: canEdit} %}
     {% set missing = not (tcRows|filter(tc => not tc.sample)) %}
     {% if canEdit %}
       {% if missing and tcRows %}

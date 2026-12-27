@@ -450,307 +450,151 @@
             if (zipTab) zipTab.click();
         }
 
-        // 我的题目与实时搜索。
+        // 搜索和翻页共用服务端生成的题目、页码和空状态。
         const probRoot = document.querySelector('.xmu-problemset-page');
-        if (probRoot) {
-            const mine = probRoot.querySelector('[data-xmu-prob-filter="mine"]');
-            const search = probRoot.querySelector('[data-xmu-prob-search]');
-            const rows = [...probRoot.querySelectorAll('[data-xmu-prob-row]')];
-            const empty = probRoot.querySelector('[data-xmu-prob-empty]');
-            const pager = probRoot.querySelector('[data-xmu-prob-pager]');
-            const table = rows[0]?.closest('table');
-            const tbody = table?.tBodies[0] || null;
-            const tableWrap = table?.closest('.xmu-problem-table-wrap') || null;
-            const pageSize = Math.max(1, Number(probRoot.dataset.pageSize) || 15);
-            const baseUrl = probRoot.dataset.baseUrl || location.pathname;
-            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-            let mode = mine?.checked ? 'mine' : 'all';
-            let currentPage = Math.max(1, Number(probRoot.dataset.page) || 1);
-            let pageAnim = null;
+        const search = probRoot?.querySelector('[data-xmu-prob-search]');
+        if (!search) return;
+        const mine = probRoot.querySelector('[data-xmu-prob-filter="mine"]');
+        let results = probRoot.querySelector('[data-xmu-prob-results]');
+        let rendered = {page: Number(results.dataset.page), query: search.defaultValue, mine: !!mine?.defaultChecked};
+        let timer, request;
 
-            const pageItems = (page, pageCount) => {
-                if (pageCount <= 1) return [];
-                if (pageCount <= 7) return Array.from({length: pageCount}, (_, i) => i + 1);
-                if (page <= 4) return [1, 2, 3, 4, 5, null, pageCount];
-                if (page >= pageCount - 3) return [1, null, pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1, pageCount];
-                return [1, null, page - 1, page, page + 1, null, pageCount];
-            };
+        const urlFor = filter => {
+            const url = new URL(probRoot.dataset.baseUrl, location.origin);
+            if (filter.query.trim()) url.searchParams.set('q', filter.query.trim());
+            if (filter.mine) url.searchParams.set('mine', '1');
+            if (filter.page > 1) url.searchParams.set('page', filter.page);
+            return url.pathname + url.search;
+        };
+        const save = (filter, push = false) => {
+            const state = {...history.state, problemFilter: filter};
+            if (push) history.pushState(state, '', urlFor(filter));
+            else history.replaceState(state, '', urlFor(filter));
+        };
+        const syncTableSlot = () => {
+            const table = results.querySelector('table');
+            if (innerWidth >= 768 && table?.tBodies[0].rows.length === Number(probRoot.dataset.pageSize)) {
+                probRoot.style.setProperty('--xmu-table-slot', table.offsetHeight + 'px');
+            }
+        };
+        const cancel = () => {
+            clearTimeout(timer);
+            request?.abort();
+            results.removeAttribute('aria-busy');
+        };
 
-            const buildUrl = page => {
-                const url = new URL(baseUrl, location.origin);
-                const q = (search?.value || '').trim();
-                if (q) url.searchParams.set('q', q);
-                if (mode === 'mine') url.searchParams.set('mine', '1');
-                if (page > 1) url.searchParams.set('page', String(page));
-                return url.pathname + url.search;
-            };
+        const load = ({page = 1, delay = 0, push = false, restore = false, keyboard = false} = {}) => {
+            // 输入时立即作废旧请求，避免旧结果在等待下一次搜索期间覆盖列表。
+            cancel();
+            const filter = {page, query: search.value, mine: !!mine?.checked};
+            const url = urlFor(filter);
+            if (!push && !restore) save(filter);
+            if (url === urlFor(rendered)) return;
+            results.setAttribute('aria-busy', 'true');
+            request = new AbortController();
+            const {signal} = request;
+            timer = setTimeout(async () => {
+                try {
+                    const response = await fetch(url, {signal, headers: {'X-Requested-With': 'XMLHttpRequest'}});
+                    const template = document.createElement('template');
+                    template.innerHTML = await response.text();
+                    if (signal.aborted) return;
+                    const next = template.content.firstElementChild;
+                    if (!response.ok || !next?.matches('[data-xmu-prob-results]')) throw new Error();
 
-            const syncPageLink = (el, label, targetPage, {active = false, disabled = false, rel = '', ariaLabel = '', icon = ''} = {}) => {
-                el.className = (icon ? 'icon item' : 'item') + (active ? ' active' : '') + (disabled ? ' disabled' : '');
-                if (ariaLabel) el.setAttribute('aria-label', ariaLabel);
-                else el.removeAttribute('aria-label');
-                if (disabled) {
-                    el.removeAttribute('href');
-                    el.removeAttribute('rel');
-                    el.removeAttribute('aria-current');
-                    delete el.dataset.xmuPage;
-                    el.setAttribute('aria-disabled', 'true');
-                } else {
-                    el.removeAttribute('aria-disabled');
-                    el.href = buildUrl(targetPage);
-                    el.dataset.xmuPage = String(targetPage);
-                    if (rel) el.rel = rel;
-                    else el.removeAttribute('rel');
-                    if (active) el.setAttribute('aria-current', 'page');
-                    else el.removeAttribute('aria-current');
-                }
-                if (icon) {
-                    if (!el.firstElementChild) {
-                        const i = document.createElement('i');
-                        i.className = icon + ' chevron icon';
-                        i.setAttribute('aria-hidden', 'true');
-                        el.append(i);
+                    const focused = document.activeElement?.closest('[data-xmu-prob-pager] a');
+                    const newPage = Number(next.dataset.page);
+                    const direction = Math.sign(newPage - rendered.page);
+                    results.replaceWith(next);
+                    results = next;
+                    probRoot.dataset.page = next.dataset.page;
+                    rendered = {...filter, page: newPage};
+                    if (push || newPage !== page) save(rendered, push);
+                    syncTableSlot();
+                    if ((push || restore) && direction && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                        results.querySelector('tbody')?.animate?.([
+                            {opacity: .35, transform: `translateX(${direction * 8}px)`},
+                            {opacity: 1, transform: 'translateX(0)'},
+                        ], {duration: 115, easing: 'cubic-bezier(0.16, 1, 0.3, 1)'});
                     }
-                } else if (el.textContent !== label) {
-                    el.textContent = label;
-                }
-                return el;
-            };
-
-            const makePageLink = (label, targetPage, opts) =>
-                syncPageLink(document.createElement('a'), label, targetPage, opts);
-
-            const renderPager = pageCount => {
-                if (!pager) return;
-                if (pageCount <= 1) {
-                    pager.hidden = true;
-                    pager.replaceChildren();
-                    return;
-                }
-                const items = pageItems(currentPage, pageCount);
-                const slotKeys = ['prev', ...items.map(n => (n === null ? 'dots' : String(n))), 'next'].join(',');
-                const existingMenu = pager.querySelector('.ui.pagination.menu');
-                if (existingMenu && existingMenu.children.length === items.length + 2) {
-                    const existingKeys = existingMenu.dataset.slots || [...existingMenu.children].map((el, idx, arr) => {
-                        if (idx === 0) return 'prev';
-                        if (idx === arr.length - 1) return 'next';
-                        return el.tagName === 'SPAN' ? 'dots' : el.textContent.trim();
-                    }).join(',');
-                    if (existingKeys === slotKeys) {
-                        existingMenu.dataset.slots = slotKeys;
-                        const kids = existingMenu.children;
-                        syncPageLink(kids[0], '', currentPage - 1, {
-                            disabled: currentPage <= 1,
-                            rel: 'prev',
-                            ariaLabel: '上一页',
-                            icon: 'left',
-                        });
-                        items.forEach((item, idx) => {
-                            if (item !== null) {
-                                syncPageLink(kids[idx + 1], String(item), item, {active: item === currentPage});
-                            }
-                        });
-                        syncPageLink(kids[kids.length - 1], '', currentPage + 1, {
-                            disabled: currentPage >= pageCount,
-                            rel: 'next',
-                            ariaLabel: '下一页',
-                            icon: 'right',
-                        });
-                        pager.hidden = false;
-                        return;
+                    if (focused) {
+                        const link = focused.rel && results.querySelector(`a[rel="${focused.rel}"]`);
+                        const target = link || results.querySelector('[aria-current="page"]');
+                        target?.focus({preventScroll: true});
+                        // 浏览器可能只让页码部分露出，键盘翻页时确保整个控件可见。
+                        if (keyboard) target?.scrollIntoView({block: 'nearest', behavior: 'instant'});
+                    }
+                    if (push && !keyboard && probRoot.getBoundingClientRect().top <
+                        (document.getElementById('menuDefault')?.getBoundingClientRect().bottom || 0)) {
+                        document.body.scrollTop = 0;
+                        window.scrollTo({top: 0, behavior: 'instant'});
+                    }
+                } catch {
+                    // 会话失效或片段不可用时走普通页面入口。
+                    if (!signal.aborted) {
+                        if (push) location.assign(url);
+                        else location.replace(url);
                     }
                 }
-                const menu = document.createElement('div');
-                menu.className = 'ui pagination menu';
-                menu.dataset.slots = slotKeys;
-                menu.append(makePageLink('', currentPage - 1, {
-                    disabled: currentPage <= 1,
-                    rel: 'prev',
-                    ariaLabel: '上一页',
-                    icon: 'left',
-                }));
-                for (const item of items) {
-                    if (item === null) {
-                        const dots = document.createElement('span');
-                        dots.className = 'disabled item';
-                        dots.setAttribute('aria-hidden', 'true');
-                        dots.textContent = '…';
-                        menu.append(dots);
-                    } else {
-                        menu.append(makePageLink(String(item), item, {active: item === currentPage}));
-                    }
-                }
-                menu.append(makePageLink('', currentPage + 1, {
-                    disabled: currentPage >= pageCount,
-                    rel: 'next',
-                    ariaLabel: '下一页',
-                    icon: 'right',
-                }));
-                pager.replaceChildren(menu);
-                pager.hidden = false;
-            };
+            }, delay);
+        };
 
-            const animatePageTurn = direction => {
-                if (!direction || !tbody || typeof tbody.animate !== 'function' || reducedMotion.matches) return;
-                pageAnim?.cancel();
-                pageAnim = tbody.animate(
-                    [
-                        {opacity: 0.35, transform: `translate3d(${direction * 8}px, 0, 0)`},
-                        {opacity: 1, transform: 'translate3d(0, 0, 0)'},
-                    ],
-                    {duration: 115, easing: 'cubic-bezier(0.16, 1, 0.3, 1)'}
-                );
-            };
-
-            const syncTableSlot = visibleCount => {
-                if (!tableWrap || !table) return;
-                if (window.innerWidth >= 768 && visibleCount === pageSize && !table.hidden) {
-                    const height = Math.round(table.getBoundingClientRect().height);
-                    if (height > 0) tableWrap.style.setProperty('--xmu-table-slot', `${height}px`);
-                }
-            };
-
-            const apply = ({syncUrl = true, pushUrl = false, animateDir = 0} = {}) => {
-                const q = (search?.value || '').trim().toLowerCase();
-                const id = /^#\s*0*(\d+)$/.exec(q)?.[1];
-                const matched = [];
-                for (const row of rows) {
-                    const mineOk = mode !== 'mine' || row.dataset.xmuMine === '1';
-                    const textOk = id ? row.dataset.xmuProbRow === id :
-                        !q || row.dataset.xmuSearchText.toLowerCase().includes(q);
-                    if (mineOk && textOk) matched.push(row);
-                }
-                const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
-                currentPage = Math.max(1, Math.min(pageCount, currentPage));
-                const start = (currentPage - 1) * pageSize;
-                const visible = new Set(matched.slice(start, start + pageSize));
-                for (const row of rows) {
-                    row.hidden = !visible.has(row);
-                }
-                if (table) table.hidden = matched.length === 0;
-                if (empty) empty.hidden = matched.length > 0 || !table;
-                probRoot.dataset.page = String(currentPage);
-                renderPager(matched.length ? pageCount : 0);
-                syncTableSlot(visible.size);
-                if (animateDir && matched.length > 0) animatePageTurn(animateDir);
-
-                if (syncUrl || pushUrl) {
-                    const nextUrl = buildUrl(currentPage);
-                    const nextState = {...history.state, problemFilter: {mode, query: search?.value ?? '', page: currentPage}};
-                    if (pushUrl && nextUrl !== location.pathname + location.search) {
-                        history.pushState(nextState, '', nextUrl);
-                    } else {
-                        history.replaceState(nextState, '', nextUrl);
-                    }
-                }
-            };
-
-            const selectMode = value => {
-                mode = mine && value === 'mine' ? 'mine' : 'all';
-                if (mine) mine.checked = mode === 'mine';
-            };
-            mine?.addEventListener('change', () => {
-                selectMode(mine.checked ? 'mine' : 'all');
-                currentPage = 1;
-                apply();
-            });
-            mine?.addEventListener('keydown', event => {
-                if (event.key === 'Enter' && !event.repeat) mine.click();
-            });
-
-            pager?.addEventListener('click', event => {
-                const link = event.target.closest('a[data-xmu-page]');
-                if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        search.addEventListener('input', event => {
+            if (event.isComposing) cancel();
+            else load({delay: 150});
+        });
+        search.addEventListener('compositionend', () => load({delay: 150}));
+        mine?.addEventListener('change', () => load());
+        mine?.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.repeat) mine.click();
+        });
+        probRoot.addEventListener('click', event => {
+            if (event.target.closest('[data-xmu-clear-problems]')) {
+                search.value = '';
+                if (mine) mine.checked = false;
+                load();
+                search.focus();
+                return;
+            }
+            const link = event.target.closest('a[data-xmu-page]');
+            if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            if (search.value.trim() !== rendered.query.trim() || !!mine?.checked !== rendered.mine) return;
+            load({page: Number(link.dataset.xmuPage), push: true, keyboard: event.detail === 0});
+        });
+        document.addEventListener('keydown', event => {
+            if (event.isComposing) return;
+            if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                if (document.activeElement?.matches('input, textarea, select') || document.activeElement?.isContentEditable) return;
                 event.preventDefault();
-                const target = Math.max(1, Number(link.dataset.xmuPage) || 1);
-                if (target === currentPage) return;
-                const dir = target > currentPage ? 1 : -1;
-                const wasFocused = pager.contains(document.activeElement);
-                currentPage = target;
-                apply({pushUrl: true, animateDir: dir});
-                if (wasFocused && (!pager.contains(document.activeElement) || document.activeElement?.classList.contains('disabled'))) {
-                    pager.querySelector('[aria-current="page"]')?.focus({preventScroll: true});
-                }
-                const top = probRoot.getBoundingClientRect().top;
-                const navBottom = document.getElementById('menuDefault')?.getBoundingClientRect().bottom || 0;
-                if (top < navBottom) {
-                    window.scrollTo({top: 0, behavior: 'auto'});
-                }
-            });
-
-            probRoot.querySelector('[data-xmu-clear-problems]')?.addEventListener('click', () => {
-                selectMode('all');
-                if (search) search.value = '';
-                currentPage = 1;
-                apply();
-                search?.focus();
-            });
-
-            if (tableWrap) {
-                let resizeTimer;
-                window.addEventListener('resize', () => {
-                    clearTimeout(resizeTimer);
-                    resizeTimer = setTimeout(() => {
-                        tableWrap.style.removeProperty('--xmu-table-slot');
-                        syncTableSlot(rows.filter(r => !r.hidden).length);
-                    }, 150);
-                });
+                search.focus();
+                search.select();
+            } else if (event.key === 'Escape' && document.activeElement === search) {
+                event.preventDefault();
+                search.value = '';
+                load();
+                search.blur();
             }
+        });
 
-            // 仅在本条历史记录里保存筛选与页码，浏览器可能在 pageshow 之后才回填搜索框。
-            window.addEventListener('pagehide', () => {
-                history.replaceState({...history.state, problemFilter: {mode, query: search?.value ?? '', page: currentPage}}, '');
+        // 浏览器可能在 pageshow 或 popstate 之后才回填表单。首屏已有匹配结果时不重复请求。
+        if (!history.state?.problemFilter) history.replaceState({...history.state, problemFilter: rendered}, '');
+        const restore = () => {
+            cancel();
+            requestAnimationFrame(() => {
+                const saved = history.state?.problemFilter || rendered;
+                search.value = saved.query;
+                if (mine) mine.checked = saved.mine;
+                load({page: saved.page, restore: true});
             });
-            window.addEventListener('pageshow', () => requestAnimationFrame(() => {
-                const saved = history.state?.problemFilter;
-                if (saved) {
-                    selectMode(saved.mode);
-                    if (search) search.value = saved.query ?? '';
-                    currentPage = Math.max(1, Number(saved.page) || 1);
-                }
-                apply({syncUrl: false});
-            }));
-            window.addEventListener('popstate', () => {
-                const prevPage = currentPage;
-                const prevMode = mode;
-                const prevQuery = search?.value ?? '';
-                const saved = history.state?.problemFilter;
-                if (saved) {
-                    selectMode(saved.mode);
-                    if (search) search.value = saved.query ?? '';
-                    currentPage = Math.max(1, Number(saved.page) || 1);
-                } else {
-                    const params = new URLSearchParams(location.search);
-                    const mineParam = (params.get('mine') || '').toLowerCase();
-                    selectMode(['1', 'true', 'yes', 'on'].includes(mineParam) ? 'mine' : 'all');
-                    if (search) search.value = params.get('q') ?? '';
-                    currentPage = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
-                }
-                const sameFilter = mode === prevMode && (search?.value ?? '') === prevQuery;
-                const dir = sameFilter && currentPage !== prevPage ? (currentPage > prevPage ? 1 : -1) : 0;
-                apply({syncUrl: false, animateDir: dir});
-            });
-
-            if (search) {
-                search.addEventListener('input', () => {
-                    currentPage = 1;
-                    apply();
-                });
-                document.addEventListener('keydown', e => {
-                    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                        const tag = document.activeElement?.tagName;
-                        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
-                        e.preventDefault();
-                        search.focus();
-                        search.select();
-                    } else if (e.key === 'Escape' && document.activeElement === search) {
-                        search.value = '';
-                        currentPage = 1;
-                        apply();
-                        search.blur();
-                    }
-                });
-            }
-        }
+        };
+        window.addEventListener('pagehide', cancel);
+        window.addEventListener('pageshow', restore);
+        window.addEventListener('popstate', restore);
+        window.addEventListener('resize', () => {
+            probRoot.style.removeProperty('--xmu-table-slot');
+            syncTableSlot();
+        });
+        syncTableSlot();
     });
 })();

@@ -57,15 +57,15 @@ final class XmuContestCheck
             $langs = $languages[$pid] ?? [];
             $issues = [];
             $notes = [];
+            $lintFailed = false;
             if (!$item['allow_submit'] || !$item['allow_judge'] || !$contest->getAllowSubmit()) {
                 $issues[] = '未开放提交或评测';
             }
             if (!$item['problemstatement_type'] || !$item['statement_size']) {
                 $issues[] = '缺少题面';
-            } else {
-                foreach ($this->lint->lint((string)$item['problemstatement_type'], (string)$item['statement_content']) as $lintIssue) {
-                    $issues[] = '题面规范：' . $lintIssue;
-                }
+            } elseif ($this->lint->lint((string)$item['problemstatement_type'], (string)$item['statement_content'])) {
+                $lintFailed = true;
+                $issues[] = '题面规范未通过';
             }
             if (!$langs) {
                 $issues[] = '没有可用的评测语言';
@@ -136,6 +136,7 @@ final class XmuContestCheck
             // 慢解按题目需要提供。若有慢解，同样须核对实际判定。
             $review = $review || $notes || !$ac || !$wa;
             $rows[] = [
+                'pid' => $pid, 'lintFailed' => $lintFailed,
                 'label' => $item['shortname'], 'name' => $item['name'], 'languages' => array_values($langs),
                 'samples' => $samples, 'tests' => $tests, 'ac' => $ac, 'wa' => $wa, 'tle' => $tle,
                 'errors' => $issues, 'notes' => $notes,

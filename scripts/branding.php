@@ -101,6 +101,12 @@ $revision = substr(hash('sha256', implode('', array_map(static fn($path) => hash
 $juryRevision = substr(hash_file('sha256', __DIR__ . '/../extension/public/css/xmu-jury.css'), 0, 12);
 $changes = [
     'base' => [
+        '{% if refresh is defined and refresh %}' => <<<'TWIG'
+{% if refresh is defined and refresh %}
+        {% if refresh.ajax|default(false) and routeName in ['team_index', 'team_scoreboard', 'public_index', 'xmu_virtual_view', 'xmu_after_view'] %}
+        window.xmuWatchContestRefresh?.('{{ refresh.url|e('js') }}', {{ refresh.after }});
+        {% endif %}
+TWIG,
         '<div class="container-fluid">' => '<div class="container-fluid{% block container_classes %}{% endblock %}">',
         '<html lang="en">' => <<<'TWIG'
 {% set routeName = app.request.attributes.get('_route')|default('') %}
@@ -155,8 +161,13 @@ TWIG,
         'data-ajax-modal-after="markSeen"' =>
             '{% if app.request.attributes.get(\'_route\') == \'team_index\' %}data-ajax-modal-after="markSeen"{% endif %}',
         "path('team_clarification', {clarId: clarification.clarid})" =>
-            "vp is defined ? path('xmu_virtual_clarification', {cid: contest.cid, clarId: clarification.clarid}) : path('team_clarification', {clarId: clarification.clarid})",
-        'team.unreadClarifications.contains(clarification)' => 'vp is not defined and team.unreadClarifications.contains(clarification)',
+            <<<'TWIG'
+vp is defined or xmuArchive|default(false)
+                ? path(vp is defined ? 'xmu_virtual_clarification' : 'xmu_after_clarification', {cid: contest.cid, clarId: clarification.clarid})
+                : path('team_clarification', {clarId: clarification.clarid})
+TWIG,
+        'team.unreadClarifications.contains(clarification)' =>
+            'vp is not defined and not xmuArchive|default(false) and team.unreadClarifications.contains(clarification)',
         'clarification.submittime | printtime(null, clarification.contest)' =>
             '(clarification.submittime + (replayOffset ?? 0)) | printtime(null, vp is defined ? contest : clarification.contest)',
     ],

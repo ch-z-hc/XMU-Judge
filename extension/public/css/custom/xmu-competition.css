@@ -38,6 +38,12 @@
 }
 @media (max-width: 767.98px) {
     [data-flash-messages] + .row > .col { flex: 0 0 100%; }
+    /* 刷新替换了整张表，沿用 DOMjudge 为排名、头像和成绩预留的宽度。 */
+    .xmu-dj-header ~ .container-fluid .mobile-scoreboard .scoretn .forceWidth {
+        max-width: max(10px, 100vw - 150px);
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
 }
 @media (max-width: 419.98px) {
     .xmu-dj-header .navbar-text { font-size: .75rem; }

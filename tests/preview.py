@@ -462,32 +462,89 @@ def check(page, root, username=None, password=None):
     visit('/p')
     assert page.title() == '题库'
     rows = page.locator('[data-xmu-prob-row]')
-    assert rows.count(), '需要至少一道公开的归档题'
+    page_size = int(page.locator('.xmu-problemset-page').get_attribute('data-page-size'))
+    first_count = rows.count()
+    assert 0 < first_count <= page_size, '需要至少一道公开的归档题，且只应渲染当前页'
     assert page.locator('.xmu-problemset-page th').all_inner_texts() == ['状态', '编号', '题目名称', '通过', '提交']
     assert rows.first.locator('td').count() == 5
     first = rows.first.locator('a').first
     problem_id = first.get_attribute('href').split('/')[-1]
-    title = first.inner_text().strip()
+    title = first.evaluate('a => a.firstChild.textContent.trim()')
     search = page.locator('[data-xmu-prob-search]')
     assert search.get_attribute('placeholder') == '题号或题目名称'
-    my_rows = page.locator('[data-xmu-prob-row][data-xmu-mine="1"]')
-    if 0 < my_rows.count() < rows.count():
+
+    def wait_problems(query='', number=1):
+        page.wait_for_function("""([query, number]) => {
+            const list = document.querySelector('[data-xmu-prob-results]');
+            return list && !list.hasAttribute('aria-busy') && Number(list.dataset.page) === number &&
+                document.querySelector('[data-xmu-prob-search]')?.value === query;
+        }""", arg=[query, number])
+        assert rows.count() == page.locator('[data-xmu-prob-row]:visible').count() <= page_size
+
+    def filter_problems(query):
+        search.fill(query)
+        wait_problems(query)
+
+    # 服务端直接命中精确题号。浏览器首屏和实时筛选均不能携带其余题目的隐藏行。
+    exact = '# 00' + problem_id
+    response = page.request.get(root + '/p?' + urlencode({'q': exact, 'page': 999999}))
+    assert response.ok and response.text().count('data-xmu-prob-row="') == 1
+    assert f'data-xmu-prob-row="{problem_id}"' in response.text()
+    page.keyboard.press('/')
+    assert search.evaluate('el => el === document.activeElement')
+    with page.expect_request('**/p?q=XMU-NO-MATCH-3a07'):
+        search.fill('XMU-NO-MATCH-3a07')
+    filter_problems(exact)
+    assert rows.count() == 1 and rows.first.get_attribute('data-xmu-prob-row') == problem_id
+    search.press('Escape')
+    wait_problems()
+    assert rows.count() == first_count and not search.evaluate('el => el === document.activeElement')
+
+    pager = page.locator('[data-xmu-prob-pager]')
+    if pager.is_visible():
+        assert first_count == page_size
+        for width in [320, 768, 1440]:
+            page.set_viewport_size({'width': width, 'height': 640})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            pager.locator('[rel=next]').press('Enter')
+            wait_problems(number=2)
+            second_id = rows.first.get_attribute('data-xmu-prob-row')
+            assert int(second_id) > int(problem_id) and 'page=2' in page.url
+            assert pager.locator('[aria-current=page]').inner_text() == '2'
+            assert pager.evaluate('''nav => {
+                const focused = document.activeElement, rect = focused.getBoundingClientRect();
+                return nav.contains(focused) && rect.bottom <= innerHeight + 1 &&
+                    rect.top >= document.querySelector('#menuDefault').getBoundingClientRect().bottom - 1;
+            }'''), width
+            page.go_back()
+            wait_problems()
+            assert rows.first.get_attribute('data-xmu-prob-row') == problem_id
+            page.go_forward()
+            wait_problems(number=2)
+            assert rows.first.get_attribute('data-xmu-prob-row') == second_id
+            pager.locator('[rel=prev]').click()
+            wait_problems()
+            assert page.url == root + '/p'
+            assert rows.first.evaluate('''row => row.getBoundingClientRect().top >=
+                document.querySelector('#menuDefault').getBoundingClientRect().bottom - 1'''), width
+
+    mine_filter = page.get_by_role('switch', name='我的', exact=True)
+    if mine_filter.count():
         assert not page.locator('[data-xmu-prob-filter=all]').count()
-        mine_filter = page.get_by_role('switch', name='我的', exact=True)
         assert not mine_filter.is_checked()
-        page_size = int(page.locator('.xmu-problemset-page').get_attribute('data-page-size'))
         mine_filter.press('Space')
+        wait_problems()
         assert mine_filter.is_checked() and 'mine=1' in page.url
-        assert page.locator('[data-xmu-prob-row]:visible').count() == min(page_size, my_rows.count())
-        assert not page.locator('[data-xmu-prob-row][data-xmu-mine="0"]:visible').count()
+        my_rows = page.locator('[data-xmu-prob-row][data-xmu-mine="1"]')
+        assert 0 < my_rows.count() == rows.count()
         owned = '#' + my_rows.first.get_attribute('data-xmu-prob-row')
         search.fill(owned)
         mine_filter.press('Enter')
+        wait_problems(owned)
         assert not mine_filter.is_checked() and 'mine=1' not in page.url
-        assert search.input_value() == owned
-        assert page.locator('[data-xmu-prob-row]:visible').count() == 1
-        search.fill('')
-        assert page.locator('[data-xmu-prob-row]:visible').count() == min(page_size, rows.count())
+        assert rows.count() == 1 and '#' + rows.first.get_attribute('data-xmu-prob-row') == owned
+        filter_problems('')
+        assert rows.count() == first_count
     for width in [320, 360, 390, 430, 767, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate("""() => [...document.querySelectorAll('#menuDefault .ui.container > a')].every(a => {
@@ -503,7 +560,7 @@ def check(page, root, username=None, password=None):
         assert rows.first.evaluate("""row => !row.nextElementSibling ||
             parseFloat(getComputedStyle(row.cells[0]).borderBottomWidth) +
             parseFloat(getComputedStyle(row.nextElementSibling.cells[0]).borderTopWidth) === 1"""), width
-        search.fill('XMU-NO-MATCH-3a07')
+        filter_problems('XMU-NO-MATCH-3a07')
         assert not page.locator('[data-xmu-prob-row]:visible').count(), width
         assert page.locator('.xmu-problemset-page table').is_hidden()
         clear = page.locator('[data-xmu-clear-problems]')
@@ -512,13 +569,14 @@ def check(page, root, username=None, password=None):
             return Math.abs((panel.left + panel.right - button.left - button.right) / 2) < 2;
         }"""), width
         clear.press('Enter')
+        wait_problems()
         assert not search.input_value() and search.evaluate('e => e === document.activeElement')
         assert first.is_visible(), width
-        search.fill('#' + problem_id)
-        assert page.locator('[data-xmu-prob-row]:visible').count() == 1 and first.is_visible()
-        search.fill(title)
-        assert first.is_visible(), width
-        search.fill('')
+        filter_problems('#' + problem_id)
+        assert rows.count() == 1 and rows.first.get_attribute('data-xmu-prob-row') == problem_id
+        filter_problems(title)
+        assert first.is_visible() and rows.first.get_attribute('data-xmu-prob-row') == problem_id, width
+        filter_problems('')
 
     # 在矮屏从题库操作栏返回搜索框，焦点不能落在固定导航下面。
     for width in [320, 790]:
@@ -537,19 +595,15 @@ def check(page, root, username=None, password=None):
     # 浏览器后退会恢复搜索词，但不会触发 input 事件。
     for width, query in [(390, '#' + problem_id), (1440, title)]:
         page.set_viewport_size({'width': width, 'height': 844})
-        search.fill(query)
+        filter_problems(query)
         matches = page.locator('[data-xmu-prob-row]:visible')
         before = matches.all_inner_texts()
         first.click()
         page.wait_for_url(root + '/p/' + problem_id)
         page.go_back()
-        page.wait_for_function("""([query, count]) => {
-            const input = document.querySelector('[data-xmu-prob-search]');
-            return input?.value === query &&
-                document.querySelectorAll('[data-xmu-prob-row]:not([hidden])').length === count;
-        }""", arg=[query, len(before)])
+        wait_problems(query)
         assert matches.all_inner_texts() == before
-        search.fill('')
+        filter_problems('')
 
     page.add_init_script("""document.addEventListener('DOMContentLoaded', () => {
         window.initialSamples = document.querySelectorAll('.xmu-sample-copy-btn').length;

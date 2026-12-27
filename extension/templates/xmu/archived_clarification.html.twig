@@ -1,0 +1,19 @@
+{% set modal = app.request.xmlHttpRequest %}
+{% extends modal ? 'team/clarification_modal.html.twig' : 'team/clarification.html.twig' %}
+
+{% block content %}
+    {% if not modal %}
+        <h1 class="text-center mt-4">Clarification{% if clarification.sender %} Request{% endif %}</h1>
+    {% endif %}
+    <div class="container clarificationform">
+        {% include 'team/partials/clarification.html.twig' %}
+        {% for reply in replies %}
+            {% include 'team/partials/clarification.html.twig' with {clarification: reply} %}
+        {% endfor %}
+    </div>
+{% endblock %}
+
+{# 归档页只读，保留导航中的补题脚本，不加载回复表单和当前比赛的答疑通知。 #}
+{% block extraButton %}{% endblock %}
+{% block extrafooter %}{% endblock %}
+{% block footer %}{% include 'team/partials/submit_scripts.html.twig' %}{% endblock %}

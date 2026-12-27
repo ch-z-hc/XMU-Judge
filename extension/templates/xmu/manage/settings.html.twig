@@ -2,7 +2,7 @@
 {% block title %}{{ id ? '编辑比赛' : '新建比赛' }}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
-    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=4"></script>
+    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=5"></script>
 {% endblock %}
 {% block content %}
 {% set action = id ? path('xmu_manage_edit', {id:id}) : path('xmu_manage_add') %}

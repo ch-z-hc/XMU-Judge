@@ -1,0 +1,13 @@
+[Unit]
+Description=XMU Judge 单程序试判入口
+
+[Socket]
+ListenStream=/run/xmu-judge-build-run.sock
+SocketUser=xmu
+SocketMode=0600
+Accept=yes
+MaxConnections=10
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

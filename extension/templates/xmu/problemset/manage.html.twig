@@ -9,17 +9,7 @@
 <main class="ui main container xmu-testdata-page">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
-    {% include 'xmu/problemset/_heading.html.twig' %}
-    {% if statementLint|default([]) is not empty %}
-      <div class="ui warning message xmu-statement-lint" role="status">
-        <div class="header">题面规范检查未通过</div>
-        <ul class="list">
-          {% for issue in statementLint %}
-            <li>{{ issue }}</li>
-          {% endfor %}
-        </ul>
-      </div>
-    {% endif %}
+    {% include 'xmu/problemset/_heading.html.twig' with {showTrial: true} %}
     <div class="xmu-data-settings">
       <section>
         <h2 class="ui small dividing header">题目设置</h2>

@@ -71,20 +71,18 @@ def check_problem_editor(page, root):
     page.reload()
     check_editor_focus(page)
     page.evaluate("""() => {
-        // 每次预览会并行请求各节正文和整份题面的规范检查，按接口分别控制响应顺序。
+        // 预览只渲染各节正文。题面规范检查集中在试判中。
         window.previews = [];
-        window.lints = [];
         window.fetch = (url, {method, signal, body}) => new Promise(resolve => {
             const path = new URL(url, location.href).pathname;
-            const preview = path === '/team/p/preview-markdown';
-            if (method !== 'POST' || (!preview && path !== '/team/p/lint-markdown')) {
+            if (method !== 'POST' || path !== '/team/p/preview-markdown') {
                 throw new Error('非预期的题面请求');
             }
-            (preview ? previews : lints).push({
+            previews.push({
                 signal,
-                text: body.get(preview ? 's' : 'description'),
+                text: body.get('s'),
                 send(value, status = 200) {
-                    resolve(new Response(preview ? value : JSON.stringify({errors: value}), {status}));
+                    resolve(new Response(value, {status}));
                 }
             });
         });
@@ -93,38 +91,33 @@ def check_problem_editor(page, root):
     preview = page.get_by_role('tab', name='预览')
     text = page.locator('textarea[name=description]')
     output = page.locator('[data-preview=description]')
-    lint = page.locator('#pv-lint')
+    assert not page.locator('#pv-lint, [data-lint-url]').count()
     text.fill('第一稿')
     edit.press('ArrowRight')
     preview.press('ArrowLeft')
     text.fill('第二稿')
     preview.click()
-    assert page.evaluate("""[previews, lints].every(queue => queue.length === 2 &&
-        queue[0].text === '第一稿' && queue[0].signal.aborted &&
-        queue[1].text === '第二稿' && !queue[1].signal.aborted)""")
-    page.evaluate("() => { previews[1].send('<p>第二稿</p>'); lints[1].send([]); }")
+    assert page.evaluate("""previews.length === 2 &&
+        previews[0].text === '第一稿' && previews[0].signal.aborted &&
+        previews[1].text === '第二稿' && !previews[1].signal.aborted""")
+    page.evaluate("() => { previews[1].send('<p>第二稿</p>'); }")
     expect(output).to_have_text('第二稿')
-    expect(lint).to_have_text('题面规范检查通过')
     page.evaluate("""async () => {
         previews[0].send('<p>第一稿</p>');
-        lints[0].send(['旧稿的规范提示']);
         await new Promise(requestAnimationFrame);
     }""")
     assert output.inner_text() == '第二稿'
-    assert lint.inner_text() == '题面规范检查通过'
     assert page.locator('#preview section:visible').count() == 1
     page.locator('#submit_button').click()
     assert page.locator('#title:focus').is_visible()
     assert text.input_value() == '第二稿'
     page.locator('#title').fill('T' * 120)
     preview.click()
-    page.evaluate("() => { previews[2].send('', 503); lints[2].send(['缺少输入格式']); }")
-    expect(lint.locator('li')).to_have_text('缺少输入格式')
+    page.evaluate("() => { previews[2].send('', 503); }")
     page.get_by_role('button', name='重试预览题目描述').click()
-    assert page.evaluate("previews.length === 4 && previews[3].text === '第二稿' && lints.length === 3")
+    assert page.evaluate("previews.length === 4 && previews[3].text === '第二稿'")
     page.evaluate("previews[3].send('<pre>' + 'x'.repeat(500) + '</pre>')")
     output.locator('pre').wait_for()
-    expect(lint.locator('li')).to_have_text('缺少输入格式')
     for width in [320, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 768})
         assert page.evaluate("document.body.scrollWidth <= innerWidth && document.documentElement.scrollWidth <= innerWidth")
@@ -133,10 +126,74 @@ def check_problem_editor(page, root):
     assert page.get_by_label('DOMjudge 通过制题包（ZIP，最大 8 MB）', exact=True).count() == 1
 
 
+def check_picker_batches(page):
+    # 用当前页面的控件和脚本构造长题单，不依赖隔离库的题量，也不改动草稿表单。
+    page.locator('#search_problems').evaluate("""source => {
+        const original = source.form;
+        const form = document.createElement('form');
+        form.className = original.className;
+        form.onsubmit = event => event.preventDefault();
+        form.append(source.parentElement.cloneNode(true));
+        const select = form.querySelector('select');
+        form.querySelector('label').htmlFor = select.id;
+        select.replaceChildren(...Array.from({length: 123}, (_, i) =>
+            new Option('#' + (i + 1) + '. ' + (i === 122 ? 'End 末题（私有）' : '模拟题目'), String(i + 1))));
+        const box = form.querySelector('[role=listbox]');
+        let inserted = 0;
+        const observer = new MutationObserver(changes => {
+            for (const change of changes) inserted += change.addedNodes.length;
+            box.dataset.inserted = inserted;
+        });
+        observer.observe(box, {childList: true});
+        window.restorePicker = () => {
+            observer.disconnect();
+            form.replaceWith(original);
+            delete window.restorePicker;
+        };
+        original.replaceWith(form);
+        initProblemOrder(select);
+    }""")
+    try:
+        query = page.locator('#xmu-pick-query')
+        results = page.locator('#xmu-pick-results')
+        options = results.locator('[role=option]')
+        query.click()
+        first = options.count()
+        assert 1 < first < 123
+        query.click()
+        assert int(results.get_attribute('data-inserted')) == first
+        query.press('ArrowUp')
+        assert query.get_attribute('aria-activedescendant') == 'xmu-pick-123'
+        query.press('ArrowDown')
+        assert query.get_attribute('aria-activedescendant') == 'xmu-pick-1'
+        query.press('Escape')
+        assert results.is_hidden() and not query.get_attribute('aria-activedescendant')
+        query.click()
+        results.evaluate('el => el.scrollTop = el.scrollHeight')
+        expect(options.nth(first)).to_be_attached()
+        for _ in range(first + 1):
+            query.press('ArrowDown')
+        assert query.get_attribute('aria-activedescendant') == 'xmu-pick-' + str(first + 1)
+        query.fill('无此题目')
+        expect(page.locator('.xmu-problem-picker [role=status]')).to_be_visible()
+        query.fill('end 末题')
+        assert options.count() == 1 and '私有' in options.inner_text()
+        query.press('Enter')
+        assert page.locator('#search_problems').evaluate('el => new FormData(el.form).getAll(el.name)') == ['123']
+        query.fill('#123.')
+        assert not options.count()
+        page.locator('.xmu-problem-picker [data-dir="0"]').press('Enter')
+        assert query.evaluate('el => el === document.activeElement')
+        expect(options).to_have_count(1)
+    finally:
+        page.evaluate('window.restorePicker()')
+
+
 def check_problem_order(page):
     picker = page.locator('.xmu-problem-picker')
     if not picker.count():
         return
+    check_picker_batches(page)
     rows = picker.locator('ol li')
     search = picker.get_by_role('combobox')
 

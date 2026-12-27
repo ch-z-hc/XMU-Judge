@@ -578,9 +578,16 @@ window.onEditorLoaded = function (resolve, reject) {
       }
 
       function autoLayout(editor) {
-        window.addEventListener('resize', function () {
-          editor.layout();
-        });
+        // 同页增删编辑器时，列宽会变化，窗口大小却可能不变。
+        const layout = () => editor.layout();
+        if (window.ResizeObserver) {
+          const observer = new ResizeObserver(layout);
+          observer.observe(editor.getDomNode().parentElement);
+          editor.onDidDispose(() => observer.disconnect());
+        } else {
+          window.addEventListener('resize', layout);
+          editor.onDidDispose(() => window.removeEventListener('resize', layout));
+        }
       }
 
       $.getScript(window.pathSelfLib + "monaco-editor-tomorrow.js", function () {

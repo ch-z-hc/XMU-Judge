@@ -15,6 +15,14 @@ if ! php bin/console doctrine:query:sql "$history_schema" | grep -q 'xmu_history
     echo '请先按 MIGRATION.md 执行 scripts/contest_registration.sql 和 scripts/virtual_participation.sql。' >&2
     exit 1
 fi
+build_schema="SELECT 'xmu_build_ready' AS status FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'xmu_problem_build'
+      AND column_name IN ('probid','userid','version','state','fingerprint','draft','message','report','package','updated_at')
+    HAVING COUNT(*) = 10"
+if ! php bin/console doctrine:query:sql "$build_schema" | grep -q 'xmu_build_ready'; then
+    echo '请先按 MIGRATION.md 执行 scripts/build.sql。' >&2
+    exit 1
+fi
 feedback_schema="SELECT 'xmu_feedback_ready' AS status FROM information_schema.tables
     WHERE table_schema = DATABASE() AND table_name IN ('xmu_feedback', 'xmu_feedback_message', 'xmu_feedback_image')
     HAVING COUNT(*) = 3"

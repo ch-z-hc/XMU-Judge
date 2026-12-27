@@ -28,6 +28,7 @@
                     <i class="dropdown icon" aria-hidden="true"></i>
                 </summary>
                 <div class="menu">
+                    <a class="item" href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">试判</a>
                     {% if problem.problemstatementType is not empty %}
                         <a class="item" href="{{ path('jury_problem_statement', {'probId': problem.probid}) }}">查看题面</a>
                     {% endif %}
@@ -66,17 +67,6 @@
             <dd>
                 {% if problem.problemstatementType is not empty %}
                     <a href="{{ path('jury_problem_statement', {'probId': problem.probid}) }}">查看题面</a>
-                    {% set lintErrors = xmu_statement_lint(problem) %}
-                    {% if lintErrors is empty %}
-                        <span class="ms-2 text-success">规范检查通过</span>
-                    {% else %}
-                        <span class="ms-2 text-danger">规范检查未通过</span>
-                        <ul class="mb-0 mt-1 ps-3 text-danger small">
-                            {% for issue in lintErrors %}
-                                <li>{{ issue }}</li>
-                            {% endfor %}
-                        </ul>
-                    {% endif %}
                 {% else %}
                     <span class="text-muted">未上传</span>
                 {% endif %}

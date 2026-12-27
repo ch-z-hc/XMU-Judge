@@ -97,6 +97,13 @@ def check_virtual(page, root):
 
     page.set_viewport_size({'width': 1440, 'height': 900})
     check_nav('Problemset')
+    # Chromium 无头模式可能禁用往返缓存，显式触发同一登录状态下的离开和恢复。
+    assert page.evaluate("""() => {
+        dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
+        const hidden = document.body.style.visibility === 'hidden';
+        dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+        return hidden && getComputedStyle(document.body).visibility === 'visible';
+    }""")
     assert 'problems' in page.locator('h1.mt-4.text-center').inner_text()
     assert ready.count() >= 2
     assert cards.evaluate_all("""items => items.every(card =>
@@ -239,10 +246,32 @@ def check_virtual(page, root):
         content = page.locator('[data-ajax-refresh-target]').locator(body).first
         content.wait_for()
         before = content.element_handle()
-        refreshed = page.wait_for_event('response', timeout=25000, predicate=lambda r:
-                                        r.request.resource_type == 'xhr' and r.url.split('?')[0] == target)
+        # 只中断首轮局部刷新。恢复后在同一页面更新，不能一直挂着加载动画。
+        page.set_viewport_size({'width': 320, 'height': 640})
+
+        def interrupt(route):
+            assert route.request.resource_type == 'xhr' and route.request.method == 'GET'
+            if label == 'Home':
+                route.abort('internetdisconnected')
+            else:
+                route.fulfill(status=503, body='')
+
+        page.route(re.compile(re.escape(target) + r'(?:\?.*)?$'), interrupt, times=1)
+        refreshed = page.wait_for_event('response', timeout=40000, predicate=lambda r:
+                                        r.ok and r.request.resource_type == 'xhr' and r.url.split('?')[0] == target)
         assert refreshed.ok and 'no-store' in refreshed.headers['cache-control']
-        before.wait_for_element_state('hidden')
+        page.wait_for_function('old => !old.isConnected', arg=before)
+        assert not page.locator('.loading-indicator.ajax-loader').count()
+        assert page.evaluate("""() => {
+            const name = document.querySelector('.mobile-scoreboard .scoretn .forceWidth');
+            if (!name) return true;
+            const original = [...name.childNodes];
+            name.textContent = 'W'.repeat(30);
+            const fits = document.documentElement.scrollWidth <= innerWidth + 1;
+            name.replaceChildren(...original);
+            return fits;
+        }""")
+        page.set_viewport_size({'width': 1440, 'height': 900})
         content.wait_for()
         check_nav(label)
         check_section(label)

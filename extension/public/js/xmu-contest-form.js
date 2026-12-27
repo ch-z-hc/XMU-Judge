@@ -132,9 +132,10 @@ function initProblemOrder(select) {
     const empty = picker.querySelector('[role=status]');
     const list = picker.querySelector('ol');
     const template = picker.querySelector('template');
-    const options = Array.from(select.options);
-    const indexed = new Map(options.map(option => [option.value, option]));
-    let active = -1;
+    const options = Array.from(select.options, item => ({item, text: item.text.toLowerCase()}));
+    const indexed = new Map(options.map(({item}) => [item.value, item]));
+    const batch = 40;
+    let matches = [], first = 0, active = -1;
 
     function close() {
         results.hidden = empty.hidden = true;
@@ -143,18 +144,43 @@ function initProblemOrder(select) {
         active = -1;
     }
 
-    function showMatches() {
-        close();
-        const query = search.value.toLowerCase().trim();
-        const matches = options.filter(item => !item.selected && item.text.toLowerCase().includes(query));
-        results.replaceChildren(...matches.map(item => {
+    function rows(from, to) {
+        return matches.slice(from, to).map(({item}, offset) => {
             const row = document.createElement('div');
             row.id = 'xmu-pick-' + item.value;
             row.dataset.value = item.value;
             row.setAttribute('role', 'option');
+            row.setAttribute('aria-posinset', String(from + offset + 1));
+            row.setAttribute('aria-setsize', String(matches.length));
             row.textContent = item.text;
             return row;
-        }));
+        });
+    }
+
+    // first 和 active 都是完整匹配集中的位置。向前补一批时保持当前可见题目不动。
+    function ensureRow(index) {
+        const end = first + results.childElementCount;
+        if (index === end) {
+            results.append(...rows(end, end + batch));
+        } else if (index === first - 1) {
+            const start = Math.max(0, first - batch);
+            const below = results.scrollHeight - results.scrollTop;
+            results.prepend(...rows(start, first));
+            results.scrollTop = results.scrollHeight - below;
+            first = start;
+        } else if (index < first || index >= end) {
+            // 方向键从首项跳到末项或反向跳转时，跳过中间未浏览的批次。
+            first = index === 0 ? 0 : Math.max(0, matches.length - batch);
+            results.replaceChildren(...rows(first, first + batch));
+        }
+    }
+
+    function showMatches() {
+        close();
+        const query = search.value.toLowerCase().trim();
+        matches = options.filter(({item, text}) => !item.selected && text.includes(query));
+        first = 0;
+        results.replaceChildren(...rows(0, batch));
         results.scrollTop = 0;
         results.hidden = !matches.length;
         empty.hidden = !!matches.length;
@@ -192,10 +218,21 @@ function initProblemOrder(select) {
         if (field.hidden) list.lastElementChild.querySelector('button:not(:disabled)').focus();
     }
 
+    function open() {
+        // 首次点击会先触发 focus。Esc 收起后，仍可在不失焦的情况下点击展开。
+        if (results.hidden && empty.hidden) showMatches();
+    }
+
     search.addEventListener('input', showMatches);
-    search.addEventListener('focus', showMatches);
-    search.addEventListener('click', showMatches);
+    search.addEventListener('focus', open);
+    search.addEventListener('click', open);
     search.addEventListener('blur', close);
+    results.addEventListener('scroll', () => {
+        if (results.hidden) return;
+        const end = first + results.childElementCount;
+        if (first && results.scrollTop < results.clientHeight) ensureRow(first - 1);
+        else if (end < matches.length && results.scrollHeight - results.scrollTop < 2 * results.clientHeight) ensureRow(end);
+    });
     results.addEventListener('mousedown', event => event.preventDefault());
     results.addEventListener('click', event => {
         const row = event.target.closest('[role=option]');
@@ -206,22 +243,23 @@ function initProblemOrder(select) {
         if (event.key === 'Escape') return close();
         if (event.key === 'Enter') {
             event.preventDefault();
-            if (!results.hidden && (active >= 0 || results.childElementCount === 1)) {
-                add(results.children[Math.max(active, 0)]);
+            if (!results.hidden && (active >= 0 || matches.length === 1)) {
+                add(results.children[Math.max(active, 0) - first]);
             }
             return;
         }
         if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
         event.preventDefault();
-        if (results.hidden) showMatches();
-        const rows = results.children;
-        if (!rows.length) return;
-        rows[active]?.removeAttribute('aria-selected');
+        open();
+        if (!matches.length) return;
+        results.children[active - first]?.removeAttribute('aria-selected');
         const step = event.key === 'ArrowDown' ? 1 : -1;
-        active = active < 0 ? (step > 0 ? 0 : rows.length - 1) : (active + step + rows.length) % rows.length;
-        rows[active].setAttribute('aria-selected', 'true');
-        search.setAttribute('aria-activedescendant', rows[active].id);
-        rows[active].scrollIntoView({block: 'nearest'});
+        active = active < 0 ? (step > 0 ? 0 : matches.length - 1) : (active + step + matches.length) % matches.length;
+        ensureRow(active);
+        const row = results.children[active - first];
+        row.setAttribute('aria-selected', 'true');
+        search.setAttribute('aria-activedescendant', row.id);
+        row.scrollIntoView({block: 'nearest'});
     });
 
     list.addEventListener('click', event => {

@@ -1,0 +1,158 @@
+{% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
+{% block title %}试判 #{{ problem.probid }}{% endblock %}
+{% block messages %}{% endblock %}
+{% block extrahead %}
+    {{ parent() }}
+    {% include 'xmu/partials/loj_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}">
+{% endblock %}
+
+{% macro source(role, name, hint) %}
+<section class="trial-source" data-source="{{ role }}">
+  <header>
+    <h2>{{ name }}</h2>
+    {% if role == 'trial' %}
+      <select data-expected aria-label="预期结果">
+        <option value="wa">错解（WA）</option>
+        <option value="ac">正解（AC）</option>
+        <option value="tle">慢解（TLE）</option>
+      </select>
+    {% endif %}
+    <select data-language aria-label="{{ name }}语言">
+      <option value="cpp">C++17</option><option value="cpp23">C++23</option><option value="py3">Python 3</option>
+    </select>
+    <button type="button" class="trial-icon" data-load title="从文件导入" aria-label="导入{{ name }}"><i class="upload icon" aria-hidden="true"></i></button>
+    <input type="file" accept=".cpp,.cc,.cxx,.py,.txt" hidden>
+    {% if role in ['trial','validator'] %}
+      <button type="button" class="trial-icon" data-remove aria-label="移除{{ name }}"><i class="close icon" aria-hidden="true"></i></button>
+    {% endif %}
+  </header>
+  <div class="trial-code">
+    <textarea class="trial-fallback" aria-label="{{ name }}代码" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
+    <div class="editor editor-with-border" hidden></div>
+    <span class="trial-hint">{{ hint }}</span>
+  </div>
+  {% if role == 'generator' %}
+    <label class="trial-args">生成参数 <span>每行一个正式点，同时传入命令行和标准输入</span>
+      <textarea rows="3" id="trial-seeds" placeholder="1 100&#10;2 1000" spellcheck="false" autocomplete="off"></textarea>
+    </label>
+  {% endif %}
+</section>
+{% endmacro %}
+
+{% block content %}
+{% if unavailable is defined %}
+<main class="ui main container xmu-trial">
+  <div class="padding">
+    {% include 'xmu/problemset/_heading.html.twig' %}
+    <h1 class="ui small header">试判</h1>
+    <p class="trial-readonly">{{ unavailable }}</p>
+    <div id="trial-issues">
+      {% if issues %}
+        <strong>题面检查（{{ issues|length }} 项）</strong>
+        <ul>{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+        <a href="{{ path('xmu_problemset_edit', {pid:problem.probid}) }}">编辑题面</a>
+      {% else %}
+        <span class="trial-pass">题面检查通过</span>
+      {% endif %}
+    </div>
+  </div>
+</main>
+{% else %}
+<main class="ui main container xmu-trial" id="trial"
+      data-token="{{ csrf_token(intent) }}" data-fingerprint="{{ fingerprint }}"
+      data-edit="{{ path('xmu_problemset_edit', {pid:problem.probid}) }}"
+      data-url="{{ path('xmu_problemset_trial', {pid: problem.probid}) }}"
+      data-lib="{{ asset('js/loj/')|split('?')|first }}"
+      data-basic-languages="{{ asset('js/monaco/vs/basic-languages') }}"
+      data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
+      data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=3">
+  <div class="padding">
+    <header class="xmu-page-heading">
+      <h1 class="ui small header">试判 <a href="{{ path('xmu_problemset_show', {pid: problem.probid}) }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
+      <a class="trial-limits" href="{{ path('xmu_problemset_manage', {pid: problem.probid}) }}" title="修改时空限制">
+        {{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span><i class="setting icon" aria-hidden="true"></i>
+      </a>
+    </header>
+    {% if not canApply %}
+      <p class="trial-readonly">已发布或已有提交的题目只支持试判和下载题包。</p>
+    {% endif %}
+    <fieldset id="trial-fields">
+      <div class="trial-grid">
+        {{ _self.source('solution', '标程', '粘贴代码或导入文件，用标程生成答案。') }}
+        {{ _self.source('generator', '生成器', '可留空，支持 testlib.h。') }}
+      </div>
+      {% if tests or samples %}
+        <label class="trial-keep">原有数据
+          <select id="trial-keep">
+            <option value="none">不保留</option>
+            {% if job.draft.base|default([]) %}
+              <option value="previous">保留上次沿用的 {{ job.draft.base|length }} 个测试点</option>
+            {% endif %}
+            {% if samples and tests %}<option value="samples">保留 {{ samples }} 个样例</option>{% endif %}
+            <option value="all" selected>保留全部 {{ samples + tests }} 个测试点</option>
+          </select>
+        </label>
+      {% endif %}
+      <div id="trial-manual"></div>
+      <div id="trial-extra" class="trial-grid"></div>
+      <div class="trial-tools">
+        <button type="button" data-add="manual"><i class="plus icon" aria-hidden="true"></i>手填数据</button>
+        <button type="button" data-add="validator"><i class="plus icon" aria-hidden="true"></i>输入校验器</button>
+        <button type="button" data-add="trial"><i class="plus icon" aria-hidden="true"></i>对拍程序</button>
+      </div>
+    </fieldset>
+    <div class="trial-actions">
+      <span id="trial-message" role="status"></span>
+      <div>
+        <button class="ui small button" type="button" id="trial-cancel" hidden>取消试判</button>
+        <button class="ui small button" type="button" id="trial-save">保存草稿</button>
+        <button class="ui small primary button" type="button" id="trial-run"><i class="play icon" aria-hidden="true"></i>生成并试判</button>
+      </div>
+    </div>
+    <div id="trial-error" role="alert" hidden></div>
+    <section id="trial-report" aria-labelledby="trial-report-title" hidden>
+      <header>
+        <h2 id="trial-report-title">试判结果</h2>
+        <div id="trial-release" hidden>
+          <a class="ui small button" id="trial-download" download><i class="download icon" aria-hidden="true"></i>下载题包</a>
+          {% if canApply %}<button class="ui small primary button" type="button" id="trial-apply">应用到题目</button>{% endif %}
+        </div>
+      </header>
+      <div id="trial-issues"></div>
+      <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定">
+        <table class="ui very basic unstackable table" id="trial-table"></table>
+      </div>
+    </section>
+    {% if canApply %}
+      <dialog id="trial-confirm" aria-labelledby="trial-confirm-title">
+        <h2 id="trial-confirm-title">{{ tests + samples ? '替换测试数据' : '应用测试数据' }}</h2>
+        <p>{{ tests + samples ? '将原有的 ' ~ (tests + samples) ~ ' 个测试点替换为' : '将写入' }}本次试判的 <strong id="trial-count"></strong> 个测试点。题面和时空限制保持不变。</p>
+        <form method="dialog">
+          <button class="ui small button" value="cancel" autofocus>取消</button>
+          <button class="ui small primary button" value="apply">{{ tests + samples ? '确认替换' : '确认应用' }}</button>
+        </form>
+      </dialog>
+    {% endif %}
+  </div>
+  <template id="trial-validator-template">{{ _self.source('validator', '输入校验器', '从标准输入读取测试点。合法时退出码为 0，支持 testlib.h。') }}</template>
+  <template id="trial-trial-template">{{ _self.source('trial', '对拍程序', '选择预期结果，再填入待验证的代码。') }}</template>
+  <template id="trial-manual-template">
+    <section class="trial-pair">
+      <header>
+        <h2>手填数据</h2>
+        <label><input type="checkbox"> 作为公开样例</label>
+        <button type="button" data-remove class="trial-icon" aria-label="移除这组数据"><i class="close icon" aria-hidden="true"></i></button>
+      </header>
+      <div class="trial-grid">
+        <textarea rows="3" aria-label="输入" placeholder="输入" spellcheck="false"></textarea>
+        <textarea rows="3" aria-label="预期输出" placeholder="预期输出，留空由标程生成" spellcheck="false"></textarea>
+      </div>
+    </section>
+  </template>
+  <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
+</main>
+<script src="{{ asset('js/xmu-trial.js') }}" defer></script>
+{% endif %}
+{% endblock %}

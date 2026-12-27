@@ -11,6 +11,7 @@
       <div class="ui top attached tabular menu xmu-author-tabs">
         <span class="item active" aria-current="page">编辑</span>
         <a class="item" href="{{ path('xmu_manage_preview', {id:contest.cid, pid:problem.probid}) }}">预览</a>
+        <a class="item" href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">试判</a>
         <div class="right menu">
           <a class="item" href="{{ path('xmu_manage_show', {id:contest.cid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回<span>比赛设置</span></a>
         </div>
@@ -21,19 +22,6 @@
           prefix:'ep', shortname:entry.shortname, name:problem.name, color:entry.color,
           seconds:problem.timelimit + 0, memory:memLimitMb
         } only %}
-
-        {% set statementLint = xmu_statement_lint(problem) %}
-        {% if statementLint is not empty %}
-          <div class="ui warning message xmu-statement-lint" role="status" style="margin-top: 15px;">
-            <div class="header">题面规范检查未通过</div>
-            <ul class="list">
-              {% for issue in statementLint %}
-                <li>{{ issue }}</li>
-              {% endfor %}
-            </ul>
-          </div>
-        {% endif %}
-
         <details class="field" style="margin-top: 15px;"{% if editableText is not null %} open{% endif %}>
           <summary>在线重写题面正文（Markdown / 纯文本）</summary>
           <div style="margin-top: 10px;">
