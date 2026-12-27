@@ -1,0 +1,10 @@
+[Unit]
+Description=每日定时备份 XMU Judge MariaDB 数据库
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

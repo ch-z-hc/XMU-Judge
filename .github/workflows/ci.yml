@@ -26,8 +26,8 @@ jobs:
 
       - name: 安装 PHP 8.3 与扩展
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             php8.3-cli php8.3-mbstring php8.3-xml php8.3-zip php8.3-gd php8.3-intl php8.3-bcmath php8.3-curl
 
       - name: 运行第 1 层离线门禁
@@ -39,13 +39,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 安装 PHP 8.3、Composer 与 MariaDB
+      - name: 安装 PHP 8.3、Composer 与 MariaDB（不启动系统实例）
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
+          sudo bash -c 'printf "#!/bin/sh\nexit 101\n" > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d'
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             php8.3-cli php8.3-mbstring php8.3-xml php8.3-zip php8.3-gd \
             php8.3-intl php8.3-bcmath php8.3-curl php8.3-mysql \
             mariadb-server mariadb-client composer unzip
+          sudo rm -f /usr/sbin/policy-rc.d
 
       - name: 缓存 DOMjudge 9.0.2 webapp 依赖
         id: dj-cache
@@ -91,12 +93,12 @@ jobs:
             sleep 0.25
           done
           mariadb --no-defaults --socket=/tmp/ci-db/mysql.sock <<SQL
-          CREATE DATABASE domjudge CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-          CREATE USER 'domjudge'@'localhost' IDENTIFIED BY 'ci_domjudge_password';
+          CREATE DATABASE IF NOT EXISTS domjudge CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+          CREATE USER IF NOT EXISTS 'domjudge'@'localhost' IDENTIFIED BY 'ci_domjudge_password';
           GRANT ALL PRIVILEGES ON domjudge.* TO 'domjudge'@'localhost';
-          CREATE USER 'xmudb'@'localhost' IDENTIFIED VIA unix_socket OR mysql_native_password USING '';
+          CREATE USER IF NOT EXISTS 'xmudb'@'localhost' IDENTIFIED BY '';
           GRANT ALL PRIVILEGES ON domjudge.* TO 'xmudb'@'localhost';
-          CREATE USER '${USER}'@'localhost' IDENTIFIED VIA unix_socket;
+          CREATE USER IF NOT EXISTS '${USER}'@'localhost' IDENTIFIED VIA unix_socket;
           GRANT ALL PRIVILEGES ON domjudge.* TO '${USER}'@'localhost';
           FLUSH PRIVILEGES;
           SQL
@@ -182,7 +184,7 @@ jobs:
         run: |
           set -euo pipefail
           cd /tmp/dj-run/webapp
-          dump=$(php -d pdo_mysql.default_socket=/tmp/ci-db/mysql.sock bin/console doctrine:schema:update --dump-sql)
+          dump=$(php -d pdo_mysql.default_socket=/tmp/ci-db/mysql.sock bin/console doctrine:schema:update --complete --dump-sql)
           echo "$dump"
           if echo "$dump" | grep -iE 'DROP TABLE.*xmu_|DROP TABLE.*sessions'; then
             echo "致命错误：Doctrine schema_filter 未保护 xmu_* 或 sessions 表！" >&2
