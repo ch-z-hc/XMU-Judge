@@ -36,6 +36,29 @@ final class XmuReviewStatement
             ? substr($field, $match[0][1]) : '';
     }
 
+    public static function normalizeScripts(string $markdown): string
+    {
+        $math = <<<'REGEX'
+%(*ANYCRLF)
+    (?: ^\h* (`{3,}|~{3,}) .*? (?: ^\h* \1 \h* $ | \z )
+      | (`++) [^\r\n]*? (?: \2 | $ )
+      | ^\h* (?: [#]{1,4}\h+ )? [*`\h]* 样\h*例 .*\z
+    ) (*SKIP)(*F)
+  | (?<![\\$]) (?:
+        \$\$ (?: \\. | [^\\$`] )++ \$\$
+      | \$ (?: \\[^\r\n] | [^\\$`\r\n] )++ \$
+    ) (?!\$)
+%msux
+REGEX;
+        $script = <<<'REGEX'
+% (?: [_^] | \\(?:text[a-z]*|operatorname) ) \h* ( \{ (?: [^{}\\]++ | \\. | (?1) )*+ \} ) (*SKIP)(*F)
+| (?<!\\) ([_^]) ([A-Za-z0-9]) (?![A-Za-z0-9]|\.\d)
+%x
+REGEX;
+        return preg_replace_callback($math, static fn(array $match): string =>
+            preg_replace($script, '$2{$3}', $match[0]) ?? $match[0], $markdown) ?? $markdown;
+    }
+
     public static function render(Problem $problem, array $editable, array $text): string
     {
         if (array_diff_key($text, XmuProblemReview::SECTIONS)) {

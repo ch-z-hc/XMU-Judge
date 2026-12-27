@@ -6,7 +6,7 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=6">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=7">
 {% endblock %}
 
 {% macro source(role, name) %}
@@ -249,7 +249,6 @@
     <section class="trial-pair">
       <header>
         <strong data-name>手填数据</strong>
-        <label><input type="checkbox"> 作为公开样例</label>
         <button type="button" class="trial-link" data-remove aria-label="移除这组数据">移除</button>
       </header>
       <div>
@@ -260,6 +259,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=6" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=7" defer></script>
 {% endif %}
 {% endblock %}

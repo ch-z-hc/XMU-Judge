@@ -354,6 +354,7 @@
             numberBlocks();
         }
     }
+    const legacySample = block => block.dataset.sample === '1';
     function numberBlocks() {
         const trials = all('[data-source=trial]');
         const pairs = all('.trial-pair');
@@ -372,7 +373,7 @@
             block.querySelector('[data-remove]').setAttribute('aria-label', '移除' + name);
         });
         pairs.forEach((block, i) => {
-            const name = '手填数据 ' + (i + 1);
+            const name = '手填数据 ' + (i + 1) + (legacySample(block) ? '（公开样例草稿）' : '');
             block.querySelector('[data-name]').textContent = name;
             block.querySelector('[data-remove]').setAttribute('aria-label', '移除' + name);
         });
@@ -385,7 +386,7 @@
             const [input, output] = block.querySelectorAll('textarea');
             input.value = value.input ?? '';
             output.value = value.output ?? '';
-            block.querySelector('input').checked = !!value.sample;
+            if (value.sample === true) block.dataset.sample = '1';
         } else {
             setup(block, value);
         }
@@ -412,13 +413,13 @@
     }
     // 空白行不会随草稿提交，回到错误点时也按同一规则找对应输入框。
     function manualRows() {
-        return all('.trial-pair').filter(block => block.querySelector('input').checked ||
+        return all('.trial-pair').filter(block => legacySample(block) ||
             [...block.querySelectorAll('textarea')].some(input => input.value));
     }
     function manualData() {
         return manualRows().map(block => {
             const [input, output] = block.querySelectorAll('textarea');
-            return {input: input.value, output: output.value, sample: block.querySelector('input').checked};
+            return {input: input.value, output: output.value, sample: legacySample(block)};
         });
     }
     function serialize({solution, generator, validator, seeds, keep, base, trials, manual}) {

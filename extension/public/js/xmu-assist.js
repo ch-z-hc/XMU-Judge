@@ -14,8 +14,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     let checkedDraft = null, matches = false, recovery = null, folded = false;
     const running = () => job.state === 'queued' || job.state === 'running';
     const canRevise = () => job.state === 'ready' && job.review?.canRevise;
-    const candidate = () => job.state === 'ready' && job.review?.passed && job.review.changes.length > 0
-        && !(canRevise() && job.review.questions?.length);
+    const candidate = () => job.state === 'ready' && !!job.review?.approval;
     const hasDraft = () => candidate() || canRevise();
     const stale = () => job.stale || job.version !== version();
     const available = () => !writing && get('retry').hidden && !locked();
@@ -124,7 +123,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             for (const value of values) ul.append(node('li', value));
             return ul;
         };
-        if (review.summary) result.append(node('p', review.summary));
+        if (review.summary && (review.passed || changes.hidden)) result.append(node('p', review.summary));
         if (review.concerns?.length) {
             const notes = node('div', '', 'assist-concerns');
             notes.append(list(review.concerns));
@@ -159,12 +158,14 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const recover = hasDraft() && job.original && !stale() && !matches && !dirty();
         get('restore').hidden = !recover;
         get('restore').disabled = disabled;
-        accept.hidden = !!recover || !candidate() || !changes.open;
-        accept.disabled = accept.hidden || disabled || stale() || !matches;
+        accept.hidden = !!recover || changes.hidden || !changes.open || !!(canRevise() && job.review.questions?.length);
+        accept.disabled = accept.hidden || !candidate() || disabled || stale() || !matches;
         let note = '';
         if (job.state === 'ready' && stale()) note = '题目或试判草稿已更新，请重新检查。';
         else if (recover) note = '检查时还有未保存的输入。恢复后可继续核对，不会覆盖已保存的草稿。';
         else if (hasDraft() && !matches) note = '当前输入与检查时不同，请撤销修改或重新检查。';
+        else if (!accept.hidden && !candidate()) note = job.review.trialPassed
+            ? '题面检查未通过，暂不能采纳。' : '程序复测未通过，暂不能采纳。';
         else if (!accept.hidden) note = job.review.statement
             ? '采纳后将更新题面和试判草稿，并重新试判。'
             : '采纳后将保存试判草稿并重新试判。';
@@ -207,8 +208,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         text(get('error'), error);
         let progress = job.message;
         if (job.review) {
-            const {passed, rounds} = job.review;
-            progress = (passed ? '复测通过' : '复测未通过') + (rounds > 1 ? '（共 ' + rounds + ' 轮）' : '');
+            const {passed, trialPassed, rounds} = job.review;
+            progress = (passed ? '复测通过' : trialPassed ? '程序通过，题面待修正' : '程序复测未通过')
+                + (rounds > 1 ? '（共 ' + rounds + ' 轮）' : '');
         }
         get('progress').dataset.state = job.review?.passed ? 'passed' : job.state;
         text(get('progress'), progress);
@@ -298,8 +300,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 body.set('note', get('note').value);
             }
         }
-        if (action === 'accept' && (!candidate() || stale() || !changes.open || sent.draft !== checkedDraft)) {
-            return compareDraft();
+        if (action === 'accept') {
+            if (!candidate() || stale() || !changes.open || sent.draft !== checkedDraft) return compareDraft();
+            body.set('approval', job.review.approval);
         }
         ++requestNumber;
         clearTimeout(poll);

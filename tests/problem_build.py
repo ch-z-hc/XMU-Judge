@@ -2,6 +2,7 @@
 import argparse
 from getpass import getpass
 from io import BytesIO
+import json
 import re
 from urllib.parse import urlsplit
 from zipfile import ZipFile
@@ -230,6 +231,7 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial .trial-hint, #trial-fields textarea[placeholder]')).to_have_count(0)
     expect(page.locator('#trial-inputs')).to_have_js_property('open', True)
     expect(page.locator('#trial-manual .trial-pair')).to_have_count(1)
+    expect(page.locator('#trial-manual input[type=checkbox]')).to_have_count(0)
     expect(page.locator('#trial-data-warning')).to_contain_text('正式点')
     expect(page.locator('#trial-seeds')).to_be_hidden()
     expect(page.locator('#trial-program-files')).to_have_count(0)
@@ -462,6 +464,45 @@ def check(page, root, user, password, work=None):
     expect(manual.nth(3)).to_be_in_viewport(ratio=1)
     page.keyboard.insert_text('14')
     run('ready')
+
+    # 模拟旧版保存的混合草稿，确保手填点的顺序、公开范围和应用后的重跑结果不变。
+    page.reload()
+    job = json.loads(page.locator('#trial-job').text_content())
+    cases = job['draft']['manual']
+    assert [case['sample'] for case in cases] == [False, False]
+    cases.insert(1, {'input': '11 2', 'output': '13', 'sample': True})
+    response = page.request.post(url, form={
+        'action': 'save', '_token': page.locator('#trial').get_attribute('data-token'),
+        'version': str(job['version']), 'draft': json.dumps(job['draft']),
+    })
+    assert response.ok
+    page.reload()
+    expect(page.locator('#trial-manual [data-name]')).to_have_text([
+        '手填数据 1', '手填数据 2（公开样例草稿）', '手填数据 3',
+    ])
+    expect(page.locator('#trial-manual input[type=checkbox]')).to_have_count(0)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.click('[data-add=manual]')
+    manual.nth(6).fill('13 2')
+    cases.append({'input': '13 2', 'output': '', 'sample': False})
+    expect(page.locator('#trial-data-summary')).to_contain_text('9 组样例、4 个正式点')
+    page.click('#trial-save')
+    expect(page.locator('#trial-message')).to_contain_text('已保存')
+    page.reload()
+    assert json.loads(page.locator('#trial-job').text_content())['draft']['manual'] == cases
+    run('ready')
+    page.click('#trial-apply')
+    assert page.locator('#trial-confirm tbody td').all_text_contents() == ['8', '9', '0', '4']
+    with page.expect_navigation():
+        page.click('#trial-confirm button[value=apply]')
+    expect(page.locator('#trial-message')).to_have_attribute('data-state', 'applied')
+    assert json.loads(page.locator('#trial-job').text_content())['draft']['manual'] == [
+        case for case in cases if not case['sample']
+    ]
+    page.click('#trial-change')
+    expect(page.locator('#trial-toggle-samples')).to_contain_text('9 组')
+    run('ready')
+    expect(page.locator('#trial-message')).to_contain_text('样例 9 组，正式点 4 个')
     return pid
 
 

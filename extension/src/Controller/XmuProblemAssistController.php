@@ -42,7 +42,7 @@ final class XmuProblemAssistController extends AbstractController
                 } elseif ($action === 'discard') {
                     $jobs->discard($pid, $uid, $form->getString('id'));
                 } elseif ($action === 'accept' && $form->getString('confirm') === 'yes') {
-                    $jobs->accept($pid, $uid, $form->getString('id'), $form->getString('draft'));
+                    $jobs->accept($pid, $uid, $form->getString('id'), $form->getString('draft'), $form->getString('approval'));
                     return $this->json(['accepted' => true], 200, $headers);
                 } else {
                     throw new DomainException('请核对后确认操作。');

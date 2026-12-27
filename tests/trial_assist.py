@@ -1,6 +1,7 @@
 """在专用预览站用合成题验证真实模型检查、核对修改、采纳和常规试判。"""
 import argparse
 from getpass import getpass
+import json
 import os
 import re
 from secrets import token_hex
@@ -116,7 +117,7 @@ def check(page, root, user, password):
     job = status(endpoint)
     assert job['id'] == task and job['state'] == 'ready' and not job['stale']
     review = job['review']
-    assert review['passed'] and review['changes'] and 'candidate' not in review
+    assert review['passed'] and review['trialPassed'] and review['changes'] and review['approval'] and 'candidate' not in review
     expect(progress).to_have_attribute('data-state', 'passed')
     accept = page.locator('#assist-accept')
     expect(accept).to_be_hidden()
@@ -153,6 +154,12 @@ def check(page, root, user, password):
     expect(pair.last).to_have_value('18')
     expect(block.locator('[data-language]')).to_have_value('py3')
     expect(accept).to_be_enabled()
+    for approval in ['', '0' * 64]:
+        rejected = page.request.post(endpoint, form={
+            '_token': panel.get_attribute('data-token'), 'action': 'accept', 'id': task, 'confirm': 'yes',
+            'draft': json.dumps(job['original']), 'approval': approval,
+        })
+        assert rejected.status == 422 and status(endpoint)['review']['approval'] == review['approval']
     assert status(url + '?status=1')['state'] == 'new' and sql(statement) == original
     with page.expect_navigation(url=url, timeout=30000), page.expect_response(posted) as adopted:
         accept.click()

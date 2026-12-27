@@ -10,6 +10,8 @@ use App\Entity\Problem;
  */
 final class XmuStatementLint
 {
+    public const UNBRACED_SCRIPT = '公式上下标请使用花括号分组（如 10^{5}、a_{i}）';
+
     private const CJK = '\x{4e00}-\x{9fff}';
     private const FULL_PUNCT = '，。；：！？（）、「」《》【】—…';
     private const GRADING_RE =
@@ -387,7 +389,7 @@ final class XmuStatementLint
             $issues[] = "公式中请用 10 的幂替代程序写法（含 {$progSci}）";
         }
         if ($unbraced !== null) {
-            $issues[] = '公式上下标请使用花括号分组（如 10^{5}、a_{i}）';
+            $issues[] = self::UNBRACED_SCRIPT;
         }
         if ($angleSpace !== null) {
             $issues[] = '公式中 <、> 两侧请保留空格';

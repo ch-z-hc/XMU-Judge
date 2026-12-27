@@ -3,8 +3,8 @@
 // 加载预览环境 scripts/env.sh 后执行 php tests/problem_preservation.php <webapp 目录>。
 use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
-use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuBuildFiles, XmuBuildJobs, XmuProblemAccess,
-    XmuProblemArchive, XmuProblemEditor, XmuReviewStatement};
+use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuAssistJobs, XmuBuildFiles, XmuBuildJobs,
+    XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuReviewStatement, XmuStatementLint};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Symfony\Component\Dotenv\Dotenv;
@@ -26,7 +26,7 @@ $db = DriverManager::getConnection([
 ]);
 foreach (['problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
           'executable', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
-          'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build'] as $table) {
+          'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -224,7 +224,8 @@ expect($snapshot()['attachment'] === '原附件', '同步样例丢失原附件')
 
 // 旧版题面有可能同时含手写样例、自动追加的表格和真实样例文件。按新版表单完整预览并保存。
 $config = $kernel->getContainer()->get(ConfigurationService::class);
-$jobs = new XmuBuildJobs($db, new XmuBuildFiles($db, $config), $archive);
+$files = new XmuBuildFiles($db, $config);
+$jobs = new XmuBuildJobs($db, $files, $archive);
 $editor = new XmuProblemEditor($db, $config, $archive, $jobs);
 $formFor = static function (array $fields): InputBag {
     $data = array_intersect_key($fields, array_flip(['title', 'revision', 'description', 'input_format', 'output_format', 'limit_and_hint']));
@@ -258,6 +259,21 @@ try {
 $retried = XmuProblemEditor::submitted($formFor($pending), $editor->fields());
 expect(XmuProblemEditor::pairs($retried) === [["3 3\n", "9\n"]]
     && substr_count(XmuProblemEditor::markdown($retried), '请注意单位。') === 1, '新版新建表单不能重提旧样例和说明');
+
+$scripts = '从 $2^n$ 个集合中取出 $a_i^2$，另有 $$b_j$$。' . "\r\n$$\r\nx^5\r\n$$";
+$grouped = '从 $2^{n}$ 个集合中取出 $a_{i}^{2}$，另有 $$b_{j}$$。' . "\r\n$$\r\nx^{5}\r\n$$";
+$unchanged = <<<'MD'
+正文 x^n、\$x_i\$、`$a_k$` 和 $2^10 + 2^-1 + 2^1.5 + x_ab + y^{i} + z_{k} + x^{a_i} + \text{item_n} + a\_b + x\^n$。
+```text
+$2^n$
+```
+### 样例说明
+$a_i$
+MD;
+expect(XmuReviewStatement::normalizeScripts($scripts) === $grouped
+    && XmuReviewStatement::normalizeScripts($grouped) === $grouped
+    && XmuReviewStatement::normalizeScripts($unchanged) === $unchanged, 'AI 候选题面的公式上下标分组错误');
+
 // 未关联的旧版手写样例须按原位置和原格式保留，审阅候选时不提前迁移题面。
 $reviewFields = ['example' => "$handwritten\n\n这是正方形。"] + $sections;
 $reviewBody = XmuProblemArchive::renderMarkdownHtml(XmuProblemEditor::markdown($reviewFields));
@@ -533,4 +549,30 @@ $mine = $jobs->programs(1, 7);
 expect(array_column($mine, 'code') === ['solution-7', 'validator-7', 'trial-7']
     && $mine['solution']['language'] === 'C++23' && $mine['trial-1']['filename'] === 'trial-1.py'
     && !str_contains(serialize($mine), 'private-') && $jobs->programs(1, 9) === [], '交接后源文件的用户范围或内容错误');
+
+// 老报告没有保存未通过题面检查的候选稿。只恢复可重新验证的正文建议，查看时不保存。
+$assist = new XmuAssistJobs($db, $em, $access, $editor, $files, $jobs, new XmuStatementLint());
+$db->insert('problem', ['probid' => 2, 'name' => '面积', 'timelimit' => 1, 'types' => 1, 'problemstatement_type' => 'html']);
+$db->insert('problem_statement_content', ['probid' => 2, 'content' => $reviewBody]);
+$change = ['label' => '题目描述', 'before' => $sections['description'], 'after' => '正方形的面积为 $a^2$。',
+    'reason' => '明确计算方法。', 'prose' => true];
+$oldReport = ['passed' => false, 'canEdit' => true, 'statement' => true, 'questions' => [], 'changes' => [$change],
+    'checks' => ['题面检查有 1 项提醒', '复测通过，1 组样例、1 个正式点'], 'lint' => [XmuStatementLint::UNBRACED_SCRIPT]];
+$program = ['lang' => 'py3', 'code' => ''];
+$db->insert('xmu_problem_assist', ['probid' => 2, 'userid' => 7, 'version' => 0, 'request_id' => str_repeat('a', 32),
+    'state' => 'ready', 'fingerprint' => $files->snapshot(2)['fingerprint'], 'impact' => $access->impact(2, false)['token'],
+    'draft' => XmuAssistJobs::encode(['keep' => 'all', 'seeds' => '', 'manual' => [], 'trials' => [],
+        'solution' => ['code' => 'print(int(input())**2)'] + $program, 'generator' => $program, 'validator' => $program]),
+    'message' => '', 'review' => XmuAssistJobs::encode($oldReport)]);
+$restored = $assist->status(2, 7)['review'];
+expect($restored['passed'] && $restored['approval'] && !$restored['lint'] && !isset($restored['candidate'])
+    && $restored['changes'][0]['after'] === '正方形的面积为 $a^{2}$。'
+    && $db->fetchOne('SELECT content FROM problem_statement_content WHERE probid = 2') === $reviewBody
+    && $db->fetchOne('SELECT review FROM xmu_problem_assist WHERE probid = 2') === XmuAssistJobs::encode($oldReport),
+    '仅缺公式分组的旧建议不能采纳，或核对时发生写入');
+foreach ([['checks' => ['复测未通过']], ['questions' => [['question' => '请确认。']]],
+          ['changes' => [$change, ['prose' => false] + $change]], ['changes' => [['after' => '面积为 $a^10$。'] + $change]]] as $blocked) {
+    $db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($blocked + $oldReport)], ['probid' => 2]);
+    expect(empty($assist->status(2, 7)['review']['approval']), '不能恢复未通过复测、含待确认项、混合修改或未修正的建议');
+}
 echo "题面和测试数据保留检查通过。\n";

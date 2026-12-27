@@ -145,7 +145,7 @@ final class XmuProblemReview
                 throw new DomainException('建议包含空白、过长或重复的修改。');
             }
             if ($canEdit && isset(self::SECTIONS[$path])) {
-                $text[$path] = $value;
+                $text[$path] = XmuReviewStatement::normalizeScripts($value);
             } elseif (isset(self::PROGRAMS[$path])) {
                 $draft[$path]['code'] = $value;
             } elseif ($path === 'seeds') {
@@ -290,7 +290,8 @@ final class XmuProblemReview
             $context['retry'] = '请按复测结果修正当前版本。不允许改写题目答案来掩盖错误。';
         }
         $statement = $original !== $text;
-        $passed = $trial['passed'] && (!$statement || !$lint);
+        $trialPassed = $trial['passed'];
+        $passed = $trialPassed && (!$statement || !$lint);
         $checks = [$lint ? '题面检查有 ' . count($lint) . ' 项提醒' : '题面检查通过'];
         if ($initial['passed'] === false && trim($before['solution']['code']) !== '') {
             $checks[] = '修复前，' . mb_substr($initial['error'], 0, 300);
@@ -310,7 +311,7 @@ final class XmuProblemReview
         if (!$statement && $initialLint && $canEdit && $lint && $passed) {
             $checks[] = '程序复测通过，原题面仍需处理。';
         }
-        $result = compact('passed', 'statement', 'rounds', 'summary', 'questions', 'canEdit', 'lint', 'checks', 'changes');
+        $result = compact('passed', 'trialPassed', 'statement', 'rounds', 'summary', 'questions', 'canEdit', 'lint', 'checks', 'changes');
         if ($passed && $changes) {
             $result['candidate'] = ['statement' => $text, 'draft' => $draft, 'reasons' => $reasons,
                 'bodyHash' => $statement ? hash('sha256', $body) : null];

@@ -2,7 +2,7 @@
 
 use App\Service\{XmuAssistJobs, XmuBuildJobs, XmuProblemReview};
 
-foreach (['XmuBuildJobs', 'XmuAssistJobs', 'XmuProblemReview'] as $service) {
+foreach (['XmuBuildJobs', 'XmuAssistJobs', 'XmuProblemReview', 'XmuReviewStatement'] as $service) {
     require_once __DIR__ . "/../extension/src/Service/$service.php";
 }
 
@@ -37,6 +37,9 @@ $propose = static fn(array $changes, bool $editable = true, array $extra = []) =
     ['changes' => $changes, 'extraTests' => $extra] + $reply, $text, $draft, $editable
 );
 $point = ['input' => '3', 'output' => '6', 'reason' => '小规模独立答案'];
+$formula = $propose([$edit('description', '共有 $2^n$ 种选法。'), $edit('solution', 'print(2^n)')]);
+ensure($formula['text']['description'] === '共有 $2^{n}$ 种选法。' && $formula['draft']['solution']['code'] === 'print(2^n)',
+    '只应给题面公式中的单字符上下标补花括号');
 $proposal = $propose([$edit('description'), $edit('solution', 'print(2*int(input()))'), $edit('trials.0.code')], true, [$point]);
 ensure($proposal['text']['description'] === '新值' && $proposal['draft']['trials'][0]['expected'] === 'wa', '变更未按字段处理');
 ensure($proposal['draft']['manual'][0] === $draft['manual'][0] && !$proposal['draft']['manual'][1]['sample'], '不能改动旧数据或公开新增数据');

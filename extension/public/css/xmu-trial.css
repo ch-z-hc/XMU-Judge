@@ -205,7 +205,6 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6rem; }
 .xmu-trial .trial-pair { margin-bottom: .45rem; }
 .xmu-trial .trial-pair + .trial-pair { border-top: 1px solid var(--line); padding-top: .5rem; }
 .xmu-trial .trial-pair > header { font-size: .93rem; }
-.xmu-trial .trial-pair input { vertical-align: middle; accent-color: var(--blue); }
 .xmu-trial .trial-pair > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .xmu-trial .trial-pair > div label, .xmu-trial label[for="trial-seeds"] { min-width: 0; color: var(--subtle); font-size: .93rem; }
 .xmu-trial :is(.trial-pair textarea, #trial-seeds) { margin-top: .3rem; }
