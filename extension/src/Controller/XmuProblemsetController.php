@@ -958,8 +958,10 @@ final class XmuProblemsetController extends AbstractController
         $fields = $preview ? ', LEFT(tc.input, 4097) AS input_data, LEFT(tc.output, 4097) AS answer_data' : '';
         $joins = '';
         $where = 't.probid = ? AND t.deleted = 0';
+        $order = 't.ranknumber';
         if ($judgingId !== null) {
-            // DOMjudge 建队列时为每个测试点写入运行记录。换数据后，旧判定仍按当时的测试点显示。
+            // DOMjudge 按当时的测试点顺序插入运行记录。删点后，旧顺序与当前下载序号可能不同。
+            $order = 'r.runid';
             $where = 'r.judgingid = ? AND (t.probid = ? OR (t.probid IS NULL AND t.deleted = 1))';
             $fields .= ', t.deleted, r.runresult, r.runtime, LEFT(o.metadata, 4096) AS metadata,
                          LEFT(o.output_run, 4097) AS user_output, LEFT(o.output_error, 4097) AS stderr,
@@ -973,13 +975,13 @@ final class XmuProblemsetController extends AbstractController
                     $fields
                FROM testcase t LEFT JOIN testcase_content tc ON tc.testcaseid = t.testcaseid AND t.deleted = 0
                $joins
-              WHERE $where ORDER BY t.ranknumber ASC",
+              WHERE $where ORDER BY $order ASC",
             $judgingId !== null ? [$judgingId, $pid] : [$pid]
         );
         $sampleIdx = 0;
         $secretIdx = 0;
         $totalSize = 0;
-        foreach ($rows as &$r) {
+        foreach ($rows as $offset => &$r) {
             $isSample = !empty($r['sample']);
             $base = $isSample ? 'sample' . (++$sampleIdx) : (string)(++$secretIdx);
             $r['in_name'] = $base . '.in';
@@ -987,6 +989,8 @@ final class XmuProblemsetController extends AbstractController
             $r['in_size'] = (int)($r['in_size'] ?? 0);
             $r['out_size'] = (int)($r['out_size'] ?? 0);
             if ($judgingId !== null) {
+                $r['download_rank'] = $r['ranknumber'];
+                $r['ranknumber'] = $offset + 1;
                 $r['memory'] = preg_match('/^memory-bytes:\s*(\d+)/m', (string)$r['metadata'], $match)
                     ? (int)ceil((int)$match[1] / 1024) : null;
                 unset($r['metadata']);
@@ -1017,8 +1021,8 @@ final class XmuProblemsetController extends AbstractController
         try {
             if ($form->getString('preview_form') === '1') {
                 $pid = $form->getInt('preview_pid');
-                [$problem, , , $canApply] = $pid ? $this->checkOwnedEditable($request, $pid, true) : [null, null, null, true];
-                $html = $this->editor->preview($form, $problem, $canApply);
+                $problem = $pid ? $this->checkOwnedEditable($request, $pid, true)[0] : null;
+                $html = $this->editor->preview($form, $problem, !$pid || !$this->access->impact($pid, false)['locked']);
             } else {
                 $html = XmuProblemArchive::renderMarkdownFragment($form->getString('s'));
             }
@@ -1130,11 +1134,13 @@ final class XmuProblemsetController extends AbstractController
     public function edit(Request $request, int $pid): Response
     {
         $uid = $this->requireSoloUid($request);
-        [$problem, , , $canApply] = $this->checkOwnedEditable($request, $pid, true);
+        [$problem] = $this->checkOwnedEditable($request, $pid, true);
         $cid = $this->contestId($request, $pid);
         $query = ['pid' => $pid] + ($cid ? ['contest' => $cid] : []);
         $returnTrial = $request->query->get('from') === 'trial';
-        $original = $fields = $this->editor->fields($problem, $canApply);
+        // 与测试数据页使用同一份编辑权限和锁定状态，试判整包应用的权限另行核对。
+        $impact = $this->access->impact($pid, $this->isAdmin());
+        $original = $fields = $this->editor->fields($problem, !$impact['locked']);
         $form = $request->request;
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid("problemset-edit-$pid", $form->getString('_token'))) {
@@ -1145,8 +1151,9 @@ final class XmuProblemsetController extends AbstractController
                 $contests = $this->access->contests($pid);
                 $this->db->transactional(function () use ($request, $pid, $uid, $fields, $original, $contests, $form) {
                     $this->access->lockForApply($pid, $contests, $form->getString('impact'));
-                    [$problem, , , $canApply] = $this->checkOwnedEditable($request, $pid, true);
-                    $this->editor->save($problem, $uid, $original, $fields, $form->getString('samples_form') === '1', $canApply);
+                    [$problem] = $this->checkOwnedEditable($request, $pid, true);
+                    $this->editor->save($problem, $uid, $original, $fields, $form->getString('samples_form') === '1',
+                        !$this->access->impact($pid, false)['locked']);
                     $this->em->flush();
                 });
                 if ($returnTrial || $form->getString('next') === 'trial') {
@@ -1162,8 +1169,7 @@ final class XmuProblemsetController extends AbstractController
         return $this->render('xmu/problemset/edit.html.twig', [
             'teamView' => true, 'isNew' => false, 'problem' => $problem, 'contestId' => $cid, 'returnTrial' => $returnTrial,
             'formAction' => $this->generateUrl('xmu_problemset_edit', $query + ($returnTrial ? ['from' => 'trial'] : [])),
-            'csrfIntent' => "problemset-edit-$pid", 'fields' => $fields,
-            'impact' => $this->access->impact($pid, $this->isAdmin()),
+            'csrfIntent' => "problemset-edit-$pid", 'fields' => $fields, 'impact' => $impact,
         ], new Response('', 200, ['Cache-Control' => 'private, no-store']));
     }
 
@@ -1495,53 +1501,87 @@ final class XmuProblemsetController extends AbstractController
             if (!$this->isCsrfTokenValid("problemset-testdata-$pid", (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException();
             }
-            $preview = $request->request->getString('action') === 'preview';
+            $action = $request->request->getString('action');
             $private = ['Cache-Control' => 'private, no-store'];
             try {
-                $testdataZip = $request->files->get('testdata_zip');
-                if (!$testdataZip instanceof UploadedFile || !$testdataZip->isValid()) {
-                    throw new DomainException('请选择包含成对 .in / .out(.ans) 的 ZIP 数据包。');
-                }
                 $revision = $request->request->getString('revision');
                 $impact = $this->access->impact($pid, $this->isAdmin());
                 if ($impact['locked']) {
-                    throw new DomainException('关联比赛已锁定，不能在此替换测试数据。');
+                    throw new DomainException('关联比赛已锁定，不能修改测试数据。');
                 }
                 if (!hash_equals($this->dataRevision($pid, $impact), $revision)) {
                     throw new DomainException('题目、数据或关联比赛已变化，请刷新后重新核对。');
                 }
-                [$samples, $tests] = $archive->readTestdata($testdataZip);
-                $digest = hash_file('sha256', $testdataZip->getPathname());
-                $session = $request->getSession();
-                $key = "xmu.testdata.$uid.$pid";
-                if ($preview) {
-                    if (XmuProblemArchive::linkedSamples($problem)) {
-                        XmuProblemArchive::syncSamples($problem->getProblemstatement(), $samples);
+                $ranks = $samples = $tests = [];
+                if ($action === 'delete') {
+                    if ($request->request->getString('confirmed') !== '1' || $request->files->count()) {
+                        throw new DomainException('请勾选测试点并确认删除。');
                     }
-                    $confirmation = bin2hex(random_bytes(16));
-                    $session->set($key, compact('revision', 'digest', 'confirmation'));
-                    return $this->json(['samples' => count($samples), 'tests' => count($tests),
-                        'confirmation' => $confirmation], 200, $private);
+                    $mode = 'delete';
+                    $selected = $request->request->all('ranks');
+                    if (!$selected || !array_is_list($selected) || count($selected) !== $request->request->getInt('delete_count')) {
+                        throw new DomainException('所选测试点不完整，请重新勾选。');
+                    }
+                    foreach ($selected as $rank) {
+                        if (!is_string($rank) || !preg_match('/^[1-9][0-9]*$/D', $rank)) {
+                            throw new DomainException('测试点编号无效。');
+                        }
+                        $ranks[] = (int)$rank;
+                    }
+                } else {
+                    [$mode, $samples, $tests, $digest] = $this->readTestdataUpload($request, $archive);
+                    $session = $request->getSession();
+                    $key = "xmu.testdata.$uid.$pid";
+                    if ($action === 'preview') {
+                        $before = $total = 0;
+                        if ($mode === 'append') {
+                            $archive->checkAppendCases($problem, $samples ?: $tests, (bool)$samples);
+                            [$before, $total] = $this->db->fetchNumeric(
+                                'SELECT COALESCE(SUM(sample), 0), COUNT(*) FROM testcase WHERE probid = ? AND deleted = 0', [$pid]
+                            );
+                        }
+                        $this->editor->dataStatement($problem, $mode, $samples);
+                        $confirmation = bin2hex(random_bytes(16));
+                        $session->set($key, compact('revision', 'digest', 'confirmation'));
+                        return $this->json(['samples' => $before + count($samples), 'tests' => $total - $before + count($tests),
+                            'mode' => $mode, 'confirmation' => $confirmation], 200, $private);
+                    }
+                    $confirmation = $request->request->getString('confirmation');
+                    if ($action !== '' || $confirmation === '' || $session->get($key) !== compact('revision', 'digest', 'confirmation')) {
+                        throw new DomainException($mode === 'append' ? '请重新选择文件并确认追加。' : '请重新选择数据包并确认替换。');
+                    }
+                    $session->remove($key);
                 }
-                $confirmation = $request->request->getString('confirmation');
-                if ($confirmation === '' || $session->get($key) !== compact('revision', 'digest', 'confirmation')) {
-                    throw new DomainException('请重新选择数据包并确认替换。');
-                }
-                $session->remove($key);
                 $contests = $this->access->contests($pid);
-                $this->db->transactional(function () use ($request, $pid, $contests, $revision, $impact, $samples, $tests, $archive) {
+                $this->db->transactional(function () use ($request, $pid, $contests, $revision, $impact, $samples, $tests, $archive, $mode, $ranks) {
                     $this->access->lockForApply($pid, $contests, $impact['token']);
                     [$problem] = $this->checkOwnedEditable($request, $pid, true);
                     if (!hash_equals($this->dataRevision($pid, $impact), $revision)) {
                         throw new DomainException('题目或原数据已改变，请刷新后重新核对。');
                     }
-                    $archive->replacePairs($problem, $samples, $tests);
+                    if ($mode !== 'replace' || !XmuProblemArchive::linkedSamples($problem)) {
+                        $statement = $this->editor->dataStatement($problem, $mode, $samples, $ranks);
+                        if ($statement !== null) {
+                            $problem->getProblemStatementContent()->setContent($statement);
+                        }
+                    }
+                    match ($mode) {
+                        'delete' => $archive->removeCases($problem, $ranks),
+                        'append' => $archive->appendCases($problem, $samples ?: $tests, (bool)$samples),
+                        'replace' => $archive->replacePairs($problem, $samples, $tests),
+                    };
                 });
-                $this->addFlash('success', '测试数据已更新。' . ($impact['hasSubmissions'] ? '请重新核对关联比赛的验题结果。' : ''));
-                return $cid ? $this->redirectToRoute('xmu_manage_edit', ['id' => $cid, '_fragment' => "problem-$pid"])
-                    : $this->redirectToRoute('xmu_problemset_testdata', ['pid' => $pid]);
+                $message = match ($mode) {
+                    'delete' => '已删除 ' . count($ranks) . ' 个测试点。',
+                    'append' => $samples ? '已追加 ' . count($samples) . ' 组公开样例。' : '已追加 ' . count($tests) . ' 个正式点。',
+                    'replace' => '测试数据已更新。',
+                };
+                $this->addFlash('success', $message . ($impact['hasSubmissions'] ? '请重新核对关联比赛的验题结果。' : ''));
+                return $cid && $mode === 'replace'
+                    ? $this->redirectToRoute('xmu_manage_edit', ['id' => $cid, '_fragment' => "problem-$pid"])
+                    : $this->redirectToRoute('xmu_problemset_testdata', ['pid' => $pid] + ($cid ? ['contest' => $cid] : []));
             } catch (DomainException $e) {
-                if ($preview) {
+                if ($action === 'preview') {
                     return $this->json(['error' => $e->getMessage()], 422, $private);
                 }
                 $this->addFlash('danger', $e->getMessage());
@@ -1549,6 +1589,37 @@ final class XmuProblemsetController extends AbstractController
         }
 
         return $this->renderTestdata($problem, true, $cid);
+    }
+
+    /** 兼容旧页面的单个 ZIP。多选超过 PHP 限制会截断文件列表，核对时和确认时都要检查。 */
+    private function readTestdataUpload(Request $request, XmuProblemArchive $archive): array
+    {
+        $zip = $request->files->get('testdata_zip');
+        if ($zip === null) {
+            $files = $request->files->all('testdata_files');
+            if (!$files || !array_is_list($files) || $request->request->getInt('file_count') !== count($files)) {
+                throw new DomainException('上传文件不完整，请重新选择或分批追加。');
+            }
+            if (count($files) === 1 && $files[0] instanceof UploadedFile && strtolower($files[0]->getClientOriginalExtension()) === 'zip') {
+                $zip = $files[0];
+            } else {
+                $kind = $request->request->getString('data_kind', 'secret');
+                if (!in_array($kind, ['sample', 'secret'], true)) {
+                    throw new DomainException('请选择正式点或公开样例。');
+                }
+                $pairs = $archive->readTestdataFiles($files);
+                $names = array_map(static fn(UploadedFile $file) => $file->getClientOriginalName(), $files);
+                $digest = hash('sha256', serialize(['append', $kind, $names, $pairs]));
+                return ['append', $kind === 'sample' ? $pairs : [], $kind === 'secret' ? $pairs : [], $digest];
+            }
+        } elseif ($request->files->has('testdata_files')) {
+            throw new DomainException('ZIP 数据包须单独上传。');
+        }
+        if (!$zip instanceof UploadedFile || !$zip->isValid()) {
+            throw new DomainException('请选择有效的 ZIP 数据包。');
+        }
+        [$samples, $tests] = $archive->readTestdata($zip);
+        return ['replace', $samples, $tests, hash_file('sha256', $zip->getPathname())];
     }
 
     private function dataRevision(int $pid, array $impact): string
@@ -1567,7 +1638,8 @@ final class XmuProblemsetController extends AbstractController
             'problem' => $problem,
             'tcRows' => $tcRows,
             'revision' => $revision,
-            'linkedSamples' => $canEdit && XmuProblemArchive::linkedSamples($problem),
+            'linkedSamples' => $canEdit && !$impact['locked'] && $this->editor->hasSampleTemplate($problem),
+            'fileLimit' => XmuProblemArchive::uploadLimit(),
             'totalSize' => $totalSize,
         ], new Response('', 200, ['Cache-Control' => 'private, no-store']));
     }

@@ -751,6 +751,15 @@ expect(count($prior) === 4 && $prior[1]['runresult'] === 'wrong-answer' && (floa
     && $prior[0]['input_data'] === 'in1', '测试数据更新后，旧判定不能丢失或与新答案混用');
 $db->executeStatement('DELETE FROM testcase_content WHERE testcaseid = 6');
 $db->executeStatement('DELETE FROM testcase WHERE testcaseid = 6');
+// 删除中间点会压紧现有序号，但原判定的点序、结果与下载目标不能串位。
+$db->executeStatement('UPDATE testcase SET ranknumber = ranknumber - 1 WHERE probid = 11 AND ranknumber > 2 ORDER BY ranknumber');
+$short(102);
+$prior = $rendered['params']['cases'];
+expect(array_map('intval', array_column($prior, 'ranknumber')) === [1, 2, 3, 4]
+    && !$prior[1]['can_view_data'] && (float)$prior[1]['runtime'] === 0.02 && (float)$prior[2]['runtime'] === 0.03
+    && (int)$prior[2]['download_rank'] === 2 && $prior[2]['input_data'] === 'in3',
+    '删除中间点后历史判定编号重复，或下载指向其他测试点');
+$db->executeStatement('UPDATE testcase SET ranknumber = ranknumber + 1 WHERE probid = 11 AND ranknumber >= 2 ORDER BY ranknumber DESC');
 $db->executeStatement('UPDATE testcase SET deleted = 0, probid = 11 WHERE testcaseid = 2');
 $config->verify = true;
 $db->executeStatement('UPDATE judging SET verified = 0 WHERE submitid = 101');

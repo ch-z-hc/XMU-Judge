@@ -156,9 +156,11 @@
         choice.append(input, trigger, name, clear);
 
         const sync = () => {
-            const file = input.files[0];
-            name.textContent = file ? file.name : '未选择文件';
-            clear.hidden = !file;
+            const files = [...input.files];
+            const names = files.map(file => file.name).join('、');
+            name.textContent = files.length > 4 || (files.length > 1 && names.length > 84)
+                ? `已选择 ${files.length} 个文件` : names || '未选择文件';
+            clear.hidden = !files.length;
         };
         clear.addEventListener('click', () => {
             input.value = '';
@@ -251,11 +253,11 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-xmu-tabs-root]').forEach(setupPanelTabs);
-        document.querySelectorAll('[data-xmu-tabs-root], .xmu-problem-import, .xmu-testdata-page').forEach(setupZipLimit);
+        document.querySelectorAll('[data-xmu-tabs-root], .xmu-problem-import').forEach(setupZipLimit);
         document.querySelectorAll('details.xmu-action-menu').forEach(setupActionMenu);
         document.querySelectorAll(
             '.ui.main :is(#xmu-file-panel, .ui.form .field, .xjury-form, .xjury-import, .xjury-transfer, form[name=problem_attachment]) ' +
-            'input[type=file]:not([multiple], [hidden], .visually-hidden, .d-none)'
+            'input[type=file]:not([multiple], [hidden], .visually-hidden, .d-none), .xmu-data-upload input[type=file][multiple]'
         ).forEach(setupFileChoice);
         // 初始化 YbtOJ 原版 Semantic UI 下拉组件（恢复被 Bootstrap 5 在 DOMContentLoaded 覆盖的 $.fn.dropdown）。
         if (window.jQuery && typeof window.__suiDropdown === 'function') {

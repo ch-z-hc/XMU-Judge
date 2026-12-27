@@ -39,3 +39,69 @@ dialog.xmu-data-confirm {
     dialog.xmu-data-confirm { padding: 1rem; }
     .xmu-data-confirm :is(td, th) { padding-inline: .5rem; }
 }
+
+.xmu-testdata-page [hidden] { display: none !important; }
+.xmu-testdata-page .xmu-data-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .65rem 1rem;
+}
+.xmu-testdata-page .xmu-data-actions .ui.button { margin: 0; }
+.xmu-testdata-page .xmu-data-actions .xmu-segmented label { box-sizing: border-box; }
+.xmu-testdata-page .ui.table.xmu-testcases thead th { vertical-align: middle; }
+.xmu-testdata-page .xmu-testcases th .xmu-case-check { min-height: 1.4rem; }
+.xmu-testdata-page #upload-error { overflow-wrap: anywhere; }
+.xmu-testdata-page .xmu-case-list {
+    max-height: 25dvh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+.xmu-testdata-page .xmu-data-info:has(#delete-selected) { align-items: center; background: #fff; }
+.xmu-testdata-page #delete-selected {
+    margin: 0 0 0 auto;
+    padding-inline: .85rem;
+    min-height: var(--xmu-control-height);
+    white-space: nowrap;
+}
+.xmu-testdata-page .xmu-testcases th:has(.xmu-case-check) { width: 10rem; }
+.xmu-testdata-page .xmu-case-check {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    min-height: 2rem;
+    margin: 0;
+    cursor: pointer;
+}
+.xmu-testdata-page .xmu-case-check input {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+    margin: 0;
+    accent-color: #1979bd;
+    cursor: pointer;
+}
+.xmu-testdata-page .xmu-case-check input:focus-visible { outline: 2px solid #1979bd; outline-offset: 2px; }
+.xmu-testdata-page .xmu-testcases tr:has(.xmu-case-check input:checked) td { background: #f0f7fd; }
+@media (min-height: 400px) {
+    .xmu-testdata-page .xmu-data-info:has(#delete-selected:enabled) {
+        position: sticky;
+        top: calc(var(--xmu-focus-offset) - 9px);
+        z-index: 1;
+    }
+    .xmu-testdata-page .xmu-testcases :focus { scroll-margin-top: calc(var(--xmu-focus-offset) + 4rem); }
+}
+@media (max-width: 575.98px) {
+    .xmu-testdata-page .xmu-testcases th:has(.xmu-case-check) { width: 6rem; }
+    .xmu-testdata-page .xmu-case-check { gap: .4rem; min-height: 44px; }
+    .xmu-testdata-page .ui.table.xmu-testcases :is(th, td):has(.xmu-case-check) { padding-inline-start: .35rem; }
+    .xmu-testdata-page .xmu-case-check .ui.label { margin-inline: 0; }
+}
+@media (max-width: 419.98px) {
+    .xmu-testdata-page .xmu-data-info:has(#delete-selected) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: .2rem;
+    }
+    .xmu-testdata-page #delete-selected { grid-area: 1 / 2 / 3; padding-inline: .6rem; }
+}

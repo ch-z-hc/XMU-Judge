@@ -17,6 +17,9 @@ final class XmuProblemArchive
     private const HTML_START = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"></head><body><main>\n";
     private const SAMPLE_START = '<!--xmu-public-samples-->';
     private const SAMPLE_END = '<!--/xmu-public-samples-->';
+    private const MAX_DATA_FILES = 512;
+    private const MAX_FILE_BYTES = 8 * 1024 * 1024;
+    private const MAX_DATA_BYTES = 32 * 1024 * 1024;
 
     public function __construct(
         private readonly ImportProblemService $importer,
@@ -256,6 +259,72 @@ final class XmuProblemArchive
         return $this->collectCases([], $upload);
     }
 
+    public static function uploadLimit(): int
+    {
+        return min(self::MAX_DATA_FILES, (int)ini_get('max_file_uploads'));
+    }
+
+    /**
+     * 只按原文件名配对。是否公开由上传时选择，不根据文件名推断。
+     *
+     * @param list<UploadedFile> $files
+     * @return list<array{0:string,1:string}>
+     */
+    public function readTestdataFiles(array $files): array
+    {
+        if (!$files || !array_is_list($files)) {
+            throw new DomainException('请同时选择同名的 .in 和 .out 或 .ans 文件。');
+        }
+        $limit = self::uploadLimit();
+        if (count($files) > $limit) {
+            throw new DomainException("一次最多上传 {$limit} 个文件，请分批选择。");
+        }
+        $entries = [];
+        $total = 0;
+        foreach ($files as $file) {
+            if (!$file instanceof UploadedFile || !$file->isValid()) {
+                throw new DomainException('测试文件上传失败，请重新选择。');
+            }
+            $name = $file->getClientOriginalName();
+            if (!mb_check_encoding($name, 'UTF-8') || !preg_match('/^([^\x00-\x1f\x7f]+)\.(in|out|ans)$/iD', $name, $match)
+                || trim($match[1]) === '') {
+                throw new DomainException('请选择 .in 和 .out 或 .ans 文件，ZIP 数据包须单独上传。');
+            }
+            $size = $file->getSize();
+            if ($size === false || $size > self::MAX_FILE_BYTES || $total + $size > self::MAX_DATA_BYTES) {
+                throw new DomainException('测试文件每个不超过 8 MiB，合计不超过 32 MiB。');
+            }
+            $bytes = @file_get_contents($file->getPathname(), false, null, 0, $size + 1);
+            if ($bytes === false || strlen($bytes) !== $size) {
+                throw new DomainException("无法完整读取 {$name}，请重新上传。");
+            }
+            $total += $size;
+            self::addTestdataFile($entries, $match[1], $match[2], $bytes);
+        }
+        return array_values(self::orderedPairs($entries));
+    }
+
+    private static function addTestdataFile(array &$entries, string $base, string $extension, string $bytes): void
+    {
+        $part = strtolower($extension) === 'in' ? 'input' : 'answer';
+        if (isset($entries[$base][$part])) {
+            throw new DomainException("测试点 {$base} 存在重复的输入或答案，每组只能有一份输入和一份答案。");
+        }
+        $entries[$base][$part] = $bytes;
+    }
+
+    private static function orderedPairs(array $entries): array
+    {
+        ksort($entries, SORT_NATURAL | SORT_FLAG_CASE);
+        foreach ($entries as $base => $pair) {
+            if (!isset($pair['input'], $pair['answer'])) {
+                throw new DomainException("测试点 {$base} 需要一份 .in 和一份 .ans 或 .out 文件。");
+            }
+            $entries[$base] = [$pair['input'], $pair['answer']];
+        }
+        return $entries;
+    }
+
     /** 已完成格式与大小校验的测试点，输入和答案原样保存。 */
     public function replacePairs(Problem $problem, array $samples, array $secrets): Problem
     {
@@ -335,31 +404,133 @@ final class XmuProblemArchive
         $this->em->persist($case);
     }
 
+    /** 核对和写入时均检查追加后的总量，分批上传也须满足同一份数据包的上限。 */
+    public function checkAppendCases(Problem $problem, array $pairs, bool $sample): void
+    {
+        if (!$pairs) {
+            throw new DomainException('请选择要追加的测试数据。');
+        }
+        $size = 0;
+        foreach ($pairs as [$input, $output]) {
+            if (max(strlen($input), strlen($output)) > self::MAX_FILE_BYTES) {
+                throw new DomainException('每个测试文件不能超过 8 MiB。');
+            }
+            $size += strlen($input) + strlen($output);
+        }
+        [$count, $bytes, $samples, $sampleBytes] = $this->db->fetchNumeric(
+            'SELECT COUNT(*), SUM(bytes), SUM(sample), SUM(sample * bytes)
+               FROM (SELECT t.sample, COALESCE(OCTET_LENGTH(c.input), 0) + COALESCE(OCTET_LENGTH(c.output), 0) AS bytes
+                       FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
+                      WHERE t.probid = ? AND t.deleted = 0) AS sizes', [$problem->getProbid()]
+        );
+        if (($count + count($pairs)) * 2 > self::MAX_DATA_FILES || $bytes + $size > self::MAX_DATA_BYTES) {
+            throw new DomainException('追加后测试数据不能超过 256 组或 32 MiB。');
+        }
+        if (!$sample) {
+            return;
+        }
+        if ($samples + count($pairs) > 100 || $sampleBytes + $size > 2 * 1024 * 1024) {
+            throw new DomainException('追加后公开样例不能超过 100 组或 2 MiB。');
+        }
+        $seen = [];
+        foreach ($this->db->fetchFirstColumn(
+            'SELECT c.input FROM testcase t JOIN testcase_content c USING (testcaseid)
+              WHERE t.probid = ? AND t.deleted = 0 AND t.sample = 1', [$problem->getProbid()]
+        ) as $input) {
+            if ($input !== null) {
+                $seen[XmuProblemTrial::inputKey($input)] = true;
+            }
+        }
+        foreach ($pairs as $index => [$input, $output]) {
+            $number = $index + 1;
+            if (!mb_check_encoding([$input, $output], 'UTF-8') || str_contains($input, "\0") || str_contains($output, "\0")) {
+                throw new DomainException("新增样例 {$number} 须为不含空字符的 UTF-8 文本。");
+            }
+            $key = XmuProblemTrial::inputKey($input);
+            if (isset($seen[$key])) {
+                throw new DomainException("新增样例 {$number} 与其他样例的输入重复。");
+            }
+            $seen[$key] = true;
+        }
+    }
+
+    /** 追加、删除均由调用方锁定题目并同步题面，不能重建其余测试点。 */
+    public function appendCases(Problem $problem, array $pairs, bool $sample): void
+    {
+        $this->checkAppendCases($problem, $pairs, $sample);
+        [$count, $rank] = $this->db->fetchNumeric(
+            'SELECT COUNT(*), COALESCE(MAX(ranknumber), 0) FROM testcase WHERE probid = ? AND deleted = 0',
+            [$problem->getProbid()]
+        );
+        foreach ($pairs as [$input, $output]) {
+            $this->addCase($problem, ++$rank, $sample, $input, $output);
+        }
+        $this->finishCaseChanges($problem, $count + count($pairs));
+    }
+
+    /** @param list<int> $ranks */
+    public function removeCases(Problem $problem, array $ranks): void
+    {
+        $changes = [];
+        foreach ($ranks as $rank) {
+            if (!is_int($rank) || $rank <= 0 || array_key_exists($rank, $changes)) {
+                throw new DomainException('所选测试点的编号无效或重复。');
+            }
+            $changes[$rank] = null;
+        }
+        $existing = array_map(static fn(Testcase $case) => $case->getRank(), $problem->getTestcases()->toArray());
+        if (!$changes || array_diff($ranks, $existing)) {
+            throw new DomainException('请重新选择要删除的测试点。');
+        }
+        $this->editCases($problem, $changes, []);
+    }
+
     /** 题面编辑只写公开样例，正式点不读入表单，也不重新创建。调用者已锁定题目。 */
     public function replaceSamples(Problem $problem, array $samples): void
     {
+        $cases = $problem->getTestcases()->filter(static fn(Testcase $case) => $case->getSample())->getValues();
+        $old = array_map(static fn(Testcase $case) => $case->getMd5sumInput() . $case->getMd5sumOutput(), $cases);
+        $new = array_map(static fn(array $pair) => md5($pair[0]) . md5($pair[1]), $samples);
+        $changes = [];
+        $index = 0;
+        foreach ($cases as $offset => $case) {
+            // 前一组被移除时，保留下一组的测试点编号、原文件名和说明。
+            if (!isset($new[$index]) || ($old[$offset] !== $new[$index]
+                && in_array($new[$index], array_slice($old, $offset + 1), true))) {
+                $changes[$case->getRank()] = null;
+                continue;
+            }
+            if ($old[$offset] !== $new[$index]) {
+                $changes[$case->getRank()] = $samples[$index];
+            }
+            ++$index;
+        }
+        $this->editCases($problem, $changes, array_slice($samples, $index));
+    }
+
+    /** 按旧序号删除（null）或替换样例，旧评测仍引用原记录。 */
+    private function editCases(Problem $problem, array $changes, array $newSamples): void
+    {
         $existing = $problem->getTestcases();
-        $rank = $index = 0;
+        $rank = 0;
         $add = $move = [];
         $last = (int)$this->db->fetchOne('SELECT MAX(ranknumber) FROM testcase WHERE probid = ?', [$problem->getProbid()]);
         foreach ($existing->toArray() as $case) {
-            if ($case->getSample()) {
-                $pair = $samples[$index++] ?? null;
-                if (!$pair || $case->getMd5sumInput() !== md5($pair[0]) || $case->getMd5sumOutput() !== md5($pair[1])) {
-                    $case->setDeleted(true)->setProblem(null);
-                    $existing->removeElement($case);
-                    if ($pair) {
-                        $add[++$rank] = $pair;
-                    }
-                    continue;
+            if (array_key_exists($case->getRank(), $changes)) {
+                $pair = $changes[$case->getRank()];
+                $case->setDeleted(true)->setProblem(null);
+                $existing->removeElement($case);
+                if ($pair !== null) {
+                    $add[++$rank] = $pair;
                 }
+                continue;
             }
-            // 删除中间的样例后压紧序号，先暂存到空位，避免唯一索引冲突。
+            // 删除中间的测试点后压紧序号，先暂存到空位，避免唯一索引冲突。
             if ($case->getRank() !== ++$rank) {
                 $move[$rank] = $case->setRank(++$last);
             }
         }
-        foreach (array_slice($samples, $index) as $pair) {
+        foreach ($newSamples as $pair) {
             $add[++$rank] = $pair;
         }
         $this->em->flush();
@@ -369,9 +540,14 @@ final class XmuProblemArchive
         foreach ($add as $number => [$input, $output]) {
             $this->addCase($problem, $number, true, $input, $output);
         }
+        $this->finishCaseChanges($problem, $rank);
+    }
+
+    private function finishCaseChanges(Problem $problem, int $expected): void
+    {
         $this->em->flush();
-        if ($this->testcaseCount($problem) !== $rank) {
-            throw new DomainException('保存样例失败，请重新检查。');
+        if ($this->testcaseCount($problem) !== $expected) {
+            throw new DomainException('保存测试数据失败，请重新检查。');
         }
         $this->events->log('problem', $problem->getProbid(), EventLogService::ACTION_UPDATE);
     }
@@ -468,7 +644,7 @@ final class XmuProblemArchive
      *
      * @return array{description: string, input_format: string, output_format: string, example: string, limit_and_hint: string}
      */
-    public static function extractYbtOjSections(Problem $problem): array
+    public static function extractYbtOjSections(Problem $problem, ?string $template = null): array
     {
         $res = [
             'description' => '',
@@ -478,7 +654,7 @@ final class XmuProblemArchive
             'limit_and_hint' => '',
         ];
         $type = strtolower((string)$problem->getProblemstatementType());
-        $raw = (string)($problem->getProblemstatement() ?? '');
+        $raw = $template ?? (string)$problem->getProblemstatement();
         if ($raw === '' || $type === 'pdf') {
             return $res;
         }
@@ -656,12 +832,51 @@ final class XmuProblemArchive
 
     public static function hasSampleSlot(string $html): bool
     {
-        return self::isOnlineHtml($html)
+        return !preg_match('/<\s*(?:script|iframe|object|embed)\b/i', $html)
             && substr_count($html, self::SAMPLE_START) === 1 && substr_count($html, self::SAMPLE_END) === 1
             && strpos($html, self::SAMPLE_START) < strpos($html, self::SAMPLE_END);
     }
 
-    /** 只替换编辑器预留的位置。题面中的手写内容和包内其他文件都不参与推断。 */
+    /** 旧题包没有标记。只在样例表与公开文件逐对匹配时原位更新，保留表格后的解释。 */
+    public static function sampleTemplate(string $html, array $pairs): ?string
+    {
+        if (self::hasSampleSlot($html)) {
+            return $html;
+        }
+        if (!$pairs || str_contains($html, self::SAMPLE_START) || str_contains($html, self::SAMPLE_END)
+            || preg_match('/<\s*(?:script|iframe|object|embed)\b/i', $html)
+            || preg_match_all('~<h2>\s*样例\s*</h2>~u', $html, $heading, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
+        [$title, $start] = $heading[0][0];
+        $end = $start + strlen($title);
+        $table = '~\G\s*<table>\s*<thead>\s*<tr>\s*<th\b[^>]*>\s*样例输入\s*(\d*)\s*</th>\s*'
+            . '<th\b[^>]*>\s*样例输出\s*\1\s*</th>\s*</tr>\s*</thead>\s*<tbody>\s*<tr>\s*'
+            . '<td><pre>([^<]*)</pre></td>\s*<td><pre>([^<]*)</pre></td>\s*</tr>\s*</tbody>\s*</table>~iu';
+        $normalize = static fn(string $s) => preg_replace('/\n\z/', '', str_replace(["\r\n", "\r"], "\n", $s));
+        foreach ($pairs as [$input, $output]) {
+            if (!isset($input, $output) || !preg_match($table, $html, $match, offset: $end)) {
+                return null;
+            }
+            $shownInput = $normalize(html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $shownOutput = $normalize(html_entity_decode($match[3], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            // 部分旧题包生成表格时省略了答案的行末空格。编辑器和下载仍取原文件的完整内容。
+            $output = $normalize($output);
+            if ($shownInput !== $normalize($input)
+                || ($shownOutput !== $output && $shownOutput !== preg_replace('/[ \t]+$/m', '', $output))) {
+                return null;
+            }
+            $end += strlen($match[0]);
+        }
+        if (!preg_match('~\G\s*(?:(<h[34]\b|<p\b)|<h2\b|</main>|</body>|\z)~i', $html, $after, offset: $end)) {
+            return null;
+        }
+        // 同节仍有解释时，保留它的二级标题，避免解释落入前面的输出格式。
+        $prefix = substr($html, 0, $start) . (isset($after[1]) ? "<h2>样例</h2>\n" : '');
+        return $prefix . self::SAMPLE_START . self::SAMPLE_END . substr($html, $end);
+    }
+
+    /** 只替换已核对的标记区域，逐字节保留原有公式、正文和样例说明。 */
     public static function syncSamples(string $html, array $samples): string
     {
         if (!self::hasSampleSlot($html)) {
@@ -839,7 +1054,7 @@ final class XmuProblemArchive
         $out = $heading && $samples ? ['<h2>样例</h2>'] : [];
         $bytes = 0;
         foreach ($samples as $idx => [$in, $ans]) {
-            if (!mb_check_encoding([$in, $ans], 'UTF-8') || str_contains($in, "\0") || str_contains($ans, "\0")) {
+            if (!isset($in, $ans) || !mb_check_encoding([$in, $ans], 'UTF-8') || str_contains($in, "\0") || str_contains($ans, "\0")) {
                 throw new DomainException('题面中的公开样例须为不含空字符的 UTF-8 文本。');
             }
             $num = count($samples) > 1 ? ' ' . ($idx + 1) : '';
@@ -861,11 +1076,11 @@ final class XmuProblemArchive
     private function readTestdataZip(UploadedFile $upload, int &$totalBytes): array
     {
         $zip = new ZipArchive();
-        if ($upload->getSize() > 8 * 1024 * 1024 || $zip->open($upload->getPathname(), ZipArchive::RDONLY) !== true) {
+        if ($upload->getSize() > self::MAX_FILE_BYTES || $zip->open($upload->getPathname(), ZipArchive::RDONLY) !== true) {
             throw new DomainException('测试数据包 ZIP 须不超过 8 MB 且可正常解压。');
         }
         try {
-            if ($zip->numFiles > 512) {
+            if ($zip->numFiles > self::MAX_DATA_FILES) {
                 throw new DomainException('测试数据包文件数量过多（最多 512 个文件）。');
             }
             $entries = [];
@@ -881,13 +1096,8 @@ final class XmuProblemArchive
                 if (!preg_match('/^(.+)\.(in|out|ans)$/iD', $name, $match)) {
                     continue;
                 }
-                $base = $match[1];
-                $part = strtolower($match[2]) === 'in' ? 'input' : 'answer';
-                if (isset($entries[$base][$part])) {
-                    throw new DomainException("测试点 {$base} 存在重复的输入或答案，每组只能有一份输入和一份答案。");
-                }
                 $size = $zip->statIndex($i)['size'];
-                if ($size < 0 || $size > 8 * 1024 * 1024 || ($totalBytes + $size) > 32 * 1024 * 1024) {
+                if ($size < 0 || $size > self::MAX_FILE_BYTES || ($totalBytes + $size) > self::MAX_DATA_BYTES) {
                     throw new DomainException('测试数据单文件限 8 MB，解压后总计限 32 MB。');
                 }
                 $bytes = @$zip->getFromIndex($i, $size + 1);
@@ -895,22 +1105,18 @@ final class XmuProblemArchive
                     throw new DomainException('测试数据包损坏或已加密。');
                 }
                 $totalBytes += $size;
-                $entries[$base][$part] = $bytes;
+                self::addTestdataFile($entries, $match[1], $match[2], $bytes);
             }
-            ksort($entries, SORT_NATURAL | SORT_FLAG_CASE);
             $samples = [];
             $secrets = [];
-            foreach ($entries as $key => $pair) {
+            foreach (self::orderedPairs($entries) as $key => $pair) {
                 $base = (string)$key;
-                if (!isset($pair['input'], $pair['answer'])) {
-                    throw new DomainException("测试点 {$base} 需要一份 .in 和一份 .ans 或 .out 文件。");
-                }
                 // 正式数据目录优先，兼容站内导出的根目录 sample1.in 等文件。
                 $secret = preg_match('~(?:^|/)secret/~i', $base);
                 if (!$secret && (preg_match('~(?:^|/)samples?/~i', $base) || preg_match('/^sample(?:[-_]?\d+)?$/iD', $base))) {
-                    $samples[] = [$pair['input'], $pair['answer']];
+                    $samples[] = $pair;
                 } else {
-                    $secrets[] = [$pair['input'], $pair['answer']];
+                    $secrets[] = $pair;
                 }
             }
             if (!$samples && !$secrets) {

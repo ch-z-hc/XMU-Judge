@@ -1,0 +1,161 @@
+"""仅在本机隔离实例新建私有题，检查散文件追加、样例同步和删除。"""
+import argparse
+from getpass import getpass
+from io import BytesIO
+import re
+from zipfile import ZipFile
+
+from playwright.sync_api import expect, sync_playwright
+
+from author import check_testdata
+from email_accounts import login
+from problem_build import isolated
+
+
+def upload(name, content):
+    return {'name': name, 'mimeType': 'text/plain', 'buffer': content}
+
+
+def check(page, root, username, password):
+    isolated(root)
+    page.set_default_timeout(10000)
+    login(page, root, username, password)
+    page.goto(root + '/team/p/new')
+    expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
+    page.fill('#title', '测试数据增删')
+    page.evaluate("monaco.editor.getModels()[0].setValue('给定一个整数，输出它的两倍。')")
+    page.fill('[name="sample_input[]"]', '1')
+    page.fill('[name="sample_output[]"]', '2')
+    page.get_by_role('button', name='只保存').click()
+    page.wait_for_url(re.compile(re.escape(root) + r'/p/\d+$'))
+    expect(page.locator('.xmu-problem-heading h1')).to_contain_text('私有')
+    show = page.url
+    pid = int(show.split('/')[-1])
+    url = f'{root}/team/p/{pid}/testdata'
+    download = show + '/testdata/download'
+    page.locator(f'a[href="/team/p/{pid}/testdata"]').click()
+    page.wait_for_url(url)
+
+    def files():
+        response = page.request.get(download)
+        assert response.ok
+        with ZipFile(BytesIO(response.body())) as data:
+            return {name: data.read(name) for name in data.namelist()}
+
+    def fields():
+        return {key: page.input_value(f'#form_upload [name={key}]') for key in ('revision', '_token')}
+
+    def preview(batch, public=False):
+        picker = page.locator('#upload_file')
+        if not picker.is_visible():
+            page.locator('.xmu-data-upload summary').click()
+        picker.set_input_files(batch)
+        if public:
+            page.locator('#data-kind label').filter(has_text='公开样例').click()
+        page.locator('#form_upload [type=submit]').press('Enter')
+
+    def append(batch, samples, tests, public=False):
+        preview(batch, public)
+        dialog = page.locator('#upload-confirm')
+        expect(dialog.locator('[value=cancel]')).to_be_focused()
+        expect(dialog.locator('[data-new-samples]')).to_have_text(str(samples))
+        expect(dialog.locator('[data-new-tests]')).to_have_text(str(tests))
+        with page.expect_navigation():
+            dialog.locator('[value=apply]').click()
+        assert page.url == url
+
+    before = files()
+    assert before == {'sample1.in': b'1\n', 'sample1.ans': b'2\n'}
+    secret = [upload('10.out', b'20\r\n'), upload('2.in', b'2'), upload('2.ans', b'4'), upload('10.in', b'10\r\n')]
+    original = fields()
+    preview([secret[1]])
+    expect(page.locator('#upload-error')).to_be_visible()
+    assert files() == before
+    batch = {**original, 'data_kind': 'secret', 'file_count': '2',
+             'testdata_files[0]': secret[1], 'testdata_files[1]': secret[2]}
+    for bad in [
+        {'testdata_files[1]': upload('3.out', b'4')},
+        {'file_count': '3', 'testdata_files[2]': upload('2.out', b'4')},
+        {'file_count': '3', 'testdata_files[2]': upload('extra.zip', b'')},
+        {'file_count': '4'},
+        {'data_kind': 'sample', 'testdata_files[0]': upload('2.in', b'1')},
+    ]:
+        response = page.request.post(url, multipart={**batch, **bad, 'action': 'preview'})
+        assert response.status == 422 and response.json()['error']
+    for changed in [{'data_kind': 'sample'}, {'testdata_files[1]': upload('2.ans', b'5')}]:
+        result = page.request.post(url, multipart={**batch, 'action': 'preview'}).json()
+        assert result['mode'] == 'append' and result['samples'] == result['tests'] == 1
+        response = page.request.post(url, multipart={**batch, **changed, 'confirmation': result['confirmation']},
+                                     max_redirects=0)
+        assert response.status == 200 and files() == before
+
+    # 先按自然序追加正式点，再追加公开样例。保留原始换行和原有样例。
+    append(secret, 1, 2)
+    append([upload('4.in', b'4\n'), upload('4.out', b'8\n')], 2, 2, public=True)
+    expected = {**before, '1.in': b'2', '1.ans': b'4', '2.in': b'10\r\n', '2.ans': b'20\r\n',
+                'sample2.in': b'4\n', 'sample2.ans': b'8\n'}
+    assert files() == expected
+    page.goto(show)
+    assert page.locator('.xmu-statement-body pre').all_text_contents() == ['1\n', '2\n', '4\n', '8\n']
+    check_testdata(page, root, pid)
+
+    deletion = {**fields(), 'action': 'delete', 'ranks[]': '1', 'delete_count': '1', 'confirmed': '1'}
+    for guard, message in [({'confirmed': '0'}, '勾选测试点'), (original, '已变化'), ({'delete_count': '2'}, '不完整'),
+                           ({'ranks[]': '999'}, '重新选择要删除')]:
+        response = page.request.post(url, form={**deletion, **guard}, max_redirects=0)
+        assert response.status == 200 and message in response.text() and files() == expected
+
+    dialog = page.locator('#delete-confirm')
+    submitted = []
+
+    def track(req):
+        if req.method == 'POST' and req.url == url:
+            submitted.append(req.url)
+
+    def select(selector):
+        page.locator(selector).check()
+        page.locator('#delete-selected').press('Enter')
+        expect(dialog.locator('[value=cancel]')).to_be_focused()
+
+    page.on('request', track)
+    middle = '[name="ranks[]"][value="2"]'
+    select(middle)
+    expect(dialog.locator('#delete-ranks')).to_contain_text('#2')
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    select(middle)
+    dialog.locator('[value=cancel]').click()
+    expect(dialog).to_be_hidden()
+    assert not submitted and files() == expected
+
+    def remove(selector):
+        select(selector)
+        with page.expect_navigation():
+            dialog.locator('[name=confirmed][value="1"]').click()
+        assert page.url == url
+
+    remove(middle)
+    assert files() == {**before, '1.in': b'10\r\n', '1.ans': b'20\r\n', 'sample2.in': b'4\n', 'sample2.ans': b'8\n'}
+    assert page.request.get(download + '/2/in').body() == b'10\r\n'
+    remove('#select-all')
+    page.remove_listener('request', track)
+    assert len(submitted) == 2
+    expect(page.locator('main')).to_contain_text('暂无测试数据')
+    assert page.request.get(download).status == 404
+    page.goto(show)
+    assert not page.locator('.xmu-statement-body pre').count()
+    expect(page.locator('.xmu-statement-body')).to_contain_text('输出它的两倍')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--isolated-url', required=True)
+    parser.add_argument('--username', required=True)
+    args = parser.parse_args()
+    target = args.isolated_url.rstrip('/')
+    isolated(target)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        check(browser.new_page(locale='zh-CN'), target, args.username, getpass('隔离实例密码 '))
+        browser.close()
+    print('散文件配对、追加、样例同步、取消删除、版本核对和删除通过。')

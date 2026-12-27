@@ -53,8 +53,8 @@ final class XmuProblemEditor
 
     private function samples(int $pid): array
     {
-        return $this->db->fetchAllAssociative(
-            'SELECT c.input, c.output FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
+        return $this->db->fetchAllAssociativeIndexed(
+            'SELECT t.ranknumber, c.input, c.output FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
               WHERE t.probid = ? AND t.deleted = 0 AND t.sample = 1 ORDER BY t.ranknumber', [$pid]
         );
     }
@@ -73,44 +73,42 @@ final class XmuProblemEditor
         }
         $pid = $problem->getProbid();
         $fields['revision'] = $this->revision($pid);
-        $fields += XmuProblemArchive::extractYbtOjSections($problem);
         $type = $problem->getProblemstatementType();
-        if ($type === 'pdf' || ($type === 'html' && !XmuProblemArchive::isOnlineHtml((string)$problem->getProblemstatement()))) {
-            $fields['samplesNotice'] = '原题面与样例文件分开保存。只修改标题或限制会保留原题面。';
+        $summary = $this->db->fetchAssociative(
+            'SELECT COUNT(*) AS n, SUM(OCTET_LENGTH(c.input) + OCTET_LENGTH(c.output)) AS size
+               FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
+              WHERE t.probid = ? AND t.deleted = 0 AND t.sample = 1', [$pid]
+        );
+        if ($summary['n'] > 100 || $summary['size'] > 2 * 1024 * 1024) {
+            $fields['samplesNotice'] = '样例超过 100 组或 2 MiB，请在「测试数据」中维护。';
         } else {
-            $summary = $this->db->fetchAssociative(
-                'SELECT COUNT(*) AS n, SUM(OCTET_LENGTH(c.input) + OCTET_LENGTH(c.output)) AS size
-                   FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
-                  WHERE t.probid = ? AND t.deleted = 0 AND t.sample = 1', [$pid]
-            );
-            if ($summary['n'] > 100 || $summary['size'] > 2 * 1024 * 1024) {
-                $fields['samplesNotice'] = '样例超过 100 组或 2 MiB，请在「测试数据」中维护。';
-            } else {
-                $fields['samples'] = $this->samples($pid);
-                foreach ($fields['samples'] as $sample) {
-                    if (!isset($sample['input'], $sample['output']) || !mb_check_encoding($sample, 'UTF-8')
-                        || str_contains($sample['input'], "\0") || str_contains($sample['output'], "\0")) {
-                        $fields['samplesNotice'] = '样例文件缺失或含二进制内容，请在「测试数据」中维护。';
-                        $fields['samples'] = [];
-                        break;
-                    }
+            $fields['samples'] = array_values($this->samples($pid));
+            foreach ($fields['samples'] as $sample) {
+                if (!isset($sample['input'], $sample['output']) || !mb_check_encoding($sample, 'UTF-8')
+                    || str_contains($sample['input'], "\0") || str_contains($sample['output'], "\0")) {
+                    $fields['samplesNotice'] = '样例文件缺失或含二进制内容，请在「测试数据」中维护。';
+                    $fields['samples'] = [];
+                    break;
                 }
             }
         }
         if (!$mayChangeData && $fields['samplesNotice'] === '') {
-            $fields['samplesNotice'] = '题目已发布或已有提交，公开样例只读。';
+            $fields['samplesNotice'] = '关联比赛已锁定，公开样例只读。';
         }
         $fields['samplesEditable'] = $fields['samplesNotice'] === '';
         $fields['savedSamples'] = $fields['samples'];
+        $template = $type === 'html' ? XmuProblemArchive::sampleTemplate((string)$problem->getProblemstatement(),
+            self::filePairs($fields['savedSamples'])) : null;
+        $fields += XmuProblemArchive::extractYbtOjSections($problem, $template);
         if ($type === 'html') {
-            self::prepareExamples($fields);
+            self::prepareExamples($fields, $template === null && XmuProblemArchive::isOnlineHtml((string)$problem->getProblemstatement()));
         }
         return $fields;
     }
 
-    private static function prepareExamples(array &$fields): void
+    private static function prepareExamples(array &$fields, bool $mayExtract = true): void
     {
-        if ($fields['samplesEditable']) {
+        if ($fields['savedSamples'] || ($fields['samplesEditable'] && $mayExtract)) {
             self::extractSamples($fields);
         }
         // 不把说明、残缺的代码块或与文件不同的输入输出当成测试数据。保留在现有编辑栏中。
@@ -279,8 +277,11 @@ final class XmuProblemEditor
             if ($unchanged) {
                 [$input, $output] = array_shift($saved[$identity]);
             } else {
-                $input = self::withFinalNewline($input);
-                $output = self::withFinalNewline($output);
+                // 只改一侧时，另一侧的 CRLF 和文件末尾保持不变。
+                $input = isset($original[$i]) && $input === self::normalize($original[$i]['input'])
+                    ? $original[$i]['input'] : self::withFinalNewline($input);
+                $output = isset($original[$i]) && $output === self::normalize($original[$i]['output'])
+                    ? $original[$i]['output'] : self::withFinalNewline($output);
             }
             $bytes += strlen($input) + strlen($output);
             if ($bytes > 2 * 1024 * 1024) {
@@ -295,26 +296,76 @@ final class XmuProblemEditor
     {
         $cases = $fields['savedSamples'];
         if (!$cases && !$fields['samplesEditable'] && XmuProblemArchive::linkedSamples($problem)) {
-            $cases = $this->samples($problem->getProbid());
+            $cases = array_values($this->samples($problem->getProbid()));
         }
+        return self::filePairs($cases);
+    }
+
+    private static function filePairs(array $cases): array
+    {
         return array_map(static fn(array $case) => [$case['input'], $case['output']], $cases);
     }
 
-    public function preview(InputBag $form, ?Problem $problem, bool $canApply): string
+    public function hasSampleTemplate(Problem $problem): bool
     {
-        $original = $this->fields($problem, $canApply);
+        if ($problem->getProblemstatementType() !== 'html') {
+            return false;
+        }
+        $html = (string)$problem->getProblemstatement();
+        return XmuProblemArchive::isOnlineHtml($html) || XmuProblemArchive::hasSampleSlot($html)
+            || XmuProblemArchive::sampleTemplate($html, self::filePairs($this->samples($problem->getProbid()))) !== null;
+    }
+
+    /** 数据页核对和写入时使用同一份样例变更。正式点从不参与题面生成。 */
+    public function dataStatement(Problem $problem, string $mode, array $samples, array $remove = []): ?string
+    {
+        if ($problem->getProblemstatementType() !== 'html' || ($mode === 'append' && !$samples)) {
+            return null;
+        }
+        $current = self::filePairs($this->samples($problem->getProbid()));
+        $next = match ($mode) {
+            'delete' => array_values(array_diff_key($current, array_flip($remove))),
+            'append' => array_merge($current, $samples),
+            'replace' => $samples,
+        };
+        if ($next === array_values($current)) {
+            return null;
+        }
+        $html = (string)$problem->getProblemstatement();
+        $template = XmuProblemArchive::sampleTemplate($html, $current);
+        if ($template !== null) {
+            return XmuProblemArchive::syncSamples($template, $next);
+        }
+        if (XmuProblemArchive::isOnlineHtml($html)) {
+            // 只合并与变更前后文件相同的手写样例。其他内容留作说明，删空后也不再提取为文件。
+            $fields = XmuProblemArchive::extractYbtOjSections($problem);
+            $fields += ['samples' => [], 'savedSamples' => [], 'samplesEditable' => false];
+            foreach (array_merge($current, $samples) as [$input, $output]) {
+                if (isset($input, $output)) {
+                    $fields['savedSamples'][] = compact('input', 'output');
+                }
+            }
+            self::prepareExamples($fields, false);
+            return XmuProblemArchive::renderMarkdownHtml(self::markdown($fields), $next, true);
+        }
+        return null;
+    }
+
+    public function preview(InputBag $form, ?Problem $problem, bool $mayChangeData): string
+    {
+        $original = $this->fields($problem, $mayChangeData);
         $fields = self::submitted($form, $original);
         $pairs = null;
         if ($form->getString('samples_form') === '1') {
             $pairs = self::pairs($fields, $original['savedSamples']);
-        } elseif ($problem && XmuProblemArchive::linkedSamples($problem)) {
+        } elseif ($problem && ($original['savedSamples'] || XmuProblemArchive::linkedSamples($problem))) {
             $pairs = $this->savedPairs($problem, $original);
         }
         // 仅改标题或限制时，保存会保留 TXT 原件。预览也应按纯文本显示。
-        if ($problem?->getProblemstatementType() === 'txt' && (!$pairs || $pairs === $this->savedPairs($problem, $original))
-            && self::markdown($fields, false) === self::markdown($original, false)) {
+        if ($problem?->getProblemstatementType() === 'txt' && self::markdown($fields, false) === self::markdown($original, false)) {
             return '<pre class="xmu-statement-txt">'
-                . htmlspecialchars((string)$problem->getProblemstatement(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre>';
+                . htmlspecialchars((string)$problem->getProblemstatement(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre>'
+                . ($pairs ? XmuProblemArchive::renderMarkdownFragment('', $pairs) : '');
         }
         return XmuProblemArchive::renderMarkdownFragment(self::markdown($fields), $pairs);
     }
@@ -363,14 +414,18 @@ final class XmuProblemEditor
         $before = self::markdown($original, false);
         $oldPairs = $this->savedPairs($problem, $original);
         $pairs = $changeSamples ? self::pairs($fields, $original['savedSamples']) : $oldPairs;
-        if (!$changeSamples && $original['extractedSamples'] && $markdown !== $before) {
+        if (!$changeSamples && $original['samplesEditable'] && $original['extractedSamples'] && $markdown !== $before) {
             throw new DomainException('请刷新页面，核对公开样例后重新保存。');
         }
-        $clean = $changeSamples && $original['extractedSamples'];
+        $html = $problem->getProblemstatementType() === 'html' ? (string)$problem->getProblemstatement() : '';
+        $online = XmuProblemArchive::isOnlineHtml($html);
+        // 导入题只改样例时不能把原 HTML、PDF 或沙箱内容重建成 Markdown。
+        $template = $pairs !== $oldPairs && $html !== '' ? XmuProblemArchive::sampleTemplate($html, $oldPairs) : null;
+        $clean = $changeSamples && $original['extractedSamples'] && $online;
         $attach = !$linked && $changeSamples && ($pairs || $oldPairs || $clean)
-            && ($problem->getProblemstatementType() === 'html' || $markdown !== $before || $pairs !== $oldPairs);
+            && ($online || $markdown !== $before);
         if (($attach || $oldPairs !== $pairs) && !$mayChangeData) {
-            throw new DomainException('已发布或已有提交的题目不能修改公开样例。');
+            throw new DomainException('关联比赛已锁定，不能修改公开样例。');
         }
         if ($markdown === '' && ($before !== '' || $attach)) {
             throw new DomainException('请填写题面内容。');
@@ -383,14 +438,15 @@ final class XmuProblemEditor
             $problem->setMemlimit($memory * 1024);
         }
         if ($markdown !== $before || $attach || $clean) {
-            XmuProblemArchive::updateStatement($problem, self::markdown($fields), false, null, $linked || $attach ? $pairs : null);
-        } elseif ($linked && $oldPairs !== $pairs) {
-            $problem->getProblemStatementContent()->setContent(XmuProblemArchive::syncSamples($problem->getProblemstatement(), $pairs));
+            $includeSamples = $linked || $attach || (!$original['samplesEditable'] && $oldPairs);
+            XmuProblemArchive::updateStatement($problem, self::markdown($fields), false, null, $includeSamples ? $pairs : null);
+        } elseif ($template !== null) {
+            $problem->getProblemStatementContent()->setContent(XmuProblemArchive::syncSamples($template, $pairs));
         }
         if ($changeSamples && $oldPairs !== $pairs) {
             $this->archive->replaceSamples($problem, $pairs);
         }
-        if ($attach) {
+        if ($attach || (!$linked && $template !== null)) {
             $this->jobs->linkSamples($problem->getProbid(), $uid, $oldPairs);
         }
     }

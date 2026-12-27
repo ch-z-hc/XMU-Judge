@@ -206,6 +206,11 @@ expect(XmuProblemArchive::extractYbtOjSections($load()) === $sections, '自动�
 $ids = static fn() => array_column(array_filter($rows(), static fn(array $r) => !$r['sample']), 'testcaseid');
 $originalIds = array_column(array_filter($repaired, static fn(array $r) => !$r['sample']), 'testcaseid');
 expect($ids() === $originalIds, '编辑公开样例重建了正式点');
+$sampleIds = static fn() => array_column(array_filter($rows(), static fn(array $r) => $r['sample']), 'testcaseid');
+$keep = $sampleIds()[1];
+$problem = $load();
+$db->transactional(static fn() => $archive->replaceSamples($problem, [$pairs[1]]));
+expect($sampleIds() === [$keep] && $ids() === $originalIds, '去掉第一组后，后续样例或正式点被重建');
 $problem = $load();
 $problem->getProblemStatementContent()->setContent(XmuProblemArchive::syncSamples($html, []));
 $db->transactional(static fn() => $archive->replaceSamples($problem, []));
@@ -323,6 +328,78 @@ $form->set('title', '纯文本标题');
 $saveForm($problem, $fields, $form);
 expect($load()->getProblemstatement() === $raw && $rows() === $before, '原样提交公开样例导致 TXT 原件或数据变化');
 
+// 导入的原件也能在编辑页维护样例。只改输出时，不给已有输入文件补换行。
+foreach (['txt' => $raw, 'pdf' => "%PDF-1.4\n\x00原件", 'html' => '<iframe sandbox srcdoc="原件"></iframe>'] as $type => $source) {
+    $problem = $load();
+    $problem->setProblemstatementType($type);
+    $problem->getProblemStatementContent()->setContent($source);
+    $em->flush();
+    $fields = $editor->fields($problem);
+    expect($fields['samplesEditable'] && $fields['samplesNotice'] === '' && count($fields['samples']) === 1,
+        "$type 题面未带入公开样例");
+    $form = $formFor($fields);
+    $form->set('sample_output', [$type]);
+    expect(str_contains($editor->preview($form, $problem, true), "<pre>$type\n</pre>"), "$type 预览未显示修改后的样例");
+    $saveForm($problem, $fields, $form);
+    $problem = $load();
+    expect($problem->getProblemstatementType() === $type && $problem->getProblemstatement() === $source
+        && $rows()[0]['input'] === '3 3' && $rows()[0]['output'] === "$type\n", "$type 原件或未编辑的输入已改变");
+}
+
+$prefix = '<!doctype html><html><head><title>旧题</title></head><body><main>'
+    . '<h2>题目描述</h2><p>原公式 <math><mi>x</mi></math>。</p><h2>输出格式</h2><p>一个数。</p>';
+$suffix = '<p>本例取正数。</p><h2>数据范围</h2><p>只有整数。</p></main></body></html>';
+$table = '<h2>样例</h2><table><thead><tr><th>样例输入 01</th><th>样例输出 01</th></tr></thead>'
+    . '<tbody><tr><td><pre>3 3</pre></td><td><pre>9</pre></td></tr></tbody></table>';
+$upload(['sample1.in' => '3 3', 'sample1.ans' => "9 \n", '1.in' => 'secret-only', '1.ans' => '0']);
+$problem = $load();
+$problem->getProblemStatementContent()->setContent($prefix . $table . $suffix);
+$em->flush();
+$prior = $rows();
+$fields = $editor->fields($problem);
+expect($fields['samples'] === [['input' => '3 3', 'output' => "9 \n"]]
+    && !str_contains($fields['limit_and_hint'], '样例输入') && str_contains($fields['limit_and_hint'], '本例取正数。'),
+    '导入题面重复样例、丢失解释或改写样例空格');
+$form = $formFor($fields);
+$form->set('title', '旧题新标题');
+$saveForm($problem, $fields, $form);
+$problem = $load();
+expect($problem->getProblemstatement() === $prefix . $table . $suffix && $rows() === $prior,
+    '只修改导入题的标题时改动了原题面或文件');
+$fields = $editor->fields($problem, false);
+$form = $formFor($fields);
+$form->set('description', '修改题面正文。');
+$saveForm($problem, $fields, $form, false);
+$problem = $load();
+expect($rows() === $prior && substr_count($problem->getProblemstatement(), '3 3') === 1,
+    '样例只读时编辑正文丢失样例或改写文件');
+$problem->getProblemStatementContent()->setContent($prefix . $table . $suffix);
+$em->flush();
+$fields = $editor->fields($problem);
+$form = $formFor($fields);
+$form->set('sample_output', ['<10>']);
+$saveForm($problem, $fields, $form);
+$body = $load()->getProblemstatement();
+expect(str_starts_with($body, $prefix) && str_ends_with($body, $suffix) && substr_count($body, '<table>') === 1
+    && str_contains($body, '&lt;10&gt;') && $rows()[1] === $prior[1], '编辑旧题样例破坏原公式、说明或正式点');
+$problem = $load();
+$problem->getProblemStatementContent()->setContent(str_replace('<pre>9</pre>', '<pre>&lt;10&gt;</pre>', $prefix . $table . $suffix));
+$em->flush();
+$db->transactional(static function () use ($editor, $archive, $problem): void {
+    $changed = $editor->dataStatement($problem, 'delete', [], [1]);
+    expect($changed !== null, '未识别带解释的旧样例表');
+    $problem->getProblemStatementContent()->setContent($changed);
+    $archive->removeCases($problem, [1]);
+});
+$problem = $load();
+$fields = $editor->fields($problem);
+expect(!$fields['samples'] && str_contains($problem->getProblemstatement(), '本例取正数。')
+    && !str_contains($problem->getProblemstatement(), '<table>'), '删除后复活了原样例或清空了解释');
+$form = $formFor($fields);
+$form->set('title', '删空后改标题');
+$saveForm($problem, $fields, $form);
+expect(count($rows()) === 1 && $rows()[0]['testcaseid'] === $prior[1]['testcaseid'], '重新保存后恢复已删除的样例');
+
 // 没有样例文件时，确切的输入输出对自动回填，保存前不写入。中间穿插的说明、其他代码、原正式点原样保留。
 $problem = $load();
 $db->transactional(static fn() => $archive->replaceSamples($problem, []));
@@ -345,8 +422,25 @@ expect($ids() === $idsBefore && array_column(array_filter($rows(), static fn(arr
     === ["3 3\n", "  5 6\n7\n"] && substr_count($problem->getProblemstatement(), '<table>') === 2,
     '手写样例未保存为真实样例文件或影响了正式点');
 
+// 旧编辑器中另外写过的样例与实际文件不一致。删掉最后一组时保留原说明，不能把说明变成新文件。
+XmuProblemArchive::updateStatement($problem, "题目\n\n## 样例\n\n$handwritten\n\n$different", false, null);
+$em->flush();
+$problem = $load();
+$sampleRanks = array_column(array_filter($rows(), static fn(array $r) => $r['sample']), 'ranknumber');
+$db->transactional(static function () use ($editor, $archive, $problem, $sampleRanks): void {
+    expect($editor->hasSampleTemplate($problem), '旧版在线题面未提示将同步公开样例');
+    $problem->getProblemStatementContent()->setContent($editor->dataStatement($problem, 'delete', [], $sampleRanks));
+    $archive->removeCases($problem, $sampleRanks);
+});
+$fields = $editor->fields($load());
+expect(!$fields['samples'] && substr_count($fields['limit_and_hint'], '3 3') === 1
+    && str_contains($fields['limit_and_hint'], '另一个答案'), '数据页删除后恢复了文件或丢失了原有的不同答案');
+$added = $editor->dataStatement($load(), 'append', [['7 8', '56']]);
+expect(substr_count($added, '<table>') === 1 && str_contains($added, '另一个答案')
+    && str_contains($added, '7 8'), '再次追加样例时丢失手写说明');
+
 // 编辑器不能将同一个输入的两个不同答案静默合并。
-$db->transactional(static fn() => $archive->replaceSamples($problem, []));
+$problem = $load();
 XmuProblemArchive::updateStatement($problem, "题目\n\n## 样例\n\n$handwritten\n\n$different", false, null);
 $em->flush();
 $fields = $editor->fields($load());

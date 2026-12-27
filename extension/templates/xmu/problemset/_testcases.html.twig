@@ -1,12 +1,21 @@
 <div class="xmu-data-info">
   <h2 class="ui small header">测试数据{% if tcRows %}（{{ tcRows|length }}）{% endif %}</h2>
   <span>{{ problem.isInteractiveProblem ? '交互' : (problem.compareExecutable ? '自定义评测' : '文本比较') }}</span>
+  {% if canDeleteCases %}
+    <button type="button" id="delete-selected" class="ui small basic red button" aria-haspopup="dialog" aria-controls="delete-confirm" disabled>删除所选</button>
+  {% endif %}
 </div>
 {% if tcRows %}
   <table class="ui very basic unstackable table xmu-testcases" aria-label="测试数据">
     <thead>
       <tr>
-        <th scope="col">测试点</th>
+        <th scope="col">
+          {% if canDeleteCases %}
+            <label class="xmu-case-check">
+              <input type="checkbox" id="select-all" autocomplete="off" aria-label="全选测试点">测试点
+            </label>
+          {% else %}测试点{% endif %}
+        </th>
         <th scope="col">输入文件</th>
         <th scope="col">答案文件</th>
       </tr>
@@ -14,7 +23,16 @@
     <tbody>
       {% for tc in tcRows %}
         <tr>
-          <td>#{{ tc.ranknumber }}{% if tc.sample %} <span class="ui mini basic blue label">样例</span>{% endif %}</td>
+          <td>
+            {% set rank %}#{{ tc.ranknumber }}{% if tc.sample %} <span class="ui mini basic blue label">样例</span>{% endif %}{% endset %}
+            {% if canDeleteCases %}
+              <label class="xmu-case-check">
+                <input type="checkbox" name="ranks[]" value="{{ tc.ranknumber }}" form="delete-cases" autocomplete="off"
+                       aria-label="选择测试点 #{{ tc.ranknumber }}{{ tc.sample ? '（样例）' }}"{% if tc.sample %} data-sample{% endif %}>
+                <span>{{ rank }}</span>
+              </label>
+            {% else %}{{ rank }}{% endif %}
+          </td>
           {% for part in ['in', 'out'] %}
             {% set filename = tc[part ~ '_name'] %}
             <td>

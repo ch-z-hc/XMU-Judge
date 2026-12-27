@@ -5,8 +5,8 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     {% if canEdit and not impact.locked %}
-      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-      <script defer src="{{ asset('js/xmu-testdata.js') }}"></script>
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=2">
+      <script defer src="{{ asset('js/xmu-testdata.js') }}{{ '?' in asset('js/xmu-testdata.js') ? '&amp;' : '?' }}data=2"></script>
     {% endif %}
 {% endblock %}
 {% block content %}
@@ -15,35 +15,64 @@
     {% include 'xmu/partials/flashes.html.twig' %}
     {% include 'xmu/problemset/_heading.html.twig' with {showTrial: canEdit} %}
     {% set missing = not (tcRows|filter(tc => not tc.sample)) %}
+    {% set canDeleteCases = canEdit and not impact.locked and tcRows is not empty %}
     {% if canEdit and impact.locked %}
-      <p class="xmu-author-hint">关联比赛已锁定，不能在此替换测试数据。</p>
+      <p class="xmu-author-hint">关联比赛已锁定，测试数据只读。</p>
     {% elseif canEdit %}
+      {% set dataUrl = path('xmu_problemset_testdata', {pid: problem.probid}|merge(contestId ? {contest:contestId} : {})) %}
+      {% set dataToken = csrf_token('problemset-testdata-' ~ problem.probid) %}
+      {% set backupUrl = tcRows ? path('xmu_problemset_testdata_download_zip', {pid:problem.probid}) : null %}
       {% if missing and tcRows %}
         <div class="ui warning message">发布前至少需一组非样例输入和答案。</div>
       {% endif %}
       <details class="ui segment xmu-data-upload"{% if missing %} open{% endif %}>
         <summary>上传测试数据</summary>
-        <form id="form_upload" class="ui form" action="{{ path('xmu_problemset_testdata', {pid: problem.probid}|merge(contestId ? {contest:contestId} : {})) }}" method="post" enctype="multipart/form-data">
-          <input type="hidden" name="_token" value="{{ csrf_token('problemset-testdata-' ~ problem.probid) }}">
+        <form id="form_upload" class="ui form" action="{{ dataUrl }}" method="post" enctype="multipart/form-data">
+          <input type="hidden" name="_token" value="{{ dataToken }}">
           <input type="hidden" name="revision" value="{{ revision }}">
           <input type="hidden" name="confirmation" autocomplete="off">
+          <input type="hidden" name="file_count" autocomplete="off">
           <div class="field">
-            <label for="upload_file">测试数据包（ZIP，最大 8 MiB）</label>
-            <input type="file" name="testdata_zip" accept=".zip,application/zip" id="upload_file" required aria-describedby="data-format">
-            <p id="data-format" class="xmu-author-hint">同名 .in 与 .ans 或 .out 配对。样例放入 sample，正式数据放入 secret。</p>
+            <label for="upload_file">测试文件（单个不超过 8 MiB）</label>
+            <input type="file" name="testdata_files[]" accept=".in,.out,.ans,.zip,application/zip" id="upload_file"
+                   required multiple data-limit="{{ fileLimit }}" aria-describedby="data-format">
+            <p id="data-format" class="xmu-author-hint">同名 .in 与 .out 或 .ans 成对追加，ZIP 替换全部数据。</p>
           </div>
           <div class="ui negative message" id="upload-error" role="alert" hidden></div>
-          <button type="submit" class="ui small primary button" aria-haspopup="dialog" disabled>核对数据</button>
-          <noscript>请启用 JavaScript 后核对并确认替换。</noscript>
+          <div class="xmu-data-actions">
+            <div id="data-kind" class="xmu-segmented" role="radiogroup" aria-label="追加为" hidden>
+              <label><input class="visually-hidden" type="radio" name="data_kind" value="secret" autocomplete="off" checked>正式点</label>
+              <label><input class="visually-hidden" type="radio" name="data_kind" value="sample" autocomplete="off">公开样例</label>
+            </div>
+            <button type="submit" class="ui small primary button" aria-haspopup="dialog" disabled>核对数据</button>
+          </div>
+          <noscript>请启用 JavaScript 后修改测试数据。</noscript>
         </form>
       </details>
       {% set sampleCount = tcRows|filter(tc => tc.sample)|length %}
       {% include 'xmu/partials/data_confirm.html.twig' with {
         dialogId:'upload-confirm', originalSamples:sampleCount, originalTests:tcRows|length - sampleCount,
-        impact:impact,
-        backupUrl:tcRows ? path('xmu_problemset_testdata_download_zip', {pid:problem.probid}) : null,
-        confirmNote:linkedSamples ? '题面中的公开样例将同步更新。' : '只替换数据文件，原题面保持不变。'
+        impact:impact, backupUrl:backupUrl, allowAppend:true,
+        confirmNote:linkedSamples ? '题面中的公开样例将同步更新。' : null
       } only %}
+      {% if canDeleteCases %}
+        <dialog id="delete-confirm" class="xmu-data-confirm" aria-labelledby="delete-title" aria-describedby="delete-ranks">
+          <h2 id="delete-title"></h2>
+          <p id="delete-ranks" class="xmu-case-list"></p>
+          <p>将同时删除输入和答案。<a href="{{ backupUrl }}" download>下载原数据</a></p>
+          {% if linkedSamples %}<p data-sample-note hidden>题面中的公开样例将同步更新。</p>{% endif %}
+          <p data-empty-tests hidden>删除后将没有正式点，需补充后才能发布。</p>
+          {% include 'xmu/partials/problem_impact.html.twig' with {impact:impact} only %}
+          <form id="delete-cases" method="post" action="{{ dataUrl }}">
+            <input type="hidden" name="_token" value="{{ dataToken }}">
+            <input type="hidden" name="revision" value="{{ revision }}">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="delete_count" autocomplete="off">
+            <button class="ui small basic button" type="button" value="cancel" autofocus>取消</button>
+            <button class="ui small red button" name="confirmed" value="1" disabled>确认删除</button>
+          </form>
+        </dialog>
+      {% endif %}
     {% endif %}
     {% include 'xmu/problemset/_testcases.html.twig' %}
   </div>
