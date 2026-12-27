@@ -3,11 +3,12 @@
 // 加载预览环境 scripts/env.sh 后执行 php tests/problem_preservation.php <webapp 目录>。
 use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
-use App\Service\{EventLogService, ImportProblemService, XmuProblemArchive, XmuProblemEditor};
+use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuBuildFiles, XmuBuildJobs, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\InputBag;
 
 $webapp = $argv[1] ?? throw new RuntimeException('请指定 DOMserver 的 webapp 目录。');
 $socket = getenv('MYSQL_UNIX_PORT') ?: throw new RuntimeException('请先加载 scripts/env.sh。');
@@ -23,7 +24,8 @@ $db = DriverManager::getConnection([
     'unix_socket' => $socket, 'user' => $user,
 ]);
 foreach (['problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
-          'executable', 'testcase', 'testcase_content', 'judging_run'] as $table) {
+          'executable', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
+          'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -213,4 +215,198 @@ $body = $load()->getProblemstatement();
 expect(str_contains($body, '3 3') && !str_contains($body, 'secret-only')
     && XmuProblemArchive::extractYbtOjSections($load()) === $sections, '上传数据未正确同步题面或暴露了正式数据');
 expect($snapshot()['attachment'] === '原附件', '同步样例丢失原附件');
+
+// 旧版题面有可能同时含手写样例、自动追加的表格和真实样例文件。按新版表单完整预览并保存。
+$config = $kernel->getContainer()->get(ConfigurationService::class);
+$jobs = new XmuBuildJobs($db, new XmuBuildFiles($db, $config), $archive);
+$editor = new XmuProblemEditor($db, $config, $archive, $jobs);
+$formFor = static function (array $fields): InputBag {
+    $data = array_intersect_key($fields, array_flip(['title', 'revision', 'description', 'input_format', 'output_format', 'limit_and_hint']));
+    if ($fields['samplesEditable']) {
+        $data += ['samples_form' => '1', 'sample_input' => array_column($fields['samples'], 'input'),
+            'sample_output' => array_column($fields['samples'], 'output')];
+    }
+    return new InputBag($data);
+};
+$saveForm = static function (Problem $problem, array $original, InputBag $form, bool $canApply = true) use ($editor, $em, $db): void {
+    $db->transactional(static function () use ($problem, $original, $form, $canApply, $editor, $em): void {
+        $editor->save($problem, 7, $original, XmuProblemEditor::submitted($form, $original),
+            $form->getString('samples_form') === '1', $canApply);
+        $em->flush();
+    });
+};
+$handwritten = "#### 样例输入 1\n\n```\n3 3\n```\n\n#### 样例输出 1\n\n```\n9\n```";
+// 旧标签页可能尚未保存新题。即使时限校验失败，重提时也能从现有控件取回样例与新写的说明。
+$legacyInput = new InputBag([
+    'title' => '旧版新题', 'time_limit' => '1', 'description' => '矩形的面积',
+    'example' => str_replace("\n", "\r\n", "$handwritten\n\n请注意单位。"),
+    'samples_form' => '1', 'sample_input' => [''], 'sample_output' => [''],
+]);
+$pending = XmuProblemEditor::submitted($legacyInput, $editor->fields());
+try {
+    XmuProblemEditor::limits($pending);
+    throw new RuntimeException('时限校验未触发');
+} catch (DomainException $e) {
+    expect(str_contains($e->getMessage(), '时间限制'), '旧版表单应只报告时限错误');
+}
+$retried = XmuProblemEditor::submitted($formFor($pending), $editor->fields());
+expect(XmuProblemEditor::pairs($retried) === [["3 3\n", "9\n"]]
+    && substr_count(XmuProblemEditor::markdown($retried), '请注意单位。') === 1, '新版新建表单不能重提旧样例和说明');
+$legacy = "矩形的面积\n\n## 样例\n\n$handwritten\n\n这是正方形。\n\n## 数据范围与提示\n\n原始提示。";
+$problem = $load();
+$problem->getProblemStatementContent()->setContent(XmuProblemArchive::renderMarkdownHtml($legacy, [['3 3', '9']]));
+$em->flush();
+$problem = $load();
+$before = $rows();
+$fields = $editor->fields($problem);
+expect($fields['samples'] === [['input' => '3 3', 'output' => '9']] && $fields['samplesNotice'] === '', '旧样例未直接带入');
+$form = $formFor($fields);
+$preview = $editor->preview($form, $problem, true);
+expect(substr_count($preview, '3 3') === 1 && str_contains($preview, '这是正方形。') && str_contains($preview, '原始提示。'),
+    '预览重复展示样例或丢失说明');
+$saveForm($problem, $fields, $form);
+$problem = $load();
+expect(XmuProblemArchive::linkedSamples($problem) && $rows() === $before && substr_count($problem->getProblemstatement(), '3 3') === 1
+    && str_contains($problem->getProblemstatement(), '这是正方形。'), '关联已有样例时重复展示、重写了数据或丢失说明');
+$again = $editor->fields($problem);
+expect($again['samples'] === $fields['samples'] && $again['limit_and_hint'] === $fields['limit_and_hint'], '重复编辑导致样例说明不断变化');
+$edited = XmuProblemEditor::submitted(new InputBag([
+    'title' => $again['title'], 'revision' => $again['revision'], 'limit_and_hint' => '原始提示。',
+    'example' => "$handwritten\n\n这是正方形。\n\n请注意单位。",
+]), $again);
+$preview = $editor->preview($formFor($edited), $problem, true);
+expect(substr_count($preview, '3 3') === 1 && substr_count($preview, '请注意单位。') === 1
+    && substr_count($preview, '这是正方形。') === 1, '从旧版表单重提编辑时丢失说明或重复显示样例');
+
+// 匹配输入还不够。不同答案、编号错误和不完整的手写段落仍应可以修改。
+$different = str_replace("\n9\n", "\n另一个答案\n", $handwritten);
+$unpaired = str_replace('样例输出 1', '样例输出 2', $handwritten);
+$problem->getProblemStatementContent()->setContent(XmuProblemArchive::renderMarkdownHtml(
+    "其他内容\n\n## 样例\n\n$handwritten\n\n$different\n\n$unpaired\n\n#### 样例输入 3\n\n```\n单独输入\n```",
+    [['3 3', '9']], true));
+$em->flush();
+$problem = $load();
+$fields = $editor->fields($problem);
+expect(str_contains($fields['limit_and_hint'], '另一个答案') && str_contains($fields['limit_and_hint'], '样例输出 2')
+    && str_contains($fields['limit_and_hint'], '单独输入'), '未匹配的手写内容丢失');
+$form = $formFor($fields);
+$form->set('description', '修改正文');
+$saveForm($problem, $fields, $form);
+$problem = $load();
+expect($rows() === $before && substr_count($problem->getProblemstatement(), '3 3') === 3
+    && str_contains($problem->getProblemstatement(), '另一个答案'), '关联后的题目保留了重复样例或清除了独有样例');
+
+// 已锁定题目的公开样例只供查看，无论是否伪造结构化表单都不能改写文件。
+$fields = $editor->fields($problem, false);
+expect(!$fields['samplesEditable'] && $fields['samples'] === [['input' => '3 3', 'output' => '9']], '锁定后不能只读查看公开样例');
+$form = $formFor($fields);
+$form->set('title', '只改标题');
+$body = $problem->getProblemstatement();
+$saveForm($problem, $fields, $form, false);
+expect($rows() === $before && $load()->getProblemstatement() === $body, '仅修改已锁定题目的标题改动了正文或样例');
+$form->set('samples_form', '1');
+try {
+    XmuProblemEditor::submitted($form, $fields);
+    throw new RuntimeException('接受了锁定题目的样例变更');
+} catch (DomainException $e) {
+    expect(str_contains($e->getMessage(), '不能修改公开样例'), '锁定时未给出明确提示');
+}
+
+// 仅修改 TXT 题目标题时，自动带入的样例不应把原文件变为 HTML。
+$problem = $load();
+XmuProblemArchive::updateStatement($problem, $raw, true, null);
+$em->flush();
+$problem = $load();
+$fields = $editor->fields($problem);
+$form = $formFor($fields);
+$form->set('title', '纯文本标题');
+$saveForm($problem, $fields, $form);
+expect($load()->getProblemstatement() === $raw && $rows() === $before, '原样提交公开样例导致 TXT 原件或数据变化');
+
+// 没有样例文件时，确切的输入输出对自动回填，保存前不写入。中间穿插的说明、其他代码、原正式点原样保留。
+$problem = $load();
+$db->transactional(static fn() => $archive->replaceSamples($problem, []));
+$idsBefore = $ids();
+$another = "## 样例输入 #2\n\n```\n  5 6\n7\n```\n\n## 样例输出 #2\n\n```\n30\n```";
+XmuProblemArchive::updateStatement($problem,
+    "题目\n\n## 样例\n\n$handwritten\n\n说明甲\n\n```\n独立代码\n```\n\n$another\n\n说明乙", false, null);
+$em->flush();
+$problem = $load();
+$fields = $editor->fields($problem);
+expect($fields['samples'] === [['input' => '3 3', 'output' => '9'], ['input' => "  5 6\n7", 'output' => '30']],
+    '未准确提取连续、有编号的手写样例');
+$form = $formFor($fields);
+$preview = $editor->preview($form, $problem, true);
+expect(substr_count($preview, '<table>') === 2 && str_contains($preview, '说明甲') && str_contains($preview, '说明乙')
+    && str_contains($preview, '独立代码') && count($rows()) === count($idsBefore), '预览未保留说明或提前修改了数据');
+$saveForm($problem, $fields, $form);
+$problem = $load();
+expect($ids() === $idsBefore && array_column(array_filter($rows(), static fn(array $r) => $r['sample']), 'input')
+    === ["3 3\n", "  5 6\n7\n"] && substr_count($problem->getProblemstatement(), '<table>') === 2,
+    '手写样例未保存为真实样例文件或影响了正式点');
+
+// 编辑器不能将同一个输入的两个不同答案静默合并。
+$db->transactional(static fn() => $archive->replaceSamples($problem, []));
+XmuProblemArchive::updateStatement($problem, "题目\n\n## 样例\n\n$handwritten\n\n$different", false, null);
+$em->flush();
+$fields = $editor->fields($load());
+expect(!$fields['samples'] && substr_count($fields['limit_and_hint'], '3 3') === 2
+    && str_contains($fields['limit_and_hint'], '另一个答案'), '答案冲突时未保留手写的两份内容');
+
+// 从确认到提交期间，新增或移除配题、锁定比赛、产生验题提交都必须重新核对。
+$access = new XmuProblemAccess($db, random_bytes(32));
+$db->insert('xmu_problem_author', ['probid' => 1, 'userid' => 7]);
+$db->executeStatement("INSERT INTO contest (cid, name, shortname, activatetime, starttime, endtime, activatetime_string,
+    starttime_string, endtime_string, enabled) VALUES
+    (1, '甲场', 'draft-a', 1, 2, 3, '-1:00:00', '2026-01-01', '+5:00:00', 0),
+    (2, '乙场', 'draft-b', 1, 2, 3, '-1:00:00', '2026-01-02', '+5:00:00', 0)");
+$db->executeStatement('INSERT INTO xmu_contest_author (cid, userid) VALUES (1, 8), (2, 8)');
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (1, 1, 'K', 0)");
+$one = $access->impact(1, false);
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (2, 1, 'A', 0)");
+$both = $access->impact(1, false);
+expect($both['count'] === 2 && !$both['names'] && $access->impact(1, true)['names'] === ['甲场', '乙场'],
+    '关联比赛的数量或名称可见范围错误');
+$checkImpact = static function (array $seen, bool $ok) use ($access, $db): void {
+    $current = $access->contests(1);
+    try {
+        $db->transactional(static fn() => $access->lockForApply(1, $current, $seen['token']));
+        expect($ok, '未拒绝过期的比赛影响范围');
+    } catch (DomainException $e) {
+        expect(!$ok && str_contains($e->getMessage(), '重新核对'), '不应拒绝已核对的范围');
+    }
+};
+$checkImpact($one, false);
+$checkImpact($both, true);
+$db->update('contest', ['is_locked' => 1], ['cid' => 1]);
+$checkImpact($both, false);
+expect(!$access->permissions(1, 7, false)[0] && $access->impact(1, true)['locked'], '比赛锁定后仍能修改题目');
+$db->update('contest', ['is_locked' => 0], ['cid' => 1]);
+$db->delete('contestproblem', ['cid' => 2, 'probid' => 1]);
+$checkImpact($both, false);
+$checkImpact($one, true);
+expect($access->permissions(1, 7, false)[2], '未验题的私有题无法应用数据');
+$db->executeStatement("INSERT INTO submission (submitid, cid, probid, langid, source, expected_results, submittime)
+    VALUES (1, 1, 1, 'cpp', 'problem import', '[\"CORRECT\"]', UNIX_TIMESTAMP())");
+$checkImpact($one, false);
+[$edit, , $apply, $reason] = $access->permissions(1, 7, false);
+expect(!$edit && !$apply && str_contains($reason, '提交') && $access->permissions(1, 9, false)[3] === null,
+    '已有验题记录时应锁定个人作者且仅向有权限者解释原因');
+expect($access->permissions(1, 8, true)[0] && !$access->permissions(1, 8, true)[2], '评委权限与应用试判权限混淆');
+$db->executeStatement('UPDATE xmu_contest_author SET published_at = NOW() WHERE cid = 1');
+expect(str_contains($access->permissions(1, 7, false)[3], '发布'), '已发布的比赛未显示锁定原因');
+
+// 已锁定的题目只能取回指定用户自己保存的程序，不能混入其他用户的程序、参数、报告或数据。
+foreach ([7, 8] as $author) {
+    $draft = ['solution' => ['lang' => 'cpp23', 'code' => "solution-$author"],
+        'generator' => ['lang' => 'py3', 'code' => ''], 'validator' => ['lang' => 'py3', 'code' => "validator-$author"],
+        'trials' => [['lang' => 'py3', 'code' => "trial-$author", 'expected' => 'wa']],
+        'manual' => [['input' => 'private-data']], 'seeds' => 'private-parameters'];
+    $db->insert('xmu_problem_build', ['probid' => 1, 'userid' => $author, 'state' => 'applied', 'version' => 1,
+        'fingerprint' => str_repeat('0', 64), 'draft' => json_encode($draft), 'report' => 'private-report', 'message' => '']);
+}
+$mine = $jobs->programs(1, 7);
+expect(array_column($mine, 'code') === ['solution-7', 'validator-7', 'trial-7']
+    && $mine['solution']['language'] === 'C++23' && $mine['trial-1']['filename'] === 'trial-1.py'
+    && !str_contains(serialize($mine), 'private-') && $jobs->programs(1, 9) === [], '交接后源文件的用户范围或内容错误');
 echo "题面和测试数据保留检查通过。\n";

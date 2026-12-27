@@ -15,6 +15,22 @@ dialog.xmu-data-confirm {
 .xmu-data-confirm :is(td, th) { padding: .6rem .8rem; border-bottom: 1px solid #dce4ed; font-weight: 400; }
 .xmu-data-confirm thead th { color: #435e76; background: #f5f8fb; font-weight: 600; }
 .xmu-data-confirm p { margin: .5rem 0 0; line-height: 1.6; }
+.xmu-problem-impact {
+    padding: .65rem .85rem;
+    margin: .8rem 0;
+    background: #fff7e8;
+    color: #76470d;
+    border-inline-start: 3px solid #d89434;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.xmu-problem-impact ul {
+    max-height: 20dvh;
+    overflow-y: auto;
+    padding-inline-start: 1.4rem;
+    margin: .25rem 0 0;
+}
+.xmu-problem-impact p { margin: .35rem 0 0; }
 .xmu-data-confirm a[download] { display: inline-block; white-space: nowrap; }
 .xmu-data-confirm form { margin: 1.2rem 0 0; display: flex; justify-content: flex-end; gap: .65rem; }
 .xmu-data-confirm form .ui.button { margin: 0; }

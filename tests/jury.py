@@ -498,12 +498,27 @@ def check_languages(page, visit):
 def check_import_export(page):
     section = page.locator('.xjury-transfer')
     assert section.locator('> details[open]').get_attribute('id') == 'problemarchive'
+    archive = section.locator('#problemarchive')
+    assert 'submissions/accepted/' in archive.inner_text() and 'submissions/wrong_answer/' in archive.inner_text()
     contest = section.locator('#problemarchive select, #problemarchive output')
     assert contest.evaluate("""el => {
         if (el.tagName === 'OUTPUT') return el.innerText.trim() !== '';
         const style = getComputedStyle(el);
         return el.options.length > 1 && style.whiteSpace === 'normal' && style.textOverflow === 'ellipsis';
     }""")
+    # 只切换表单，不发起导入。场次为空时不应继续显示上次的题号。
+    if contest.locator('option[data-next-label]:not(:disabled)').count():
+        old = contest.input_value()
+        option = contest.locator('option[data-next-label]:not(:disabled)').first
+        expected = option.get_attribute('data-next-label')
+        cid = option.get_attribute('value')
+        assert option.inner_text().endswith(f'（#{cid}）')
+        contest.select_option(cid)
+        hint = archive.locator('#xmu-next-label')
+        assert (expected or 'short-name') in hint.inner_text()
+        contest.select_option('')
+        assert not hint.text_content()
+        contest.select_option(old)
     for name in ['teams', 'contests', 'problems', 'results', 'problemarchive']:
         page.evaluate('name => location.hash = name', name)
         panel = section.locator(f'#{name}[open]')
@@ -1060,6 +1075,14 @@ def check(page, root, username, password):
             assert attachments.evaluate("""el => el.scrollWidth <= el.clientWidth + 1 &&
                 [...el.querySelectorAll("li")].every(row =>
                     row.querySelector("a").offsetTop === row.querySelector("a:last-child").offsetTop)""")
+        if page.locator(f'a[href="{problem}/edit"]').count():
+            visit(problem.removeprefix('/jury') + '/edit')
+            assert not page.locator('#xmu-verify').count()
+            panel = page.locator('details.xjury-import:has(#problem_upload_archive)')
+            panel.locator('summary').press('Enter')
+            assert panel.locator('#problem_upload_archive').is_visible()
+            assert 'submissions/accepted/' in panel.inner_text()
+            assert 'submissions/wrong_answer/' in panel.inner_text()
         visit(problem.removeprefix('/jury') + '/testcases')
         assert page.locator('.xjury-crumb + h1').count() == 1
         delete = page.locator('button[data-xmu-delete-testcase]').first

@@ -5,7 +5,10 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-problem-edit.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/xmu-problem-edit.css') }}{{ '?' in asset('css/xmu-problem-edit.css') ? '&amp;' : '?' }}edit=5">
+    {% if not isNew %}
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
+    {% endif %}
 {% endblock %}
 
 {% macro markdown(key, caption, value) %}
@@ -16,18 +19,20 @@
   </div>
 {% endmacro %}
 
-{% macro sample(pair, number) %}
+{% macro sample(pair, number, editable, multiple = false) %}
   <div class="statement-pair" data-sample-pair>
     {% for key, caption in {input:'输入', output:'输出'} %}
       <label>
-        <span>{{ caption }}</span>
-        <textarea name="sample_{{ key }}[]" rows="1" wrap="off" spellcheck="false"
+        <span>{% if multiple %}样例 {{ number }} {% endif %}{{ caption }}</span>
+        <textarea {% if editable %}name="sample_{{ key }}[]"{% else %}readonly{% endif %} rows="1" wrap="off" spellcheck="false"
                   aria-label="样例 {{ number }} {{ caption }}">{{ "\n" }}{{ pair[key] }}</textarea>
       </label>
     {% endfor %}
-    <button type="button" data-sample-remove aria-label="移除样例 {{ number }}" hidden>
-      <i class="close icon" aria-hidden="true"></i>
-    </button>
+    {% if editable %}
+      <button type="button" data-sample-remove aria-label="移除样例 {{ number }}" hidden>
+        <i class="close icon" aria-hidden="true"></i>
+      </button>
+    {% endif %}
   </div>
 {% endmacro %}
 
@@ -35,8 +40,6 @@
 {% set fromTrial = not isNew and returnTrial|default(false) %}
 {% set contest = contestId|default(null) %}
 {% set editable = fields.samplesEditable|default(false) %}
-{% set linkExisting = fields.linkExisting|default(false) %}
-{% set linked = fields.linkSamples|default(false) %}
 <main class="ui main container xmu-problem-edit">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
@@ -45,7 +48,7 @@
       {% if fromTrial %}
         <a href="{{ path('xmu_problemset_trial', {pid:problem.probid}|merge(contest ? {contest:contest} : {})) }}">返回试判</a>
       {% elseif contest %}
-        <a href="{{ path('xmu_manage_edit', {id:contest}) }}">返回比赛草稿</a>
+        <a href="{{ path('xmu_manage_edit', {id:contest}|merge(isNew ? {} : {_fragment:'problem-' ~ problem.probid})) }}">返回比赛草稿</a>
       {% elseif isNew %}
         <a href="{{ path('xmu_problemset') }}">返回题库</a>
       {% else %}
@@ -53,7 +56,11 @@
       {% endif %}
     </header>
 
+    {% if not isNew and impact.count %}
+      {% include 'xmu/partials/problem_impact.html.twig' with {impact: impact} only %}
+    {% endif %}
     <form method="post" action="{{ formAction }}" id="problem_edit_form"
+          {% if app.request.method == 'POST' %}data-unsaved{% endif %}
           data-preview-url="{{ path('xmu_problemset_preview') }}"
           data-preview-token="{{ csrf_token('problemset-preview') }}"
           data-lib="{{ asset('js/loj/')|split('?')|first }}"
@@ -61,7 +68,10 @@
           data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=2">
       <input type="hidden" name="_token" value="{{ csrf_token(csrfIntent) }}">
       <input type="hidden" name="revision" value="{{ fields.revision|default('') }}">
-      {% if not isNew %}<input type="hidden" name="preview_pid" value="{{ problem.probid }}">{% endif %}
+      {% if not isNew %}
+        <input type="hidden" name="preview_pid" value="{{ problem.probid }}">
+        <input type="hidden" name="impact" value="{{ impact.token }}">
+      {% endif %}
       {% if isNew %}
         <input type="hidden" name="create_mode" value="online">
       {% elseif fromTrial %}
@@ -87,36 +97,29 @@
           {{ _self.markdown('input_format', '输入格式', fields.input_format) }}
           {{ _self.markdown('output_format', '输出格式', fields.output_format) }}
         </div>
-        <section id="samples" aria-label="样例">
-          {% if editable %}
-            {% if linkExisting %}
-              <label class="statement-link-samples" hidden>
-                <input type="checkbox" name="link_samples" value="1" aria-controls="public-samples" autocomplete="off"{{ linked ? ' checked' }}>
-                把已有公开样例加入题面
-              </label>
-              {% if not linked %}<noscript>关联已有样例需要启用 JavaScript。</noscript>{% endif %}
-            {% endif %}
-            <fieldset id="public-samples" aria-label="公开样例"{{ linkExisting and not linked ? ' hidden disabled' }}>
-              <input type="hidden" name="samples_form" value="1">
+        <section id="samples" aria-label="样例" tabindex="-1">
+          {% if editable or fields.samples|default([]) %}
+            <fieldset id="public-samples" aria-label="公开样例">
               <div class="statement-samples-heading">
                 <h2>公开样例</h2>
-                <button type="button" class="statement-link" data-sample-add hidden><i class="plus icon" aria-hidden="true"></i>添加样例</button>
+                {% if editable %}
+                  <input type="hidden" name="samples_form" value="1">
+                  <button type="button" class="statement-link" data-sample-add hidden><i class="plus icon" aria-hidden="true"></i>添加样例</button>
+                {% endif %}
               </div>
               <div id="sample-pairs">
                 {% for pair in fields.samples|default([{input:'',output:''}]) %}
-                  {{ _self.sample(pair, loop.index) }}
+                  {{ _self.sample(pair, loop.index, editable, loop.length > 1) }}
                 {% endfor %}
               </div>
-              <template id="sample-template">{{ _self.sample({input:'',output:''}, 1) }}</template>
+              {% if editable %}
+                <template id="sample-template">{{ _self.sample({input:'',output:''}, 1, true) }}</template>
+              {% endif %}
             </fieldset>
           {% endif %}
-          {% if fields.samplesNotice|default('') %}
+          {% if not editable and fields.samplesNotice|default('') %}
             <p class="statement-notice">{{ fields.samplesNotice }}</p>
           {% endif %}
-          <details id="sample-notes"{{ fields.example != '' ? ' open' }}>
-            <summary>{{ editable ? '样例说明' : '样例与说明' }}</summary>
-            {{ _self.markdown('example', '手写样例与说明（Markdown）', fields.example) }}
-          </details>
         </section>
         {{ _self.markdown('limit_and_hint', '数据范围与提示', fields.limit_and_hint) }}
       </section>
@@ -145,5 +148,5 @@
     </form>
   </div>
 </main>
-<script src="{{ asset('js/xmu-problem-edit.js') }}{{ '?' in asset('js/xmu-problem-edit.js') ? '&amp;' : '?' }}preview=3" defer></script>
+<script src="{{ asset('js/xmu-problem-edit.js') }}{{ '?' in asset('js/xmu-problem-edit.js') ? '&amp;' : '?' }}preview=5" defer></script>
 {% endblock %}

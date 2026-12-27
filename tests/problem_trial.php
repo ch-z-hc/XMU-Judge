@@ -1,7 +1,8 @@
 <?php declare(strict_types=1);
 
-use App\Service\XmuProblemTrial;
+use App\Service\{XmuProblemTrial, XmuTrialException};
 
+require_once __DIR__ . '/../extension/src/Service/XmuTrialException.php';
 require_once __DIR__ . '/../extension/src/Service/XmuProblemTrial.php';
 
 function check(bool $ok, string $message): void
@@ -11,13 +12,16 @@ function check(bool $ok, string $message): void
     }
 }
 
-function rejects(callable $run, string $reason): void
+function rejects(callable $run, string $reason, ?array $target = null): void
 {
     try {
         $run();
     } catch (DomainException $e) {
         check(str_contains($e->getMessage(), $reason), "缺少失败原因或位置，预期包含「{$reason}」");
         check(strlen($e->getMessage()) < 1024 && mb_check_encoding($e->getMessage(), 'UTF-8'), '错误摘要过长或编码无效');
+        if ($target) {
+            check($e instanceof XmuTrialException && $e->target == $target, "未定位到原始字段「{$reason}」");
+        }
         return;
     }
     throw new RuntimeException("未拒绝「{$reason}」");
@@ -102,14 +106,34 @@ foreach ([
         ['echo' => static fn() => $answer, 'wrong' => static fn() => $actual]);
     check($mismatch['report']['rows'][0]['results'][1]['difference'] === $detail, "首处差异定位有误，预期 $detail");
 }
-rejects(fn() => XmuProblemTrial::validatePlan(['manual' => [point("a\nb")]], [point("a\tb", true)]), '重复');
+rejects(fn() => XmuProblemTrial::validatePlan(['manual' => [point("a\nb")]], [point("a\tb", true)]), '重复',
+    ['source' => 'manual', 'index' => 1, 'field' => 'input']);
 XmuProblemTrial::validatePlan(['manual' => [point('A b')]], [point('a b', true)]);
 try {
     trial(['manual' => [point('1', true, $prefix . '1'), point('2')]], [], ['echo' => fn() => $prefix . '2']);
     throw new RuntimeException('标程未核对手填答案');
 } catch (DomainException $e) {
     check(str_contains($e->getMessage(), '第 401 项，预期 1，实际 2'), '未定位标程与样例输出的差异');
+    check(substr_count($e->getMessage(), '预期') === 1 && substr_count($e->getMessage(), '实际') === 1, '摘要重复打印输出');
 }
+// 整理成「样例在前」后，仍然用原来的字段序号。手填样例与已经保存的样例使用不同编辑入口。
+$eight = array_map(static fn(int $i) => point((string)$i, true, $i === 8 ? '7' : (string)$i), range(1, 8));
+rejects(fn() => trial(['manual' => [point('9')]], $eight), '样例 8 的答案',
+    ['source' => 'sample', 'index' => 8, 'field' => 'output']);
+rejects(fn() => trial(['manual' => [point('2'), point('3', true, '4')]], [point('1', true, '1')]), '样例 2 的答案',
+    ['source' => 'manual', 'index' => 2, 'field' => 'output']);
+rejects(fn() => trial(['manual' => [point('2', true), point('3', false, '4')]], [point('1', false, '1')]), '正式点 2 的答案',
+    ['source' => 'manual', 'index' => 2, 'field' => 'output']);
+$invalid = ['manual' => [point('a')], 'generator' => program('gen'), 'seeds' => "1\r\n \n\n0", 'validator' => program('v')];
+rejects(fn() => trial($invalid, [], ['v' => fn(string $input) => trim($input) === '0'
+    ? ['status' => 're', 'exitCode' => 3, 'detail' => 'FAIL bad value'] : '']), '生成参数第 4 行',
+    ['source' => 'seeds', 'index' => 4]);
+rejects(fn() => trial($invalid, [], ['v' => fn() => ['status' => 're', 'exitCode' => 1]]), '未通过校验器检查',
+    ['source' => 'manual', 'index' => 1, 'field' => 'input']);
+rejects(fn() => trial($invalid, [], ['v' => fn() => ['status' => 're', 'exitCode' => -11]]), '校验器运行失败',
+    ['source' => 'validator']);
+rejects(fn() => trial($invalid, [], ['v' => fn() => ['status' => 'tle']]), '校验器运行超时', ['source' => 'validator']);
+rejects(fn() => trial(['seeds' => "1\n\n1"] + $invalid), '重复', ['source' => 'seeds', 'index' => 3]);
 check(!trial(['manual' => [point('1')], 'trials' => [program('wrong', 'wa')]], [],
     ['wrong' => static fn() => '1234'], limit: 3)['report']['passed'], '输出超限不算错解命中');
 try {
@@ -160,7 +184,8 @@ check(array_column($negative['rows'][1]['results'], 'verdict') === ['AC', 'RE', 
     '对拍不符时仍须返回完整矩阵');
 check(strlen($negative['rows'][1]['results'][1]['detail']) < 512, '运行错误详情未截断');
 
-rejects(fn() => trial($two + ['trials' => [program('compile-error', 'wa')]]), '对拍程序 1 编译失败');
+rejects(fn() => trial($two + ['trials' => [program('compile-error', 'wa')]]), '对拍程序 1 编译失败',
+    ['source' => 'trial', 'index' => 1]);
 rejects(fn() => trial($two, [], [], static function (): void { throw new DomainException('已取消'); }), '已取消');
 rejects(fn() => trial(['manual' => [point('s', true)]]), '正式测试点');
 rejects(fn() => trial($two + ['solution' => program('')]), '标程');

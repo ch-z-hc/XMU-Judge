@@ -9,6 +9,7 @@
     {% endif %}
 {% endblock %}
 {% block content %}
+{% set params = {pid:problem.probid}|merge(contestId ? {contest:contestId} : {}) %}
 {% set memMb = ((problem.memlimit|default(262144)) / 1024)|round %}
 {% set missingData = meta.testCount <= meta.sampleCount %}
 {% set modes = {
@@ -47,7 +48,7 @@
         {% endif %}
         <a class="ui small button" href="{{ path('xmu_submissions', {problem_id: problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
         {% if canEdit or publicData %}
-          <a class="ui small button" href="{{ path(canEdit ? 'xmu_problemset_testdata' : 'xmu_problemset_public_testdata', {pid:problem.probid}) }}"><i class="database icon" aria-hidden="true"></i>{{ canEdit and missingData ? '上传测试数据' : '测试数据' }}</a>
+          <a class="ui small button" href="{{ path(canEdit ? 'xmu_problemset_testdata' : 'xmu_problemset_public_testdata', params) }}"><i class="database icon" aria-hidden="true"></i>{{ canEdit and missingData ? '上传测试数据' : '测试数据' }}</a>
         {% endif %}
         {% set attachmentCount = problem.attachments|length %}
         {% if attachmentCount == 1 %}
@@ -66,11 +67,14 @@
       </div>
       {% if canEdit %}
         <div>
-          {% if problem.typesAsString == 'pass-fail' and not problem.compareExecutable and not problem.runExecutable and not problem.specialCompareArgs %}
-            <a class="ui small {{ missingData ? 'primary' : 'basic' }} button" href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">试判</a>
+          {% if contestId %}
+            <a class="ui small basic button" href="{{ path('xmu_manage_edit', {id:contestId, _fragment:'problem-' ~ problem.probid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛设置</a>
           {% endif %}
-          <a class="ui small basic button" href="{{ path('xmu_problemset_edit', {pid:problem.probid}) }}">编辑</a>
-          <a class="ui small basic button" href="{{ path('xmu_problemset_manage', {pid:problem.probid}) }}">管理</a>
+          {% if problem.typesAsString == 'pass-fail' and not problem.compareExecutable and not problem.runExecutable and not problem.specialCompareArgs %}
+            <a class="ui small {{ missingData ? 'primary' : 'basic' }} button" href="{{ path('xmu_problemset_trial', params) }}">试判</a>
+          {% endif %}
+          <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑</a>
+          <a class="ui small basic button" href="{{ path('xmu_problemset_manage', params) }}">管理</a>
           {% if canDelete %}
             <form method="post" action="{{ path('xmu_problemset_delete', {pid:problem.probid}) }}" onsubmit="return confirm('确认永久删除私有题目 #{{ problem.probid }}. {{ problem.name|e('js') }}？')">
               <input type="hidden" name="_token" value="{{ csrf_token('problemset-delete-' ~ problem.probid) }}">
@@ -81,6 +85,11 @@
       {% endif %}
     </div>
     <div class="ui grid">
+    {% if lockReason %}
+      <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">
+        {{ lockReason }}题目和数据已锁定。<a href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">我的试判稿</a>
+      </div></div></div>
+    {% endif %}
     {% if liveContestLocked|default(false) and meta.sourceContest %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">你已报名正在进行的比赛，比赛过程中不能在题库提交代码。</div></div></div>
     {% elseif not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and meta.sourceContest %}

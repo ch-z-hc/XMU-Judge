@@ -75,6 +75,7 @@ function initContestForm(editor) {
         if (!event.target.dataset.date) return;
         date.value = event.target.dataset.date;
         sync();
+        start.dispatchEvent(new Event('change', {bubbles: true}));
         close();
         time.focus();
         time.select();
@@ -116,35 +117,197 @@ function initContestForm(editor) {
     if (start.form) start.form.addEventListener('submit', sync);
     sync();
 
-    // 建题和导入会离开设置页，避免丢失尚未保存的赛程或题单。
-    const add = editor.querySelector('[data-contest-add]');
-    if (add) {
-        const values = () => JSON.stringify([...new FormData(start.form)].filter(([name]) => name !== 'reviewed'));
-        const saved = values();
-        add.addEventListener('click', event => {
-            if (event.target.closest('a') && !event.ctrlKey && !event.metaKey && !event.shiftKey
-                && values() !== saved && !confirm('离开后会丢失尚未保存的比赛设置，确认继续？')) {
-                event.preventDefault();
-            }
-        });
-    }
+    initDraftActions(editor, start.form);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('.xmu-contest-form-inline').forEach(initContestForm);
     document.querySelectorAll('#search_problems').forEach(initProblemOrder);
+    document.querySelectorAll('.xmu-contest-form-inline').forEach(initContestForm);
 });
+
+function initDraftActions(editor, form) {
+    const get = id => editor.querySelector('#' + id);
+    const saved = !!form.elements.namedItem('draft_version');
+    const snapshot = () => JSON.stringify([...new FormData(form)]);
+    const initial = snapshot();
+    const dirty = () => editor.dataset.unsaved === '1' || initial !== snapshot();
+    const submit = get('submit_button');
+    const publish = get('review-publish');
+    const recheck = get('recheck-draft');
+    const schedule = get('draft-schedule');
+    const toggle = get('toggle-schedule');
+    const picker = editor.querySelector('.xmu-problem-picker');
+    const list = picker.querySelector('ol');
+    const order = get('toggle-order');
+    const filter = get('draft-filter');
+    const only = get('xmu-only-problem');
+    const conflict = editor.dataset.conflict === '1';
+    let posting = false;
+    let showTodo = !!filter && list.children.length > 4 && !location.hash;
+    let sorting = !saved;
+
+    function expand(open) {
+        schedule.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.textContent = open ? '收起赛程' : '编辑赛程';
+    }
+    if (toggle) {
+        toggle.hidden = false;
+        expand(dirty() || conflict);
+        toggle.onclick = () => expand(schedule.hidden);
+        form.addEventListener('invalid', () => expand(true), true);
+    }
+
+    // 题号、题序和状态来自同一行。筛选只改变显示，不会改变表单里的题单。
+    function update() {
+        const changed = dirty();
+        const checking = saved && !changed;
+        if (submit) submit.hidden = checking;
+        if (publish) publish.hidden = !checking;
+        if (recheck) recheck.hidden = !checking;
+        if (only) {
+            for (const row of list.children) row.hidden = !only.checked;
+            picker.classList.toggle('single', true);
+        }
+        if (order) {
+            order.hidden = !list.children.length;
+            order.setAttribute('aria-pressed', String(sorting));
+            order.textContent = sorting ? '完成调整' : '调整题序';
+            picker.classList.toggle('sorting', sorting);
+        }
+        picker.classList.toggle('has-items', only ? only.checked && list.children.length > 0 : !!list.children.length);
+        picker.classList.toggle('changed', changed);
+        get('draft-dirty').hidden = !changed || !saved || conflict;
+        if (get('draft-check-summary')) get('draft-check-summary').hidden = !checking;
+        if (filter) {
+            filter.hidden = sorting || !checking;
+            for (const button of filter.querySelectorAll('button')) {
+                button.setAttribute('aria-pressed', String((button.dataset.filter === 'todo') === showTodo));
+            }
+            for (const row of list.children) {
+                row.hidden = !filter.hidden && showTodo && row.dataset.state === 'passed';
+            }
+        }
+        const locate = editor.querySelector('[data-locate]');
+        if (locate) locate.hidden = list.querySelectorAll('li:not([hidden])').length < 4;
+    }
+    if (order) order.onclick = () => {
+        sorting = !sorting;
+        update();
+    };
+    if (filter) filter.onclick = event => {
+        const button = event.target.closest('[data-filter]');
+        if (!button) return;
+        showTodo = button.dataset.filter === 'todo';
+        update();
+    };
+    form.addEventListener('change', update);
+    form.addEventListener('input', event => {
+        if (event.target.id !== 'xmu-pick-query') update();
+    });
+    update();
+
+    function locate() {
+        if (!/^#problem-\d+$/.test(location.hash)) return;
+        const row = get(location.hash.slice(1));
+        if (!row) return;
+        if (row.hidden && !only) {
+            showTodo = false;
+            update();
+        }
+        const messages = document.getElementById('draft-messages');
+        if (messages?.childElementCount && !messages.closest('li')) {
+            messages.setAttribute('role', 'cell');
+            row.append(messages);
+        }
+        row.focus({preventScroll: true});
+        row.scrollIntoView({block: 'center'});
+    }
+    window.addEventListener('hashchange', locate);
+    editor.querySelector('[data-locate]')?.addEventListener('click', event => {
+        if (event.currentTarget.hash === location.hash) locate();
+    });
+    window.addEventListener('pageshow', () => {
+        posting = false;
+        update();
+        locate();
+    });
+
+    // 无论从题单、检查项、导航还是后退离开，都保留用户选择取消的机会。
+    window.addEventListener('beforeunload', event => {
+        if (!posting && dirty()) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+    for (const target of editor.querySelectorAll('form:not([method=dialog])')) {
+        target.addEventListener('submit', event => {
+            if (posting) return event.preventDefault();
+            if (!event.defaultPrevented) posting = true;
+        });
+    }
+    for (const btn of editor.querySelectorAll('[data-dismiss]')) {
+        btn.onclick = () => btn.closest('dialog').close();
+    }
+    if (!saved || conflict) return;
+
+    const next = get('continue-draft');
+    const after = get('save-and-open');
+    editor.addEventListener('click', event => {
+        const link = event.target.closest('a[data-next]');
+        if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !dirty()) return;
+        event.preventDefault();
+        after.value = link.dataset.next;
+        next.returnValue = '';
+        next.showModal();
+    });
+    next.onclose = () => {
+        if (next.returnValue === 'save') form.requestSubmit(after);
+    };
+    const remove = get('delete-draft');
+    remove.hidden = false;
+    remove.onclick = () => {
+        editor.querySelector('[data-dirty-warning]').hidden = !dirty();
+        get('discard-draft').showModal();
+    };
+    if (publish) {
+        const confirmation = get('publish-draft');
+        const risk = confirmation.querySelector('[name=reviewed]');
+        const confirm = confirmation.querySelector('[name=is_public]');
+        if (risk) risk.onchange = () => { confirm.disabled = !risk.checked; };
+        publish.onclick = () => {
+            if (dirty()) return update();
+            if (risk) {
+                risk.checked = false;
+                confirm.disabled = true;
+            }
+            confirmation.showModal();
+        };
+    }
+    list.addEventListener('click', event => {
+        const btn = event.target.closest('[data-help]');
+        if (!btn) return;
+        const row = btn.closest('li');
+        const help = get('jury-handoff');
+        help.querySelector('[data-problem]').textContent = row.querySelector('.xmu-slot-name').innerText.replace(/\s+/g, ' ');
+        help.querySelector('[data-verdict]').textContent = row.querySelector('.xmu-slot-state').innerText;
+        help.querySelector('h2').textContent = btn.textContent;
+        for (const note of help.querySelectorAll('[data-handoff]')) note.hidden = note.dataset.handoff !== btn.dataset.help;
+        help.showModal();
+    });
+}
 
 // 原生多选框按选项的 DOM 顺序提交，调整位置时同步移动选项。
 function initProblemOrder(select) {
-    const picker = select.parentNode.querySelector('.xmu-problem-picker');
-    const count = select.parentNode.querySelector('.xmu-picked-count');
+    const picker = select.closest('.xmu-problem-picker');
+    const count = select.form.querySelector('.xmu-picked-count');
     const field = picker.querySelector('.xmu-pick-search');
     const search = picker.querySelector('[role=combobox]');
     const results = picker.querySelector('[role=listbox]');
     const empty = picker.querySelector('[role=status]');
     const list = picker.querySelector('ol');
     const template = picker.querySelector('template');
+    const slots = new Map(Array.from(list.children, row => [row.dataset.value, row]));
     const options = Array.from(select.options, item => ({item, text: item.text.toLowerCase()}));
     const indexed = new Map(options.map(({item}) => [item.value, item]));
     const saved = select.form.elements.namedItem('saved_problems')?.value.split(',').filter(Boolean) ?? [];
@@ -205,6 +368,7 @@ function initProblemOrder(select) {
     // 与 XmuContestDraft::defaults 一致。追加时顺延 Q1、Q2 等手工题号，换序时恢复按位置编号。
     function nextLabel(previous) {
         const part = previous.match(/[0-9]+$|[A-Za-z]+$/)?.[0];
+        if (!previous) return 'A';
         if (!part) return previous + '1';
         const prefix = previous.slice(0, -part.length);
         if (/^\d/.test(part)) return prefix + String(BigInt(part) + 1n).padStart(part.length, '0');
@@ -223,14 +387,15 @@ function initProblemOrder(select) {
         const append = saved.length && saved.every((id, i) => selected[i]?.value === id);
         let label = '';
         list.replaceChildren(...selected.map((item, index) => {
-            const row = template.content.firstElementChild.cloneNode(true);
+            const row = slots.get(item.value) || template.content.firstElementChild.cloneNode(true);
             row.dataset.value = item.value;
-            if (append) {
-                label = item.dataset.label || nextLabel(label);
-                row.dataset.label = label;
+            label = append && item.dataset.label ? item.dataset.label : nextLabel(label);
+            row.dataset.label = label;
+            row.querySelector('[data-letter]').textContent = label;
+            if (row.dataset.state === 'new') {
+                row.querySelector('[data-title]').textContent = item.dataset.name ? item.dataset.name + '　#' + item.value : item.text;
             }
-            row.querySelector('span').textContent = item.text;
-            for (const button of row.querySelectorAll('button')) {
+            for (const button of row.querySelectorAll('button[data-dir]')) {
                 button.setAttribute('aria-label', button.title + ' #' + item.value);
                 button.disabled = (button.dataset.dir === '-1' && index === 0) ||
                     (button.dataset.dir === '1' && index === selected.length - 1);
@@ -238,7 +403,7 @@ function initProblemOrder(select) {
             return row;
         }));
         field.hidden = selected.length === options.length;
-        count.textContent = selected.length ? '（' + selected.length + '）' : '';
+        if (count) count.textContent = selected.length ? '（' + selected.length + '）' : '';
     }
 
     function add(row) {
@@ -250,8 +415,7 @@ function initProblemOrder(select) {
         search.focus();
         close();
         select.dispatchEvent(new Event('change', {bubbles: true}));
-        list.scrollTop = list.scrollHeight;
-        if (field.hidden) list.lastElementChild.querySelector('button:not(:disabled)').focus();
+        if (field.hidden) list.lastElementChild.focus();
     }
 
     function open() {
@@ -299,7 +463,7 @@ function initProblemOrder(select) {
     });
 
     list.addEventListener('click', event => {
-        const button = event.target.closest('button');
+        const button = event.target.closest('button[data-dir]');
         if (!button || button.disabled) return;
         const row = button.closest('li');
         const item = indexed.get(row.dataset.value);
@@ -310,18 +474,19 @@ function initProblemOrder(select) {
             if (step < 0) neighbor.before(item);
             else neighbor.after(item);
         } else {
+            if (Number(row.dataset.trials) && !confirm('移除此题也会移除本场的 ' + row.dataset.trials + ' 份验题提交。保留题库题目和私人试判稿。确认移除？')) return;
             item.selected = false;
         }
         select.dispatchEvent(new Event('change', {bubbles: true}));
         const target = list.children[index + step] || list.lastElementChild;
         if (!target) return search.focus();
         const next = target.querySelector('button[data-dir="' + step + '"]');
-        (next.disabled ? target.querySelector('button:not(:disabled)') : next).focus();
+        (next.disabled ? target.querySelector('button[data-dir]:not(:disabled)') : next).focus();
     });
 
     select.addEventListener('change', render);
     window.addEventListener('pageshow', render);
-    select.labels[0].htmlFor = search.id;
+    if (select.labels.length) select.labels[0].htmlFor = search.id;
     select.hidden = true;
     picker.hidden = false;
     render();

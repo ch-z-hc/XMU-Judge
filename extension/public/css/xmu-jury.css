@@ -1979,6 +1979,13 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-form .select2-selection__choice__display { white-space: normal; }
 .xjury-import { border-top: var(--jury-rule); padding-top: 1rem; margin-top: 1.4rem; }
 .xjury-import > form { max-width: 36rem; }
+.xjury-verification { scroll-margin-top: 10rem; overflow-wrap: anywhere; }
+.xjury-verification .xjury-verdicts { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1rem; }
+.xjury-verification .xjury-verdicts a { font-size: .93rem; }
+.xjury-verification form + p { margin-top: 1rem; }
+.xjury-import code, .xjury-transfer #problemarchive code { color: var(--jury-muted); overflow-wrap: anywhere; }
+.xjury-import :is(.form-text, input[type="file"]), .xjury-transfer #problemarchive .form-text { overflow-wrap: anywhere; }
+.xjury-transfer #xmu-next-label:empty { display: none; }
 .xjury-form > section + section { margin-top: 1.5rem; }
 .xjury-form > section > h2 { margin-bottom: 1rem; }
 .xjury-page :is(#testcaseruntime, #externalruntime, #maxruntime) { max-width: 100%; }

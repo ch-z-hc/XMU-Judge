@@ -1,11 +1,11 @@
 {% extends 'xmu/manage/base.html.twig' %}
-{% block title %}导入题包{% endblock %}
+{% block title %}导入题面和数据{% endblock %}
 {% block content %}
 <main class="ui main container xmu-problem-import">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-page-heading">
-      <h1 class="ui small header">导入题包</h1>
+      <h1 class="ui small header">导入题面和数据</h1>
       <a href="{{ path('xmu_manage_example') }}" download><i class="download icon" aria-hidden="true"></i>下载示例题包</a>
     </header>
     {{ form_start(importForm, {action: path('xmu_manage_import', {id:contest.cid}), attr:{class:'ui form'}}) }}
@@ -15,9 +15,10 @@
         {{ form_widget(importForm.archive, {attr:{accept:'.zip,application/zip'}}) }}
         {{ form_errors(importForm.archive) }}
       </div>
-      <p class="xmu-author-hint">题面支持 PDF、HTML 或 TXT，数据按 .in 和 .ans 配对。</p>
+      <p class="xmu-author-hint">导入后自动加入「{{ contest.name }}」。题面支持 PDF、HTML 或 TXT，数据按 .in 和 .ans 配对。</p>
+      <p class="xmu-author-hint">此入口会跳过程序。需要本场验题时，由管理员在题单中点「去验题」。</p>
       <div class="xmu-page-actions">
-        <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary button">导入题包</button>
+        <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary button">导入题面和数据</button>
         <a href="{{ path('xmu_manage_edit', {id:contest.cid}) }}" class="ui small button">返回比赛设置</a>
       </div>
       {% do importForm.upload.setRendered() %}

@@ -192,11 +192,16 @@
             else focusCode(block);
         }
     }
+    // 空白行不会随草稿提交，回到错误点时也按同一规则找对应输入框。
+    function manualRows() {
+        return all('.trial-pair').filter(block => block.querySelector('input').checked ||
+            [...block.querySelectorAll('textarea')].some(input => input.value));
+    }
     function manualData() {
-        return all('.trial-pair').map(block => {
+        return manualRows().map(block => {
             const [input, output] = block.querySelectorAll('textarea');
             return {input: input.value, output: output.value, sample: block.querySelector('input').checked};
-        }).filter(pair => pair.input || pair.output || pair.sample);
+        });
     }
     function collect() {
         const program = block => ({
@@ -362,32 +367,79 @@
 
     // 错误位置取自本次试判，修改草稿后不再依赖旧编号定位程序。
     function correction() {
+        const target = last.report?.target;
+        if (target) {
+            if (target.source === 'sample' && !linked) return {source: 'keep'};
+            return target;
+        }
+        // 升级前已保存的结果没有来源信息。
         const message = last.message;
         const sample = /^样例 (\d+)/.exec(message);
-        if (sample && linked && Number(sample[1]) <= samples && message.includes('答案与标程')) return 'sample';
-        if (message.includes('生成器')) return 'generator';
-        if (message.includes('校验器') && src('validator')) return 'validator';
-        if (message.startsWith('标程') || message.includes('的标程')) return 'solution';
+        if (sample && linked && Number(sample[1]) <= samples && message.includes('答案与标程')) {
+            return {source: 'sample', index: Number(sample[1]), field: 'output'};
+        }
+        if (message.includes('生成器')) return {source: 'generator'};
+        if (message.includes('校验器') && src('validator')) return {source: 'validator'};
+        if (message.startsWith('标程') || message.includes('的标程')) return {source: 'solution'};
         const match = /对拍程序 (\d+)/.exec(last.report?.issues?.[0] ?? message);
-        if (match && !last.report?.issues?.[0]?.includes('未在任何正式点')) return Number(match[1]);
-        return 'data';
+        if (match && !last.report?.issues?.[0]?.includes('未在任何正式点')) {
+            return {source: 'trial', index: Number(match[1])};
+        }
+        return {source: 'data'};
     }
     function showFields(open) {
         fields.hidden = !open;
         if (open) all('[data-source][open]').forEach(mount);
     }
+    function focusCorrection({source, index, field} = {}) {
+        if (source === 'manual') {
+            mode('manual');
+            const row = manualRows()[index - 1];
+            const input = row?.querySelectorAll('textarea')[field === 'output' ? 1 : 0];
+            if (input) {
+                input.focus({preventScroll: true});
+                input.select();
+                input.closest('label').scrollIntoView({block: 'center'});
+                return;
+            }
+        }
+        if (source === 'seeds') {
+            mode('generator');
+            const input = get('seeds');
+            input.focus({preventScroll: true});
+            if (index) {
+                const text = input.value;
+                let start = 0;
+                for (let line = 1; line < index; ++line) start = text.indexOf('\n', start) + 1;
+                const end = text.indexOf('\n', start);
+                input.setSelectionRange(start, end < 0 ? text.length : end);
+                // setSelectionRange 不保证文本框自己滚到选区，长参数列表需单独定位。
+                const lineHeight = parseFloat(getComputedStyle(input).lineHeight);
+                input.scrollTop = (index - .5) * lineHeight - input.clientHeight / 2;
+                input.scrollLeft = 0;
+            }
+            input.scrollIntoView({block: 'center'});
+            return;
+        }
+        if (source === 'keep' && get('keep')) return get('keep').focus();
+        if (source === 'sample') return root.querySelector('#trial-data a[href$="#samples"]').focus();
+        if (['data', 'manual', 'keep'].includes(source)) {
+            const target = get('params').hidden ? get('manual').querySelector('textarea') ??
+                root.querySelector('[data-add=manual]') : get('seeds');
+            target.focus();
+            target.scrollIntoView({block: 'center'});
+            return;
+        }
+        const block = source === 'trial' ? all('[data-source=trial]')[index - 1] : source && src(source);
+        if (block) focusCode(block);
+        else src('solution').querySelector('summary').focus();
+    }
     get('change').onclick = () => {
-        const fix = current() && last.state === 'failed' ? correction() : null;
+        const fix = current() && last.state === 'failed' ? correction() : undefined;
         showFields(!!fix || fields.hidden);
         controls();
         if (fields.hidden) return get('report').focus();
-        if (fix === 'data') {
-            if (!get('params').hidden) return get('seeds').focus();
-            return (get('manual').querySelector('textarea') ?? root.querySelector('[data-add=manual]')).focus();
-        }
-        const block = typeof fix === 'number' ? all('[data-source=trial]')[fix - 1] : fix && src(fix);
-        if (block) focusCode(block);
-        else src('solution').querySelector('summary').focus();
+        focusCorrection(fix);
     };
 
     function controls() {
@@ -422,14 +474,19 @@
         else get('download').removeAttribute('href');
 
         if (last) {
-            const fix = active && last.state === 'failed' ? correction() : null;
+            const target = active && last.state === 'failed' ? correction() : null;
+            const fix = target?.source;
             get('report').classList.toggle('trial-stale', !active);
             get('report-title').textContent = active ? '试判结果' : '上次试判（已失效）';
             get('edit-sample').hidden = fix !== 'sample';
+            if (fix === 'sample') {
+                get('edit-sample').hash = '#sample-' + target.index + '-' + target.field;
+            }
             const change = get('change');
             change.hidden = fix === 'sample' || busy();
             change.setAttribute('aria-expanded', String(!fields.hidden));
-            change.textContent = fix ? ({data: '修改数据', generator: '修改生成器', validator: '修改校验器',
+            change.textContent = fix ? ({data: '修改数据', manual: '修改数据', keep: '调整沿用范围',
+                seeds: '修改生成参数', generator: '修改生成器', validator: '修改校验器',
                 solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '收起程序和数据';
         }
         const msg = get('message');
@@ -556,7 +613,10 @@
         body.set('version', job.version);
         body.set('fingerprint', root.dataset.fingerprint);
         body.set('action', action);
-        if (action === 'apply') body.set('confirm', 'yes');
+        if (action === 'apply') {
+            body.set('confirm', 'yes');
+            body.set('impact', root.dataset.impact);
+        }
         if (action === 'run' || action === 'save') {
             sent.content = collect();
             body.set('draft', sent.content);
@@ -589,6 +649,10 @@
         if (result?.error) {
             error(result.error);
             controls();
+            if (result.target && sent.content === collect()) {
+                showFields(true);
+                focusCorrection(result.target);
+            }
             if (busy()) poll = setTimeout(refresh, 1000);
         } else if (result && confirmed(sent, result)) {
             accept(result, sent);

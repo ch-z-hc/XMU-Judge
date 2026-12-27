@@ -567,7 +567,7 @@ final class XmuProblemArchive
                 return trim($inlineToMd($node));
             }
             if ($tag === 'pre') {
-                $code = rtrim($node->textContent ?? '', "\r\n");
+                $code = $node->textContent ?? '';
                 return "```\n" . $code . "\n```";
             }
             if ($tag === 'ul' || $tag === 'ol') {
@@ -587,7 +587,7 @@ final class XmuProblemArchive
                         $ths[] = trim($th->textContent ?? '');
                     }
                     foreach ($node->getElementsByTagName('td') as $td) {
-                        $tds[] = rtrim($td->textContent ?? '', "\r\n");
+                        $tds[] = $td->textContent ?? '';
                     }
                 }
                 if ($ths && count($ths) === count($tds)) {
@@ -620,8 +620,11 @@ final class XmuProblemArchive
                     $bucket = 'input_format';
                 } elseif (preg_match('/^(输出格式|输出)$/u', $title)) {
                     $bucket = 'output_format';
-                } elseif (preg_match('/^(样例|样例输入)$/u', $title)) {
+                } elseif ($title === '样例') {
                     $bucket = 'example';
+                } elseif (preg_match('/^样例\h*(输入|输出)\h*[#＃]?\h*\d*\h*[:：]?$/u', $title)) {
+                    $bucket = 'example';
+                    $buckets[$bucket][] = '### ' . $title;
                 } elseif (preg_match('/^(数据范围与提示|数据范围|样例说明|样例解释|提示|说明)$/u', $title)) {
                     $bucket = 'limit_and_hint';
                 } else {

@@ -4,16 +4,21 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
 {% endblock %}
 {% block content %}
+{% set params = {pid:problem.probid}|merge(contestId ? {contest:contestId} : {}) %}
 <main class="ui main container xmu-testdata-page">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     {% include 'xmu/problemset/_heading.html.twig' with {showTrial: true} %}
     <section class="xmu-data-settings">
         <h2 class="ui small dividing header">题目设置</h2>
-        <form class="ui form" method="post" action="{{ path('xmu_problemset_manage', {pid: problem.probid}) }}">
+        <form class="ui form" method="post" action="{{ path('xmu_problemset_manage', params) }}">
           <input type="hidden" name="_token" value="{{ csrf_token('problemset-manage-' ~ problem.probid) }}">
+          <input type="hidden" name="impact" value="{{ impact.token }}">
+          <input type="hidden" name="revision" value="{{ revision }}">
+          {% include 'xmu/partials/problem_impact.html.twig' with {impact:impact} only %}
 
           <div class="two fields">
             <div class="field">
@@ -27,7 +32,7 @@
           </div>
 
           <button type="submit" class="ui small primary button">保存修改</button>
-          <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', {pid:problem.probid}) }}">测试数据</a>
+          <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
         </form>
     </section>
   </div>

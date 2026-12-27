@@ -10,6 +10,7 @@
       <tr><th scope="row">正式点</th><td>{{ originalTests }}</td><td data-new-tests></td></tr>
     </tbody>
   </table>
+  {% include 'xmu/partials/problem_impact.html.twig' with {impact:impact} only %}
   {% if replacing %}
     <p>将替换全部旧数据。{% if backupUrl|default(null) %}<a download href="{{ backupUrl }}">下载原数据</a>{% endif %}</p>
   {% endif %}

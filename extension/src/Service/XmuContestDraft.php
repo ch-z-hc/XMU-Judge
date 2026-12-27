@@ -75,6 +75,34 @@ final class XmuContestDraft
         );
     }
 
+    /** 在同一个草稿事务中读取。提交时先锁定比赛，避免旧页面覆盖赛程、参赛组别或后台改过的题号。 */
+    public function version(int $cid): string
+    {
+        $db = $this->em->getConnection();
+        return hash('sha256', serialize([
+            $db->fetchAssociative('SELECT * FROM contest WHERE cid = ?', [$cid]),
+            $db->fetchFirstColumn('SELECT categoryid FROM contestteamcategory WHERE cid = ? ORDER BY categoryid', [$cid]),
+            $db->fetchFirstColumn('SELECT langid FROM contestlanguage WHERE cid = ? ORDER BY langid', [$cid]),
+            $db->fetchAllAssociative('SELECT * FROM contestproblem WHERE cid = ? ORDER BY probid', [$cid]),
+            $db->fetchFirstColumn('SELECT submitid FROM submission WHERE cid = ? ORDER BY submitid', [$cid]),
+            (bool)$db->fetchOne('SELECT 1 FROM xmu_rated_contest WHERE cid = ?', [$cid]),
+        ]));
+    }
+
+    /** 从比赛中移除题目时保留旧版导入题的题库归属。 */
+    public function detach(ContestProblem $entry): void
+    {
+        $problem = $entry->getProblem();
+        if (str_starts_with((string)$problem->getExternalid(), 'xmu-' . $entry->getCid() . '-')) {
+            $this->em->getConnection()->executeStatement(
+                'INSERT IGNORE INTO xmu_problem_author (probid, userid)
+                    SELECT ?, userid FROM xmu_contest_author WHERE cid = ?',
+                [$problem->getProbid(), $entry->getCid()]
+            );
+        }
+        $this->em->remove($entry);
+    }
+
     /** @return array{string, string} 追加时顺延原题号（如 Q1、Q2），换序时从 A 重新编号。 */
     public static function defaults(int $index, string $previous): array
     {

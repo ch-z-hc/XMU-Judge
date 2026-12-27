@@ -13,23 +13,21 @@ def check_contest_add(page, root, draft):
     online = f'{root}/team/p/new?contest={draft}'
     links = page.locator('[data-contest-add]')
     add = links.get_by_role('link', name='新建题目')
-    upload = links.get_by_role('link', name='导入题包')
+    upload = links.get_by_role('link', name='导入题面和数据')
     # 日历已修改。取消离开时应保留全部设置。
-    dialogs = []
-
-    def dismiss(dialog):
-        dialogs.append(dialog.message)
-        dialog.dismiss()
-
-    page.once('dialog', dismiss)
+    start = page.locator('#contest-date').input_value()
     add.press('Enter')
-    assert dialogs and '尚未保存' in dialogs[0] and page.url == contest + '/edit'
+    expect(page.locator('#continue-draft')).to_be_visible()
+    page.keyboard.press('Escape')
+    assert page.url == contest + '/edit' and page.locator('#contest-date').input_value() == start
+    page.once('dialog', lambda dialog: dialog.accept())
     assert page.goto(contest + '/edit').ok
     assert page.locator('input[name=saved_problems]').evaluate(
         "el => el.value === new FormData(el.form).getAll('problems[]').join(',')")
     check = page.locator('.xmu-contest-check')
-    if check.locator('table').count():
-        assert 'Judgehost' in check.inner_text() and '本场评测机验题' in check.locator('thead').text_content()
+    assert check.get_by_role('table', include_hidden=True).count() == 1
+    assert '本场评测机验题' in check.locator('.xmu-slot-heading').text_content()
+    assert not check.locator('table').count()
 
     for width in [320, 390, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 820})
@@ -59,9 +57,12 @@ def check_editor_focus(page):
     for width, height in [(320, 518), (667, 320)]:
         page.set_viewport_size({'width': width, 'height': height})
         page.locator('#preview_tab').focus()
-        for key, name in [('Shift+Tab', 'limit_and_hint'), ('Shift+Tab', 'example'), ('Tab', 'limit_and_hint')]:
+        for index, key in enumerate(['Shift+Tab', 'Shift+Tab', 'Tab']):
             page.keyboard.press(key)
-            row = page.locator(f'.xmu-markdown-field:focus-within:has(> textarea[name="{name}"])')
+            if index == 1:
+                expect(page.locator('#public-samples:focus-within')).to_be_visible()
+                continue
+            row = page.locator('.xmu-markdown-field:focus-within:has(> textarea[name=limit_and_hint])')
             page.evaluate('() => new Promise(requestAnimationFrame)')
             expect(row).to_be_in_viewport(ratio=0.99)
             assert row.evaluate("""el => {
@@ -82,8 +83,8 @@ def check_problem_editor(page, root):
     page.wait_for_url(root + '/team/p/new')
     editors = page.locator('#problem_edit_form .monaco-editor')
     expect(editors).to_have_count(4)
-    notes = page.locator('#sample-notes summary')
-    assert not notes.evaluate('el => el.parentElement.open')
+    assert not page.locator('#sample-notes, [name=example], [name=link_samples]').count()
+    expect(page.locator('#public-samples textarea')).to_have_count(2)
     submit = page.locator('#submit_button')
     assert submit.inner_text().strip() == '保存并试判'
     assert submit.evaluate("el => new FormData(el.form, el).get('next')") == 'trial'
@@ -103,20 +104,27 @@ def check_problem_editor(page, root):
                 (innerWidth < 768 || rect('input_format').top === rect('output_format').top);
         }""")
 
-    # Monaco 默认可用 Tab 离开。样例说明展开后再加载第五个编辑器。
-    notes.press('Enter')
-    expect(editors).to_have_count(5)
+    # 公开样例与数据范围之间可以直接用键盘切换。
     check_editor_focus(page)
     page.set_viewport_size({'width': 1366, 'height': 768})
     page.locator('label[for=description-text]').click()
     page.keyboard.insert_text('长题面\n' * 100)
-    page.wait_for_function("""() => {
-        const height = document.getElementById('description').clientHeight;
-        return height > 200 && height < innerHeight / 2;
-    }""")
+
+    def check_height(expanded):
+        # Monaco 在下一帧调整高度。直接等待布局完成，避免重复求值字符串触发页面的 CSP。
+        assert page.locator('#description').evaluate("""async (el, expanded) => {
+            const end = performance.now() + 4000;
+            do {
+                await new Promise(requestAnimationFrame);
+                if (expanded ? el.clientHeight > 200 && el.clientHeight < innerHeight / 2 : el.clientHeight < 100) return true;
+            } while (performance.now() < end);
+            return false;
+        }""", expanded)
+
+    check_height(True)
     page.keyboard.press('Control+a')
     page.keyboard.insert_text('求矩形面积 $a b$')
-    page.wait_for_function("document.getElementById('description').clientHeight < 100")
+    check_height(False)
     page.keyboard.press('Tab')
     assert page.locator('#input_format:focus-within').is_visible()
 
@@ -164,7 +172,6 @@ def check_problem_editor(page, root):
     page.route('**/vs/loader.js*', lambda route: route.abort())
     page.once('dialog', lambda dialog: dialog.accept())
     page.reload()
-    notes.press('Enter')
     check_editor_focus(page)
     page.evaluate("""() => {
         window.previews = [];
@@ -227,7 +234,9 @@ def check_picker_batches(page):
         const form = document.createElement('form');
         form.className = original.className;
         form.onsubmit = event => event.preventDefault();
-        form.append(source.parentElement.cloneNode(true));
+        form.append(original.elements.namedItem('saved_problems').cloneNode(true), source.parentElement.cloneNode(true));
+        form.querySelector('ol').replaceChildren();
+        form.querySelector('.xmu-problem-picker').classList.add('sorting', 'has-items');
         const select = form.querySelector('select');
         form.querySelector('label').htmlFor = select.id;
         select.replaceChildren(...Array.from({length: 123}, (_, i) =>
@@ -272,7 +281,7 @@ def check_picker_batches(page):
             query.press('ArrowDown')
         assert query.get_attribute('aria-activedescendant') == 'xmu-pick-' + str(first + 1)
         query.fill('无此题目')
-        expect(page.locator('.xmu-problem-picker [role=status]')).to_be_visible()
+        expect(page.locator('.xmu-pick-search [role=status]')).to_be_visible()
         query.fill('end 末题')
         assert options.count() == 1 and '私有' in options.inner_text()
         query.press('Enter')
@@ -289,7 +298,7 @@ def check_picker_batches(page):
         rows = page.locator('.xmu-problem-picker ol li')
         assert rows.evaluate_all('rows => rows.map(row => row.dataset.label)') == ['A', 'Q1', 'Q2']
         rows.first.locator('[data-dir="1"]').press('Enter')
-        assert not page.locator('.xmu-problem-picker li[data-label]').count()
+        assert rows.evaluate_all('rows => rows.map(row => row.dataset.label)') == ['A', 'B', 'C']
         rows.nth(1).locator('[data-dir="-1"]').press('Enter')
         assert rows.evaluate_all('rows => rows.map(row => row.dataset.label)') == ['A', 'Q1', 'Q2']
     finally:
@@ -298,7 +307,7 @@ def check_picker_batches(page):
 
 def check_problem_order(page):
     picker = page.locator('.xmu-problem-picker')
-    if not picker.count():
+    if not picker.locator('#search_problems').count():
         return
     check_picker_batches(page)
     rows = picker.locator('ol li')
@@ -313,6 +322,7 @@ def check_problem_order(page):
     original = values()
     if len(original) < 2:
         return
+    page.locator('#toggle-order').click()
     for width in [320, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 820})
         assert picker.evaluate('el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth')
@@ -361,11 +371,17 @@ def check(page, root, username, password, draft, problem=None):
     contest = f'{root}/team/manage/contests/{draft}'
     page.goto(contest + '/edit')
     check_problem_order(page)
-    remove = page.get_by_role('button', name='删除草稿')
-    assert remove.evaluate('el => el.form.action') == contest + '/delete'
+    page.locator('#delete-draft').click()
+    remove = page.locator('#remove-draft')
+    expect(remove).to_be_visible()
+    assert remove.evaluate('el => el.action') == contest + '/delete'
+    assert '保留题库题目' in page.locator('#discard-draft').inner_text()
+    assert remove.locator('input[name=_token]').input_value() and remove.locator('[name=draft_version]').input_value()
+    page.keyboard.press('Escape')
     assert page.locator('#submit_button').evaluate('el => el.form.action') == contest + '/edit'
-    assert page.locator('button[name=is_public]').evaluate('el => el.form.action') == contest + '/edit'
-    assert remove.evaluate("el => el.form.querySelector('input[name=_token]').value.length > 0")
+    if page.locator('#review-publish').count():
+        assert page.locator('button[name=is_public]').evaluate('el => el.form.action') == contest + '/enable'
+    page.locator('#toggle-schedule').click()
     calendar = page.locator('button[aria-controls="contest-calendar"]')
     calendar.click()
     start = page.locator('#contest-date')

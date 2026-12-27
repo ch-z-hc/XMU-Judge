@@ -18,12 +18,16 @@ final class XmuProblemTrial
     public function run(array $draft, array $existing, float $seconds, int $memoryMiB, callable $compile,
                         callable $progress, int $outputBytes = self::FILE_LIMIT): array
     {
-        $build = static function (array $spec, string $label) use ($compile, $progress): callable {
+        $build = static function (array $spec, string $label, array $target) use ($compile, $progress): callable {
             if (trim($spec['code'] ?? '') === '' || !in_array($spec['lang'] ?? '', ['cpp', 'cpp23', 'py3'], true)) {
-                throw new DomainException("请为「{$label}」填写代码并选择支持的语言。");
+                throw new XmuTrialException("请为「{$label}」填写代码并选择支持的语言。", $target);
             }
             $progress("正在编译{$label}");
-            return $compile($spec, $label);
+            try {
+                return $compile($spec, $label);
+            } catch (DomainException $e) {
+                throw new XmuTrialException($e->getMessage(), $target);
+            }
         };
         $execute = static function (callable $program, string $step, string $input, array $args = [])
             use ($progress, $seconds, $memoryMiB): array {
@@ -33,39 +37,41 @@ final class XmuProblemTrial
 
         // 每个阶段只保留一个运行器，避免同时占用多个隔离槽。
         $plans = self::plans($draft, $existing);
-        $rows = $cases = $seen = [];
+        $rows = $cases = $seen = $targets = [];
         $sampleNo = $secretNo = $total = 0;
         foreach ($plans as $plan) {
+            $target = $plan['target'];
+            $targets[] = $target;
             $sample = $plan['sample'];
             $label = $sample ? '样例 ' . ++$sampleNo : '正式点 ' . ++$secretNo;
             $where = $label;
             if (isset($plan['seed'])) {
-                $generator ??= $build($draft['generator'], '生成器');
+                $generator ??= $build($draft['generator'], '生成器', ['source' => 'generator']);
                 $line = $plan['seed'];
                 $args = $plan['args'];
                 $where .= $args ? '（参数 ' . self::brief($line) . '）' : '（无参数）';
                 $result = $execute($generator, "正在生成{$label}", $line . "\n", $args);
-                self::requireSuccess($result, "{$where}的生成器");
+                self::requireSuccess($result, "{$where}的生成器", ['source' => 'generator']);
                 $input = $result['output'];
             } else {
                 $input = $plan['input'];
             }
-            self::checkFile($input, "{$label} 的输入");
+            self::checkFile($input, "{$label} 的输入", $target);
             if (preg_match('/^\s*$/uD', $input)) {
-                throw new DomainException("{$where}，输入不能为空。");
+                throw new XmuTrialException("{$where}，输入不能为空。", $target);
             }
             $key = self::inputKey($input);
             if (isset($seen[$key])) {
-                throw new DomainException("{$where}，输入与{$seen[$key]} 重复。");
+                throw new XmuTrialException("{$where}，输入与{$seen[$key]} 重复。", $target);
             }
             $seen[$key] = $label;
             $output = $plan['output'] ?? null;
             if ($output !== null) {
-                self::checkFile($output, "{$label} 的答案");
+                self::checkFile($output, "{$label} 的答案", ['field' => 'output'] + $target);
             }
             $total += strlen($input) + strlen($output ?? '');
             if ($total > self::TOTAL_LIMIT) {
-                throw new DomainException("加入{$label} 后，测试数据总计超过 32 MiB。");
+                throw new XmuTrialException("加入{$label} 后，测试数据总计超过 32 MiB。", $target);
             }
             $cases[] = compact('input', 'output', 'sample');
             $rows[] = ['label' => $label, 'sample' => $sample, 'results' => []];
@@ -73,53 +79,66 @@ final class XmuProblemTrial
         unset($generator, $result, $plans);
 
         if (trim($draft['validator']['code'] ?? '') !== '') {
-            $validator = $build($draft['validator'], '校验器');
+            $validator = $build($draft['validator'], '校验器', ['source' => 'validator']);
             foreach ($cases as $i => $case) {
                 $label = $rows[$i]['label'];
                 $result = $execute($validator, "正在校验{$label}", $case['input']);
-                self::requireSuccess($result, "{$label} 的校验器");
+                if ($result['status'] === 're' && ($result['exitCode'] ?? 0) > 0) {
+                    $target = $targets[$i];
+                    $origin = match ($target['source']) {
+                        'seeds' => "（生成参数第 {$target['index']} 行）",
+                        'manual' => "（手填数据 {$target['index']}）",
+                        default => '',
+                    };
+                    $detail = self::brief($result['detail'] ?? '');
+                    throw new XmuTrialException("{$label}{$origin} 的输入未通过校验器检查。"
+                        . ($detail === '' ? '' : "\n{$detail}"), $target);
+                }
+                self::requireSuccess($result, "{$label} 的校验器", ['source' => 'validator']);
             }
             unset($validator, $result);
         }
 
         $programs = ['标程'];
-        $solution = $build($draft['solution'] ?? [], '标程');
+        $solution = $build($draft['solution'] ?? [], '标程', ['source' => 'solution']);
         foreach ($cases as $i => $case) {
             $label = $rows[$i]['label'];
             $result = $execute($solution, "正在用标程核对{$label}", $case['input']);
-            self::requireSuccess($result, "{$label} 的标程");
+            self::requireSuccess($result, "{$label} 的标程", ['source' => 'solution']);
             $answer = $result['output'];
-            self::checkFile($answer, "{$label} 的标程输出");
+            self::checkFile($answer, "{$label} 的标程输出", ['source' => 'solution']);
             if (strlen($answer) > $outputBytes) {
-                throw new DomainException("{$label} 的标程超出题目输出限制。");
+                throw new XmuTrialException("{$label} 的标程超出题目输出限制。", ['source' => 'solution']);
             }
             if ($case['output'] === null) {
                 $total += strlen($answer);
                 if ($total > self::TOTAL_LIMIT) {
-                    throw new DomainException("生成{$label} 的答案后，测试数据总计超过 32 MiB。");
+                    throw new XmuTrialException("生成{$label} 的答案后，测试数据总计超过 32 MiB。", $targets[$i]);
                 }
                 $cases[$i]['output'] = $answer;
             } elseif (!self::same($answer, $case['output'])) {
-                throw new DomainException("{$label} 的答案与标程输出不一致。\n" . self::difference($case['output'], $answer)
-                    . "\n预期 " . self::excerpt($case['output'])
-                    . "\n实际 " . self::excerpt($answer));
+                throw new XmuTrialException("{$label} 的答案与标程输出不一致。\n"
+                    . self::difference($case['output'], $answer), ['field' => 'output'] + $targets[$i]);
             }
             $rows[$i]['results'][] = self::cell($result, 'AC');
         }
         unset($solution, $result, $answer);
 
         $issues = [];
+        $correction = null;
         $expectations = ['AC'];
         foreach ($draft['trials'] ?? [] as $trial) {
             $expected = strtoupper($trial['expected'] ?? '');
             $name = '对拍程序 ' . count($programs);
+            $target = ['source' => 'trial', 'index' => count($programs)];
             if (!in_array($expected, ['AC', 'WA', 'TLE'], true)) {
-                throw new DomainException("请为{$name} 选择预期结果。");
+                throw new XmuTrialException("请为{$name} 选择预期结果。", $target);
             }
             $programs[] = "{$name}（预期 {$expected}）";
             $expectations[] = $expected;
-            $program = $build($trial, $name);
+            $program = $build($trial, $name, $target);
             $firstFailure = null;
+            $allOfficialPassed = true;
             $hit = false;
             foreach ($cases as $i => $case) {
                 $label = $rows[$i]['label'];
@@ -128,6 +147,9 @@ final class XmuProblemTrial
                 $rows[$i]['results'][] = self::cell($result, $verdict, $case['output']);
                 if ($verdict !== 'AC') {
                     $firstFailure ??= "{$label} 得到 {$verdict}";
+                    if (!$case['sample']) {
+                        $allOfficialPassed = false;
+                    }
                 }
                 if (!$case['sample'] && $verdict === $expected) {
                     $hit = true;
@@ -136,11 +158,16 @@ final class XmuProblemTrial
             unset($program, $result);
             if ($expected === 'AC' && $firstFailure !== null) {
                 $issues[] = "{$name} 预期全部通过，{$firstFailure}。";
+                $correction ??= $target;
             } elseif ($expected !== 'AC' && !$hit) {
                 $issues[] = "{$name} 未在任何正式点得到预期的 {$expected}。";
+                $correction ??= $allOfficialPassed ? ['source' => 'data'] : $target;
             }
         }
         $report = ['passed' => !$issues, 'issues' => $issues, 'programs' => $programs, 'expected' => $expectations, 'rows' => $rows];
+        if ($correction) {
+            $report['target'] = $correction;
+        }
         return compact('cases', 'report');
     }
 
@@ -154,13 +181,13 @@ final class XmuProblemTrial
                 continue;
             }
             $label = $plan['sample'] ? '样例 ' . ++$sample : '正式点 ' . ++$test;
-            self::checkFile($plan['input'], "{$label} 的输入");
+            self::checkFile($plan['input'], "{$label} 的输入", $plan['target']);
             if (preg_match('/^\s*$/uD', $plan['input'])) {
-                throw new DomainException("{$label} 的输入不能为空。");
+                throw new XmuTrialException("{$label} 的输入不能为空。", $plan['target']);
             }
             $key = self::inputKey($plan['input']);
             if (isset($seen[$key])) {
-                throw new DomainException("{$label} 的输入与{$seen[$key]} 重复。请检查手填数据或调整沿用范围。");
+                throw new XmuTrialException("{$label} 的输入与{$seen[$key]} 重复。请检查手填数据或调整沿用范围。", $plan['target']);
             }
             $seen[$key] = $label;
         }
@@ -168,62 +195,76 @@ final class XmuProblemTrial
 
     private static function plans(array $draft, array $existing): array
     {
-        // 已有输入和答案原样核对，只有手填数据需要处理浏览器的换行。
-        $plans = $existing;
-        foreach ($draft['manual'] ?? [] as $case) {
+        // 样例优先排序前记录来源，手填序号与样例或正式点的最终编号可能不同。
+        $plans = [];
+        $sample = 0;
+        foreach ($existing as $case) {
+            $case['target'] = $case['sample'] ? ['source' => 'sample', 'index' => ++$sample, 'field' => 'input']
+                : ['source' => 'keep'];
+            $plans[] = $case;
+        }
+        foreach ($draft['manual'] ?? [] as $i => $case) {
             $input = str_replace(["\r\n", "\r"], "\n", $case['input']);
             $plans[] = [
                 'input' => str_ends_with($input, "\n") ? $input : $input . "\n",
                 'output' => ($case['output'] ?? '') === '' ? null : $case['output'],
                 'sample' => $case['sample'],
+                'target' => ['source' => 'manual', 'index' => $i + 1, 'field' => 'input'],
             ];
         }
         $seeds = $draft['seeds'] ?? '';
-        self::checkFile($seeds, '生成器参数');
+        self::checkFile($seeds, '生成器参数', ['source' => 'seeds']);
+        $seeds = str_replace(["\r\n", "\r"], "\n", $seeds);
         $generate = trim($draft['generator']['code'] ?? '') !== '';
         $group = 0;
-        // 逐行检查，整批参数合法后再编译。拆分时保留原行作为标准输入。
-        for ($line = strtok($seeds, "\r\n"); $line !== false; $line = strtok("\r\n")) {
+        // 按物理行定位，空行不生成数据。避免将数 MiB 的换行一次展开为数组。
+        for ($offset = 0, $number = 1; $offset < strlen($seeds); ++$number) {
+            $blank = strspn($seeds, "\n", $offset);
+            $offset += $blank;
+            $number += $blank;
+            $line = substr($seeds, $offset, strcspn($seeds, "\n", $offset));
+            $offset += strlen($line) + 1;
             if (!preg_match('/\S/u', $line)) {
                 continue;
             }
             if (!$generate) {
-                throw new DomainException('请填写生成器代码或清空生成器参数。');
+                throw new XmuTrialException('请填写生成器代码或清空生成器参数。', ['source' => 'generator']);
             }
+            $target = ['source' => 'seeds', 'index' => $number];
             if (++$group > 100) {
-                throw new DomainException('生成器参数不能超过 100 组。');
+                throw new XmuTrialException('生成器参数不能超过 100 组。', $target);
             }
             $args = preg_split('/\s+/u', $line, 101, PREG_SPLIT_NO_EMPTY);
             if (count($args) > 100) {
-                throw new DomainException("生成器第 {$group} 组参数超过 100 项。");
+                throw new XmuTrialException("生成器第 {$group} 组参数超过 100 项。", $target);
             }
             foreach ($args as $arg) {
                 if (mb_strlen($arg, 'UTF-8') > 1024) {
-                    throw new DomainException("生成器第 {$group} 组中有参数超过 1024 个字符。");
+                    throw new XmuTrialException("生成器第 {$group} 组中有参数超过 1024 个字符。", $target);
                 }
             }
-            $plans[] = ['seed' => $line, 'args' => $args, 'sample' => false];
+            $plans[] = ['seed' => $line, 'args' => $args, 'sample' => false, 'target' => $target];
         }
         if ($generate && !$group) {
-            $plans[] = ['seed' => '', 'args' => [], 'sample' => false];
+            $plans[] = ['seed' => '', 'args' => [], 'sample' => false, 'target' => ['source' => 'generator']];
         }
         if (count($plans) > 100) {
-            throw new DomainException('样例与正式测试点合计不能超过 100 组。');
+            throw new XmuTrialException('样例与正式测试点合计不能超过 100 组。', $plans[100]['target']);
         }
         if (!in_array(false, array_column($plans, 'sample'), true)) {
-            throw new DomainException('请至少提供一个正式测试点。');
+            throw new XmuTrialException('请至少提供一个正式测试点。', ['source' => 'data']);
         }
         usort($plans, static fn(array $a, array $b) => $b['sample'] <=> $a['sample']);
         return $plans;
     }
 
-    private static function checkFile(string $text, string $label): void
+    private static function checkFile(string $text, string $label, array $target): void
     {
         if (strlen($text) > self::FILE_LIMIT) {
-            throw new DomainException("{$label}超过单文件上限 8 MiB。");
+            throw new XmuTrialException("{$label}超过单文件上限 8 MiB。", $target);
         }
         if (!mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0")) {
-            throw new DomainException("{$label}必须是无空字符的 UTF-8 文本。");
+            throw new XmuTrialException("{$label}必须是无空字符的 UTF-8 文本。", $target);
         }
     }
 
@@ -303,7 +344,7 @@ final class XmuProblemTrial
         return $text === '' ? '（空）' : (strlen($text) <= 640 ? $text : mb_strcut($text, 0, 640, 'UTF-8') . '…');
     }
 
-    private static function requireSuccess(array $result, string $where): void
+    private static function requireSuccess(array $result, string $where, array $target): void
     {
         if ($result['status'] !== 'ok') {
             $reason = match ($result['status']) {
@@ -312,7 +353,7 @@ final class XmuProblemTrial
                 default => '运行失败',
             };
             $detail = self::brief($result['detail'] ?? '');
-            throw new DomainException($where . $reason . ($detail === '' ? '。' : "，{$detail}"));
+            throw new XmuTrialException($where . $reason . ($detail === '' ? '。' : "，{$detail}"), $target);
         }
     }
 

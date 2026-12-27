@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuStatementLint};
+use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuStatementLint, XmuTrialException};
 use Doctrine\DBAL\Connection;
 use DomainException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -147,7 +147,9 @@ final class XmuBuildCommand extends Command
         } catch (\Throwable $e) {
             $state = 'failed';
             $message = $e instanceof DomainException ? $e->getMessage() : '试判中断，请稍后重试。';
-            if (!$e instanceof DomainException) {
+            if ($e instanceof XmuTrialException) {
+                $report['target'] = $e->target;
+            } elseif (!$e instanceof DomainException) {
                 $output->writeln(sprintf('试判中断，%s（%s 第 %d 行）', $e::class, basename($e->getFile()), $e->getLine()));
             }
         }

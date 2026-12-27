@@ -7,8 +7,7 @@
     const showEdit = form.querySelector('#edit_tab');
     const heading = document.getElementById('statement-heading');
     const editTitle = heading.textContent;
-    const notes = form.querySelector('#sample-notes');
-    const linkSamples = form.querySelector('[name=link_samples]');
+    const samples = form.querySelector('#samples');
     const pairs = form.querySelector('#sample-pairs');
     const addSample = form.querySelector('[data-sample-add]');
     const fields = [...form.querySelectorAll('.xmu-markdown-field')].map(row => ({
@@ -18,7 +17,9 @@
     }));
 
     const inputs = () => [...panel.querySelectorAll('input[name]:not([type=hidden]), textarea[name]')];
-    const initial = inputs().map(el => el.type === 'checkbox' ? el.defaultChecked : el.defaultValue);
+    const initial = inputs().map(el => el.defaultValue);
+    // 成功保存会跳转。提交失败后回显的是未保存稿，不能拿它当作已保存基线。
+    const unsaved = form.hasAttribute('data-unsaved');
     let submitting = false;
     function sync() {
         for (const {input, editor} of fields) {
@@ -29,11 +30,12 @@
         if (submitting) return;
         sync();
         const current = inputs();
-        if (initial.length === current.length && current.every((el, i) => (el.type === 'checkbox' ? el.checked : el.value) === initial[i])) return;
+        if (!unsaved && initial.length === current.length && current.every((el, i) => el.value === initial[i])) return;
         event.preventDefault();
         event.returnValue = '';
     }
     const changed = () => window.addEventListener('beforeunload', protect);
+    if (unsaved) changed();
     panel.addEventListener('input', changed);
     form.addEventListener('submit', event => {
         sync();
@@ -74,10 +76,9 @@
     let tabModeSet = false;
     function layout() {
         if (panel.hidden) return;
-        if (!autoSize) panel.querySelectorAll('textarea[name]').forEach(fitText);
+        if (!autoSize) panel.querySelectorAll('textarea[name], .statement-pair textarea[readonly]').forEach(fitText);
         for (const field of fields) {
             const {input, label, mount} = field;
-            if (!notes.open && notes.contains(input)) continue;
             if (field.editor) {
                 if (mount.clientWidth) field.editor.layout();
                 continue;
@@ -107,7 +108,6 @@
         }
         fitEditors();
     }
-    notes.addEventListener('toggle', layout);
     // 加载完成时仍在原生框内输入，等用户离开该框再切换，以免打断中文输入。
     panel.addEventListener('focusout', event => {
         if (event.target.matches('.markdown-edit')) requestAnimationFrame(layout);
@@ -117,7 +117,7 @@
 
     // 浏览器只保证输入光标可见。切换字段时还要避开固定导航与底部操作栏。
     panel.addEventListener('focusin', event => {
-        const field = event.target.closest('.xmu-markdown-field, label, summary, button');
+        const field = event.target.closest('.xmu-markdown-field, label, button');
         if (field) requestAnimationFrame(() => {
             if (field.contains(document.activeElement)) field.scrollIntoView({block: 'nearest', behavior: 'instant'});
         });
@@ -138,15 +138,7 @@
             });
         });
     }
-    if (linkSamples) {
-        const samples = form.querySelector('#public-samples');
-        linkSamples.closest('label').hidden = false;
-        linkSamples.addEventListener('change', () => {
-            samples.disabled = samples.hidden = !linkSamples.checked;
-            if (linkSamples.checked) layout();
-        });
-    }
-    if (pairs) {
+    if (addSample) {
         const blankPair = () => form.querySelector('#sample-template').content.firstElementChild.cloneNode(true);
         numberPairs();
         addSample.hidden = false;
@@ -245,14 +237,21 @@
         if (panel.hidden) returnToEdit();
     }, true);
 
-    function visitSamples() {
-        if (location.hash !== '#samples') return;
-        if (panel.hidden) returnToEdit();
-        if (!pairs) notes.open = true;
-        const target = linkSamples && !linkSamples.checked ? linkSamples :
-            (pairs?.querySelector('textarea') || notes.querySelector('summary'));
+    function focusSample(target) {
         target.focus({preventScroll: true});
-        form.querySelector('#samples').scrollIntoView({block: 'start', behavior: 'instant'});
+        target.select();
+        target.closest('label').scrollIntoView({block: 'center', behavior: 'instant'});
+    }
+    function visitSamples() {
+        const match = /^#sample-(\d+)-(input|output)$/.exec(location.hash);
+        if (!match && location.hash !== '#samples') return;
+        if (panel.hidden) returnToEdit();
+        if (match && pairs) {
+            const pair = pairs.children[Number(match[1]) - 1];
+            if (pair) return focusSample(pair.querySelectorAll('textarea')[match[2] === 'output' ? 1 : 0]);
+        }
+        (pairs?.querySelector('textarea') ?? samples).focus({preventScroll: true});
+        samples.scrollIntoView({block: 'start', behavior: 'instant'});
     }
     window.addEventListener('hashchange', visitSamples);
     window.addEventListener('pagehide', () => {
@@ -263,7 +262,18 @@
         submitting = false;
         if (event.persisted && panel.hidden) render();
         else layout();
-        if (!event.persisted) visitSamples();
+        if (event.persisted) return;
+        if (unsaved && addSample) {
+            for (const pair of pairs.children) {
+                const [input, output] = pair.querySelectorAll('textarea');
+                if (!!input.value.trim() === !!output.value.trim()) continue;
+                const missing = input.value.trim() ? output : input;
+                missing.setAttribute('aria-invalid', 'true');
+                pair.addEventListener('input', () => missing.removeAttribute('aria-invalid'), {once: true});
+                return focusSample(missing);
+            }
+        }
+        visitSamples();
     });
     layout();
 })();

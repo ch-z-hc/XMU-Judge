@@ -1,7 +1,42 @@
 {% form_theme upload 'xmu/partials/jury_form_theme.html.twig' %}
+{% set target = upload.vars.verification %}
 {{ form_start(upload) }}
   {{ form_errors(upload) }}
-  {{ form_row(upload.contest, {label:'关联比赛', placeholder: editing ? '不另选比赛' : '仅导入题库'}) }}
-  {{ form_row(upload.archive, {label:'题包文件'}) }}
-  {{ form_row(upload.upload, {label: editing ? '导入并更新' : '导入题包'}) }}
+  {% if target %}
+    <input type="hidden" name="impact" value="{{ target.impact.token }}">
+    {{ form_errors(upload.contest) }}
+    <div hidden>{{ form_widget(upload.contest) }}</div>
+  {% else %}
+    {{ form_row(upload.contest, {label:'关联比赛', placeholder: editing ? '仅更新题库' : '仅导入题库'}) }}
+    {% if not editing %}
+      <p id="xmu-next-label" class="form-text" aria-live="polite"></p>
+      <script>
+        (() => {
+            const contest = document.getElementById('{{ upload.contest.vars.id|e('js') }}');
+            const hint = document.getElementById('xmu-next-label');
+            if (!contest?.options) return;
+            function showLabel() {
+                const label = contest.selectedOptions[0]?.dataset.nextLabel;
+                hint.textContent = !contest.value ? '' : label ?
+                    '未指定 short-name 时，预计分配题号 ' + label + '。' : '请在题包中指定 short-name。';
+            }
+            contest.addEventListener('change', showLabel);
+            showLabel();
+        })();
+      </script>
+    {% endif %}
+    {% if not app.user.team %}
+      <p class="form-text text-warning-emphasis">当前账号未关联队伍，只会导入题目和数据。验题前请先<a href="{{ path('jury_user_edit', {userId:app.user.userid}) }}">关联验题队伍</a>。</p>
+    {% endif %}
+  {% endif %}
+  {% if editing %}
+    <p class="form-text">完整题包会替换本题的题面和测试数据。{% if not target and problem.contestProblems|length > 1 %}<strong>本题关联 {{ problem.contestProblems|length }} 场比赛。</strong>{% endif %}</p>
+    {% if target and target.impact.count > 1 %}
+      {% include 'xmu/partials/problem_impact.html.twig' with {impact:target.impact} only %}
+    {% endif %}
+    <p class="form-text">使用题库试判包时，请保留文件名 <code>problem-{{ problem.probid }}.zip</code> 和原题名。</p>
+  {% endif %}
+  <p class="form-text">验题请将已获授权的标程放在 <code>submissions/accepted/</code>，错解放在 <code>submissions/wrong_answer/</code>。题库试判包不含程序。</p>
+  {{ form_row(upload.archive, {label:'题包文件（ZIP）'}) }}
+  {{ form_row(upload.upload, {label: target ? '更新本题并验题' : (editing ? '导入并更新' : '导入题包')}) }}
 {{ form_end(upload) }}

@@ -61,7 +61,7 @@
 }
 #problem-editor .editor .monaco-editor .monaco-scrollable-element .scrollbar.vertical { top: 0 !important; }
 
-#problem_edit_form #problem-editor :is(.xmu-markdown-field, label, summary, #samples, button) {
+#problem_edit_form #problem-editor :is(.xmu-markdown-field, label, #samples, button) {
     scroll-margin-block: var(--xmu-focus-offset, 58px) var(--statement-bottom);
 }
 #problem-editor .statement-samples-heading, #problem_edit_form .xmu-author-actions,
@@ -72,9 +72,6 @@
     gap: 10px;
 }
 #public-samples { border: 0; padding: 0; margin: 0; min-width: 0; }
-#samples .statement-link-samples { display: flex; align-items: center; gap: .55rem; cursor: pointer; }
-#samples .statement-link-samples input { accent-color: var(--statement-link); }
-#samples .statement-link-samples ~ #public-samples { margin-top: .65rem; }
 #problem-editor .statement-samples-heading { justify-content: space-between; margin-bottom: 6px; }
 #problem-editor .statement-samples-heading h2 { margin: 0; }
 #problem_edit_form :is(.statement-link, [data-sample-remove]) {
@@ -90,7 +87,7 @@
 }
 #problem_edit_form .statement-link:hover { text-decoration: underline; }
 #problem_edit_form .statement-link:disabled { color: #576d83; cursor: default; text-decoration: none; }
-#problem_edit_form :is(.statement-link, [data-sample-remove], summary):focus-visible {
+#problem_edit_form :is(.statement-link, [data-sample-remove], #samples):focus-visible {
     outline: 2px solid #2185d0;
     outline-offset: 2px;
     border-radius: 3px;
@@ -101,6 +98,8 @@
 #problem-editor .statement-pair label { font-size: .93rem; font-weight: 500; color: #576d83; }
 #problem-editor .statement-pair label:last-of-type > span { padding-right: 2rem; }
 #problem-editor .statement-pair textarea { min-height: 42px; white-space: pre; }
+#problem-editor .statement-pair textarea[readonly] { background: #f6f9fc; }
+#problem-editor .statement-pair textarea[aria-invalid=true] { border-color: #b53629; }
 #problem-editor .statement-pair [data-sample-remove] {
     position: absolute;
     top: -5px;
@@ -112,16 +111,6 @@
 #problem-editor .statement-pair [data-sample-remove] i { margin: 0; }
 #problem-editor .statement-pair [data-sample-remove]:hover { color: #a43021; background: #fff3f1; }
 #problem-editor .statement-notice { margin: .5rem 0; color: #805012; overflow-wrap: anywhere; }
-#sample-notes { margin-top: .4rem; }
-#sample-notes:first-child { margin-top: 0; }
-#sample-notes summary {
-    width: fit-content;
-    color: var(--statement-link);
-    font-size: .93rem;
-    padding-block: .15rem;
-    cursor: pointer;
-}
-#sample-notes[open] .xmu-markdown-field { margin-top: .45rem; }
 
 #problem_edit_form #preview { min-width: 0; scroll-margin-top: var(--xmu-focus-offset, 58px); }
 #problem_edit_form #preview:focus { outline: none; }

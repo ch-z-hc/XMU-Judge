@@ -58,16 +58,21 @@ final class XmuContestCheck
             $issues = [];
             $notes = [];
             $lintFailed = false;
+            $repair = null;
             if (!$item['allow_submit'] || !$item['allow_judge'] || !$contest->getAllowSubmit()) {
+                $repair = 'config';
                 $issues[] = '未开放提交或评测';
             }
             if (!$item['problemstatement_type'] || !$item['statement_size']) {
+                $repair ??= 'statement';
                 $issues[] = '缺少题面';
             } elseif ($this->lint->lint((string)$item['problemstatement_type'], (string)$item['statement_content'])) {
+                $repair ??= 'lint';
                 $lintFailed = true;
                 $issues[] = '题面规范未通过';
             }
             if (!$langs) {
+                $repair = 'config';
                 $issues[] = '没有可用的评测语言';
             }
             if ($item['reused']) {
@@ -98,13 +103,18 @@ final class XmuContestCheck
             }
             $tests = count($data) - $samples;
             if (!$tests) {
-                $issues[] = '缺少非样例测试数据';
+                $issues[] = '缺少正式数据';
             } elseif (!$issues && !array_diff_key($secret, $examples)) {
                 $issues[] = '正式输入全部重复样例';
             } elseif (count($secret) < $tests) {
                 $notes[] = '正式输入有重复';
             }
+            if ($issues) {
+                $repair ??= 'data';
+            }
             $ac = $wa = $tle = 0;
+            $pending = false;
+            $rejudgeIds = [];
             foreach ($trials[$pid] ?? [] as $run) {
                 $expected = json_decode($run['expected_results'], true);
                 if (!is_array($expected) || !$expected || array_filter($expected, 'is_string') !== $expected) {
@@ -113,10 +123,20 @@ final class XmuContestCheck
                 }
                 $actual = strtoupper((string)$run['result']);
                 $id = $run['submitid'];
-                if (!$run['endtime'] || $run['errorid'] !== null || !$actual) {
-                    $issues[] = "本场验题 #$id 未完成或发生内部错误";
+                if ($run['rejudgingid'] !== null || ($run['judgingid'] && !$run['endtime'] && $run['errorid'] === null)) {
+                    $pending = true;
+                    $issues[] = "本场验题 #$id " . ($run['rejudgingid'] !== null ? '重判中' : '尚未完成');
+                } elseif (!$run['judgingid']) {
+                    $issues[] = "本场验题 #$id 没有有效判定，请核对提交";
+                } elseif ($run['errorid'] !== null || !$actual) {
+                    $issues[] = "本场验题 #$id 发生内部错误";
+                } elseif (!isset($langs[$run['langid']])) {
+                    $issues[] = "本场验题 #$id 的语言已停用，请先核对语言设置";
+                } elseif ($actual === 'COMPILER-ERROR' && !$run['total']) {
+                    $issues[] = "本场验题 #$id 编译失败（COMPILER-ERROR），请核对程序和语言";
                 } elseif ((int)$run['matched'] !== count($data) || (int)$run['total'] !== count($data)
-                    || !$run['current_config'] || !isset($langs[$run['langid']])) {
+                    || !$run['current_config']) {
+                    $rejudgeIds[] = (int)$run['judgingid'];
                     $issues[] = "本场验题 #$id 的数据或环境已变，请重判";
                 } elseif (!in_array($actual, $expected, true)) {
                     $issues[] = "本场验题 #$id 预期 " . implode('/', $expected) . "，实际 $actual";
@@ -136,10 +156,11 @@ final class XmuContestCheck
             // 慢解按题目需要提供。若有慢解，同样须核对实际判定。
             $review = $review || $notes || !$ac || !$wa;
             $rows[] = [
-                'pid' => $pid, 'lintFailed' => $lintFailed,
+                'pid' => $pid, 'lintFailed' => $lintFailed, 'repair' => $repair,
                 'label' => $item['shortname'], 'name' => $item['name'], 'languages' => array_values($langs),
                 'samples' => $samples, 'tests' => $tests, 'ac' => $ac, 'wa' => $wa, 'tle' => $tle,
-                'errors' => $issues, 'notes' => $notes,
+                'errors' => $issues, 'notes' => $notes, 'pending' => $pending,
+                'stale' => (bool)$rejudgeIds, 'rejudgeIds' => $rejudgeIds,
             ];
         }
         // 确认只对应已查看的这一版，换题、换数据、改题面、改时限或改变试判结论后需重看。
@@ -148,9 +169,10 @@ final class XmuContestCheck
             unset($row['statement_content']);
             return $row;
         }, $items);
+        $fingerprint = hash('sha256', serialize([$cid, $notice, $tokenItems, $languages, $cases, $trials]));
         $token = $review && !$this->db->fetchOne('SELECT 1 FROM xmu_rated_contest WHERE cid = ?', [$cid])
-            ? hash('sha256', serialize([$cid, $notice, $tokenItems, $languages, $cases, $trials])) : null;
-        return compact('rows', 'errors', 'notice', 'review', 'token');
+            ? $fingerprint : null;
+        return compact('rows', 'errors', 'notice', 'review', 'token', 'fingerprint');
     }
 
     private function testcases(int $cid): array
@@ -190,8 +212,10 @@ final class XmuContestCheck
     private function trials(int $cid): array
     {
         $result = [];
+        // 原生题包更新会把未设置的比较参数写成空串。MariaDB 的 JSON_VALUE 可能读回 NULL。
+        // 只有空串与 NULL 等价，其余参数按字节比较，保留大小写和空格。
         $rows = $this->db->iterateAssociative(
-            "SELECT s.probid, s.submitid, s.langid, s.expected_results, j.judgingid, j.endtime, j.result, j.errorid,
+            "SELECT s.probid, s.submitid, s.langid, s.expected_results, s.rejudgingid, j.judgingid, j.endtime, j.result, j.errorid,
                     COUNT(r.runid) AS total, SUM(r.runresult = 'correct') AS passed,
                     COUNT(DISTINCT CASE WHEN jt.testcase_hash = CONCAT(t.md5sum_input, '_', t.md5sum_output)
                                         THEN t.testcaseid END) AS matched,
@@ -202,20 +226,21 @@ final class XmuContestCheck
                               AND ABS(JSON_VALUE(jt.run_config, '$.time_limit') - p.timelimit * l.time_factor) < 0.00001
                               AND JSON_VALUE(jt.run_config, '$.memory_limit') = COALESCE(NULLIF(p.memlimit, 0), ?)
                               AND JSON_VALUE(jt.run_config, '$.output_limit') = COALESCE(NULLIF(p.outputlimit, 0), ?)
-                              AND (JSON_VALUE(jt.compare_config, '$.compare_args') <=> p.special_compare_args)
+                              AND BINARY COALESCE(JSON_VALUE(jt.compare_config, '$.compare_args'), '')
+                                = BINARY COALESCE(p.special_compare_args, '')
                              THEN 1 ELSE 0 END) AS current_config
                FROM submission s JOIN problem p ON p.probid = s.probid
                JOIN language l ON l.langid = s.langid
                LEFT JOIN executable compiler ON compiler.execid = l.compile_script
                LEFT JOIN executable runner ON runner.execid = COALESCE(p.special_run, ?)
                LEFT JOIN executable checker ON checker.execid = COALESCE(p.special_compare, ?)
-               LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
+               LEFT JOIN judging j ON j.submitid = s.submitid AND j.cid = s.cid AND j.valid = 1
                LEFT JOIN judging_run r ON r.judgingid = j.judgingid
                LEFT JOIN judgetask jt ON jt.judgetaskid = r.judgetaskid
                LEFT JOIN version v ON v.versionid = jt.versionid
                LEFT JOIN testcase t ON t.testcaseid = r.testcaseid AND t.probid = s.probid AND t.deleted = 0
               WHERE s.cid = ? AND s.valid = 1 AND s.source = ? AND s.expected_results IS NOT NULL
-              GROUP BY s.probid, s.submitid, s.langid, s.expected_results, j.judgingid, j.endtime, j.result, j.errorid
+              GROUP BY s.probid, s.submitid, s.langid, s.expected_results, s.rejudgingid, j.judgingid, j.endtime, j.result, j.errorid
               ORDER BY s.probid, s.submitid",
             [$this->config->get('memory_limit'), $this->config->get('output_limit'),
              $this->config->get('default_run'), $this->config->get('default_compare'),

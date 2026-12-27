@@ -1,0 +1,11 @@
+{% if impact.count %}
+  <div class="xmu-problem-impact">
+    <strong>修改将同步影响 {{ impact.count }} 场{{ impact.drafts ? '草稿' : '比赛' }}</strong>
+    {% if impact.names %}
+      <ul>{% for name in impact.names %}<li>{{ name }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if impact.hasSubmissions %}<p>本题已有提交。修改后请重新核对各场验题结果。</p>{% endif %}
+  </div>
+{% elseif impact.hasSubmissions %}
+  <p class="xmu-author-hint">本题已有提交。修改后请重新核对评测结果。</p>
+{% endif %}

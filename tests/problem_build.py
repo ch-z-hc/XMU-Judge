@@ -94,6 +94,8 @@ def check(page, root, user, password, work=None):
     page.locator('.xmu-new-problem a[href="/team/p/new"]').press('Enter')
     page.wait_for_url(root + '/team/p/new')
     expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
+    expect(page.locator('#public-samples')).to_be_visible()
+    assert not page.locator('#sample-notes, [name=example], [name=link_samples], #samples .statement-notice').count()
     page.fill('#title', '整数求和')
     page.fill('#time_limit', '1357')
     page.fill('#memory_limit', '384')
@@ -101,6 +103,21 @@ def check(page, root, user, password, work=None):
                   ['给定两个整数，求它们的和。子任务 1 占 30% 分数。', '输入两个整数。', '输出它们的和。',
                    '每个整数不超过 100。'])
     page.fill('[name="sample_input[]"]', '1 2')
+    # 提交失败后不再打字，离开时也应保留刚才的输入。
+    page.get_by_role('button', name='保存并试判').click()
+    expect(page.locator('#problem_edit_form[data-unsaved]')).to_be_visible()
+    expect(page.locator('[name="sample_output[]"]')).to_be_focused()
+    prompts = []
+
+    def stay(dialog):
+        prompts.append(dialog.type)
+        dialog.dismiss()
+
+    page.once('dialog', stay)
+    page.get_by_role('link', name='返回题库', exact=True).click()
+    assert prompts == ['beforeunload']
+    expect(page.locator('#title')).to_have_value('整数求和')
+    expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
     page.fill('[name="sample_output[]"]', '3')
     page.click('#preview_tab')
     expect(page.locator('[data-preview-body]')).to_contain_text('样例输出')
@@ -114,9 +131,12 @@ def check(page, root, user, password, work=None):
     assert page.locator('#trial').get_attribute('data-linked') == '1'
     expect(page.locator('.trial-samples')).to_contain_text('1 2')
     page.locator('a[href$="#samples"]').first.click()
+    expect(page.locator('#public-samples')).to_be_visible()
     expect(page.locator('[name="sample_input[]"]')).to_have_value('1 2\n')
+    expect(page.locator('[name="sample_output[]"]')).to_have_value('3\n')
+    expect(page.locator('[name="sample_input[]"]')).to_be_focused()
     assert page.input_value('#time_limit') == '1357' and page.input_value('#memory_limit') == '384'
-    assert page.input_value('#example-text') == ''
+    assert not page.locator('#sample-notes, [name=example], [name=link_samples], #samples .statement-notice').count()
     page.get_by_role('button', name='保存并返回试判').click()
     page.wait_for_url(url)
     expect(page.locator('#trial-issues summary')).to_contain_text('题面检查')
@@ -181,11 +201,15 @@ def check(page, root, user, password, work=None):
     page.reload()
     expect(page.locator('#trial [data-source]')).to_have_count(4)
     assert page.locator('#trial-seeds').input_value() == '5\n11\n15'
-    page.fill('#trial-seeds', '999')
+    page.fill('#trial-seeds', '5\n\n999\n15')
     run('failed')
     expect(page.locator('#trial-verdict')).to_contain_text('校验器')
     expect(page.locator('#trial-release')).to_be_hidden()
-    page.fill('#trial-seeds', '5\n11\n15')
+    expect(page.locator('#trial-change')).to_have_text('修改生成参数')
+    page.click('#trial-change')
+    expect(page.locator('#trial-seeds')).to_be_focused()
+    page.keyboard.insert_text('11')
+    assert page.input_value('#trial-seeds') == '5\n\n11\n15'
     run('failed')
     expect(page.locator('#trial-verdict')).to_contain_text('通过了全部正式点')
     expect(page.locator('#trial-issues')).to_contain_text('题面检查')
@@ -239,7 +263,7 @@ def check(page, root, user, password, work=None):
     page.locator('.ui.form input[type=file]').set_input_files({
         'name': 'problem.zip', 'mimeType': 'application/zip', 'buffer': result.body(),
     })
-    page.get_by_role('button', name='导入题包').click()
+    page.get_by_role('button', name='导入题面和数据').click()
     page.wait_for_url(re.compile('/p/[0-9]+$'))
     assert page.url != root + f'/p/{pid}'
     page.locator('a[href$="/trial"]').click()
@@ -254,6 +278,56 @@ def check(page, root, user, password, work=None):
     url = page.url
     run('ready')
     check_replacement(page, root, int(url.split('/')[-2]), 3)
+
+    # 在手机视口混用公开样例、手填正式点和生成器，检查每个纠错入口都指向原字段。
+    page.set_viewport_size({'width': 320, 'height': 650})
+    page.goto(root + '/team/p/new')
+    expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
+    page.fill('#title', '多组样例定位')
+    page.evaluate("monaco.editor.getModels()[0].setValue('给定两个整数，求它们的和。')")
+    for i in range(1, 9):
+        if i > 1:
+            page.click('[data-sample-add]')
+        page.locator('[name="sample_input[]"]').last.fill(f'{i} 2')
+        page.locator('[name="sample_output[]"]').last.fill(str(i + 2) if i < 8 else '7')
+    page.click('#submit_button')
+    page.wait_for_url(re.compile('/team/p/[0-9]+/trial$'))
+    url = page.url
+    code('solution', 'print(sum(map(int, input().split())))')
+    page.locator('.trial-pair textarea').first.fill('10 2')
+    run('failed')
+    verdict = page.locator('#trial-verdict').inner_text()
+    assert '样例 8' in verdict and verdict.count('预期') == verdict.count('实际') == 1
+    page.click('#trial-edit-sample')
+    last = page.locator('[name="sample_output[]"]').nth(7)
+    expect(last).to_be_focused()
+    expect(last).to_be_in_viewport(ratio=1)
+    page.keyboard.insert_text('10')
+    page.click('#submit_button')
+    page.wait_for_url(url)
+    if not page.locator('#trial-fields').is_visible():
+        page.click('#trial-change')
+    page.click('[data-mode=manual]')
+    page.click('[data-add=manual]')
+    manual = page.locator('.trial-pair textarea')
+    manual.nth(2).fill('1 2')
+    manual.nth(3).fill('8')
+    page.click('[data-mode=generator]')
+    code('generator', "print('15 2')")
+    page.fill('#trial-seeds', '15 2')
+    with page.expect_response(lambda r: r.request.method == 'POST' and r.url == url) as response:
+        page.click('#trial-run')
+    assert response.value.status == 422
+    expect(manual.nth(2)).to_be_focused()
+    page.keyboard.insert_text('12 2')
+    page.click('[data-mode=generator]')
+    run('failed')
+    expect(page.locator('#trial-verdict')).to_contain_text('正式点 2')
+    page.click('#trial-change')
+    expect(manual.nth(3)).to_be_focused()
+    expect(manual.nth(3)).to_be_in_viewport(ratio=1)
+    page.keyboard.insert_text('14')
+    run('ready')
     return pid
 
 

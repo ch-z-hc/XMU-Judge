@@ -1,78 +1,74 @@
 {% extends 'xmu/manage/base.html.twig' %}
+{% import 'xmu/manage/_problem_row.html.twig' as slot %}
 {% block title %}{{ id ? '编辑比赛' : '新建比赛' }}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
-    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=6"></script>
+    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
+    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=7"></script>
 {% endblock %}
 {% block content %}
 {% set action = id ? path('xmu_manage_edit', {id:id}) : path('xmu_manage_add') %}
+{% set blocked = rows|filter(r => r.errors) %}
+{% set todo = rows|filter(r => r.errors or r.notes or not r.ac or not r.wa) %}
+{% set first = blocked|first %}
+{% set languages = rows ? (rows|first).languages : [] %}
+{% set shared = languages and rows|filter(r => r.languages != languages) is empty %}
+{% set canPublish = id and rows and not blocked and (not check.review or check.token) %}
+{% if id %}
+  {% set savedGroup = contest.teamCategories|map(c => c.externalid == 'xmu-solo' ? '个人组' : '团队组')|join('、') %}
+  {% set savedStart = contest.starttimeString|date('Y-m-d H:i', 'Asia/Shanghai') %}
+  {% set savedEnd = contest.endtimeString|date('Y-m-d H:i', 'Asia/Shanghai') %}
+  {% set schedule = savedStart ~ '–' ~ (savedStart[:10] == savedEnd[:10] ? savedEnd[11:] : savedEnd) %}
+{% endif %}
 <main class="ui main container xmu-contest-settings">
-  <div class="padding">
-    {% include 'xmu/partials/flashes.html.twig' %}
+ <div class="padding">
+  <div id="draft-messages">{% include 'xmu/partials/flashes.html.twig' %}</div>
+  <div class="xmu-contest-form xmu-contest-form-inline" data-unsaved="{{ unsaved ? 1 : 0 }}" data-conflict="{{ conflict ? 1 : 0 }}">
+    {{ form_start(form, {action: action, attr:{class:'ui form', id:'contest-settings'}}) }}
+    {{ form_errors(form) }}
+    {% if conflict %}
+      <div class="xmu-draft-conflict" role="alert">
+        <strong>草稿已在其他页面更新，本页修改未保存。</strong>
+        <p>最新草稿　{{ contest.name }}　{{ savedGroup }}　{{ schedule }}（北京时间）　{{ rows|length }} 道题</p>
+        <p>{% if differences %}{{ differences|join('、') }}与最新草稿不同。{% endif %}下方保留了本页输入，方便核对。</p>
+        <a href="{{ action }}" target="_blank" rel="noopener">在新标签页打开最新版</a>
+      </div>
+    {% endif %}
+    {% if id %}
+      <input type="hidden" name="saved_problems" value="{{ savedLabels|keys|join(',') }}">
+      <input type="hidden" name="draft_version" value="{{ version }}">
+    {% endif %}
     <header class="xmu-page-heading">
-      <h1 class="ui small header">{{ block('title') }}</h1>
+      <div>
+        <h1 class="ui small header">{{ id ? contest.name : '新建比赛' }}</h1>
+        {% if id %}
+          <div class="xmu-draft-info">{{ savedGroup }}　<span>{{ schedule }}（北京时间）</span></div>
+        {% endif %}
+      </div>
       <div class="xmu-page-actions">
-        <a class="ui mini labeled icon button" href="{{ path('xmu_contests') }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛列表</a>
+        <a class="xmu-form-link" data-next="list" href="{{ path('xmu_contests') }}">返回比赛列表</a>
+        {% if id %}
+          <button type="button" id="toggle-schedule" class="ui small basic button" aria-expanded="true" aria-controls="draft-schedule" hidden>编辑赛程</button>
+        {% endif %}
+        {% if not conflict %}
+          <button id="submit_button" type="submit" name="{{ form.save.vars.full_name }}" class="ui small primary button">保存并检查</button>
+          {% if canPublish %}
+            <button type="button" id="review-publish" class="ui small primary button" aria-haspopup="dialog" hidden>检查发布</button>
+          {% elseif id and rows %}
+            <a id="recheck-draft" class="ui small basic button" href="{{ path('xmu_manage_edit', {
+              id:id, check:app.request.query.has('check') ? null : 1, _fragment:first ? 'problem-' ~ first.pid : null
+            }) }}">检查发布</a>
+          {% endif %}
+        {% endif %}
+        {% do form.save.setRendered() %}
       </div>
     </header>
-    <div class="xmu-contest-form xmu-contest-form-inline">
-      {{ form_start(form, {action: action, attr: {class: 'ui form'}}) }}
-      {{ form_errors(form) }}
-
+    <div id="draft-schedule">
       <div class="field">
         <label for="{{ form.name.vars.id }}">比赛名称</label>
         {{ form_widget(form.name, {attr: {maxlength: 120}}) }}
         {{ form_errors(form.name) }}
       </div>
-
-      <div class="field">
-        {% if id and editable %}
-          <input type="hidden" name="saved_problems" value="{{ savedLabels|keys|join(',') }}">
-          <div class="float-end d-flex gap-3" data-contest-add>
-            <a href="{{ path('xmu_problemset_new', {contest:id}) }}">新建题目</a>
-            <a href="{{ path('xmu_manage_problem_new', {id:id, mode:'zip'}) }}">导入题包</a>
-          </div>
-        {% endif %}
-        {% if allProblems|length == 1 %}
-          {% set item = allProblems|first %}
-          <div class="xmu-field-label">题目列表</div>
-          <label class="xmu-only-option">
-            <input type="checkbox" id="xmu-only-problem" name="problems[]" value="{{ item.probid }}"{{ item.probid in selectedPids ? ' checked' }}>
-            <span>{% if savedLabels[item.probid] is defined %}{{ savedLabels[item.probid] }}. {% endif %}#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
-          </label>
-        {% elseif allProblems %}
-          <label for="search_problems">题目列表<span class="xmu-picked-count" aria-live="polite"></span></label>
-          <select multiple id="search_problems" name="problems[]">
-            {% for item in allProblems %}
-              <option value="{{ item.probid }}"{% if savedLabels[item.probid] is defined %} data-label="{{ savedLabels[item.probid] }}"{% endif %}{% if item.probid in selectedPids %} selected{% endif %}>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
-            {% endfor %}
-          </select>
-          <div class="xmu-problem-picker" hidden>
-            <div class="xmu-pick-search">
-              <div class="ui fluid left icon input">
-                <input id="xmu-pick-query" type="text" role="combobox" aria-controls="xmu-pick-results"
-                       aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="搜索题号或题目名称">
-                <i class="search icon" aria-hidden="true"></i>
-              </div>
-              <div id="xmu-pick-results" role="listbox" aria-label="可选题目" hidden></div>
-              <div role="status" hidden>没有匹配的题目</div>
-            </div>
-            <ol aria-label="已选题目"></ol>
-            <template>
-              <li>
-                <span></span>
-                {% for dir, action in {'-1':['上移','angle up'], '1':['下移','angle down'], '0':['移除','times']} %}
-                  <button type="button" data-dir="{{ dir }}" title="{{ action[0] }}"><i class="{{ action[1] }} icon" aria-hidden="true"></i></button>
-                {% endfor %}
-              </li>
-            </template>
-          </div>
-        {% else %}
-          <div class="xmu-field-label">题目列表</div>
-          <span class="xmu-fixed-choice">暂无可选题目</span>
-        {% endif %}
-      </div>
-
       <div class="inline fields" role="radiogroup" aria-labelledby="xmu-category-label">
         <span class="xmu-field-label" id="xmu-category-label">组别</span>
         {% set category = form.teamCategories.vars %}
@@ -121,36 +117,103 @@
         </div>
         <div class="calendar-days" id="contest-days"></div>
       </div>
-
-      {% if id %}
-        {% set check = xmu_contest_check(contest) %}
-        <section class="xmu-contest-check">
-          <h2 class="ui small dividing header">赛前检查 <small class="ms-1 text-secondary fw-normal">以已保存的题单为准</small></h2>
-          {% include 'xmu/partials/contest_check.html.twig' with {check: check, jury: false, cid: id} only %}
-          {% if check.token %}
-            <label><input type="checkbox" name="reviewed" value="{{ check.token }}"> 已核对上述风险，仍按训练赛发布</label>
-          {% elseif check.review %}
-            <p>积分赛需先处理待核对项。</p>
+    </div>
+    <section class="xmu-contest-check" aria-labelledby="draft-list-heading">
+      <div class="xmu-draft-tools">
+        <h2 class="ui small header" id="draft-list-heading">题目列表<span class="xmu-picked-count" aria-live="polite"></span></h2>
+        {% if not conflict %}
+        <div data-contest-add>
+          {% if id %}
+            <a data-next="new" href="{{ path('xmu_problemset_new', {contest:id}) }}">新建题目</a>
+            <a data-next="zip" href="{{ path('xmu_manage_problem_new', {id:id, mode:'zip'}) }}">导入题面和数据</a>
+          {% else %}
+            <button type="submit" name="continue" value="new">新建题目</button>
+            <button type="submit" name="continue" value="zip">导入题面和数据</button>
           {% endif %}
-        </section>
-      {% endif %}
-      <div class="xmu-page-actions">
-        <button id="submit_button" type="submit" name="{{ form.save.vars.full_name }}" class="ui small button">保存草稿</button>
-        <button type="submit" name="is_public" value="1" class="ui small primary button"
-                onclick="return confirm('发布后将公开比赛，作者不能再修改题单和时间。确认发布？')">发布比赛</button>
-        {% do form.save.setRendered() %}
-        {% if id and editable %}
-          <button form="remove-draft" type="submit" class="ui small basic red button">删除草稿</button>
+        </div>
         {% endif %}
       </div>
-      {{ form_end(form) }}
-
-      {% if id and editable %}
-        <form id="remove-draft" method="post" action="{{ path('xmu_manage_delete', {id: id}) }}" onsubmit="return confirm('确认删除草稿比赛「{{ contest.name|e('js') }}」？')">
-          <input type="hidden" name="_token" value="{{ csrf_token('contest-delete-' ~ id) }}">
-        </form>
+      {% if not id %}<p class="xmu-draft-hint">填写赛程后，新建或导入题目会先保存草稿。</p>{% endif %}
+      {% if id and check.notice %}<div class="xmu-judge-notice">{{ check.notice }}</div>{% endif %}
+      <div class="xmu-problem-picker">
+      {% if allProblems|length == 1 %}
+        {% set item = allProblems|first %}
+        <label class="xmu-only-option">
+          <input type="checkbox" id="xmu-only-problem" name="problems[]" value="{{ item.probid }}"{{ item.probid in selectedPids ? ' checked' }}>
+          <span>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
+        </label>
+      {% elseif allProblems %}
+        <label for="search_problems" class="visually-hidden">搜索题库</label>
+        <select multiple id="search_problems" name="problems[]" aria-labelledby="draft-list-heading">
+          {% for item in allProblems %}
+            <option value="{{ item.probid }}" data-name="{{ item.name }}"{% if savedLabels[item.probid] is defined %} data-label="{{ savedLabels[item.probid] }}"{% endif %}{% if item.probid in selectedPids %} selected{% endif %}>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
+          {% endfor %}
+        </select>
       {% endif %}
-    </div>
+        <div class="xmu-picker-controls">
+          {% if allProblems|length > 1 %}
+          <div class="xmu-pick-search" hidden>
+            <div class="ui fluid left icon input">
+              <input id="xmu-pick-query" type="text" role="combobox" aria-controls="xmu-pick-results"
+                     aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="搜索题号或题目名称">
+              <i class="search icon" aria-hidden="true"></i>
+            </div>
+            <div id="xmu-pick-results" role="listbox" aria-label="可选题目" hidden></div>
+            <div role="status" hidden>没有匹配的题目</div>
+          </div>
+          <button type="button" id="toggle-order" class="xmu-form-link" aria-pressed="false" hidden>调整题序</button>
+          {% endif %}
+          {% if rows and todo and rows|length > todo|length %}
+          <div id="draft-filter" class="xmu-segmented" role="group" aria-label="筛选题目" hidden>
+            <button type="button" data-filter="all" aria-pressed="true">全部 {{ rows|length }}</button>
+            <button type="button" data-filter="todo" aria-pressed="false">待处理 {{ todo|length }}</button>
+          </div>
+          {% endif %}
+        </div>
+        {% if id %}
+          <div id="draft-check-summary" aria-live="polite">
+            {% if first %}
+              <div class="xmu-blocker">
+                <span>{% if blocked|length > 1 %}{{ blocked|length }} 道题需处理，先检查 {{ first.label }} 题。{% else %}{{ first.label }} 题{{ first.errors|first }}，暂不能发布。{% endif %}</span>
+                <a href="#problem-{{ first.pid }}" data-locate>定位 {{ first.label }} 题</a>
+              </div>
+            {% elseif not rows %}<p class="xmu-draft-hint">尚未选题。请选择题库中的题目，或新建、导入题目。</p>
+            {% elseif check.review and not check.token %}<p class="xmu-blocker">积分赛需先处理待核对项。</p>
+            {% elseif not check.review %}<p class="xmu-ready">本场 {{ rows|length }} 道题已通过赛前检查。</p>
+            {% endif %}
+          </div>
+        {% endif %}
+        <p id="draft-dirty" role="status" class="xmu-draft-hint" hidden>有未保存的修改。保存后将重新检查题单。</p>
+        <div class="xmu-check-table" role="table" aria-label="题目与赛前检查">
+          <div class="xmu-slot xmu-slot-heading" role="row">
+            <span role="columnheader">题目</span><span role="columnheader">测试数据</span>
+            <span role="columnheader">本场评测机验题</span><span role="columnheader">操作</span>
+            <span role="columnheader" class="xmu-row-order">调整题序</span>
+          </div>
+          <ol role="rowgroup" aria-label="已选题目">
+            {% for r in rows %}{{ slot.saved(r, id, shared, trials[r.pid]|default(0)) }}{% endfor %}
+          </ol>
+        </div>
+        <template>{{ slot.pending() }}</template>
+        {% if rows %}
+          <div class="xmu-draft-counts">
+            <span>已通过 {{ rows|length - todo|length }} 道　待处理 {{ todo|length }} 道</span>
+            {% if shared %}<span>共用语言　{{ languages|join('、') }}</span>{% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </section>
+    {% if not conflict %}
+      <button id="save-and-open" name="continue" type="submit" hidden>保存并继续</button>
+    {% endif %}
+    {{ form_end(form) }}
+    {% if id and not conflict %}
+      <div class="xmu-draft-footer">
+        <button type="button" class="ui small basic red button" id="delete-draft" aria-haspopup="dialog" hidden>删除草稿</button>
+      </div>
+      {% include 'xmu/manage/_dialogs.html.twig' %}
+    {% endif %}
   </div>
+ </div>
 </main>
 {% endblock %}

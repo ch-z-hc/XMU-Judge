@@ -156,6 +156,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6rem; }
 .xmu-trial .trial-pair > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .xmu-trial .trial-pair > div label, .xmu-trial label[for="trial-seeds"] { color: var(--subtle); font-size: .93rem; }
 .xmu-trial :is(.trial-pair textarea, #trial-seeds) { margin-top: .3rem; }
+.xmu-trial #trial-seeds { white-space: pre; overflow: auto; }
 .xmu-trial :is(#trial-data p, #trial-data small, .trial-readonly, .trial-usage) {
     display: block;
     color: var(--subtle);

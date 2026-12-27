@@ -354,12 +354,20 @@ TWIG,
         'style="width:auto"' => 'style="width:100%"',
     ],
     'jury/problem_edit' => [
+        "{% include 'jury/partials/problem_form.html.twig' %}" => <<<'TWIG'
+{% if uploadForm.vars.verification %}
+        {% include 'xmu/partials/jury_verify_problem.html.twig' with {upload: uploadForm, problem: problem, target: uploadForm.vars.verification} only %}
+    {% else %}
+        {% include 'jury/partials/problem_form.html.twig' %}
+    {% endif %}
+TWIG,
         $section('problem_edit', '        <hr>', '    {% endif %}') => <<<'TWIG'
-        <details class="xjury-import" {{ uploadForm.vars.submitted ? 'open' }}>
-            <summary>从题包更新本题</summary>
-            <p class="form-text">导入 ZIP 会更新本题。若当前比赛已使用本题，导入时将优先关联当前比赛。</p>
-            {% include 'xmu/partials/jury_problem_upload.html.twig' with {upload:uploadForm, editing:true} only %}
-        </details>
+        {% if not uploadForm.vars.verification %}
+            <details class="xjury-import" {{ uploadForm.vars.submitted ? 'open' }}>
+                <summary>从题包更新本题</summary>
+                {% include 'xmu/partials/jury_problem_upload.html.twig' with {upload:uploadForm, editing:true, problem:problem} only %}
+            </details>
+        {% endif %}
 
 TWIG,
     ],
@@ -591,7 +599,7 @@ TWIG,
 }[action.title]|default(action.title) %}title="{{ actionLabel }}" aria-label="{{ actionLabel }}"
 TWIG,
         '<i class="fas fa-{{ action.icon }}">' =>
-            '<i class="fas fa-{{ action.icon == \'file-html\' ? \'file-alt\' : action.icon }}" aria-hidden="true">',
+            '<i class="fas fa-{{ action.icon in [\'file-html\', \'file-txt\'] ? \'file-alt\' : action.icon }}" aria-hidden="true">',
         '"paging": false,' => <<<'TWIG'
 "paging": false,
                 {% if route == 'jury_judgehosts' %}"search": {"search": document.getElementById('xjury-search')?.value || ''},{% endif %}
@@ -873,7 +881,8 @@ $tabTitles = [
 ];
 foreach ([
     'contest_add' => ['Add contest', '新建比赛'], 'contest_edit' => ['Edit contest {{ contest.cid }}', '编辑比赛 #{{ contest.cid }}'],
-    'problem_add' => ['Add problem', '新建题目'], 'problem_edit' => ['Edit problem {{ problem.probid }}', '编辑题目 #{{ problem.probid }}'],
+    'problem_add' => ['Add problem', '新建题目'],
+    'problem_edit' => ['Edit problem {{ problem.probid }}', "{{ uploadForm.vars.verification ? '本场验题' : '编辑题目' }} #{{ problem.probid }}"],
     'team_add' => ['Add team', '添加参赛者'], 'team_edit' => ['Edit team {{ team.teamid }}', '编辑参赛者 #{{ team.teamid }}'],
     'user_add' => ['Add user', '新建登录账号'], 'user_edit' => ['Edit user {{ user.userid }}', '编辑登录账号 #{{ user.userid }}'],
     'check_judgings' => ['Judging verifier', '核对试判'],

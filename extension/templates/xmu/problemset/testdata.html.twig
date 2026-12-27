@@ -4,8 +4,8 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    {% if canEdit %}
-      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}">
+    {% if canEdit and not impact.locked %}
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
       <script defer src="{{ asset('js/xmu-testdata.js') }}"></script>
     {% endif %}
 {% endblock %}
@@ -15,13 +15,15 @@
     {% include 'xmu/partials/flashes.html.twig' %}
     {% include 'xmu/problemset/_heading.html.twig' with {showTrial: canEdit} %}
     {% set missing = not (tcRows|filter(tc => not tc.sample)) %}
-    {% if canEdit %}
+    {% if canEdit and impact.locked %}
+      <p class="xmu-author-hint">关联比赛已锁定，不能在此替换测试数据。</p>
+    {% elseif canEdit %}
       {% if missing and tcRows %}
         <div class="ui warning message">发布前至少需一组非样例输入和答案。</div>
       {% endif %}
       <details class="ui segment xmu-data-upload"{% if missing %} open{% endif %}>
         <summary>上传测试数据</summary>
-        <form id="form_upload" class="ui form" action="{{ path('xmu_problemset_testdata', {pid: problem.probid}) }}" method="post" enctype="multipart/form-data">
+        <form id="form_upload" class="ui form" action="{{ path('xmu_problemset_testdata', {pid: problem.probid}|merge(contestId ? {contest:contestId} : {})) }}" method="post" enctype="multipart/form-data">
           <input type="hidden" name="_token" value="{{ csrf_token('problemset-testdata-' ~ problem.probid) }}">
           <input type="hidden" name="revision" value="{{ revision }}">
           <input type="hidden" name="confirmation" autocomplete="off">
@@ -38,6 +40,7 @@
       {% set sampleCount = tcRows|filter(tc => tc.sample)|length %}
       {% include 'xmu/partials/data_confirm.html.twig' with {
         dialogId:'upload-confirm', originalSamples:sampleCount, originalTests:tcRows|length - sampleCount,
+        impact:impact,
         backupUrl:tcRows ? path('xmu_problemset_testdata_download_zip', {pid:problem.probid}) : null,
         confirmNote:linkedSamples ? '题面中的公开样例将同步更新。' : '只替换数据文件，原题面保持不变。'
       } only %}

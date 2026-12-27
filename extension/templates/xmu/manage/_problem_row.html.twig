@@ -1,0 +1,77 @@
+{% macro order() %}
+  <div class="xmu-row-order" role="cell">
+    {% for dir, action in {'-1':['上移','angle up'], '1':['下移','angle down'], '0':['移除','times']} %}
+      <button type="button" data-dir="{{ dir }}" title="{{ action[0] }}"><i class="{{ action[1] }} icon" aria-hidden="true"></i></button>
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{% macro pending() %}
+  <li class="xmu-slot" role="row" tabindex="-1" data-state="new">
+    <div class="xmu-slot-name" role="cell"><b data-letter></b><span data-title></span></div>
+    <div class="xmu-slot-pending" role="cell">保存后检查</div>
+    {{ _self.order() }}
+  </li>
+{% endmacro %}
+
+{% macro saved(row, cid, shared, count) %}
+  {% set pid = row.pid %}
+  {% set params = {pid: pid, contest: cid} %}
+  {% set missed = [row.ac ? '' : '标程', row.wa ? '' : '错解']|filter(v => v) %}
+  {% set state = row.errors ? 'error' : (row.notes or missed ? 'review' : 'passed') %}
+  <li class="xmu-slot" role="row" id="problem-{{ pid }}" data-state="{{ state }}" data-value="{{ pid }}"
+      data-label="{{ row.label }}" data-trials="{{ count }}" tabindex="-1">
+    <div class="xmu-slot-name" role="cell">
+      <b data-letter>{{ row.label }}</b>
+      <a href="{{ path('xmu_problemset_show', params) }}" data-next="show-{{ pid }}">{{ row.name }}</a>
+      <small>#{{ pid }}</small>
+    </div>
+    <div class="xmu-slot-data" role="cell">
+      <a href="{{ path('xmu_problemset_testdata', params) }}" data-next="testdata-{{ pid }}"
+         aria-label="{{ row.label }} 题测试数据，样例 {{ row.samples }} 组，正式点 {{ row.tests }} 个">
+        <span>样例 {{ row.samples }}</span><span{% if not row.tests %} class="xmu-check-error"{% endif %}>正式 {{ row.tests }}</span>
+      </a>
+      {% if not shared and row.languages %}<small>{{ row.languages|join('、') }}</small>{% endif %}
+    </div>
+    <div class="xmu-slot-state" role="cell">
+      {% if row.errors %}
+        {% for message in row.errors %}<strong class="xmu-check-error">{{ message }}</strong>{% endfor %}
+      {% endif %}
+      {% if row.ac or row.wa or row.tle %}
+        <span class="xmu-check-counts">
+          {% if row.ac %}<span>标程 AC{{ row.ac > 1 ? ' × ' ~ row.ac : '' }}</span>{% endif %}
+          {% if row.wa %}<span>错解 WA{{ row.wa > 1 ? ' × ' ~ row.wa : '' }}</span>{% endif %}
+          {% if row.tle %}<span>慢解 TLE{{ row.tle > 1 ? ' × ' ~ row.tle : '' }}</span>{% endif %}
+        </span>
+      {% endif %}
+      {% if not row.errors and missed %}<span>待验{{ missed|join('、') }}</span>{% endif %}
+      {% for note in row.notes %}<span>{{ note }}</span>{% endfor %}
+    </div>
+    <div class="xmu-slot-action" role="cell">
+      {% if row.repair == 'config' %}
+        <a href="{{ path('jury_contest', {contestId:cid}) }}">查看设置</a>
+      {% elseif row.repair == 'statement' %}
+        <a href="{{ path('xmu_problemset_edit', params) }}" data-next="edit-{{ pid }}">补题面</a>
+      {% elseif row.repair == 'lint' %}
+        <a href="{{ path('xmu_problemset_trial', params) }}#trial-issues" data-next="lint-{{ pid }}">修正题面</a>
+      {% elseif row.repair == 'data' %}
+        {% if count %}
+          <a href="{{ path('xmu_problemset_testdata', params) }}" data-next="testdata-{{ pid }}">修正数据</a>
+        {% else %}
+          <a href="{{ path('xmu_problemset_trial', params) }}" data-next="trial-{{ pid }}">{{ not row.tests ? '补正式点' : '修正数据' }}</a>
+        {% endif %}
+      {% elseif row.pending %}
+        <a href="{{ path('xmu_manage_edit', {id:cid, check:app.request.query.has('check') ? null : pid, _fragment:'problem-' ~ pid}) }}" data-next="refresh-{{ pid }}">刷新检查</a>
+      {% elseif missed or row.errors %}
+        {% if is_granted('ROLE_ADMIN') %}
+          <a href="{{ path('jury_problem_edit', {probId:pid, contest:cid, _fragment:'xmu-verify'}) }}" data-next="verify-{{ pid }}">{{ row.stale ? '去重判' : '去验题' }}</a>
+        {% else %}
+          <button type="button" data-help="{{ row.stale ? 'rejudge' : 'judge' }}" aria-haspopup="dialog">{{ row.stale ? '重判说明' : '验题说明' }}</button>
+        {% endif %}
+      {% else %}
+        <button type="button" data-help="result" aria-haspopup="dialog">查看结果</button>
+      {% endif %}
+    </div>
+    {{ _self.order() }}
+  </li>
+{% endmacro %}

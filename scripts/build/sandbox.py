@@ -57,6 +57,8 @@ def run(args, data, seconds, memory, compiling=False):
             result['status'] = 'ole'
         elif proc.returncode:
             result['status'] = 're'
+            # 正数为程序的退出码，负数表示被信号终止。校验器拒绝输入与程序崩溃需分别提示。
+            result['exitCode'] = proc.returncode
             err.seek(0)
             result['detail'] = err.read(1500).decode(errors='replace').strip()
         elif not compiling:

@@ -3,7 +3,7 @@
 // 临时表仅在本次 MariaDB 连接内生效，断开后自动清理。试判结果为人工构造的测试数据。
 use App\Entity\Contest;
 use App\Kernel;
-use App\Service\{ConfigurationService, XmuContestCheck, XmuJudgeStatus};
+use App\Service\{ConfigurationService, XmuContestCheck, XmuImportProblemService, XmuJudgeStatus};
 use Doctrine\DBAL\DriverManager;
 use Symfony\Component\Dotenv\Dotenv;
 
@@ -69,12 +69,20 @@ expect(!$editable(), '已有报名记录的比赛不可作为草稿删除');
 $db->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 1');
 $draft = $check();
 expect(!$draft['errors'] && $draft['token'] && $draft['notice'], '离线、未试判时须提醒作者');
+expect($draft['token'] === $draft['fingerprint'], '训练赛确认必须使用当前检查版本');
 $db->executeStatement('INSERT INTO xmu_rated_contest VALUES (1, UNIX_TIMESTAMP())');
 $rated = $check();
 expect($rated['review'] && !$rated['token'], '积分赛不能用训练赛确认跳过检查');
 $db->executeStatement('DELETE FROM xmu_rated_contest WHERE cid = 1');
 $db->executeStatement("UPDATE testcase SET sample = 1 WHERE testcaseid = 2");
-expect((bool)$check()['errors'], '仅有样例不应通过');
+$onlySamples = $check();
+expect($onlySamples['errors'] && $onlySamples['rows'][0]['repair'] === 'data', '仅有样例须引导补数据');
+$db->executeStatement("UPDATE problem_statement_content SET content = ''");
+expect($check()['rows'][0]['repair'] === 'statement', '同时缺题面和正式点时先修题面');
+$db->executeStatement("UPDATE contestproblem SET allow_judge = 0");
+expect($check()['rows'][0]['repair'] === 'config', '未开放评测时先处理比赛设置');
+$db->executeStatement("UPDATE contestproblem SET allow_judge = 1");
+$db->executeStatement("UPDATE problem_statement_content SET content = ?", [$goodStmt]);
 $db->executeStatement("UPDATE testcase SET sample = 0, md5sum_input = MD5('1') WHERE testcaseid = 2");
 $db->executeStatement("UPDATE testcase_content SET input = '1' WHERE testcaseid = 2");
 expect(str_contains($check()['errors'][0], '答案不同'), '未检出冲突答案');
@@ -124,11 +132,55 @@ foreach (['correct', 'wrong-answer', 'timelimit'] as $index => $result) {
                            SELECT jobid, judgetaskid, testcase_id, ? FROM judgetask WHERE jobid = ?", [$result, $id]);
 }
 expect($editable(), '导入题包的试判不应阻止修改草稿');
+$mayUpdate = fn() => XmuImportProblemService::allowsDraftUpdate($db, 1, 1);
+expect($mayUpdate(), '本场已有验题不应阻止继续更新本场');
+$db->executeStatement("INSERT INTO contest (cid, name, shortname, activatetime, starttime, endtime, activatetime_string,
+    starttime_string, endtime_string, enabled) VALUES (2, '共享草稿', 'other', 1, 2, 3, '-1:00:00', '2026-01-01', '+5:00:00', 0)");
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (2, 1, 'B', 0)");
+expect(!$mayUpdate(), '停用的非草稿赛事仍应受保护');
+$db->insert('xmu_contest_author', ['cid' => 2, 'userid' => 1]);
+expect($mayUpdate(), '另一场未提交的草稿可以共享');
+$db->executeStatement('UPDATE contest SET enabled = 1 WHERE cid = 2');
+expect(!$mayUpdate(), '不能通过本场验题覆盖另一场已发布赛事的题目');
+$db->executeStatement('UPDATE contest SET enabled = 0 WHERE cid = 2');
+$db->executeStatement('INSERT INTO xmu_rated_contest VALUES (2, UNIX_TIMESTAMP())');
+expect(!$mayUpdate(), '其他场次的积分赛需单独保护');
+$db->executeStatement('DELETE FROM xmu_rated_contest WHERE cid = 2');
+$db->executeStatement("INSERT INTO submission (cid, probid, langid, source, expected_results, submittime)
+    VALUES (2, 1, 'cpp', 'problem import', '[\"CORRECT\"]', UNIX_TIMESTAMP())");
+expect(!$mayUpdate(), '另一场已开始验题时不得覆盖本题');
+$db->executeStatement('DELETE FROM submission WHERE cid = 2');
+$db->executeStatement('DELETE FROM contestproblem WHERE cid = 2');
+$db->executeStatement('DELETE FROM xmu_contest_author WHERE cid = 2');
+$db->executeStatement('DELETE FROM contest WHERE cid = 2');
 $db->executeStatement('UPDATE submission SET expected_results = NULL WHERE submitid = 1');
 expect(!$editable(), '已有正式提交时不可作为草稿删除');
 $db->executeStatement("UPDATE submission SET expected_results = ? WHERE submitid = 1", [json_encode(['CORRECT'])]);
 $ok = $check();
 expect(!$ok['errors'] && !$ok['token'] && !$ok['notice'], '标程、错解、慢解应符合预期 ' . json_encode($ok, JSON_UNESCAPED_UNICODE));
+expect($ok['rows'][0]['repair'] === null && !$ok['rows'][0]['pending'], '验题完成后不再显示修复入口');
+foreach ([null, ''] as $empty) {
+    $db->executeStatement('UPDATE problem SET special_compare_args = ?', [$empty]);
+    foreach ([[], ['compare_args' => null], ['compare_args' => '']] as $args) {
+        $db->executeStatement('UPDATE judgetask SET compare_config = ?', [json_encode((object)$args)]);
+        expect(!$check()['errors'], '未填比较参数时，原生导入和手动保存的空值等价');
+    }
+}
+$db->executeStatement("UPDATE problem SET special_compare_args = 'Flag'");
+expect($check()['rows'][0]['rejudgeIds'] === [1, 2, 3], '有实际比较参数时不能沿用空参数判定');
+$db->executeStatement('UPDATE judgetask SET compare_config = ?', [json_encode(['compare_args' => 'Flag'])]);
+expect(!$check()['errors'], '实际比较参数一致时不应误报');
+foreach (['flag', 'Flag ', 'New'] as $other) {
+    $db->executeStatement('UPDATE judgetask SET compare_config = ? WHERE submitid = 2', [json_encode(['compare_args' => $other])]);
+    $row = $check()['rows'][0];
+    expect($row['stale'] && $row['rejudgeIds'] === [2] && $row['repair'] === null, '仅本场参数发生变化的判定需要重判');
+}
+$db->executeStatement('UPDATE problem SET special_compare_args = NULL');
+$db->executeStatement("UPDATE judgetask SET compare_config = '{}'");
+$db->executeStatement('UPDATE submission SET rejudgingid = 4 WHERE submitid = 2');
+$row = $check()['rows'][0];
+expect($row['errors'] && $row['pending'] && !$row['stale'], '重判未完成时不能沿用旧判定发布或再次发起重判');
+$db->executeStatement('UPDATE submission SET rejudgingid = NULL');
 $db->executeStatement("UPDATE submission SET valid = 0 WHERE submitid = 3");
 expect(!$check()['review'], '不强制所有题目提供慢解');
 $db->executeStatement("UPDATE submission SET valid = 1 WHERE submitid = 3");
@@ -136,10 +188,15 @@ $db->executeStatement("UPDATE judging SET result = 'compiler-error' WHERE judgin
 expect(str_contains($check()['errors'][0], 'COMPILER-ERROR'), '编译错误不能当成成功检出错解');
 $db->executeStatement("UPDATE judging SET result = 'wrong-answer' WHERE judgingid = 2");
 $db->executeStatement("UPDATE judging SET valid = 0 WHERE judgingid = 1");
-expect((bool)$check()['errors'], '重判前的无效结果不能沿用');
+$missing = $check()['rows'][0];
+expect($missing['errors'] && !$missing['pending'] && !$missing['stale'], '缺少有效判定时不可显示等待或沿用无效判定');
 $db->executeStatement("UPDATE judging SET valid = 1");
+$db->executeStatement("UPDATE judging SET cid = 2 WHERE judgingid = 1");
+expect((bool)$check()['errors'], '其他比赛的判定不能计入本场验题');
+$db->executeStatement("UPDATE judging SET cid = 1 WHERE judgingid = 1");
 $db->executeStatement("UPDATE problem SET timelimit = 2");
-expect((bool)$check()['errors'], '时限改变后应重判');
+$changed = $check();
+expect($changed['rows'][0]['stale'] && $ok['fingerprint'] !== $changed['fingerprint'], '时限改变后应重判并更新检查版本');
 $db->executeStatement("UPDATE problem SET timelimit = 1");
 $db->executeStatement("UPDATE judgetask SET testcase_hash = 'old' WHERE testcase_id = 2");
 expect((bool)$check()['errors'], '旧数据的判定不能用于新数据');
@@ -147,7 +204,7 @@ $db->executeStatement("UPDATE judgetask j JOIN testcase t ON t.testcaseid = j.te
 $db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1",
     ['给定正整数$n$，要求 1 <= n <= 10^5，子任务 1 占 30% 分数']);
 $badStmt = $check();
-expect($badStmt['rows'][0]['pid'] === 1 && $badStmt['rows'][0]['lintFailed'], '赛前检查应指向对应题目的试判');
+expect($badStmt['rows'][0]['pid'] === 1 && $badStmt['rows'][0]['lintFailed'] && $badStmt['rows'][0]['repair'] === 'lint', '赛前检查应指向对应题目的试判');
 expect($badStmt['errors'] && str_contains($badStmt['errors'][0], '题面规范') && !$badStmt['token'], '不合规范的题面必须拦截发布');
 $db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1", [$goodStmt]);
 expect(!$check()['errors'], '修复题面后赛前检查应恢复通过');

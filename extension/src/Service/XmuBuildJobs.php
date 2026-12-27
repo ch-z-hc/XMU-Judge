@@ -92,6 +92,38 @@ final class XmuBuildJobs
         return $row;
     }
 
+    /** 只读交接只提供本人的源文件。手填点、运行参数、评测报告和题包均留在私有草稿中。 */
+    public function programs(int $pid, int $uid): array
+    {
+        $text = $this->db->fetchOne(
+            'SELECT draft FROM xmu_problem_build WHERE probid = ? AND userid = ?', [$pid, $uid]
+        );
+        if ($text === false) {
+            return [];
+        }
+        $draft = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
+        $names = ['solution' => '标程', 'generator' => '生成器', 'validator' => '输入校验器'];
+        foreach ($draft['trials'] as $i => $trial) {
+            $key = 'trial-' . ($i + 1);
+            $names[$key] = ['ac' => '正解', 'wa' => '错解', 'tle' => '慢解'][$trial['expected']] . ' ' . ($i + 1);
+            $draft[$key] = $trial;
+        }
+        $files = [];
+        foreach ($names as $key => $name) {
+            $source = $draft[$key];
+            if ($source['code'] === '') {
+                continue;
+            }
+            $files[$key] = [
+                'name' => $name,
+                'language' => ['cpp' => 'C++17', 'cpp23' => 'C++23', 'py3' => 'Python 3'][$source['lang']],
+                'filename' => $key . ($source['lang'] === 'py3' ? '.py' : '.cpp'),
+                'code' => $source['code'],
+            ];
+        }
+        return $files;
+    }
+
     private static function encode(array $draft, string $requestId): string
     {
         $draft['lastRequest'] = $requestId;

@@ -171,11 +171,7 @@ final class XmuManageContestController extends AbstractController
         }
         foreach ($existing as $pid => $cp) {
             if (!in_array($pid, $ordered, true)) {
-                $problem = $cp->getProblem();
-                if (str_starts_with((string)$problem->getExternalid(), "xmu-$cid-")) {
-                    $db->executeStatement('INSERT IGNORE INTO xmu_problem_author (probid, userid) VALUES (?, ?)', [$pid, $uid]);
-                }
-                $this->em->remove($cp);
+                $this->drafts->detach($cp);
             }
         }
         $this->em->flush();
@@ -294,7 +290,11 @@ final class XmuManageContestController extends AbstractController
             return false;
         }
         if ($check['errors']) {
-            $this->addFlash('danger', '未发布，已保留草稿。请处理赛前检查中标红的问题。');
+            $this->addFlash('danger', '未发布。' . $check['errors'][0]);
+            return false;
+        }
+        if (!hash_equals($check['fingerprint'], $request->request->getString('inspection'))) {
+            $this->addFlash('warning', '题目或验题结果已更新，未发布。请核对最新检查结果。');
             return false;
         }
         if ($check['review'] && $check['token'] === null) {
@@ -302,7 +302,7 @@ final class XmuManageContestController extends AbstractController
             return false;
         }
         if ($check['token'] !== null && !hash_equals($check['token'], (string)$request->request->get('reviewed'))) {
-            $this->addFlash('warning', '草稿已保存。请核对赛前检查结果后再发布。');
+            $this->addFlash('warning', '未发布。请先核对本场训练赛的待处理项。');
             return false;
         }
         if ($contest->getFreezetime() === null) {
@@ -314,6 +314,40 @@ final class XmuManageContestController extends AbstractController
         $db->executeStatement('UPDATE xmu_contest_author SET published_at = NOW() WHERE cid = ?', [$cid]);
         $this->addFlash('success', '比赛已发布到公开列表。');
         return true;
+    }
+
+    /** 仅允许继续办理属于这份草稿的操作，避免把浏览器传入的任意地址当成跳转目标。 */
+    private function afterSave(Contest $contest, string $next): Response
+    {
+        $cid = $contest->getCid();
+        $back = ['id' => $cid];
+        if ($next === 'new') {
+            return $this->redirectToRoute('xmu_problemset_new', ['contest' => $cid]);
+        }
+        if ($next === 'zip') {
+            return $this->redirectToRoute('xmu_manage_problem_new', $back + ['mode' => 'zip']);
+        }
+        if ($next === 'list') {
+            return $this->redirectToRoute('xmu_contests');
+        }
+        if (preg_match('/^(trial|lint|testdata|edit|verify|show|refresh)-([0-9]+)$/D', $next, $m)
+            && $this->drafts->includes($cid, (int)$m[2])) {
+            $pid = (int)$m[2];
+            $params = ['pid' => $pid, 'contest' => $cid];
+            if ($m[1] === 'verify' && $this->isGranted('ROLE_ADMIN')) {
+                return $this->redirectToRoute('jury_problem_edit', [
+                    'probId' => $pid, 'contest' => $cid, '_fragment' => 'xmu-verify',
+                ]);
+            }
+            if ($m[1] === 'lint') {
+                return $this->redirectToRoute('xmu_problemset_trial', $params + ['_fragment' => 'trial-issues']);
+            }
+            if (in_array($m[1], ['trial', 'testdata', 'edit', 'show'], true)) {
+                return $this->redirectToRoute('xmu_problemset_' . $m[1], $params);
+            }
+            $back['_fragment'] = 'problem-' . $pid;
+        }
+        return $this->redirectToRoute('xmu_manage_edit', $back);
     }
 
     #[Route('/add', name: 'add', methods: ['GET', 'POST'])]
@@ -339,6 +373,8 @@ final class XmuManageContestController extends AbstractController
 
                 $savedLabels = $id ? $this->drafts->labels($contest) : [];
                 $savedPids = array_keys($savedLabels);
+                $version = $id ? $this->drafts->version($id) : '';
+                $conflict = false;
                 // 沿用 Jury 的类型、组别和原生校验。未授权的字段不参与映射，额外提交会触发表单错误。
                 $form = $this->createForm(ContestType::class, $contest);
                 foreach (array_diff(array_keys($form->all()), ['name', 'teamCategories', 'starttimeString', 'save']) as $key) {
@@ -375,12 +411,9 @@ final class XmuManageContestController extends AbstractController
                     if (mb_strlen($contest->getName()) > 120 || preg_match('/[\x00-\x1f<>]/', $contest->getName())) {
                         $form->get('name')->addError(new FormError('比赛名称最多 120 个字符，不能包含尖括号或换行。'));
                     }
-                    // 校验失败回显旧题单前也要检查，避免再次提交时移除另一页刚配入的题目。旧版表单没有该字段。
-                    if ($id && $request->request->has('saved_problems')
-                        && $request->request->getString('saved_problems') !== implode(',', $savedPids)) {
-                        throw new DomainException('题单已在其他页面修改，请核对最新题单后再保存。');
-                    }
-                    if ($form->isValid()) {
+                    // 保留旧页输入供比对，不把最新版本号交给旧表单继续提交。
+                    $conflict = $id && !hash_equals($version, $request->request->getString('draft_version'));
+                    if (!$conflict && $form->isValid()) {
                         $this->em->persist($contest);
                         $this->em->flush();
                         if (!$id) {
@@ -392,14 +425,12 @@ final class XmuManageContestController extends AbstractController
                             $this->syncContestProblems($contest, $selectedIds, $savedLabels, $uid, $practice);
                         }
 
-                        if ($request->request->getBoolean('is_public')) {
-                            return $this->publish($contest, $request)
-                                ? $this->redirectToRoute('xmu_contests')
-                                : $this->redirectToRoute('xmu_manage_edit', ['id' => $contest->getCid()]);
+                        // 设置页只保存。发布入口只接受核对过的已保存版本。
+                        $next = $request->request->getString('continue');
+                        if ($next === '' || $next === 'check') {
+                            $this->addFlash('success', $id ? '比赛设置已保存。' : '草稿比赛已创建。');
                         }
-
-                        $this->addFlash('success', $id ? '比赛设置已保存。' : '草稿比赛已创建。');
-                        return $this->redirectToRoute('xmu_manage_edit', ['id' => $contest->getCid()]);
+                        return $this->afterSave($contest, $next);
                     }
                 }
                 if ($id && $form->isSubmitted()) {
@@ -407,16 +438,39 @@ final class XmuManageContestController extends AbstractController
                 }
                 $selectedPids = $request->isMethod('POST')
                     ? array_map('intval', $request->request->all('problems')) : $savedPids;
+                $differences = [];
+                if ($conflict) {
+                    $savedStart = (new DateTimeImmutable($contest->getStarttimeString()))->setTimezone($zone);
+                    $category = $contest->getTeamCategories()->first();
+                    $differences = array_keys(array_filter([
+                        '名称' => $form->get('name')->getViewData() !== $contest->getName(),
+                        '组别' => !$category || (int)$form->get('teamCategories')->getViewData() !== $category->getCategoryid(),
+                        '开赛时间' => $start !== $savedStart->format($format),
+                        '时长' => $minutes !== round(($contest->getEndtime() - $contest->getStarttime(false)) / 60),
+                        '题单' => $selectedPids !== $savedPids,
+                    ]));
+                }
                 $choices = $this->selectableProblems($uid, $id ? $contest : null, $practice);
                 $positions = array_flip($selectedPids);
                 usort($choices, static fn(array $a, array $b) =>
                     ($positions[$a['probid']] ?? PHP_INT_MAX) <=> ($positions[$b['probid']] ?? PHP_INT_MAX));
+                $check = $id ? $this->check->inspect($contest) : null;
+                $trials = $id ? $db->fetchAllKeyValue(
+                    'SELECT probid, COUNT(*) FROM submission WHERE cid = ? GROUP BY probid', [$id]
+                ) : [];
                 return $this->render('xmu/manage/settings.html.twig', [
                     'form' => $form->createView(),
                     'start' => $start,
                     'id' => $id,
                     'contest' => $id ? $contest : null,
-                    'editable' => true,
+                    'version' => $conflict ? '' : $version,
+                    'conflict' => $conflict,
+                    'differences' => $differences,
+                    'unsaved' => $form->isSubmitted(),
+                    'check' => $check,
+                    'rows' => array_column($check['rows'] ?? [], null, 'pid'),
+                    'trials' => $trials,
+                    'trialCount' => array_sum($trials),
                     'allProblems' => $choices,
                     'savedLabels' => $savedLabels,
                     'selectedPids' => $selectedPids,
@@ -446,7 +500,7 @@ final class XmuManageContestController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $labelOverride = trim((string)$request->request->get('shortname', ''));
-                $db->transactional(function () use ($id, $uid, $form, $archive, $labelOverride, $db) {
+                [$pid, $samples, $tests] = $db->transactional(function () use ($id, $uid, $form, $archive, $labelOverride, $db) {
                     $contest = $this->drafts->requireEditable($id);
                     // 自动编号时忽略题包内置的 A，兼容旧表单显式指定的题号。
                     $label = $labelOverride;
@@ -456,9 +510,14 @@ final class XmuManageContestController extends AbstractController
                     }
                     $p = $archive->import($form->get('archive')->getData(), $contest, $label, $uid);
                     $db->executeStatement('INSERT IGNORE INTO xmu_problem_author (probid, userid) VALUES (?, ?)', [$p->getProbid(), $uid]);
+                    $counts = $db->fetchNumeric(
+                        'SELECT SUM(sample = 1), SUM(sample = 0) FROM testcase WHERE probid = ? AND deleted = 0',
+                        [$p->getProbid()]
+                    );
+                    return [$p->getProbid(), ...$counts];
                 });
-                $this->addFlash('success', '题包已导入。');
-                return $this->redirectToRoute('xmu_manage_show', ['id' => $id]);
+                $this->addFlash('success', "已加入题目 #$pid，样例 $samples 组，正式点 $tests 个。此入口不导入程序，本场验题入队 0 份。");
+                return $this->redirectToRoute('xmu_manage_edit', ['id' => $id, '_fragment' => 'problem-' . $pid]);
             } catch (DomainException $e) {
                 $this->addFlash('danger', $e->getMessage());
             }
@@ -727,25 +786,32 @@ final class XmuManageContestController extends AbstractController
             throw $this->createAccessDeniedException();
         }
         $db = $this->em->getConnection();
-        $db->transactional(function () use ($request, $id, $pid, $db) {
+        $published = $db->transactional(function () use ($request, $id, $pid, $db): bool {
+            if ($pid === null && $db->fetchOne(
+                'SELECT 1 FROM xmu_contest_author a JOIN contest c ON c.cid = a.cid
+                  WHERE a.cid = ? AND a.published_at IS NOT NULL AND c.enabled = 1 FOR UPDATE', [$id]
+            )) {
+                $this->drafts->author();
+                $this->addFlash('info', '比赛已发布，无需重复操作。');
+                return true;
+            }
             $contest = $this->drafts->requireEditable($id);
+            if (!hash_equals($this->drafts->version($id), $request->request->getString('draft_version'))) {
+                $this->addFlash('danger', '草稿已经更新，操作已取消。请核对最新的赛程和题单。');
+                return false;
+            }
             if ($pid !== null) {
                 $entry = $this->problem($contest, $pid);
-                $problem = $entry->getProblem();
-                $uid = $this->drafts->author();
-                // 若题目为该作者专属旧题，先登记到题库归属表再移出比赛，避免误删题目本体（LOJ 模式）。
-                if (str_starts_with((string)$problem->getExternalid(), "xmu-$id-")) {
-                    $db->executeStatement('INSERT IGNORE INTO xmu_problem_author (probid, userid) VALUES (?, ?)', [$problem->getProbid(), $uid]);
-                }
-                $this->em->remove($entry);
+                $this->drafts->detach($entry);
                 $this->addFlash('success', '已从本场比赛中移除该题目（题目仍保留在题库中）。');
             } else {
-                $this->publish($contest, $request);
-                return;
+                return $this->publish($contest, $request);
             }
             $this->em->flush();
+            return false;
         });
-        return $this->redirectToRoute('xmu_manage_show', ['id' => $id]);
+        return $published ? $this->redirectToRoute('xmu_contests')
+            : $this->redirectToRoute('xmu_manage_edit', ['id' => $id]);
     }
 
     #[Route('/{id<\d+>}/delete', name: 'delete', methods: ['POST'])]
@@ -755,25 +821,24 @@ final class XmuManageContestController extends AbstractController
             throw $this->createAccessDeniedException();
         }
         $db = $this->em->getConnection();
-        $db->transactional(function () use ($id) {
+        $deleted = $db->transactional(function () use ($id, $request): bool {
             $contest = $this->drafts->requireEditable($id);
-            $orphanProblems = [];
+            if (!hash_equals($this->drafts->version($id), $request->request->getString('draft_version'))) {
+                return false;
+            }
             foreach ($contest->getProblems() as $entry) {
-                $problem = $entry->getProblem();
-                if (str_starts_with((string)$problem->getExternalid(), "xmu-$id-")
-                    && $problem->getContestProblems()->count() === 1) {
-                    $orphanProblems[] = $problem;
-                }
-                $this->em->remove($entry);
+                $this->drafts->detach($entry);
             }
             $this->em->flush();
-            foreach ($orphanProblems as $problem) {
-                $this->em->remove($problem);
-            }
             $this->em->remove($contest);
             $this->em->flush();
+            return true;
         });
-        $this->addFlash('success', '草稿比赛已删除。');
+        if (!$deleted) {
+            $this->addFlash('danger', '草稿已经更新，未删除。请先核对最新内容。');
+            return $this->redirectToRoute('xmu_manage_edit', ['id' => $id]);
+        }
+        $this->addFlash('success', '草稿比赛已删除，题库题目、测试数据和私人试判草稿已保留。');
         return $this->redirectToRoute('xmu_contests');
     }
 }

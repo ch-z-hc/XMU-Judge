@@ -1,12 +1,12 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}试判 #{{ problem.probid }}{% endblock %}
+{% block title %}{{ programs is defined ? '我的试判稿' : '试判' }} #{{ problem.probid }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=2">
+    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=3">
 {% endblock %}
 
 {% macro source(role, name, hint, expanded = false) %}
@@ -47,9 +47,38 @@
 {% set contest = contestId|default(null) %}
 {% set params = {pid: problem.probid}|merge(contest ? {contest: contest} : {}) %}
 {% set edit = path('xmu_problemset_edit', params|merge({from: 'trial'})) %}
-{% set topic = path('xmu_problemset_show', {pid: problem.probid}) %}
-{% set back = contest ? path('xmu_manage_edit', {id: contest}) : topic %}
-{% if unavailable is defined %}
+{% set topic = path('xmu_problemset_show', params) %}
+{% set back = contest ? path('xmu_manage_edit', {id: contest, _fragment: 'problem-' ~ problem.probid}) : topic %}
+{% if programs is defined %}
+<main class="ui main container xmu-trial">
+  <div class="padding">
+    <header class="xmu-page-heading">
+      <h1 class="ui small header">我的试判稿 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
+      {% if lockReason %}<a href="{{ topic }}">返回题目</a>
+      {% else %}<a href="{{ path('xmu_problemset_trial', params) }}">返回试判</a>{% endif %}
+    </header>
+    {% if lockReason %}<p class="trial-readonly">{{ lockReason }}题目和数据已锁定，仅可取回自己保存的程序。</p>{% endif %}
+    {% if paused %}
+      <p role="status">比赛进行中，暂时不能下载程序。请在比赛结束后再试。</p>
+    {% elseif programs %}
+      <div class="ui middle aligned divided list">
+        {% for key, program in programs %}
+          <div class="item">
+            <a class="ui small basic right floated button" download aria-label="下载{{ program.name }}"
+               href="{{ path('xmu_problemset_trial', params|merge({program:key})) }}">下载</a>
+            <div class="content">
+              <strong>{{ program.name }}</strong>
+              <div class="description">{{ program.language }}</div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p>当前账号没有保存过本题的程序。</p>
+    {% endif %}
+  </div>
+</main>
+{% elseif unavailable is defined %}
 <main class="ui main container xmu-trial">
   <div class="padding">
     {% include 'xmu/problemset/_heading.html.twig' %}
@@ -64,12 +93,11 @@
         <span class="trial-pass">题面检查通过</span>
       {% endif %}
     </div>
-    {% if contest %}<a href="{{ back }}">返回比赛设置</a>{% endif %}
   </div>
 </main>
 {% else %}
 <main class="ui main container xmu-trial" id="trial"
-      data-token="{{ csrf_token(intent) }}" data-fingerprint="{{ fingerprint }}"
+      data-token="{{ csrf_token(intent) }}" data-fingerprint="{{ fingerprint }}" data-impact="{{ impact.token|default('') }}"
       data-url="{{ path('xmu_problemset_trial', params) }}"
       data-samples="{{ samples }}" data-tests="{{ tests }}" data-linked="{{ linkedSamples ? '1' : '0' }}"
       data-lib="{{ asset('js/loj/')|split('?')|first }}"
@@ -91,11 +119,16 @@
       <div id="trial-issues"></div>
     </div>
     {% if not canApply %}
-      <p class="trial-readonly">已发布或已有提交的题目只支持试判和下载题包。</p>
+      <p class="trial-readonly">{{ lockReason }}仍可试判和下载题包，不能在此替换测试数据。</p>
     {% endif %}
     <fieldset id="trial-fields">
       <section aria-labelledby="trial-programs-title">
-        <header><h2 id="trial-programs-title">程序</h2></header>
+        <header>
+          <h2 id="trial-programs-title">程序</h2>
+          {% if job.version %}
+            <a href="{{ path('xmu_problemset_trial', params|merge({programs:1})) }}">下载已保存的程序</a>
+          {% endif %}
+        </header>
         {{ _self.source('solution', '标程', '粘贴代码或导入文件，用标程生成答案。', not job.draft.solution.code|default('')) }}
         {{ _self.source('generator', '生成器', '每次运行输出一个正式点的输入，支持 testlib.h。') }}
         <div id="trial-extra"></div>
@@ -183,8 +216,10 @@
     {% if canApply %}
       {% include 'xmu/partials/data_confirm.html.twig' with {
         dialogId: 'trial-confirm', originalSamples: samples, originalTests: tests,
+        impact: impact,
         backupUrl: path('xmu_problemset_testdata_download_zip', {pid:problem.probid}),
-        confirmNote: linkedSamples ? '同步题面中的公开样例。程序仍保存在个人草稿中。' : '只替换数据文件，原题面保持不变。'
+        confirmNote: (linkedSamples ? '同步题面中的公开样例。' : '只替换数据文件，原题面保持不变。')
+          ~ (is_granted('ROLE_JURY') ? '程序仍保存在个人草稿中。' : '比赛发布或产生提交后，个人作者不能再改题，可在赛外取回自己的程序。')
       } only %}
     {% endif %}
   </div>
@@ -206,6 +241,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=2" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=3" defer></script>
 {% endif %}
 {% endblock %}
