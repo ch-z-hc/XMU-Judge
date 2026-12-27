@@ -121,7 +121,7 @@ $run = static fn(callable $ask, callable $verify, array $start = []) => XmuProbl
     $start + $state, true, $ask, $inspect, $verify, static fn($draft) => XmuProblemTrial::validatePlan($draft, [])
 );
 $answer = static fn(string $code) => ['changes' => [$edit('solution', $code)]] + $reply;
-$solved = ['passed' => true];
+$solved = ['passed' => true, 'evidence' => 'original'];
 $never = static fn() => throw new RuntimeException('不应复测未改变的程序或重复的失败版本');
 $repair = $run(static function (array $input, int $round) use ($answer, $reply, $edit, $review): array {
     ensure(!array_intersect(['reasons', 'bodyHash', 'manualLimit'], array_keys($input))
@@ -207,6 +207,9 @@ rejected(fn() => $change('description', '新含义'), '未确认时不能改变�
 rejected(fn() => $propose([$edit('validator', 'pass')], true, [$point]), '新增校验器不能同轮核对自拟点');
 rejected(fn() => $propose([$edit('validator', 'pass'), $edit('generator', 'print(1)')]), '不能同轮放开校验并生成数据');
 $ce = ['target' => ['source' => 'validator'], 'kind' => 'CE'];
+rejected(fn() => $change('validator', 'pass', $ce), '编译失败的校验器不能替换成空程序');
+ensure(XmuReviewEvidence::emptyValidator(['lang' => 'cpp', 'code' => "#include <cstdio>\nint main() { return 0; }"]),
+    '空校验器不应通过');
 rejected(fn() => XmuProblemReview::propose(['changes' => [$edit('validator', 'pass'),
     $edit('seeds', $locked['seeds'] . "\n21")]] + $reply, $text, $locked, true, $ce), '不能同轮放开校验并追加参数');
 rejected(fn() => $change('validator', 'pass', $ce, [$point]), '不能改完校验器直接加点');
@@ -226,6 +229,8 @@ ensure($locations === [['rule' => 0, 'field' => 'description', 'line' => 2]], '�
 
 foreach ([
     ['py3', 'print(0)', "# another\nprint( 0 ) # comment"],
+    ['py3', "n=int(input())\nprint(n+1)", "\"\"\"说明\"\"\"\nm = int(input())\npass\nprint(m + 1)"],
+    ['cpp', 'int main(){int x=4;cout<<x;}', "int main(){int y = 4;cout << y;}"],
     ['cpp', 'int main(){return 0;}', "/* a */ int main() { // b\n return 0; }"],
 ] as [$lang, $a, $b]) {
     $copy = $draft;
@@ -289,7 +294,8 @@ $append = $run(static function ($input, $round) use ($reply, $locked, $edit) {
         '不能因手填耗尽禁止有效的生成器');
     return ['changes' => [$edit('seeds', $locked['seeds'] . ($round === 1 ? "\n21\n22" : "\n21"))]] + $reply;
 }, static fn() => $solved, $generator);
-ensure($append['passed'] && $append['rounds'] === 2 && $append['draft']['seeds'] === $locked['seeds'] . "\n21",
+ensure($append['eligible'] && !$append['passed'] && $append['confirmations'] === ['generator']
+    && $append['rounds'] === 2 && $append['draft']['seeds'] === $locked['seeds'] . "\n21",
     '无效参数占用了仅余的生成名额');
 $stop = $run(static fn() => ['questions' => [$question]] + $reply, $never, ['trial' => $solved]);
 ensure(!$stop['passed'] && $stop['questions'] && !$stop['eligible'], '有待裁决的选项时不应通过');

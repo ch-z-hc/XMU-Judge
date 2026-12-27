@@ -7,11 +7,49 @@ use DomainException;
 /** 只有后台任务可以接触模型套接字。模型没有访问题库或写入题目的工具。 */
 final class XmuAssistModel
 {
+    private const REQUEST_BYTES = 220 * 1024;
+
+    /** 只裁剪送审副本中的数据预览。对拍正解仅在本机运行，避免模型照抄它生成标程。 */
+    public static function preview(array $request): array
+    {
+        foreach ($request['draft']['trials'] as $index => $trial) {
+            if ($trial['expected'] === 'ac') {
+                unset($request['draft']['trials'][$index]['code']);
+                if (($request['trial']['target']['source'] ?? '') === 'trial'
+                    && ($request['trial']['target']['index'] ?? 0) === $index + 1) {
+                    unset($request['trial']['stderr']);
+                }
+            }
+        }
+        $manual = $request['draft']['manual'];
+        $samples = $request['samples'];
+        $limit = 6000;
+        do {
+            $preview = static function (array $case) use ($limit): array {
+                foreach (['input', 'output'] as $field) {
+                    $bytes = $case[$field . 'Bytes'] ?? strlen($case[$field]);
+                    if ($bytes > $limit || strlen($case[$field]) > $limit) {
+                        $case[$field . 'Bytes'] = $bytes;
+                        $case[$field] = mb_strcut($case[$field], 0, $limit, 'UTF-8');
+                        $case['truncated'] = true;
+                    }
+                }
+                return $case;
+            };
+            $request['draft']['manual'] = array_map($preview, $manual);
+            $request['samples'] = array_map($preview, $samples);
+            if ($limit === 0 || strlen(XmuAssistJobs::encode($request)) + 1 <= self::REQUEST_BYTES) {
+                return $request;
+            }
+            $limit = $limit > 64 ? intdiv($limit, 2) : 0;
+        } while (true);
+    }
+
     public function review(array $context, callable $progress): array
     {
         $data = XmuAssistJobs::encode($context) . "\n";
         // 上下文同时容纳题面、源码、测试预览及模型的完整替换字段。绝不截断要修改的源码。
-        if (strlen($data) > 220 * 1024) {
+        if (strlen($data) > self::REQUEST_BYTES) {
             throw new DomainException('题面和程序过长，未发送到模型。请精简当前草稿后重试。');
         }
         $socket = @stream_socket_client('unix://' . (getenv('XMU_ASSIST_SOCKET') ?: '/run/xmu-judge-assist-model.sock'),

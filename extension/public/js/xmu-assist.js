@@ -11,19 +11,20 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const confirmed = get('confirmed');
     const restart = get('restart');
     const endpoint = panel.dataset.url;
-    const targets = {answers: '新增测试点的答案', statement: '题面修改', validator: '输入校验器', generator: '生成器和参数'};
+    const targets = {answers: '新增测试点的答案', statement: '题面修改', validator: '输入校验器',
+        generator: '生成器和参数', reference: '原有正解的独立性'};
     let job = {state: 'none'};
     let writing = '', poll, requestNumber = 0, checkTimer;
     let checkedDraft = null, matches = false, recovery = null, folded = false;
     const running = () => job.state === 'queued' || job.state === 'running';
-    const stale = () => job.state === 'ready' && (job.stale || job.version !== version() || job.review?.policy !== 2);
+    const stale = () => job.state === 'ready' && (job.stale || job.version !== version() || job.review?.policy !== 3);
     const canRevise = () => job.state === 'ready' && !stale() && job.review?.canRevise;
     const needsCheck = () => !!job.review?.confirmations?.length;
     const onlyAI = review => review.evidence === 'self_consistent_only';
     const pauseReason = () => job.state === 'ready' ? job.review?.pauseReason?.trim() : '';
     const candidate = () => job.state === 'ready' && !stale() && !!job.review?.approval && job.review.trialPassed
         && !pauseReason() && !job.review.questions?.length
-        && (onlyAI(job.review) ? job.review.confirmations?.includes('answers') : job.review.passed);
+        && (onlyAI(job.review) ? job.review.confirmations?.includes('answers') : job.review.passed || needsCheck());
     const hasDraft = () => candidate() || canRevise();
     const available = () => !writing && get('retry').hidden && !locked();
 
@@ -51,10 +52,13 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         panel.scrollIntoView({block: 'start'});
     }
 
-    function difference({label, before, after, reason, prose}) {
+    function difference({path, label, before, after, reason, prose}) {
         const item = node('article');
         const pair = node('div', '', prose ? 'assist-pair assist-prose' : 'assist-pair');
-        item.append(node('h3', label), node('p', reason), pair);
+        item.append(node('h3', label));
+        if (path === 'validator' && before?.trim()) item.append(node('strong', '原校验器编译失败，请核对输入约束。'));
+        if (path === 'generator' && before?.trim()) item.append(node('strong', '原生成器编译失败，请核对数据覆盖范围。'));
+        item.append(node('p', reason), pair);
         if (!before) {
             const added = node('pre', after);
             added.setAttribute('aria-label', label + ' 新增内容');
@@ -147,7 +151,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const reason = pauseReason();
         if (reason) {
             if (!review.questions?.length) result.append(node('p', reason));
-        } else if (review.summary && (review.passed || changes.hidden || onlyAI(review))) {
+        } else if (review.summary && (review.passed || changes.hidden || candidate())) {
             result.append(node('p', review.summary));
         }
         review.questions?.forEach((item, index) => result.append(question(item, index)));
@@ -174,7 +178,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 if (priority(change)) item.classList.add('assist-priority');
                 get('diffs').append(item);
             }
-            changes.open = needsCheck() || (review.statement && review.changes.every(change => change.prose));
+            changes.open = candidate() || needsCheck() || (review.statement && review.changes.every(change => change.prose));
         }
     }
 
@@ -206,6 +210,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             text(get('progress'), '检查已失效');
         } else if (recover) note = '可恢复检查时未保存的输入。';
         else if (hasDraft() && !matches) note = '当前输入与检查时不同，请撤销修改或重新检查。';
+        else if (!accept.hidden && job.review.statement) note = '采纳后立即保存题面，并重新试判草稿。';
         text(get('notice'), note);
     }
 
@@ -253,6 +258,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             const {passed, trialPassed, rounds, questions, lint, canEdit} = review;
             if (questions?.length) {
                 progress = canEdit ? '题意待确认' : '题意待核对（题面只读）';
+                if (!canEdit && review.changes?.length) progress += '，暂不能采纳修改';
                 state = 'warning';
             } else if (pauseReason()) {
                 progress = '已暂停';
@@ -261,14 +267,17 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             } else if (onlyAI(review)) {
                 progress = '程序复测通过，AI 生成的答案待核对';
                 state = 'warning';
-            } else if (passed) {
+            } else if (review.evidence === 'reference') {
+                progress = '已与原有正解对拍，独立性待核对';
+                state = 'warning';
+            } else if (passed || candidate()) {
                 progress = needsCheck() ? '程序复测通过，修改待核对' : '程序复测通过';
                 state = needsCheck() ? 'warning' : 'passed';
             } else {
                 progress = '题面检查未通过';
             }
             if (!canEdit && lint?.length) {
-                progress += '，只读题面有 ' + lint.length + ' 项提醒';
+                progress += (questions?.length ? '，另有 ' : '，只读题面有 ') + lint.length + ' 项提醒';
                 if (state === 'passed') state = 'warning';
             }
             if (rounds > 1) progress += '（共 ' + rounds + ' 轮）';

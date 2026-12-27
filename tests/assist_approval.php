@@ -31,7 +31,7 @@ $reject = static function (callable $operation, int $code = 0): void {
     }
     throw new RuntimeException('误采纳了需要拒绝的改稿');
 };
-foreach (['original', 'manual', 'reference'] as $source) {
+foreach (['original', 'manual'] as $source) {
     $review = ['evidence' => $source] + $base;
     $token = $issue($review, $id);
     $check($token && $accept($review, $id, $token, false) === $review['candidate'], '缺少正常采纳入口');
@@ -47,9 +47,12 @@ unset($legacy['policy']);
 $check($issue($legacy, $id) === null && !XmuAssistJobs::canRevise(['questions' => [['question' => '旧建议']]] + $legacy),
     '旧版结果仍可采纳或复用');
 $reject(fn() => $accept($legacy, $id, $token, true), 409);
+$reject(fn() => $accept(['policy' => 2] + $base, $id, $token, true), 409);
 
 $ai = ['passed' => false, 'evidence' => 'self_consistent_only', 'confirmations' => ['answers']] + $base;
-foreach ([$ai, ['confirmations' => ['generator', 'validator']] + $base,
+$reference = ['passed' => false, 'evidence' => 'reference', 'confirmations' => ['reference']] + $base;
+$tools = ['passed' => false, 'confirmations' => ['generator', 'validator']] + $base;
+foreach ([$ai, $reference, $tools,
           ['statement' => true, 'confirmations' => ['statement'], 'candidate' => ['bodyHash' => str_repeat('f', 64)]
               + $base['candidate']] + $base] as $review) {
     $confirmation = $issue($review, $id);
@@ -58,7 +61,7 @@ foreach ([$ai, ['confirmations' => ['generator', 'validator']] + $base,
     $reject(fn() => $accept($review, $id, $token, true));
     $check($accept($review, $id, $confirmation, true) === $review['candidate'], '核对后不能采纳');
 }
-foreach ([$base, $ai] as $review) {
+foreach ([$base, $ai, $reference, $tools] as $review) {
     foreach ([['evidence' => 'none'], ['trialPassed' => false], ['questions' => [['question' => '边界如何处理？']]],
               ['questions' => [['question' => '仍有疑问']], 'canEdit' => false], ['pauseReason' => '已暂停'],
               ['changes' => []], ['candidate' => null], ['lint' => ['公式错误']], ['confirmations' => ['unknown']],
@@ -68,8 +71,10 @@ foreach ([$base, $ai] as $review) {
     }
 }
 $check($issue(['confirmations' => []] + $ai, $id) === null, '仅 AI 补点时未要求核对答案');
+$check(!$issue(['confirmations' => []] + $reference, $id) && !$issue(['evidence' => 'reference'] + $base, $id),
+    '仅有原正解时未要求确认独立性');
 foreach (['manual.0' => 'answers', 'generator' => 'generator', 'seeds' => 'generator', 'validator' => 'validator'] as $path => $required) {
-    $mixed = ['changes' => [['path' => $path]]] + $base;
+    $mixed = ['changes' => [['path' => $path]], 'passed' => $required === 'answers'] + $base;
     $check(!$issue($mixed, $id) && $issue(['confirmations' => [$required]] + $mixed, $id),
         '有原题正式点时也须核对新答案和工具变更');
 }

@@ -89,9 +89,15 @@ final class XmuProblemTrial
         }
         unset($generator, $result, $plans, $plan, $input, $output);
 
+        // 同一份程序复用一次隔离编译。先运行允许展示诊断的点，避免先前隐藏输入影响后续可见输出。
+        $order = array_keys($cases);
+        if ($draft['aiReview'] ?? false) {
+            usort($order, static fn(int $a, int $b) =>
+                ($rows[$a]['target']['source'] === 'keep') <=> ($rows[$b]['target']['source'] === 'keep'));
+        }
         if (trim($draft['validator']['code'] ?? '') !== '') {
             $validator = $build($draft['validator'], '校验器', ['source' => 'validator']);
-            foreach (self::readCases($cases) as $i => $case) {
+            foreach (self::readCases($cases, $order) as $i => $case) {
                 $label = $rows[$i]['label'];
                 $rows[$i]['inputBytes'] = strlen($case['input']);
                 $result = $execute($validator, "正在校验{$label}", $case['input']);
@@ -113,7 +119,7 @@ final class XmuProblemTrial
 
         $programs = ['标程'];
         $solution = $build($draft['solution'] ?? [], '标程', ['source' => 'solution']);
-        foreach (self::readCases($cases) as $i => $case) {
+        foreach (self::readCases($cases, $order) as $i => $case) {
             $label = $rows[$i]['label'];
             $rows[$i]['inputBytes'] = strlen($case['input']);
             if ($seen && isset($cases[$i]['load'])) {
@@ -169,13 +175,15 @@ final class XmuProblemTrial
             $firstFailure = null;
             $allOfficialPassed = true;
             $hit = false;
-            foreach (self::readCases($cases) as $i => $case) {
+            foreach (self::readCases($cases, $order) as $i => $case) {
                 $label = $rows[$i]['label'];
                 $result = $execute($program, "正在用{$name} 检查{$label}", $case['input']);
                 $verdict = self::verdict($result, $case, $outputBytes, $compare);
                 $rows[$i]['results'][] = self::cell($result, $verdict, $case['output'], $checker !== null);
                 if ($verdict !== 'AC') {
-                    $firstFailure ??= "{$label} 得到 {$verdict}";
+                    if ($firstFailure === null || $i < $firstFailure) {
+                        $firstFailure = $i;
+                    }
                     if (!$case['sample']) {
                         $allOfficialPassed = false;
                     }
@@ -186,7 +194,9 @@ final class XmuProblemTrial
             }
             unset($program, $result, $case);
             if ($expected === 'AC' && $firstFailure !== null) {
-                $issues[] = "{$name} 预期全部通过，{$firstFailure}。";
+                $failed = $rows[$firstFailure];
+                $verdict = $failed['results'][$target['index']]['verdict'];
+                $issues[] = "{$name} 预期全部通过，{$failed['label']} 得到 {$verdict}。";
                 $correction ??= $target;
             } elseif ($expected !== 'AC' && !$hit && ($draft['originalReview'] ?? false) !== true) {
                 // 错解必须在草稿正式点上命中。另跑原题数据时只记录错解结果。
@@ -205,10 +215,11 @@ final class XmuProblemTrial
     }
 
     /** 大题沿用的数据每次只读一组，内存占用不随整题文件大小增长。 */
-    private static function readCases(array $cases): \Generator
+    private static function readCases(array $cases, array $order): \Generator
     {
-        foreach ($cases as $case) {
-            yield isset($case['load']) ? ['sample' => $case['sample']] + $case['load']() : $case;
+        foreach ($order as $index) {
+            $case = $cases[$index];
+            yield $index => isset($case['load']) ? ['sample' => $case['sample']] + $case['load']() : $case;
         }
     }
 

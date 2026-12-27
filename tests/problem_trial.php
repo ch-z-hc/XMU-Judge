@@ -113,6 +113,29 @@ check($report['rows'][5]['target'] === ['source' => 'seeds', 'index' => 4]
 $recheck = ['originalReview' => true, 'keep' => 'all', 'manual' => [], 'seeds' => '', 'solution' => program('echo'),
     'generator' => program(''), 'validator' => program(''), 'trials' => [program('other'), program('wrong', 'wa'), program('slow', 'tle')]];
 $baseline = trial($recheck, $existing)['report'];
+$orderDraft = [
+    'solution' => program('main'), 'validator' => program('inputCheck'), 'trials' => [program('oracle')],
+    'generator' => program('gen'), 'seeds' => '1', 'manual' => [point('manual')],
+];
+foreach ([false, true] as $aiReview) {
+    $calls = $mock = [];
+    foreach (['main', 'oracle', 'inputCheck'] as $role) {
+        $mock[$role] = static function (string $input) use ($role, &$calls): string {
+            $calls[$role][] = trim($input);
+            return $input;
+        };
+    }
+    $ordered = trial($orderDraft + compact('aiReview'), [point('hidden', false, 'hidden'), point('public', true, 'public')], $mock);
+    $expected = $aiReview ? ['public', 'manual', '1', 'hidden'] : ['public', 'hidden', 'manual', '1'];
+    foreach ($calls as $order) {
+        check($order === $expected, 'AI 复测须先运行可展示的点，常规试判沿用原顺序');
+    }
+    check(count($calls) === 3 && $ordered['report']['passed'] && array_column($ordered['report']['rows'], 'label')
+        === ['样例 1', '正式点 1', '正式点 2', '正式点 3'], '执行顺序变化影响试判程序、测试点编号或结果');
+    $first = trial($orderDraft + compact('aiReview'), [point('hidden', false, 'hidden')],
+        ['oracle' => static fn() => 'incorrect'])['report'];
+    check(!$first['passed'] && str_contains($first['issues'][0], '正式点 1 得到 WA'), '错误位置与结果矩阵首个冲突不符');
+}
 check($baseline['passed'] && array_column($baseline['rows'][1]['results'], 'verdict') === ['AC', 'AC', 'AC', 'AC'],
     '核对原数据时应记录所有错解结果，无需再次命中');
 $broken = trial($recheck, $existing, ['other' => fn() => 'bad'])['report'];

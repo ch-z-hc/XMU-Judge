@@ -38,14 +38,20 @@ def checker_reason(feedback, err):
             os.close(directory)
     except OSError:
         pass
-    text = text.lower()
+    text = text.decode('utf-8', errors='replace').lower()
     for category, phrases in (
-        ('missing_output', (b'unexpected eof', b'premature end', b'unexpected end', b'missing output')),
-        ('extra_output', (b'extra output', b'extra token', b'trailing output', b'extra information')),
-        ('invalid_format', (b'wrong output format', b'presentation error', b'invalid format')),
-        ('out_of_range', (b'out of range', b'violates the range', b'outside the range')),
-        ('precision', (b'tolerance', b'relative error', b'absolute error')),
-        ('wrong_value', (b'wrong answer', b'wrong value', b'mismatch', b'does not match')),
+        ('missing_output', ('unexpected eof', 'premature end', 'unexpected end', 'missing output',
+                            '输出不足', '缺少输出', '输出不完整', '输出过少', '输出提前结束')),
+        ('extra_output', ('extra output', 'extra token', 'trailing output', 'extra information',
+                          '多余输出', '输出多余', '额外输出', '输出过多')),
+        ('invalid_format', ('wrong output format', 'presentation error', 'invalid format',
+                            '格式错误', '格式不正确', '格式不符')),
+        ('out_of_range', ('out of range', 'violates the range', 'outside the range',
+                          '超出范围', '超出取值范围', '不在范围内', '越界')),
+        ('precision', ('tolerance', 'relative error', 'absolute error', '精度', '相对误差', '绝对误差')),
+        ('not_connected', ('graph is disconnected', 'graph is not connected', '图不连通', '不是连通图', '图未连通')),
+        ('wrong_value', ('wrong answer', 'wrong value', 'mismatch', 'does not match',
+                         '答案错误', '答案不正确', '答案不匹配', '输出错误', '与答案不符')),
     ):
         if any(phrase in text for phrase in phrases):
             return category

@@ -78,7 +78,8 @@ final class XmuBuildSandbox
                 });
             }
             $reason = match ($result['checkerReason'] ?? null) {
-                'missing_output', 'extra_output', 'invalid_format', 'out_of_range', 'precision', 'wrong_value' => $result['checkerReason'],
+                'missing_output', 'extra_output', 'invalid_format', 'out_of_range', 'precision', 'wrong_value',
+                'not_connected' => $result['checkerReason'],
                 default => null,
             };
             return match ($result['exitCode'] ?? null) {

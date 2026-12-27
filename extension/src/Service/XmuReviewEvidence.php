@@ -11,8 +11,35 @@ final class XmuReviewEvidence
         $quoted = <<<'REGEX'
 "(?:[^"\\]++|\\.)*+"|'(?:[^'\\]++|\\.)*+'
 REGEX;
-        $comment = $program['lang'] === 'py3' ? '#[^\r\n]*' : '//[^\r\n]*|/\*.*?\*/';
-        return preg_replace("~(?:$quoted)(*SKIP)(*F)|$comment|\\s+~s", '', $source) ?? '';
+        if ($program['lang'] === 'py3') {
+            $emptyLine = <<<'REGEX'
+~^\h*(?:pass|[ru]?(?:""".*?"""|'''.*?'''))\h*;?\h*(?:#[^\r\n]*)?\r?$~ims
+REGEX;
+            $source = preg_replace($emptyLine, '', $source) ?? '';
+            $comment = '#[^\r\n]*';
+        } else {
+            $comment = '//[^\r\n]*|/\*.*?\*/';
+        }
+        // 对直接赋值的局部变量按首次赋值顺序编号。代码不同也不能直接认定算法独立。
+        $names = [];
+        return preg_replace_callback("~(?:$quoted)(*SKIP)(*F)|$comment|\\s+|\\b([a-zA-Z_]\\w*)(?=(\\s*=(?!=))?)~s",
+            static function (array $match) use (&$names): string {
+                if (!isset($match[1])) {
+                    return '';
+                }
+                if (isset($match[2])) {
+                    $names[$match[1]] ??= "\0" . count($names) . "\0";
+                }
+                return $names[$match[1]] ?? $match[1];
+            }, $source) ?? '';
+    }
+
+    public static function emptyValidator(array $program): bool
+    {
+        $code = self::comparableCode($program);
+        return $code === '' || ($program['lang'] === 'py3'
+            ? in_array($code, ['exit()', 'exit(0)', 'sys.exit(0)'], true)
+            : (bool)preg_match('/^(?:#include[<"][^>"]+[>"])*(?:usingnamespacestd;)?(?:int|signed)main\((?:void)?\)\{(?:return0;)?\}$/D', $code));
     }
 
     public static function source(array $before, array $draft, int $originalTests): string
@@ -102,12 +129,13 @@ REGEX;
             if ($source === 'manual') {
                 $example['fixedAnswer'] = trim($before['manual'][($row['target']['index'] ?? 0) - 1]['output'] ?? '') !== '';
             }
-            $visible = $row['sample'] || in_array($source, ['manual', 'extraTests'], true);
-            if ($visible && (!$originalTests || $row['sample'] || $source === 'extraTests' || $example['fixedAnswer'])) {
+            $visible = ($source === 'sample' && $row['sample'])
+                || in_array($source, ['manual', 'extraTests', 'seeds', 'generator'], true);
+            if ($visible) {
                 $example += array_intersect_key($row, ['input' => true, 'output' => true]);
             }
             $keys = ['verdict', 'ms', 'kb', 'timeout', 'wallMs', 'diffToken', 'checkerReason'];
-            if ($visible && !$originalTests && $verdict === 'WA') {
+            if ($visible && $verdict === 'WA') {
                 $keys[] = 'difference';
                 $keys[] = 'detail';
             }

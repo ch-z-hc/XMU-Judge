@@ -183,7 +183,7 @@ final class XmuAssistJobs
             return null;
         }
         foreach ($confirmations as $key) {
-            if (!in_array($key, ['answers', 'statement', 'validator', 'generator'], true)) {
+            if (!in_array($key, ['answers', 'statement', 'validator', 'generator', 'reference'], true)) {
                 return null;
             }
         }
@@ -199,14 +199,19 @@ final class XmuAssistJobs
             }
         }
         $evidence = $review['evidence'] ?? null;
-        if ($evidence === 'self_consistent_only') {
-            if (($review['passed'] ?? null) !== false || !in_array('answers', $confirmations, true)) {
-                return null;
-            }
-        } elseif (($review['passed'] ?? null) !== true || !in_array($evidence, ['original', 'manual', 'reference'], true)) {
+        if (!in_array($evidence, ['original', 'manual', 'reference', 'self_consistent_only'], true)
+            || ($evidence === 'self_consistent_only' && !in_array('answers', $confirmations, true))
+            || ($evidence === 'reference') !== in_array('reference', $confirmations, true)
+            || ($review['passed'] ?? null) !== self::independentlyVerified($evidence, $confirmations)) {
             return null;
         }
         return hash('sha256', self::encode([$id, $review['policy'], $evidence, $confirmations, $review['changes'], $candidate]));
+    }
+
+    public static function independentlyVerified(string $evidence, array $confirmations): bool
+    {
+        return in_array($evidence, ['original', 'manual'], true)
+            && !array_intersect($confirmations, ['validator', 'generator']);
     }
 
     private static function approvedCandidate(array $review, string $id, string $approval, bool $confirmed): array

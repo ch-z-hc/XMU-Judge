@@ -12,7 +12,7 @@ from trial_comparators import preview_database
 
 
 def check_review_states(page, url, job):
-    # 模拟缺少独立答案及采纳时过期，所有检查请求均由浏览器拦截。
+    # 所有检查请求均由浏览器拦截。
     submitted = []
     change = {'path': 'solution', 'label': '标程', 'before': 'print(0)', 'after': 'print(2 * int(input()))',
               'reason': '按定义计算。', 'prose': False}
@@ -63,16 +63,65 @@ def check_review_states(page, url, job):
     expect(page.locator('#trial-manual textarea').first).to_have_value('9')
     assert len(submitted) == 1 and b'name="confirmed"\r\n\r\nyes\r\n' in submitted[0]
 
-    review.update(passed=True, evidence='manual', canEdit=False, lint=['题面有提醒'], confirmations=[])
+    review.update(passed=True, changes=[change], evidence='original', canEdit=False, lint=['题面有提醒'], confirmations=[])
     page.once('dialog', lambda dialog: dialog.accept())
     page.reload()
     expect(progress).to_contain_text('只读题面')
     expect(progress).to_have_attribute('data-state', 'warning')
-    review.update(passed=False, trialPassed=False, approval=None, pauseReason='需要核对原始数据。')
-    page.reload()
+    expect(page.locator('#assist-diffs article')).to_be_visible()
+    page.click('#assist-restore')
+    expect(accept).to_be_enabled()
+    page.locator('#assist-changes summary').press('Enter')
+    expect(accept).to_be_hidden()
+
+    def update(**fields):
+        review.update(fields)
+        page.dispatch_event('#trial', 'trial-samples-saved')
+
+    update(canEdit=True, lint=[])
+    expect(progress).to_have_attribute('data-state', 'passed')
+    expect(page.locator('#assist-diffs article')).to_be_visible()
+    expect(confirmed).to_be_hidden()
+    expect(accept).to_be_enabled()
+    expect(page.locator('#assist-notice')).to_be_hidden()
+
+    statement = dict(change, path='description', label='题目描述', before='求两倍。', after='求这个数的两倍。', prose=True)
+    update(statement=True, changes=[statement, change], confirmations=['statement'])
+    expect(page.locator('#assist-notice')).to_contain_text('立即保存题面，并重新试判草稿')
+    expect(accept).to_have_text('采纳题面和草稿')
+    expect(accept).to_be_disabled()
+    confirmed.check()
+    expect(accept).to_be_enabled()
+
+    tools = [dict(change, path='validator', label='输入校验器'), dict(change, path='generator', label='生成器')]
+    update(passed=False, evidence='reference', statement=False, changes=tools + [change],
+           confirmations=['validator', 'generator', 'reference'])
+    expect(page.locator('#assist-verify-label')).to_contain_text('原有正解的独立性')
+    expect(progress).to_contain_text('已与原有正解对拍，独立性待核对')
+    expect(page.locator('#assist-diffs')).to_contain_text('原校验器编译失败')
+    expect(page.locator('#assist-diffs')).to_contain_text('原生成器编译失败')
+    expect(confirmed).not_to_be_checked()
+    expect(accept).to_be_disabled()
+    confirmed.check()
+    expect(accept).to_be_enabled()
+    expect(page.locator('#assist-notice')).to_be_hidden()
+
+    update(changes=[], approval=None, confirmations=['reference'])
+    expect(progress).to_contain_text('独立性待核对')
+    expect(accept).to_be_hidden()
+
+    question = {'section': '题目描述', 'question': '是否允许负数？',
+                'options': [{'label': '允许', 'wording': '输入可以为负数。', 'impact': '覆盖负数。'}]}
+    update(canEdit=False, changes=[change], questions=[question], confirmations=[], approval=None)
+    expect(progress).to_contain_text('题面只读')
+    expect(progress).to_contain_text('暂不能采纳')
+    expect(accept).to_be_hidden()
+    expect(page.get_by_role('button', name='复制改句')).to_be_visible()
+    update(questions=[], trialPassed=False, pauseReason='需要核对原始数据。')
     expect(progress).to_contain_text('暂停')
     page.locator('#assist-changes summary').click()
     expect(accept).to_be_hidden()
+    assert len(submitted) == 1
 
 
 def check(page, root, user, password):
@@ -183,14 +232,17 @@ def check(page, root, user, password):
     job = status(endpoint)
     assert job['id'] == task and job['state'] == 'ready' and not job['stale']
     review = job['review']
-    assert review['passed'] and review['trialPassed'] and review['changes'] and review['approval'] and 'candidate' not in review
-    assert review['policy'] == 2 and review['evidence'] == 'manual'
+    assert review['trialPassed'] and review['changes'] and review['approval'] and 'candidate' not in review
+    assert review['policy'] == 3 and review['evidence'] == 'manual'
     needs_check = bool(review['confirmations'])
+    assert review['passed'] or needs_check
     expect(progress).to_have_attribute('data-state', 'warning' if needs_check else 'passed')
     accept = page.locator('#assist-accept')
     expect(accept).to_have_text('采纳题面和草稿' if review['statement'] else '采纳到草稿')
+    expect(page.locator('#assist-diffs article').first).to_be_visible()
+    expect(accept).to_be_visible()
     if not needs_check:
-        expect(accept).to_be_hidden()
+        expect(accept).to_be_enabled()
 
     def verify():
         if needs_check:

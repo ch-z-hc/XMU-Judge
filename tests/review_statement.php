@@ -1,0 +1,124 @@
+<?php declare(strict_types=1);
+
+use App\Entity\Problem;
+use App\Service\{XmuProblemArchive, XmuProblemEditor, XmuProblemReview, XmuReviewStatement, XmuStatementLint};
+
+foreach (['XmuReviewStatement', 'XmuStatementLint', 'XmuProblemReview', 'XmuProblemEditor', 'XmuProblemArchive',
+          'XmuAssistJobs', 'XmuBuildJobs'] as $service) {
+    require_once __DIR__ . "/../extension/src/Service/$service.php";
+}
+require_once ($argv[1] ?? throw new RuntimeException('请指定 DOMserver 的 webapp 目录。')) . '/vendor/autoload.php';
+
+function ensure(bool $ok, string $message): void
+{
+    if (!$ok) {
+        throw new RuntimeException($message);
+    }
+}
+
+$problem = new Problem();
+$lint = new XmuStatementLint();
+$fields = ['description' => '求和。', 'input_format' => '输入整数。', 'output_format' => '输出答案。', 'example' => ''];
+foreach ([
+    ['上界为 1e5。', '上界为 $10^{5}$。'],
+    ['上界为 $2E+5$。', '上界为 $2 \times 10^{5}$。'],
+    ['误差小于 1.25e-6。', '误差小于 $1.25 \times 10^{-6}$。'],
+    ['上界为 $1000000$。', '上界为 $10^{6}$。'],
+    ['上界为 1000000', '上界为 $10^{6}$。'],
+    ['$-200000 \le a_i < 1250000$', '$-2 \times 10^{5} \leq a_{i} < 1.25 \times 10^{6}$'],
+    ['取 n <= 100。', '取 $n \leq 100$。'],
+    ['取 1 <= n <= 10^5。', '取 $1 \leq n \leq 10^{5}$。'],
+    ['取 1 <= $n$ <= 10^5。', '取 $1 \leq n \leq 10^{5}$。'],
+    ['取 10^5。', '取 $10^{5}$。'],
+    ['输出 "YES"。', '输出「YES」。'],
+    ["$$\na \\le b\n$$", "$$\na \\leq b\n$$"],
+    ['当 $n$ ，取 $a$ 时。', '当 $n$，取 $a$ 时。'],
+    ['若 $n，$ 则输出答案。', '若 $n$，则输出答案。'],
+    ['输入 $n，m$。', '输入 $n$，$m$。'],
+    ['当 $n <= 10 时。', '当 $n \leq 10$ 时。'],
+    ['当 n <= 10$ 时。', '当 $n \leq 10$ 时。'],
+    ['此时 $a*b$ 有效。', '此时 $a \times b$ 有效。'],
+    ['定义特殊元素为 $a_*$。', '定义特殊元素为 $a_{*}$。'],
+    ['当 $a \text{ 和 } b \ge 0$ 时。', '当 $a \text{ 和 } b \geq 0$ 时。'],
+    ["考虑如下情况\n\n- 正数\n- 负数", "考虑如下情况：\n\n- 正数；\n- 负数。"],
+    ['样例解释如下：共有 $2^n$ 种。', '样例解释如下：共有 $2^{n}$ 种。'],
+    ['样例解释如下：$n!=0$ 时成立。', '样例解释如下：$n \neq 0$ 时成立。'],
+    ['上界为 $1000000000000000000000000000000000$。', '上界为 $10^{33}$。'],
+] as [$before, $after]) {
+    $source = $fields + ['limit_and_hint' => $before];
+    $old = XmuProblemArchive::renderMarkdownHtml(XmuProblemEditor::markdown($source));
+    ensure($lint->lint('html', $old) !== [], "未复现题面提醒：$before");
+    ensure(XmuReviewStatement::formattingOnly($before, $after), "未识别等价排版：$before");
+    $new = XmuReviewStatement::render($problem, $source, ['limit_and_hint' => $after]);
+    ensure($lint->lint('html', $new) === [], "排版后仍有题面提醒：$after");
+}
+
+foreach ([
+    ['1e5', '$10^{6}$'], ['$10^12$', '$10^{12}$'], ['上界为 1000001', '上界为 $10^{6}$。'],
+    ['取 $n < 1000000$。', '取 $n \leq 10^{6}$。'], ['$n != 0$', '$n = 0$'],
+    ['$x / 200000$', '$x / 2 \times 10^{5}$'], ['$a_{100000}$', '$a_{10^{5}}$'],
+    ['$1e-6$', '$10^{6}$'], ['$1.25e-6$', '$1.26 \times 10^{-6}$'],
+    ['$x \text{ 与 } y$', '$x \text{ 或 } y$'], ['$1.0000001$', '$1.0000002$'],
+    ['$a+b$', '$a-b$'], ['$1<2$', '$1>2$'], ['$1!$', '$1$'],
+    ['$a_*$', '$a_\times$'], ['$a^*$', '$a^\times$'],
+    ['若 $1 2$。', '若 $12$。'], ['输出 "A B"。', '输出「AB」。'],
+    ['输出 `1e5`。', '输出 `10^{5}`。'], ['样例解释如下：$a$。', '样例解释如下：$b$。'],
+    ['两个整数之间输出英文符号“,”。', '两个整数之间输出英文符号“，”。'],
+    ["输出 ','。", "输出 '，'。"], ['输出形如 ? i j 的询问。', '输出形如 ?i j 的询问。'],
+    ['合法查询的首字符必须为 ?', '合法查询的首字符必须为'],
+    ["说明。\n子任务要求。", '说明。'], ["~~~\n1 2\n~~~", "~~~\n12\n~~~"],
+] as [$before, $after]) {
+    ensure(!XmuReviewStatement::formattingOnly($before, $after), "误将内容变化视为排版：$before");
+}
+foreach (['样例 1', '### 样例', '#### 样例输入 1', '**样例输出**', '样例解释如下：', "样例说明\n",
+          '样例 #1 解释', '样例输入（1）', '## 输入格式'] as $label) {
+    try {
+        XmuReviewStatement::render($problem, $fields + ['limit_and_hint' => "$label\n1 2"], ['limit_and_hint' => "$label\n1 3"]);
+        throw new RuntimeException("改动了样例或说明：$label");
+    } catch (DomainException) {
+    }
+}
+
+$base = '请处理区间。长度不超过 1e5。';
+$approved = '区间包含两个端点。';
+$extra = '空区间的和为 $0$。';
+$updated = '请处理区间。' . $approved . '长度不超过 $10^{5}$。';
+ensure(XmuReviewStatement::revisionOnly($base, $updated, [$approved]), '无法同时排版和增补改句');
+ensure(XmuReviewStatement::revisionOnly($updated, $updated, [$approved]), '再次复测时误拒已写入的改句');
+ensure(XmuReviewStatement::revisionOnly($base, $updated . "\n\n" . $extra, [$extra, $approved]), '未支持同栏多条改句');
+foreach ([$base, $approved, $updated . $approved, $updated . '额外限制。',
+          str_replace('10^{5}', '10^{6}', $updated), '请处理' . $approved . '区间。长度不超过 1e5。'] as $invalid) {
+    ensure(!XmuReviewStatement::revisionOnly($base, $invalid, [$approved]), '误放行所选改句之外的修改');
+}
+foreach (['输出「甲。乙。」', '输出 `甲。乙。`', "~~~\n甲。乙。\n~~~"] as $literal) {
+    ensure(!XmuReviewStatement::revisionOnly($literal, str_replace('乙。', $approved . '乙。', $literal), [$approved]),
+        '改句不得插入字面量或代码块');
+}
+ensure(!XmuReviewStatement::revisionOnly('输出一个整数。', '不要输出一个整数。', ['不要']), '不允许把改句拼接到原句内');
+foreach (['不允许重复。', '输出“甲。允许重复。乙。”', "~~~\n允许重复。\n~~~", "样例说明\n\n允许重复。"] as $literal) {
+    ensure(!XmuReviewStatement::revisionOnly($literal, $literal, ['允许重复。']), '子串或字面量不能代替选定句子');
+}
+ensure(!XmuReviewStatement::revisionOnly('输出“甲。乙。”', '输出“甲。' . $approved . '乙。”', [$approved]),
+    '不得在引号中插入改句');
+
+$empty = ['lang' => 'py3', 'code' => ''];
+$draft = ['solution' => $empty, 'validator' => $empty, 'generator' => $empty, 'manual' => [], 'trials' => [],
+    'seeds' => '', 'keep' => 'all'];
+$decisions = [['path' => 'description', 'answer' => ['wording' => $approved]]];
+try {
+    XmuProblemReview::propose(['summary' => '没有改动', 'questions' => [], 'changes' => [], 'extraTests' => []],
+        ['description' => '不允许重复。'], $draft, true, [], [['path' => 'description', 'answer' => ['wording' => '允许重复。']]]);
+    throw new RuntimeException('跳过改句后用否定句代替肯定句');
+} catch (DomainException) {
+}
+$propose = static fn(string $value) => XmuProblemReview::propose([
+    'summary' => '确认区间端点', 'questions' => [], 'extraTests' => [],
+    'changes' => [['path' => 'description', 'reason' => '采用所选定义', 'value' => $value]],
+], ['description' => $base], $draft, true, [], $decisions);
+ensure($propose($updated)['text']['description'] === $updated, '未保留选定改句和原约束');
+try {
+    $propose(str_replace('10^{5}', '10^{6}', $updated));
+    throw new RuntimeException('选定端点规则后，允许改稿夹带同栏数据范围修改');
+} catch (DomainException) {
+}
+echo "AI 题面排版、样例保护和选定改句范围测试通过。\n";
