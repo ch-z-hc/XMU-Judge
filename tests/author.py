@@ -1,4 +1,4 @@
-"""使用本机预览的办赛账号和已有草稿检查日历、出题面板和测试点。不提交表单。"""
+"""使用本机预览的办赛账号和已有草稿检查日历、配题和题库编辑器。不保存比赛或题目。"""
 import argparse
 from datetime import date, timedelta
 from getpass import getpass
@@ -8,93 +8,187 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 
-def check_statement(page):
-    desc = page.locator('#xmu-p-desc')
-    raw = page.locator('#xmu-p-stmt')
-    split_mode = page.locator('[data-loj-stmt-mode=split]')
-    raw_mode = page.locator('[data-loj-stmt-mode=raw]')
-    desc.fill('第一稿')
-    raw_mode.click()
-    assert raw.input_value() == '第一稿' and raw.evaluate('el => el.required')
-    split_mode.click()
-    desc.fill('第二稿')
-    page.locator('#xmu-p-input').fill('一行')
-    raw_mode.click()
-    assert raw.input_value() == '第二稿\n\n## 输入格式\n\n一行'
-    raw.fill('第三稿\n\n## 输出格式\n\n一行')
-    split_mode.click()
-    assert desc.input_value() == '第三稿' and desc.evaluate('el => el.required')
-    assert page.locator('#xmu-p-input').input_value() == ''
-    assert page.locator('#xmu-p-output').input_value() == '一行'
-    for text in ['第一段\n\n## 输入格式\n\n甲\n\n## 输入格式\n\n乙', '    代码\n\n~~~\n\n## 输入格式\n\n~~~\n']:
-        raw_mode.click()
-        raw.fill(text)
-        split_mode.click()
-        assert desc.input_value() == text
-        raw_mode.click()
-        assert raw.input_value() == text
-    split_mode.click()
+def check_contest_add(page, root, draft):
+    contest = f'{root}/team/manage/contests/{draft}'
+    online = f'{root}/team/p/new?contest={draft}'
+    links = page.locator('[data-contest-add]')
+    add = links.get_by_role('link', name='新建题目')
+    upload = links.get_by_role('link', name='导入题包')
+    # 日历已修改。取消离开时应保留全部设置。
+    dialogs = []
+
+    def dismiss(dialog):
+        dialogs.append(dialog.message)
+        dialog.dismiss()
+
+    page.once('dialog', dismiss)
+    add.press('Enter')
+    assert dialogs and '尚未保存' in dialogs[0] and page.url == contest + '/edit'
+    assert page.goto(contest + '/edit').ok
+    assert page.locator('input[name=saved_problems]').evaluate(
+        "el => el.value === new FormData(el.form).getAll('problems[]').join(',')")
+    check = page.locator('.xmu-contest-check')
+    if check.locator('table').count():
+        assert 'Judgehost' in check.inner_text() and '本场评测机验题' in check.locator('thead').text_content()
+
+    for width in [320, 390, 768, 1440]:
+        page.set_viewport_size({'width': width, 'height': 820})
+        assert add.is_visible() and upload.is_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    add.press('Enter')
+    page.wait_for_url(online)
+    assert page.locator('#problem_edit_form').evaluate('el => el.action') == online
+    assert page.get_by_role('button', name='保存并试判').is_visible()
+    assert page.locator('input[name=samples_form]').count() == 1
+    assert not page.locator('input[name=shortname], input[name=color], [data-xmu-case-row]').count()
+    page.get_by_role('link', name='返回比赛草稿').press('Enter')
+    page.wait_for_url(contest + '/edit')
+    upload.press('Enter')
+    page.wait_for_url(contest + '/problems/new?mode=zip')
+    assert page.locator('input[type=file]').evaluate('el => el.form.action') == contest + '/import'
+    assert not page.locator('input[name=shortname], input[name=color]').count()
+    for width in [320, 390, 768, 1440]:
+        page.set_viewport_size({'width': width, 'height': 820})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    for suffix in ['', '?mode=online']:
+        assert page.goto(contest + '/problems/new' + suffix).ok
+        assert page.url == online
 
 
 def check_editor_focus(page):
     for width, height in [(320, 518), (667, 320)]:
         page.set_viewport_size({'width': width, 'height': height})
-        page.locator('#submit_button').focus()
+        page.locator('#preview_tab').focus()
         for key, name in [('Shift+Tab', 'limit_and_hint'), ('Shift+Tab', 'example'), ('Tab', 'limit_and_hint')]:
             page.keyboard.press(key)
             row = page.locator(f'.xmu-markdown-field:focus-within:has(> textarea[name="{name}"])')
             page.evaluate('() => new Promise(requestAnimationFrame)')
             expect(row).to_be_in_viewport(ratio=0.99)
-            assert row.evaluate("""el => el.getBoundingClientRect().top >=
-                document.querySelector('#menuDefault').getBoundingClientRect().bottom""")
+            assert row.evaluate("""el => {
+                const rect = el.getBoundingClientRect();
+                return rect.top >= document.querySelector('#menuDefault').getBoundingClientRect().bottom &&
+                    rect.bottom <= document.querySelector('.xmu-author-actions').getBoundingClientRect().top;
+            }""")
 
 
 def check_problem_editor(page, root):
+    # 允许预览，拦截实际建题请求。
+    page.route('**/team/p/new*', lambda route: route.continue_() if route.request.method == 'GET' else route.abort())
     page.goto(root + '/p')
     menu = page.locator('.xmu-new-problem')
     assert menu.count() == 1
     menu.locator('summary').press('Enter')
     menu.locator('a[href="/team/p/new"]').press('Enter')
     page.wait_for_url(root + '/team/p/new')
-    expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(5)
-    page.locator('label[for=description-text]').click()
-    page.keyboard.insert_text('增强编辑器中的描述')
-    assert page.evaluate("monaco.editor.getModels().some(m => m.getValue() === '增强编辑器中的描述')")
+    editors = page.locator('#problem_edit_form .monaco-editor')
+    expect(editors).to_have_count(4)
+    notes = page.locator('#sample-notes summary')
+    assert not notes.evaluate('el => el.parentElement.open')
+    submit = page.locator('#submit_button')
+    assert submit.inner_text().strip() == '保存并试判'
+    assert submit.evaluate("el => new FormData(el.form, el).get('next')") == 'trial'
+    assert page.get_by_role('button', name='只保存').evaluate("el => !new FormData(el.form, el).has('next')")
+    assert not page.locator('#pv-lint, [data-lint-url]').count()
+    page.locator('#preview_tab').press('Enter')
+    expect(page.locator('#pv-status')).to_have_text('暂无题面内容')
+    page.locator('#edit_tab').press('Enter')
+    for width in [320, 390, 768, 1366]:
+        page.set_viewport_size({'width': width, 'height': 768})
+        assert page.evaluate("document.body.scrollWidth <= innerWidth && document.documentElement.scrollWidth <= innerWidth")
+        expect(submit).to_be_in_viewport(ratio=0.99)
+        assert page.evaluate("""() => {
+            const rect = id => document.getElementById(id).getBoundingClientRect();
+            return rect('preview_tab').bottom > rect('submit_button').top &&
+                rect('preview_tab').top < rect('submit_button').bottom &&
+                (innerWidth < 768 || rect('input_format').top === rect('output_format').top);
+        }""")
 
-    # 保留 Monaco 的缩进快捷键，按 Ctrl+M 切换到键盘导航模式。
-    page.keyboard.press('Control+m')
+    # Monaco 默认可用 Tab 离开。样例说明展开后再加载第五个编辑器。
+    notes.press('Enter')
+    expect(editors).to_have_count(5)
     check_editor_focus(page)
+    page.set_viewport_size({'width': 1366, 'height': 768})
+    page.locator('label[for=description-text]').click()
+    page.keyboard.insert_text('长题面\n' * 100)
+    page.wait_for_function("""() => {
+        const height = document.getElementById('description').clientHeight;
+        return height > 200 && height < innerHeight / 2;
+    }""")
+    page.keyboard.press('Control+a')
+    page.keyboard.insert_text('求矩形面积 $a b$')
+    page.wait_for_function("document.getElementById('description').clientHeight < 100")
+    page.keyboard.press('Tab')
+    assert page.locator('#input_format:focus-within').is_visible()
 
-    # 只在浏览器中模拟预览。验证响应倒序到达时不会显示旧稿，并阻止任何实际保存。
-    page.route('**/team/p/new', lambda route: route.continue_() if route.request.method == 'GET' else route.abort())
+    # 同一份表单预览公式与样例。缺半组时显示服务端定位信息，修正后保留原文和空格。
+    title = page.locator('#title')
+    title.fill('矩形 <b>面积</b>')
+    page.evaluate("location.hash = 'samples'")
+    pairs = page.locator('[data-sample-pair]')
+    first = pairs.first.get_by_role('textbox', name='样例 1 输入')
+    expect(first).to_be_focused()
+    first.fill('2  3')
+    page.locator('[data-sample-add]').press('Enter')
+    expect(pairs).to_have_count(2)
+    expect(pairs.last.get_by_role('textbox', name='样例 2 输入')).to_be_focused()
+    pairs.last.locator('[data-sample-remove]').press('Enter')
+    expect(pairs).to_have_count(1)
+    expect(first).to_be_focused()
+    edit = page.locator('#edit_tab')
+    preview = page.locator('#preview_tab')
+    output = page.locator('[data-preview-body]')
+    with page.expect_response('**/team/p/preview-markdown') as response:
+        preview.press('Enter')
+    assert response.value.status == 422
+    expect(page.locator('.xmu-preview-failure')).to_contain_text('样例 1')
+    assert not page.locator('#pv-retry').is_visible()
+    edit.press('Enter')
+    assert first.input_value() == '2  3'
+    pairs.first.get_by_role('textbox', name='样例 1 输出').fill('6')
+    preview.press('Enter')
+    expect(output.locator('.katex')).to_have_count(1)
+    assert output.locator('pre').all_text_contents() == ['2  3\n', '6\n']
+    assert page.locator('#pv-title').inner_text() == title.input_value()
+    assert not page.locator('#pv-title b').count()
+    dialogs = []
+
+    def cancel_leave(dialog):
+        dialogs.append(dialog.type)
+        dialog.dismiss()
+
+    page.once('dialog', cancel_leave)
+    page.get_by_role('link', name='返回题库').press('Enter')
+    assert dialogs == ['beforeunload'] and output.is_visible()
+
+    # Monaco 加载失败时仍能键盘编辑。模拟预览乱序、断网与重试。
     page.route('**/vs/loader.js*', lambda route: route.abort())
+    page.once('dialog', lambda dialog: dialog.accept())
     page.reload()
+    notes.press('Enter')
     check_editor_focus(page)
     page.evaluate("""() => {
-        // 预览只渲染各节正文。题面规范检查集中在试判中。
         window.previews = [];
         window.fetch = (url, {method, signal, body}) => new Promise(resolve => {
             const path = new URL(url, location.href).pathname;
-            if (method !== 'POST' || path !== '/team/p/preview-markdown') {
+            if (method !== 'POST' || path !== '/team/p/preview-markdown' || !(body instanceof FormData) ||
+                body.get('preview_form') !== '1' || body.get('samples_form') !== '1' ||
+                body.get('_token') !== document.querySelector('#problem_edit_form').dataset.previewToken) {
                 throw new Error('非预期的题面请求');
             }
             previews.push({
                 signal,
-                text: body.get('s'),
+                text: body.get('description'),
                 send(value, status = 200) {
                     resolve(new Response(value, {status}));
                 }
             });
         });
     }""")
-    edit = page.get_by_role('tab', name='编辑')
-    preview = page.get_by_role('tab', name='预览')
     text = page.locator('textarea[name=description]')
-    output = page.locator('[data-preview=description]')
-    assert not page.locator('#pv-lint, [data-lint-url]').count()
+    title.fill('')
     text.fill('第一稿')
-    edit.press('ArrowRight')
-    preview.press('ArrowLeft')
+    preview.press('Enter')
+    edit.press('Enter')
     text.fill('第二稿')
     preview.click()
     assert page.evaluate("""previews.length === 2 &&
@@ -107,14 +201,13 @@ def check_problem_editor(page, root):
         await new Promise(requestAnimationFrame);
     }""")
     assert output.inner_text() == '第二稿'
-    assert page.locator('#preview section:visible').count() == 1
-    page.locator('#submit_button').click()
-    assert page.locator('#title:focus').is_visible()
+    submit.click()
+    expect(title).to_be_focused()
     assert text.input_value() == '第二稿'
-    page.locator('#title').fill('T' * 120)
+    title.fill('T' * 120)
     preview.click()
     page.evaluate("() => { previews[2].send('', 503); }")
-    page.get_by_role('button', name='重试预览题目描述').click()
+    page.get_by_role('button', name='重试').click()
     assert page.evaluate("previews.length === 4 && previews[3].text === '第二稿'")
     page.evaluate("previews[3].send('<pre>' + 'x'.repeat(500) + '</pre>')")
     output.locator('pre').wait_for()
@@ -122,6 +215,7 @@ def check_problem_editor(page, root):
         page.set_viewport_size({'width': width, 'height': 768})
         assert page.evaluate("document.body.scrollWidth <= innerWidth && document.documentElement.scrollWidth <= innerWidth")
         assert output.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    page.once('dialog', lambda dialog: dialog.accept())
     page.goto(root + '/team/p/new?mode=zip')
     assert page.get_by_label('DOMjudge 通过制题包（ZIP，最大 8 MB）', exact=True).count() == 1
 
@@ -138,6 +232,9 @@ def check_picker_batches(page):
         form.querySelector('label').htmlFor = select.id;
         select.replaceChildren(...Array.from({length: 123}, (_, i) =>
             new Option('#' + (i + 1) + '. ' + (i === 122 ? 'End 末题（私有）' : '模拟题目'), String(i + 1))));
+        form.elements.namedItem('saved_problems').value = '1,2';
+        select.options[0].dataset.label = 'A';
+        select.options[1].dataset.label = 'Q1';
         const box = form.querySelector('[role=listbox]');
         let inserted = 0;
         const observer = new MutationObserver(changes => {
@@ -185,6 +282,16 @@ def check_picker_batches(page):
         page.locator('.xmu-problem-picker [data-dir="0"]').press('Enter')
         assert query.evaluate('el => el === document.activeElement')
         expect(options).to_have_count(1)
+        # 顺序未变时沿用手工题号，追加时顺延。换序后显示系统重新分配的题号。
+        for pid in (1, 2, 3):
+            query.fill(f'#{pid}.')
+            query.press('Enter')
+        rows = page.locator('.xmu-problem-picker ol li')
+        assert rows.evaluate_all('rows => rows.map(row => row.dataset.label)') == ['A', 'Q1', 'Q2']
+        rows.first.locator('[data-dir="1"]').press('Enter')
+        assert not page.locator('.xmu-problem-picker li[data-label]').count()
+        rows.nth(1).locator('[data-dir="-1"]').press('Enter')
+        assert rows.evaluate_all('rows => rows.map(row => row.dataset.label)') == ['A', 'Q1', 'Q2']
     finally:
         page.evaluate('window.restorePicker()')
 
@@ -270,37 +377,7 @@ def check(page, root, username, password, draft, problem=None):
     page.keyboard.press('Escape')
     assert not page.locator('#contest-calendar').is_visible()
 
-    page.goto(contest + '/problems/new?mode=zip')
-    tabs = page.get_by_role('tablist', name='添加题目方式')
-    tabs.get_by_role('tab', selected=True).press('ArrowLeft')
-    assert page.locator('[data-xmu-panel-tab=online]:focus').is_visible()
-    check_statement(page)
-    for width in [320, 390, 768, 1440]:
-        page.set_viewport_size({'width': width, 'height': 820})
-        for mode in ['online', 'zip', 'online']:
-            tab = page.locator(f'[data-xmu-panel-tab="{mode}"]')
-            tab.click()
-            assert tab.get_attribute('aria-selected') == 'true'
-            assert page.locator('[data-xmu-panel]:visible').count() == 1
-            assert page.locator(f'[data-xmu-panel="{mode}"]').is_visible()
-            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            assert page.locator('.xmu-author-tabs').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
-            assert tab.evaluate('el => el.tabIndex === 0 && !document.getElementById(el.getAttribute("aria-controls")).hidden')
-        page.locator('[data-xmu-add-case]').click()
-        rows = page.locator('[data-xmu-case-row]')
-        assert rows.count() == 2
-        sample = rows.last.get_by_role('checkbox', name='样例')
-        assert not sample.is_checked()
-        assert rows.last.get_by_role('textbox', name='输入').evaluate('el => el === document.activeElement')
-        assert rows.last.get_by_role('textbox', name='输出').is_visible()
-        assert rows.last.get_by_role('button', name='删除测试点 #2').is_visible()
-        rows.last.locator('.checkbox label').click()
-        assert sample.is_checked()
-        rows.first.locator('[data-xmu-remove-case]').click()
-        assert rows.count() == 1 and sample.get_attribute('value') == '0'
-        assert not rows.first.locator('[data-xmu-remove-case]').is_visible()
-        assert rows.first.get_attribute('aria-label') == '测试点 #1'
-        assert rows.first.get_by_role('textbox', name='输入').evaluate('el => el === document.activeElement')
+    check_contest_add(page, root, draft)
 
     if problem is not None:
         check_testdata(page, root, problem)
@@ -318,4 +395,4 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch()
         check(browser.new_page(locale='zh-CN'), f'http://127.0.0.1:{args.port}', args.user, getpass('办赛账号密码 '), args.draft, args.problem)
         browser.close()
-    print('办赛日历、题面切换、测试点增删、题库编辑器回退和预览检查通过。')
+    print('办赛日历、配题、题包导入入口、题库编辑器回退和预览检查通过。')

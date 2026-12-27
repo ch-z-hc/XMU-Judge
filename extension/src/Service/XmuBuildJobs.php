@@ -9,6 +9,10 @@ use DomainException;
 /** 每名作者对每道题保存一份草稿。版本号用于拒绝旧标签页的写入和已取消的任务结果。 */
 final class XmuBuildJobs
 {
+    private const MAX_DRAFT = 4 * 1024 * 1024;
+    // 锁定的旧点摘要最多 100 项，另留请求编号的空间。内部字段不占用作者的草稿额度。
+    private const MAX_METADATA = 4096;
+
     public function __construct(
         private readonly Connection $db,
         private readonly XmuBuildFiles $files,
@@ -17,7 +21,7 @@ final class XmuBuildJobs
 
     public static function draft(string $text): array
     {
-        if (strlen($text) > 4 * 1024 * 1024) {
+        if (strlen($text) > self::MAX_DRAFT + self::MAX_METADATA) {
             throw new DomainException('草稿超过 4 MiB，请使用生成器构造大数据。');
         }
         $input = json_decode($text, true, 8);
@@ -62,33 +66,92 @@ final class XmuBuildJobs
             }
             $draft['trials'][] = $source($trial) + ['expected' => $trial['expected']];
         }
+        if (strlen($text) > self::MAX_DRAFT) {
+            $content = $draft;
+            unset($content['base']);
+            if (strlen(json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) > self::MAX_DRAFT) {
+                throw new DomainException('草稿超过 4 MiB，请使用生成器构造大数据。');
+            }
+        }
         return $draft;
     }
 
     public function status(int $pid, int $uid, bool $withDraft = false): array
     {
-        $row = $this->db->fetchAssociative('SELECT version, state, message, report, fingerprint'
+        $row = $this->db->fetchAssociative("SELECT version, state, message, report, fingerprint, JSON_VALUE(draft, '$.lastRequest') AS lastRequest"
             . ($withDraft ? ', draft' : '') . ' FROM xmu_problem_build WHERE probid = ? AND userid = ?', [$pid, $uid]);
         if (!$row) {
-            return ['version' => 0, 'state' => 'new', 'message' => '', 'report' => null];
+            return ['version' => 0, 'state' => 'new', 'message' => '', 'report' => null, 'lastRequest' => null];
         }
         $row['version'] = (int)$row['version'];
         $row['report'] = json_decode($row['report'] ?? 'null', true);
         if ($withDraft) {
             $row['draft'] = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
+            unset($row['draft']['lastRequest']);
         }
         return $row;
     }
 
-    /** 调用方已在同一事务中锁定题目并复核编辑权限。 */
-    public function change(Problem $problem, int $uid, int $version, string $action, string $text, string $fingerprint): void
+    private static function encode(array $draft, string $requestId): string
     {
+        $draft['lastRequest'] = $requestId;
+        $text = json_encode($draft, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        if (strlen($text) > self::MAX_DRAFT + self::MAX_METADATA) {
+            throw new DomainException('草稿超过 4 MiB，请使用生成器构造大数据。');
+        }
+        return $text;
+    }
+
+    /** 旧题确认关联时，只清理当前作者草稿中已经写入的公开样例引用，保留正式点和程序。 */
+    public function linkSamples(int $pid, int $uid, array $oldPairs): void
+    {
+        $row = $this->db->fetchAssociative("SELECT state, draft, version FROM xmu_problem_build
+            WHERE probid = ? AND userid = ? AND state NOT IN ('queued', 'running') FOR UPDATE", [$pid, $uid]);
+        if (!$row || !$oldPairs) {
+            return;
+        }
+        $original = $draft = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
+        $inputs = [];
+        foreach ($oldPairs as [$input, $output]) {
+            $inputs[md5($input)] = $output;
+        }
+        if ($draft['keep'] === 'previous') {
+            $draft['base'] = array_values(array_diff($draft['base'], array_keys($inputs)));
+            if (!$draft['base']) {
+                $draft['keep'] = 'none';
+                unset($draft['base']);
+            }
+        }
+        if ($row['state'] === 'applied') {
+            $draft['manual'] = array_values(array_filter($draft['manual'], static function (array $case) use ($inputs) {
+                $text = str_replace(["\r\n", "\r"], "\n", $case['input']);
+                $key = md5(str_ends_with($text, "\n") ? $text : "$text\n");
+                return !$case['sample'] || !isset($inputs[$key]) || ($case['output'] !== '' && $case['output'] !== $inputs[$key]);
+            }));
+        }
+        if ($draft !== $original) {
+            $this->db->update('xmu_problem_build', ['version' => $row['version'] + 1, 'draft' => self::encode($draft, '')],
+                ['probid' => $pid, 'userid' => $uid]);
+        }
+    }
+
+    /** 调用方已在同一事务中锁定题目并复核编辑权限。 */
+    public function change(Problem $problem, int $uid, int $version, string $action, string $text, string $fingerprint,
+                           string $requestId = ''): void
+    {
+        if ($requestId !== '' && !preg_match('/\A[a-zA-Z0-9_-]{16,64}\z/', $requestId)) {
+            throw new DomainException('请求标识无效，请刷新页面。');
+        }
         $pid = $problem->getProbid();
         $key = ['probid' => $pid, 'userid' => $uid];
         $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
         $row = $this->db->fetchAssociative('SELECT version, state, fingerprint, report, draft FROM xmu_problem_build
             WHERE probid = ? AND userid = ? FOR UPDATE', [$pid, $uid]);
         if ($version !== (int)($row['version'] ?? 0)) {
+            if ($requestId !== '' && $row && $version + 1 === (int)$row['version']
+                && (json_decode($row['draft'], true)['lastRequest'] ?? null) === $requestId) {
+                return;
+            }
             throw new DomainException('这个草稿已在另一页更新。请先保留当前修改再刷新。');
         }
         if (in_array($row['state'] ?? '', ['queued', 'running'], true)) {
@@ -96,6 +159,7 @@ final class XmuBuildJobs
                 throw new DomainException('正在试判，请等试判结束或先取消任务。');
             }
             $this->db->update('xmu_problem_build', ['state' => 'draft', 'version' => $version + 1,
+                'draft' => self::encode(json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR), $requestId),
                 'message' => '试判已取消，草稿已保留。', 'report' => null], $key);
             return;
         }
@@ -103,18 +167,33 @@ final class XmuBuildJobs
             $before = $this->files->snapshot($pid, $row['fingerprint']);
             $report = json_decode($row['report'], true, flags: JSON_THROW_ON_ERROR);
             $draft = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
-            // 再次试判时只沿用原题中的输入，手填点和生成点仍由原草稿重新构造。
-            if (in_array($draft['keep'], ['all', 'samples'], true)) {
-                $kept = $draft['keep'] === 'all' ? $before['cases']
-                    : array_filter($before['cases'], static fn(array $case) => $case['sample']);
-                if ($kept && count($kept) < count($report['rows'])) {
-                    $draft['keep'] = 'previous';
-                    $draft['base'] = array_column($kept, 'md5sum_input');
+            // 已关联的公开样例只由题面维护。重跑只沿用原先选中的旧点，其余用草稿重建。
+            $linked = XmuProblemArchive::linkedSamples($problem);
+            if ($linked) {
+                $draft['manual'] = array_values(array_filter($draft['manual'], static fn(array $c) => !$c['sample']));
+            }
+            $base = [];
+            foreach ($before['cases'] as $case) {
+                if ($linked && $case['sample']) {
+                    continue;
                 }
+                if ($draft['keep'] === 'all' || ($draft['keep'] === 'samples' && $case['sample'])
+                    || ($draft['keep'] === 'previous' && in_array($case['md5sum_input'], $draft['base'], true))) {
+                    $base[] = $case['md5sum_input'];
+                }
+            }
+            unset($draft['base']);
+            if (!$draft['manual'] && trim($draft['generator']['code']) === '') {
+                $draft['keep'] = 'all';
+            } elseif (!$base) {
+                $draft['keep'] = 'none';
+            } else {
+                $draft['keep'] = 'previous';
+                $draft['base'] = $base;
             }
             $this->files->apply($problem, $this->download($pid, $uid, $version), $report['rows'], $this->archive);
             $this->db->update('xmu_problem_build', ['state' => 'applied', 'version' => $version + 1,
-                'draft' => json_encode($draft, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+                'draft' => self::encode($draft, $requestId),
                 'fingerprint' => $this->files->snapshot($pid)['fingerprint'], 'message' => '已应用到题目。'], $key);
             return;
         }
@@ -131,8 +210,12 @@ final class XmuBuildJobs
             throw new DomainException('你已有题目在试判，请等它完成后再试。');
         }
         $snapshot = $this->files->snapshot($pid, $run ? $fingerprint : null);
+        if ($run) {
+            $existing = $this->files->existing($pid, $draft['keep'], $draft['base'] ?? [], XmuProblemArchive::linkedSamples($problem));
+            XmuProblemTrial::validatePlan($draft, $existing);
+        }
         $values = ['version' => $version + 1, 'state' => $run ? 'queued' : 'draft',
-            'fingerprint' => $snapshot['fingerprint'], 'draft' => json_encode($draft, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'fingerprint' => $snapshot['fingerprint'], 'draft' => self::encode($draft, $requestId),
             'message' => $run ? '等待试判' : '草稿已保存。', 'report' => null, 'package' => null];
         if ($row) {
             $this->db->update('xmu_problem_build', $values, $key);

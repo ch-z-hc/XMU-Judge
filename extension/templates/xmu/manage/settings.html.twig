@@ -2,7 +2,7 @@
 {% block title %}{{ id ? '编辑比赛' : '新建比赛' }}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
-    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=5"></script>
+    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=6"></script>
 {% endblock %}
 {% block content %}
 {% set action = id ? path('xmu_manage_edit', {id:id}) : path('xmu_manage_add') %}
@@ -26,18 +26,25 @@
       </div>
 
       <div class="field">
+        {% if id and editable %}
+          <input type="hidden" name="saved_problems" value="{{ savedLabels|keys|join(',') }}">
+          <div class="float-end d-flex gap-3" data-contest-add>
+            <a href="{{ path('xmu_problemset_new', {contest:id}) }}">新建题目</a>
+            <a href="{{ path('xmu_manage_problem_new', {id:id, mode:'zip'}) }}">导入题包</a>
+          </div>
+        {% endif %}
         {% if allProblems|length == 1 %}
           {% set item = allProblems|first %}
           <div class="xmu-field-label">题目列表</div>
           <label class="xmu-only-option">
             <input type="checkbox" id="xmu-only-problem" name="problems[]" value="{{ item.probid }}"{{ item.probid in selectedPids ? ' checked' }}>
-            <span>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
+            <span>{% if savedLabels[item.probid] is defined %}{{ savedLabels[item.probid] }}. {% endif %}#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
           </label>
         {% elseif allProblems %}
           <label for="search_problems">题目列表<span class="xmu-picked-count" aria-live="polite"></span></label>
           <select multiple id="search_problems" name="problems[]">
             {% for item in allProblems %}
-              <option value="{{ item.probid }}"{% if item.probid in selectedPids %} selected{% endif %}>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
+              <option value="{{ item.probid }}"{% if savedLabels[item.probid] is defined %} data-label="{{ savedLabels[item.probid] }}"{% endif %}{% if item.probid in selectedPids %} selected{% endif %}>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
             {% endfor %}
           </select>
           <div class="xmu-problem-picker" hidden>
@@ -61,6 +68,7 @@
             </template>
           </div>
         {% else %}
+          <div class="xmu-field-label">题目列表</div>
           <span class="xmu-fixed-choice">暂无可选题目</span>
         {% endif %}
       </div>
@@ -118,7 +126,7 @@
         {% set check = xmu_contest_check(contest) %}
         <section class="xmu-contest-check">
           <h2 class="ui small dividing header">赛前检查 <small class="ms-1 text-secondary fw-normal">以已保存的题单为准</small></h2>
-          {% include 'xmu/partials/contest_check.html.twig' with {check: check, jury: false} only %}
+          {% include 'xmu/partials/contest_check.html.twig' with {check: check, jury: false, cid: id} only %}
           {% if check.token %}
             <label><input type="checkbox" name="reviewed" value="{{ check.token }}"> 已核对上述风险，仍按训练赛发布</label>
           {% elseif check.review %}

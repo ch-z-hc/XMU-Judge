@@ -108,20 +108,20 @@ final class XmuContestCheck
             foreach ($trials[$pid] ?? [] as $run) {
                 $expected = json_decode($run['expected_results'], true);
                 if (!is_array($expected) || !$expected || array_filter($expected, 'is_string') !== $expected) {
-                    $issues[] = '试判缺少有效的预期结果';
+                    $issues[] = '本场验题缺少有效的预期结果';
                     continue;
                 }
                 $actual = strtoupper((string)$run['result']);
                 $id = $run['submitid'];
                 if (!$run['endtime'] || $run['errorid'] !== null || !$actual) {
-                    $issues[] = "试判 #$id 未完成或发生内部错误";
+                    $issues[] = "本场验题 #$id 未完成或发生内部错误";
                 } elseif ((int)$run['matched'] !== count($data) || (int)$run['total'] !== count($data)
                     || !$run['current_config'] || !isset($langs[$run['langid']])) {
-                    $issues[] = "试判 #$id 的数据或环境已变，请重判";
+                    $issues[] = "本场验题 #$id 的数据或环境已变，请重判";
                 } elseif (!in_array($actual, $expected, true)) {
-                    $issues[] = "试判 #$id 预期 " . implode('/', $expected) . "，实际 $actual";
+                    $issues[] = "本场验题 #$id 预期 " . implode('/', $expected) . "，实际 $actual";
                 } elseif ($actual === 'CORRECT' && (int)$run['passed'] !== count($data)) {
-                    $issues[] = "试判 #$id 未通过全部测试点";
+                    $issues[] = "本场验题 #$id 未通过全部测试点";
                 } elseif ($expected === ['CORRECT']) {
                     $ac++;
                 } elseif ($actual === 'WRONG-ANSWER' && !in_array('CORRECT', $expected, true)) {

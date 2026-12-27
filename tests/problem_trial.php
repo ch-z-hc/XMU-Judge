@@ -76,6 +76,7 @@ $result = trial($draft, $existing, [
 ], static function (string $step) use (&$steps): void { $steps[] = $step; });
 $report = $result['report'];
 check($report['passed'] && !$report['issues'] && count($report['programs']) === 4, '合法对拍应通过');
+check($report['expected'] === ['AC', 'AC', 'WA', 'TLE'], '结果矩阵缺少对应预期');
 check($generated === [[" 1\tab; | \$x  \n", ['1', 'ab;', '|', '$x']], ["0\n", ['0']]], '参数行或 argv 被改写');
 check($result['cases'] === [
     $existing[1], point("Sample\n", true, "\tSAMPLE\r"), $existing[0], point("a\nb\n", false, "a\nb\n"),
@@ -87,6 +88,28 @@ check(array_column($report['rows'][5]['results'], 'verdict') === ['AC', 'AC', 'W
 check($report['rows'][0]['results'][0] === ['verdict' => 'AC', 'ms' => 8, 'kb' => 1024], '标程统计错误');
 check($report['rows'][0]['results'][2]['verdict'] === 'WA', '错解无需通过样例');
 check($report['rows'][0]['results'][2]['detail'] === 'wrong', '对拍未显示错解实际输出');
+$prefix = str_repeat('0 ', 400);
+foreach ([
+    [$prefix . '1', $prefix . '2', '第 401 项，预期 1，实际 2'],
+    ["Ab\t \n1", "aB\r2", '第 2 项，预期 1，实际 2'],
+    ['a', 'A b', '第 2 项，预期 （已结束），实际 b'],
+    ['1 2', '1', '第 2 项，预期 2，实际 （已结束）'],
+    ['1', '', '第 1 项，预期 1，实际 （已结束）'],
+    ['ab', 'a b', '第 1 项，预期 ab，实际 a'],
+    ['例 一', '例 二', '第 2 项，预期 一，实际 二'],
+] as [$answer, $actual, $detail]) {
+    $mismatch = trial(['manual' => [point('1')], 'trials' => [program('wrong', 'wa')]], [],
+        ['echo' => static fn() => $answer, 'wrong' => static fn() => $actual]);
+    check($mismatch['report']['rows'][0]['results'][1]['difference'] === $detail, "首处差异定位有误，预期 $detail");
+}
+rejects(fn() => XmuProblemTrial::validatePlan(['manual' => [point("a\nb")]], [point("a\tb", true)]), '重复');
+XmuProblemTrial::validatePlan(['manual' => [point('A b')]], [point('a b', true)]);
+try {
+    trial(['manual' => [point('1', true, $prefix . '1'), point('2')]], [], ['echo' => fn() => $prefix . '2']);
+    throw new RuntimeException('标程未核对手填答案');
+} catch (DomainException $e) {
+    check(str_contains($e->getMessage(), '第 401 项，预期 1，实际 2'), '未定位标程与样例输出的差异');
+}
 check(!trial(['manual' => [point('1')], 'trials' => [program('wrong', 'wa')]], [],
     ['wrong' => static fn() => '1234'], limit: 3)['report']['passed'], '输出超限不算错解命中');
 try {

@@ -5,13 +5,18 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=2">
 {% endblock %}
 
-{% macro source(role, name, hint) %}
-<section class="trial-source" data-source="{{ role }}">
-  <header>
-    <h2>{{ name }}</h2>
+{% macro source(role, name, hint, expanded = false) %}
+<details class="trial-source" data-source="{{ role }}"{% if expanded %} open{% endif %}>
+  <summary>
+    <strong data-name>{{ name }}</strong>
+    <span data-code-state></span>
+    <span data-lang-name></span>
+  </summary>
+  <div class="trial-source-tools">
     {% if role == 'trial' %}
       <select data-expected aria-label="预期结果">
         <option value="wa">错解（WA）</option>
@@ -20,28 +25,30 @@
       </select>
     {% endif %}
     <select data-language aria-label="{{ name }}语言">
-      <option value="cpp">C++17</option><option value="cpp23">C++23</option><option value="py3">Python 3</option>
+      <option value="cpp">C++17</option>
+      <option value="cpp23">C++23</option>
+      <option value="py3">Python 3</option>
     </select>
-    <button type="button" class="trial-icon" data-load title="从文件导入" aria-label="导入{{ name }}"><i class="upload icon" aria-hidden="true"></i></button>
+    <button type="button" class="trial-link" data-load aria-label="导入{{ name }}">导入文件</button>
     <input type="file" accept=".cpp,.cc,.cxx,.py,.txt" hidden>
     {% if role in ['trial','validator'] %}
-      <button type="button" class="trial-icon" data-remove aria-label="移除{{ name }}"><i class="close icon" aria-hidden="true"></i></button>
+      <button type="button" class="trial-link" data-remove aria-label="移除{{ name }}">移除</button>
     {% endif %}
-  </header>
+  </div>
   <div class="trial-code">
     <textarea class="trial-fallback" aria-label="{{ name }}代码" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
     <div class="editor editor-with-border" hidden></div>
     <span class="trial-hint">{{ hint }}</span>
   </div>
-  {% if role == 'generator' %}
-    <label class="trial-args">生成参数 <span>每行一个正式点，同时传入命令行和标准输入</span>
-      <textarea rows="3" id="trial-seeds" placeholder="1 100&#10;2 1000" spellcheck="false" autocomplete="off"></textarea>
-    </label>
-  {% endif %}
-</section>
+</details>
 {% endmacro %}
 
 {% block content %}
+{% set contest = contestId|default(null) %}
+{% set params = {pid: problem.probid}|merge(contest ? {contest: contest} : {}) %}
+{% set edit = path('xmu_problemset_edit', params|merge({from: 'trial'})) %}
+{% set topic = path('xmu_problemset_show', {pid: problem.probid}) %}
+{% set back = contest ? path('xmu_manage_edit', {id: contest}) : topic %}
 {% if unavailable is defined %}
 <main class="ui main container xmu-trial">
   <div class="padding">
@@ -52,88 +59,133 @@
       {% if issues %}
         <strong>题面检查（{{ issues|length }} 项）</strong>
         <ul>{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul>
-        <a href="{{ path('xmu_problemset_edit', {pid:problem.probid}) }}">编辑题面</a>
+        <a href="{{ edit }}">编辑题面</a>
       {% else %}
         <span class="trial-pass">题面检查通过</span>
       {% endif %}
     </div>
+    {% if contest %}<a href="{{ back }}">返回比赛设置</a>{% endif %}
   </div>
 </main>
 {% else %}
 <main class="ui main container xmu-trial" id="trial"
       data-token="{{ csrf_token(intent) }}" data-fingerprint="{{ fingerprint }}"
-      data-edit="{{ path('xmu_problemset_edit', {pid:problem.probid}) }}"
-      data-url="{{ path('xmu_problemset_trial', {pid: problem.probid}) }}"
+      data-url="{{ path('xmu_problemset_trial', params) }}"
+      data-samples="{{ samples }}" data-tests="{{ tests }}" data-linked="{{ linkedSamples ? '1' : '0' }}"
       data-lib="{{ asset('js/loj/')|split('?')|first }}"
       data-basic-languages="{{ asset('js/monaco/vs/basic-languages') }}"
       data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
       data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=3">
   <div class="padding">
     <header class="xmu-page-heading">
-      <h1 class="ui small header">试判 <a href="{{ path('xmu_problemset_show', {pid: problem.probid}) }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
-      <a class="trial-limits" href="{{ path('xmu_problemset_manage', {pid: problem.probid}) }}" title="修改时空限制">
-        {{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span><i class="setting icon" aria-hidden="true"></i>
-      </a>
+      <h1 class="ui small header">试判 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
+      <div class="xmu-page-actions">
+        {% if contest %}<a href="{{ back }}">返回比赛设置</a>{% endif %}
+        <a href="{{ edit }}">编辑题面</a>
+      </div>
     </header>
+    <div class="trial-basics">
+      <a class="trial-limits" href="{{ edit }}" title="修改时空限制">
+        {{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span>
+      </a>
+      <div id="trial-issues"></div>
+    </div>
     {% if not canApply %}
       <p class="trial-readonly">已发布或已有提交的题目只支持试判和下载题包。</p>
     {% endif %}
     <fieldset id="trial-fields">
-      <div class="trial-grid">
-        {{ _self.source('solution', '标程', '粘贴代码或导入文件，用标程生成答案。') }}
-        {{ _self.source('generator', '生成器', '可留空，支持 testlib.h。') }}
-      </div>
-      {% if tests or samples %}
-        <label class="trial-keep">原有数据
-          <select id="trial-keep">
-            <option value="none">不保留</option>
-            {% if job.draft.base|default([]) %}
-              <option value="previous">保留上次沿用的 {{ job.draft.base|length }} 个测试点</option>
-            {% endif %}
-            {% if samples and tests %}<option value="samples">保留 {{ samples }} 个样例</option>{% endif %}
-            <option value="all" selected>保留全部 {{ samples + tests }} 个测试点</option>
-          </select>
-        </label>
-      {% endif %}
-      <div id="trial-manual"></div>
-      <div id="trial-extra" class="trial-grid"></div>
-      <div class="trial-tools">
-        <button type="button" data-add="manual"><i class="plus icon" aria-hidden="true"></i>手填数据</button>
-        <button type="button" data-add="validator"><i class="plus icon" aria-hidden="true"></i>输入校验器</button>
-        <button type="button" data-add="trial"><i class="plus icon" aria-hidden="true"></i>对拍程序</button>
-      </div>
+      <section aria-labelledby="trial-programs-title">
+        <header><h2 id="trial-programs-title">程序</h2></header>
+        {{ _self.source('solution', '标程', '粘贴代码或导入文件，用标程生成答案。', not job.draft.solution.code|default('')) }}
+        {{ _self.source('generator', '生成器', '每次运行输出一个正式点的输入，支持 testlib.h。') }}
+        <div id="trial-extra"></div>
+        <div class="trial-tools">
+          <button type="button" class="trial-link" data-add="validator">＋ 输入校验器</button>
+          <button type="button" class="trial-link" data-add="trial">＋ 对拍程序</button>
+        </div>
+      </section>
+      <section id="trial-data" aria-labelledby="trial-data-title">
+        <header>
+          <h2 id="trial-data-title">测试数据</h2>
+          <a href="{{ edit }}#samples">编辑题面样例</a>
+        </header>
+        <div class="trial-samples">
+          {% for pair in samplePreview %}
+            <div><span>公开样例 {{ loop.index }}</span><code>{{ pair.input }}</code><span>→</span><code>{{ pair.output }}</code></div>
+          {% else %}
+            {{ samples ? '已有 ' ~ samples ~ ' 组公开样例' : '暂未填写公开样例' }}
+          {% endfor %}
+          {% if samplePreview and samples > samplePreview|length %}共 {{ samples }} 组公开样例{% endif %}
+        </div>
+        {% if tests or (samples and not linkedSamples) %}
+          <label class="trial-keep">{{ linkedSamples ? '原有正式点' : '原有数据' }}
+            <select id="trial-keep">
+              <option value="all" data-tests="{{ tests }}" data-samples="{{ samples }}" selected>{{ linkedSamples ? '沿用 ' ~ tests ~ ' 个正式点' : '沿用全部 ' ~ (samples + tests) ~ ' 个测试点' }}</option>
+              {% if job.draft.base|default([]) %}
+                <option value="previous" data-tests="{{ previousTests }}" data-samples="{{ linkedSamples ? samples : previousSamples }}">
+                  {{ previousTests is null ? '沿用上次选择' : (linkedSamples ? '沿用上次的 ' ~ previousTests ~ ' 个正式点' : '沿用上次的 ' ~ (previousSamples + previousTests) ~ ' 个测试点') }}
+                </option>
+              {% endif %}
+              {% if not linkedSamples and samples and tests %}
+                <option value="samples" data-tests="0" data-samples="{{ samples }}">只沿用 {{ samples }} 组样例</option>
+              {% endif %}
+              <option value="none" data-tests="0" data-samples="{{ linkedSamples ? samples : 0 }}">按当前草稿重建</option>
+            </select>
+          </label>
+        {% endif %}
+        <div class="trial-modes">
+          <strong>新增数据</strong>
+          <div class="xmu-segmented" role="group" aria-label="编辑数据来源">
+            <button type="button" data-mode="manual" aria-controls="trial-inputs" aria-pressed="true">手填</button>
+            <button type="button" data-mode="generator" aria-controls="trial-params" aria-pressed="false">生成器</button>
+          </div>
+        </div>
+        <div id="trial-inputs">
+          <div id="trial-manual"></div>
+          <button type="button" data-add="manual" class="trial-link">＋ 手填数据</button>
+        </div>
+        <div id="trial-params" hidden>
+          <label for="trial-seeds">生成参数</label>
+          <textarea rows="5" id="trial-seeds" placeholder="1 100&#10;2 1000" spellcheck="false" autocomplete="off" aria-describedby="trial-seed-hint"></textarea>
+          <p id="trial-seed-hint">每行生成一个正式点，参数同时传入命令行和标准输入。留空时无参数运行一次。</p>
+        </div>
+        <p id="trial-data-summary"></p>
+        <p id="trial-data-warning" hidden></p>
+      </section>
     </fieldset>
-    <div class="trial-actions">
-      <span id="trial-message" role="status"></span>
-      <div>
-        <button class="ui small button" type="button" id="trial-cancel" hidden>取消试判</button>
-        <button class="ui small button" type="button" id="trial-save">保存草稿</button>
-        <button class="ui small primary button" type="button" id="trial-run"><i class="play icon" aria-hidden="true"></i>生成并试判</button>
-      </div>
-    </div>
-    <div id="trial-error" role="alert" hidden></div>
-    <section id="trial-report" aria-labelledby="trial-report-title" hidden>
+    <section id="trial-report" aria-labelledby="trial-report-title" tabindex="-1" hidden>
       <header>
         <h2 id="trial-report-title">试判结果</h2>
-        <div id="trial-release" hidden>
-          <a class="ui small button" id="trial-download" download><i class="download icon" aria-hidden="true"></i>下载题包</a>
-          {% if canApply %}<button class="ui small primary button" type="button" id="trial-apply">应用到题目</button>{% endif %}
-        </div>
+        <button type="button" class="trial-link" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
+        <a id="trial-edit-sample" href="{{ edit }}#samples" hidden>修改样例</a>
       </header>
-      <div id="trial-issues"></div>
-      <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定">
-        <table class="ui very basic unstackable table" id="trial-table"></table>
+      <div id="trial-verdict"></div>
+      <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定" hidden>
+        <table id="trial-table" aria-label="逐点试判"></table>
       </div>
     </section>
+    <div class="trial-actions">
+      <span id="trial-error" role="alert" hidden></span>
+      <span id="trial-message" role="status"></span>
+      <div>
+        <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消试判</button>
+        <button class="ui small basic button" type="button" id="trial-save" disabled>保存草稿</button>
+        <button class="ui small primary button" type="button" id="trial-run">开始试判</button>
+        <div id="trial-release" hidden>
+          <a class="ui small basic button" id="trial-download" download>下载题包</a>
+          {% if canApply %}
+            <button class="ui small primary button" type="button" id="trial-apply" aria-haspopup="dialog">应用到题目</button>
+            <a class="ui small primary button" id="trial-return" href="{{ back }}" hidden>{{ contest ? '返回比赛设置' : '查看题目' }}</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
     {% if canApply %}
-      <dialog id="trial-confirm" aria-labelledby="trial-confirm-title">
-        <h2 id="trial-confirm-title">{{ tests + samples ? '替换测试数据' : '应用测试数据' }}</h2>
-        <p>{{ tests + samples ? '将原有的 ' ~ (tests + samples) ~ ' 个测试点替换为' : '将写入' }}本次试判的 <strong id="trial-count"></strong> 个测试点。题面和时空限制保持不变。</p>
-        <form method="dialog">
-          <button class="ui small button" value="cancel" autofocus>取消</button>
-          <button class="ui small primary button" value="apply">{{ tests + samples ? '确认替换' : '确认应用' }}</button>
-        </form>
-      </dialog>
+      {% include 'xmu/partials/data_confirm.html.twig' with {
+        dialogId: 'trial-confirm', originalSamples: samples, originalTests: tests,
+        backupUrl: path('xmu_problemset_testdata_download_zip', {pid:problem.probid}),
+        confirmNote: linkedSamples ? '同步题面中的公开样例。程序仍保存在个人草稿中。' : '只替换数据文件，原题面保持不变。'
+      } only %}
     {% endif %}
   </div>
   <template id="trial-validator-template">{{ _self.source('validator', '输入校验器', '从标准输入读取测试点。合法时退出码为 0，支持 testlib.h。') }}</template>
@@ -141,18 +193,19 @@
   <template id="trial-manual-template">
     <section class="trial-pair">
       <header>
-        <h2>手填数据</h2>
+        <strong data-name>手填数据</strong>
         <label><input type="checkbox"> 作为公开样例</label>
-        <button type="button" data-remove class="trial-icon" aria-label="移除这组数据"><i class="close icon" aria-hidden="true"></i></button>
+        <button type="button" class="trial-link" data-remove aria-label="移除这组数据">移除</button>
       </header>
-      <div class="trial-grid">
-        <textarea rows="3" aria-label="输入" placeholder="输入" spellcheck="false"></textarea>
-        <textarea rows="3" aria-label="预期输出" placeholder="预期输出，留空由标程生成" spellcheck="false"></textarea>
+      <div>
+        <label>输入<textarea rows="3" spellcheck="false"></textarea></label>
+        <label>预期输出<textarea rows="3" placeholder="留空由标程生成" spellcheck="false"></textarea></label>
       </div>
+      <small hidden>{{ linkedSamples ? '应用时同步题面中的公开样例。' : '只加入样例文件，原题面保持不变。' }}</small>
     </section>
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=2" defer></script>
 {% endif %}
 {% endblock %}

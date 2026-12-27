@@ -4,6 +4,10 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
+    {% if canEdit %}
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}">
+      <script defer src="{{ asset('js/xmu-testdata.js') }}"></script>
+    {% endif %}
 {% endblock %}
 {% block content %}
 <main class="ui main container xmu-testdata-page">
@@ -19,14 +23,24 @@
         <summary>上传测试数据</summary>
         <form id="form_upload" class="ui form" action="{{ path('xmu_problemset_testdata', {pid: problem.probid}) }}" method="post" enctype="multipart/form-data">
           <input type="hidden" name="_token" value="{{ csrf_token('problemset-testdata-' ~ problem.probid) }}">
+          <input type="hidden" name="revision" value="{{ revision }}">
+          <input type="hidden" name="confirmation" autocomplete="off">
           <div class="field">
-            <label for="upload_file">测试数据包（ZIP，最大 8 MB）</label>
+            <label for="upload_file">测试数据包（ZIP，最大 8 MiB）</label>
             <input type="file" name="testdata_zip" accept=".zip,application/zip" id="upload_file" required aria-describedby="data-format">
             <p id="data-format" class="xmu-author-hint">同名 .in 与 .ans 或 .out 配对。样例放入 sample，正式数据放入 secret。</p>
           </div>
-          <button type="submit" class="ui small primary button">上传并替换</button>
+          <div class="ui negative message" id="upload-error" role="alert" hidden></div>
+          <button type="submit" class="ui small primary button" aria-haspopup="dialog" disabled>核对数据</button>
+          <noscript>请启用 JavaScript 后核对并确认替换。</noscript>
         </form>
       </details>
+      {% set sampleCount = tcRows|filter(tc => tc.sample)|length %}
+      {% include 'xmu/partials/data_confirm.html.twig' with {
+        dialogId:'upload-confirm', originalSamples:sampleCount, originalTests:tcRows|length - sampleCount,
+        backupUrl:tcRows ? path('xmu_problemset_testdata_download_zip', {pid:problem.probid}) : null,
+        confirmNote:linkedSamples ? '题面中的公开样例将同步更新。' : '只替换数据文件，原题面保持不变。'
+      } only %}
     {% endif %}
     {% include 'xmu/problemset/_testcases.html.twig' %}
   </div>

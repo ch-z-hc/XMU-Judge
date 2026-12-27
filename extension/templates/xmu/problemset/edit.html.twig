@@ -5,73 +5,145 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/xmu-problem-edit.css') }}">
 {% endblock %}
+
+{% macro markdown(key, caption, value) %}
+  <div class="xmu-markdown-field">
+    <label for="{{ key }}-text">{{ caption }}</label>
+    <textarea id="{{ key }}-text" name="{{ key }}" class="markdown-edit" rows="2">{{ "\n" }}{{ value }}</textarea>
+    <div class="editor editor-with-border" id="{{ key }}" hidden></div>
+  </div>
+{% endmacro %}
+
+{% macro sample(pair, number) %}
+  <div class="statement-pair" data-sample-pair>
+    {% for key, caption in {input:'输入', output:'输出'} %}
+      <label>
+        <span>{{ caption }}</span>
+        <textarea name="sample_{{ key }}[]" rows="1" wrap="off" spellcheck="false"
+                  aria-label="样例 {{ number }} {{ caption }}">{{ "\n" }}{{ pair[key] }}</textarea>
+      </label>
+    {% endfor %}
+    <button type="button" data-sample-remove aria-label="移除样例 {{ number }}" hidden>
+      <i class="close icon" aria-hidden="true"></i>
+    </button>
+  </div>
+{% endmacro %}
+
 {% block content %}
-<main class="ui main container">
+{% set fromTrial = not isNew and returnTrial|default(false) %}
+{% set contest = contestId|default(null) %}
+{% set editable = fields.samplesEditable|default(false) %}
+{% set linkExisting = fields.linkExisting|default(false) %}
+{% set linked = fields.linkSamples|default(false) %}
+<main class="ui main container xmu-problem-edit">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
-    <h1 class="visually-hidden">{{ block('title') }}</h1>
+    <header class="xmu-page-heading">
+      <h1 class="ui small header" id="statement-heading">{{ block('title') }}</h1>
+      {% if fromTrial %}
+        <a href="{{ path('xmu_problemset_trial', {pid:problem.probid}|merge(contest ? {contest:contest} : {})) }}">返回试判</a>
+      {% elseif contest %}
+        <a href="{{ path('xmu_manage_edit', {id:contest}) }}">返回比赛草稿</a>
+      {% elseif isNew %}
+        <a href="{{ path('xmu_problemset') }}">返回题库</a>
+      {% else %}
+        <a href="{{ path('xmu_problemset_show', {pid:problem.probid}) }}">返回题目</a>
+      {% endif %}
+    </header>
 
-    {% set parts = {
-      description:'题目描述', input_format:'输入格式', output_format:'输出格式', example:'样例', limit_and_hint:'数据范围与提示'
-    } %}
-    <form method="post" action="{{ formAction }}" id="problem_edit_form" data-xmu-tabs-root
+    <form method="post" action="{{ formAction }}" id="problem_edit_form"
           data-preview-url="{{ path('xmu_problemset_preview') }}"
           data-preview-token="{{ csrf_token('problemset-preview') }}"
           data-lib="{{ asset('js/loj/')|split('?')|first }}"
           data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
           data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=2">
       <input type="hidden" name="_token" value="{{ csrf_token(csrfIntent) }}">
+      <input type="hidden" name="revision" value="{{ fields.revision|default('') }}">
+      {% if not isNew %}<input type="hidden" name="preview_pid" value="{{ problem.probid }}">{% endif %}
       {% if isNew %}
         <input type="hidden" name="create_mode" value="online">
+      {% elseif fromTrial %}
+        <input type="hidden" name="next" value="trial">
       {% endif %}
 
-      <div class="ui top attached tabular menu xmu-author-tabs">
-        <div role="tablist" aria-label="题面">
-          <button type="button" class="item active" role="tab" id="edit_tab" aria-selected="true" aria-controls="problem-editor" data-xmu-panel-tab="edit">编辑</button>
-          <button type="button" class="item" role="tab" id="preview_tab" aria-selected="false" aria-controls="preview" tabindex="-1" data-xmu-panel-tab="preview">预览</button>
+      <section id="problem-editor" aria-label="编辑题面">
+        <div class="statement-settings">
+          <label for="title">题目名称
+            <input id="title" type="text" name="title" maxlength="120" value="{{ fields.title }}" required>
+          </label>
+          <label for="time_limit">时间限制（ms）
+            <input id="time_limit" type="number" name="time_limit" min="10" max="60000" step="1"
+                   value="{{ fields.time_limit ?? 1000 }}" required>
+          </label>
+          <label for="memory_limit">内存限制（MiB）
+            <input id="memory_limit" type="number" name="memory_limit" min="1" max="2048" step="1"
+                   value="{{ fields.memory_limit ?? 256 }}" required>
+          </label>
         </div>
-        <div class="right menu">
-          <a class="item" href="{{ isNew ? path('xmu_problemset') : path('xmu_problemset_show', {pid:problem.probid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回{{ isNew ? '题库' : '题目' }}</a>
+        {{ _self.markdown('description', '题目描述', fields.description) }}
+        <div class="statement-formats">
+          {{ _self.markdown('input_format', '输入格式', fields.input_format) }}
+          {{ _self.markdown('output_format', '输出格式', fields.output_format) }}
         </div>
-      </div>
+        <section id="samples" aria-label="样例">
+          {% if editable %}
+            {% if linkExisting %}
+              <label class="statement-link-samples" hidden>
+                <input type="checkbox" name="link_samples" value="1" aria-controls="public-samples" autocomplete="off"{{ linked ? ' checked' }}>
+                把已有公开样例加入题面
+              </label>
+              {% if not linked %}<noscript>关联已有样例需要启用 JavaScript。</noscript>{% endif %}
+            {% endif %}
+            <fieldset id="public-samples" aria-label="公开样例"{{ linkExisting and not linked ? ' hidden disabled' }}>
+              <input type="hidden" name="samples_form" value="1">
+              <div class="statement-samples-heading">
+                <h2>公开样例</h2>
+                <button type="button" class="statement-link" data-sample-add hidden><i class="plus icon" aria-hidden="true"></i>添加样例</button>
+              </div>
+              <div id="sample-pairs">
+                {% for pair in fields.samples|default([{input:'',output:''}]) %}
+                  {{ _self.sample(pair, loop.index) }}
+                {% endfor %}
+              </div>
+              <template id="sample-template">{{ _self.sample({input:'',output:''}, 1) }}</template>
+            </fieldset>
+          {% endif %}
+          {% if fields.samplesNotice|default('') %}
+            <p class="statement-notice">{{ fields.samplesNotice }}</p>
+          {% endif %}
+          <details id="sample-notes"{{ fields.example != '' ? ' open' }}>
+            <summary>{{ editable ? '样例说明' : '样例与说明' }}</summary>
+            {{ _self.markdown('example', '手写样例与说明（Markdown）', fields.example) }}
+          </details>
+        </section>
+        {{ _self.markdown('limit_and_hint', '数据范围与提示', fields.limit_and_hint) }}
+      </section>
 
-      <div class="ui bottom attached tab segment active" role="tabpanel" id="problem-editor" aria-labelledby="edit_tab" data-xmu-panel="edit">
-        <div class="ui form">
-          <div class="field">
-            <label for="title">题目名称</label>
-            <input class="font-content" type="text" id="title" name="title" value="{{ fields.title }}" maxlength="120" required>
-          </div>
+      <section id="preview" aria-label="题面预览" tabindex="-1" hidden>
+        <h2 class="ui medium center aligned header" id="pv-title" hidden></h2>
+        <p id="pv-status" role="status"></p>
+        <div class="xmu-preview-failure" role="alert" hidden>
+          <span></span><button class="ui small button" type="button" id="pv-retry">重试</button>
         </div>
-        {% for key, caption in parts %}
-          <div class="xmu-markdown-field">
-            <label for="{{ key }}-text">{{ caption }}</label>
-            <textarea id="{{ key }}-text" name="{{ key }}" class="markdown-edit" rows="{{ key in ['description','example'] ? 12 : 8 }}">{{ "\n" }}{{ fields[key] }}</textarea>
-            <div class="editor editor-with-border" id="{{ key }}" hidden></div>
-          </div>
-        {% endfor %}
-      </div>
+        <div class="font-content xmu-statement-body" data-preview-body data-xmu-statement></div>
+      </section>
 
-      <div class="ui bottom attached tab segment" role="tabpanel" id="preview" aria-labelledby="preview_tab" data-xmu-panel="preview" hidden>
-        <div class="ui medium center aligned header" id="pv-title" hidden></div>
-        <div class="ui placeholder segment" id="pv-empty" hidden>
-          <div class="ui icon header"><i class="file outline icon" aria-hidden="true"></i>暂无题面内容</div>
-        </div>
-        {% for key, caption in parts %}
-          <section hidden>
-            <h2 class="ui small header">{{ caption }}</h2>
-            <div class="font-content xmu-statement-body" data-preview="{{ key }}"></div>
-          </section>
-        {% endfor %}
-      </div>
       <div class="xmu-author-actions">
-        <button type="submit" id="submit_button" class="ui primary button">{{ isNew ? '创建题目' : '保存修改' }}</button>
-        {% if isNew %}
-          <button type="submit" class="ui button" name="next" value="trial">创建并试判</button>
-        {% endif %}
+        <button type="button" class="statement-link" id="preview_tab" aria-controls="preview" hidden>预览题面</button>
+        <button type="button" class="statement-link" id="edit_tab" aria-controls="problem-editor" hidden>返回编辑</button>
+        <div class="statement-save">
+          {% if isNew %}
+            <button type="submit" class="ui basic button">只保存</button>
+          {% endif %}
+          <button type="submit" id="submit_button" class="ui primary button"{% if isNew %} name="next" value="trial"{% endif %}>
+            {{ isNew ? '保存并试判' : (fromTrial ? '保存并返回试判' : '保存修改') }}
+          </button>
+        </div>
       </div>
     </form>
   </div>
 </main>
-<script src="{{ asset('js/xmu-problem-edit.js') }}{{ '?' in asset('js/xmu-problem-edit.js') ? '&amp;' : '?' }}preview=2" defer></script>
+<script src="{{ asset('js/xmu-problem-edit.js') }}{{ '?' in asset('js/xmu-problem-edit.js') ? '&amp;' : '?' }}preview=3" defer></script>
 {% endblock %}

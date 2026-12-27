@@ -1,0 +1,21 @@
+{% set replacing = originalSamples + originalTests > 0 %}
+<dialog id="{{ dialogId }}" class="xmu-data-confirm" aria-labelledby="{{ dialogId }}-title">
+  <h2 id="{{ dialogId }}-title">{{ replacing ? '替换测试数据' : '应用测试数据' }}</h2>
+  <table>
+    <thead>
+      <tr><th scope="col">类型</th><th scope="col">原有</th><th scope="col">本次</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">公开样例</th><td>{{ originalSamples }}</td><td data-new-samples></td></tr>
+      <tr><th scope="row">正式点</th><td>{{ originalTests }}</td><td data-new-tests></td></tr>
+    </tbody>
+  </table>
+  {% if replacing %}
+    <p>将替换全部旧数据。{% if backupUrl|default(null) %}<a download href="{{ backupUrl }}">下载原数据</a>{% endif %}</p>
+  {% endif %}
+  {% if confirmNote|default(null) %}<p>{{ confirmNote }}</p>{% endif %}
+  <form method="dialog">
+    <button class="ui small basic button" value="cancel" autofocus>取消</button>
+    <button class="ui small primary button" value="apply">{{ replacing ? '确认替换' : '确认应用' }}</button>
+  </form>
+</dialog>

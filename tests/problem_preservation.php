@@ -3,7 +3,7 @@
 // 加载预览环境 scripts/env.sh 后执行 php tests/problem_preservation.php <webapp 目录>。
 use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
-use App\Service\{EventLogService, ImportProblemService, XmuProblemArchive};
+use App\Service\{EventLogService, ImportProblemService, XmuProblemArchive, XmuProblemEditor};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Symfony\Component\Dotenv\Dotenv;
@@ -168,4 +168,49 @@ expect((bool)$db->fetchOne(
     [$oldId, 'Y', 'C']
 ), '旧试判无法追溯原测试数据');
 expect($snapshot() === $settings, '替换测试数据改变了题目配置、题面或附件');
+
+// 公开样例关联后只同步预留区域。正文里的 Markdown、旧表格以及附件均不用于猜测样例。
+$sections = ['description' => '矩形的面积', 'input_format' => '长和宽。', 'output_format' => '输出面积。',
+    'example' => '这组样例的长为 2。', 'limit_and_hint' => '均为正整数。'];
+$markdown = XmuProblemEditor::markdown($sections);
+$pairs = [["2 3\n", "6\n"], ["4 5\r\n", '20']];
+$html = XmuProblemArchive::renderMarkdownHtml($markdown, $pairs, true);
+expect(substr_count($html, '<h2>样例</h2>') === 1 && strpos($html, '<table>') < strpos($html, '数据范围与提示'),
+    '样例位置或标题不正确');
+expect(XmuProblemArchive::syncSamples($html, $pairs) === $html, '相同样例重复写入改变了题面');
+expect(XmuProblemArchive::syncSamples($settings['body'], $pairs) === $settings['body'], '手写题面被无故关联');
+expect(str_contains(XmuProblemArchive::syncSamples($html, [['<x>', '&']]), '&lt;x&gt;'), '公开样例未转义');
+foreach (['```' => '代码', '$$' => '公式'] as $fence => $name) {
+    try {
+        XmuProblemEditor::markdown(['example' => $fence . "\n1 2"] + $sections);
+        throw new RuntimeException("未拒绝未闭合的{$name}块");
+    } catch (DomainException $e) {
+        expect(str_contains($e->getMessage(), '样例说明') && str_contains($e->getMessage(), $name), '未准确指出缺失的结束标记');
+    }
+}
+$old = [['input' => "2 3\n", 'output' => "6\n"], ['input' => "4 5\r\n", 'output' => '20']];
+$moved = XmuProblemEditor::pairs(['samples' => [['input' => "4 5\n", 'output' => '20']]], $old);
+expect($moved === [$pairs[1]], '删除前一组改坏了保留的样例原始字节');
+try {
+    XmuProblemEditor::pairs(['samples' => [['input' => "4\t5", 'output' => '123'], $old[1]]], $old);
+    throw new RuntimeException('允许前一组改为与后一组相同的输入');
+} catch (DomainException $e) {
+    expect(str_contains($e->getMessage(), '重复'), '重复检查应指出冲突');
+}
+$problem = $load();
+$problem->getProblemStatementContent()->setContent($html);
+$db->transactional(static fn() => $archive->replaceSamples($problem, $pairs));
+expect(XmuProblemArchive::extractYbtOjSections($load()) === $sections, '自动生成的样例混入手写说明');
+$ids = static fn() => array_column(array_filter($rows(), static fn(array $r) => !$r['sample']), 'testcaseid');
+$originalIds = array_column(array_filter($repaired, static fn(array $r) => !$r['sample']), 'testcaseid');
+expect($ids() === $originalIds, '编辑公开样例重建了正式点');
+$problem = $load();
+$problem->getProblemStatementContent()->setContent(XmuProblemArchive::syncSamples($html, []));
+$db->transactional(static fn() => $archive->replaceSamples($problem, []));
+expect($ids() === $originalIds && array_column($rows(), 'ranknumber') === [1, 2], '清空样例后原正式点或序号错误');
+$upload(['sample1.in' => '3 3', 'sample1.ans' => '9', '1.in' => 'secret-only', '1.ans' => '0']);
+$body = $load()->getProblemstatement();
+expect(str_contains($body, '3 3') && !str_contains($body, 'secret-only')
+    && XmuProblemArchive::extractYbtOjSections($load()) === $sections, '上传数据未正确同步题面或暴露了正式数据');
+expect($snapshot()['attachment'] === '原附件', '同步样例丢失原附件');
 echo "题面和测试数据保留检查通过。\n";

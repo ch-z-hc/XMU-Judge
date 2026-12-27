@@ -11,7 +11,7 @@
       <div class="ui top attached tabular menu xmu-author-tabs">
         <span class="item active" aria-current="page">编辑</span>
         <a class="item" href="{{ path('xmu_manage_preview', {id:contest.cid, pid:problem.probid}) }}">预览</a>
-        <a class="item" href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">试判</a>
+        <a class="item" href="{{ path('xmu_problemset_trial', {pid:problem.probid, contest:contest.cid}) }}">题库试判</a>
         <div class="right menu">
           <a class="item" href="{{ path('xmu_manage_show', {id:contest.cid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回<span>比赛设置</span></a>
         </div>

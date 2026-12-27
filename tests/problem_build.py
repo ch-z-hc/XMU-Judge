@@ -15,6 +15,73 @@ def isolated(root):
         raise ValueError('请使用本机隔离实例。')
 
 
+def check_replacement(page, root, pid, official):
+    isolated(root)
+    target = f'{root}/team/p/{pid}'
+
+    def upload(value):
+        data = BytesIO()
+        with ZipFile(data, 'w') as archive:
+            archive.writestr('data/secret/sample1.in', value)
+            archive.writestr('data/secret/sample1.ans', '7\n')
+        return {'name': 'data.zip', 'mimeType': 'application/zip', 'buffer': data.getvalue()}
+
+    def download():
+        result = page.request.get(f'{root}/p/{pid}/testdata/download')
+        assert result.ok
+        with ZipFile(BytesIO(result.body())) as archive:
+            return {name: archive.read(name) for name in archive.namelist()}
+
+    page.goto(target + '/manage')
+    original = download()
+    assert len(original) == 2 * (official + 1)
+    assert not page.locator('input[type=file]').count()
+    form = page.locator('form[action$="/manage"]')
+    token = form.locator('[name=_token]').input_value()
+    # 缓存的旧版管理页不能借保存限制覆盖数据。
+    old = page.request.post(target + '/manage', multipart={
+        '_token': token, 'time_limit': '777', 'memory_limit': '64', 'testdata': upload('3 4\n'),
+    }, max_redirects=0)
+    assert old.ok and '设置未保存' in old.text() and download() == original
+    page.fill('#time_limit', '1501')
+    form.locator('button[type=submit]').click()
+    expect(page.locator('#time_limit')).to_have_value('1501')
+    assert download() == original
+    page.get_by_role('link', name='测试数据', exact=True).click()
+    url = target + '/testdata'
+    page.wait_for_url(url)
+    page.locator('.xmu-data-upload summary').click()
+    fields = {name: page.locator(f'#form_upload [name={name}]').input_value() for name in ['revision', '_token']}
+    direct = page.request.post(url, multipart={**fields, 'testdata_zip': upload('3 4\n')}, max_redirects=0)
+    assert direct.ok and '确认替换' in direct.text() and download() == original
+    preview = page.request.post(url, multipart={**fields, 'testdata_zip': upload('3 4\n'), 'action': 'preview'})
+    assert preview.ok and preview.json()['samples'] == 0
+    changed = page.request.post(url, multipart={**fields, 'testdata_zip': upload('2 5\n'),
+                                                 'confirmation': preview.json()['confirmation']}, max_redirects=0)
+    assert changed.ok and '重新选择数据包' in changed.text() and download() == original
+    page.locator('#upload_file').set_input_files(upload('3 4\n'))
+    page.set_viewport_size({'width': 320, 'height': 650})
+    dialog = page.locator('#upload-confirm')
+    page.locator('#form_upload [type=submit]').press('Enter')
+    expect(dialog.locator('[value=cancel]')).to_be_focused()
+    assert dialog.locator('tbody td').all_text_contents() == ['1', '0', str(official), '1']
+    assert dialog.get_by_role('link', name='下载原数据').get_attribute('href') == f'/p/{pid}/testdata/download'
+    assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth && el.offsetWidth <= innerWidth')
+    page.keyboard.press('Escape')
+    assert download() == original
+    page.locator('#form_upload [type=submit]').press('Enter')
+    with page.expect_navigation():
+        dialog.locator('[value=apply]').click()
+    assert download() == {'1.in': b'3 4\n', '1.ans': b'7\n'}
+    stale = page.request.post(url, multipart={**fields, 'testdata_zip': upload('2 5\n'), 'action': 'preview'})
+    assert stale.status == 422
+    page.goto(f'{root}/p/{pid}')
+    assert not page.locator('.xmu-sample-title').count()
+    page.goto(target + '/trial')
+    expect(page.locator('#trial-report-title')).to_contain_text('已失效')
+    expect(page.locator('#trial-release')).to_be_hidden()
+
+
 def check(page, root, user, password, work=None):
     isolated(root)
     page.set_default_timeout(12000)
@@ -26,27 +93,44 @@ def check(page, root, user, password, work=None):
     page.locator('.xmu-new-problem summary').press('Enter')
     page.locator('.xmu-new-problem a[href="/team/p/new"]').press('Enter')
     page.wait_for_url(root + '/team/p/new')
-    expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(5)
+    expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
     page.fill('#title', '整数求和')
+    page.fill('#time_limit', '1357')
+    page.fill('#memory_limit', '384')
     page.evaluate('fields => monaco.editor.getModels().forEach((m,i) => m.setValue(fields[i]))',
                   ['给定两个整数，求它们的和。子任务 1 占 30% 分数。', '输入两个整数。', '输出它们的和。',
-                   '输入 1 2，输出 3。', '每个整数不超过 100。'])
+                   '每个整数不超过 100。'])
+    page.fill('[name="sample_input[]"]', '1 2')
+    page.fill('[name="sample_output[]"]', '3')
+    page.click('#preview_tab')
+    expect(page.locator('[data-preview-body]')).to_contain_text('样例输出')
+    assert page.locator('[data-preview-body] pre').all_text_contents() == ['1 2\n', '3\n']
     assert not page.locator('#pv-lint, [data-lint-url]').count()
-    page.get_by_role('button', name='创建并试判').click()
+    page.get_by_role('button', name='保存并试判').click()
     page.wait_for_url(re.compile('/team/p/[0-9]+/trial$'))
     url = page.url
     pid = int(url.split('/')[-2])
     assert not page.locator('#trial-keep').count()
+    assert page.locator('#trial').get_attribute('data-linked') == '1'
+    expect(page.locator('.trial-samples')).to_contain_text('1 2')
+    page.locator('a[href$="#samples"]').first.click()
+    expect(page.locator('[name="sample_input[]"]')).to_have_value('1 2\n')
+    assert page.input_value('#time_limit') == '1357' and page.input_value('#memory_limit') == '384'
+    assert page.input_value('#example-text') == ''
+    page.get_by_role('button', name='保存并返回试判').click()
+    page.wait_for_url(url)
     expect(page.locator('#trial-issues summary')).to_contain_text('题面检查')
     page.locator('#trial-issues summary').click()
     expect(page.locator('#trial-issues li').first).to_be_visible()
-    expect(page.locator('#trial .monaco-editor')).to_have_count(2)
+    expect(page.locator('#trial .monaco-editor')).to_have_count(1)
     token = page.locator('#trial').get_attribute('data-token')
     assert page.request.post(url, form={'action': 'run', '_token': 'bad'}).status == 403
     assert page.request.get(url + '?download=0', max_redirects=0).status == 302
 
     def code(role, text):
         block = page.locator(f'[data-source="{role}"]')
+        if not block.evaluate('el => el.open'):
+            block.locator('summary').click()
         block.locator('[data-language]').select_option('py3')
         editor = block.locator('.monaco-editor')
         editor.click()
@@ -66,39 +150,45 @@ def check(page, root, user, password, work=None):
     def layout():
         for width in (320, 390, 768, 1440):
             page.set_viewport_size({'width': width, 'height': 760})
-            page.wait_for_function("""() => [...document.querySelectorAll('#trial .monaco-editor')].every(
+            page.wait_for_function("""() => [...document.querySelectorAll('#trial .monaco-editor')].filter(el => el.offsetWidth).every(
                 el => Math.abs(el.offsetWidth - el.closest('.trial-code').offsetWidth) <= 3)""")
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
     layout()
     code('solution', 'print(sum(map(int, input().split())))')
+    page.click('[data-mode=generator]')
     page.locator('[data-source="generator"] [type=file]').set_input_files({
         'name': 'gen.py', 'mimeType': 'text/plain', 'buffer': b'import sys\nn = int(sys.argv[1])\nprint(n,n)',
     })
     expect(page.locator('[data-source="generator"] [data-language]')).to_have_value('py3')
     page.fill('#trial-seeds', '5\n11\n15')
-    page.click('[data-add=manual]')
-    page.locator('.trial-pair textarea').first.fill('1 2')
-    page.locator('.trial-pair input').check()
     page.click('[data-add=validator]')
     code('validator', 'assert max(map(int, input().split())) <= 100')
     page.click('[data-add=trial]')
     code('trial', 'print(sum(map(int, input().split())))')
     layout()
+    # 已写入，但浏览器丢失了响应。版本和请求标识必须能安全核实这次操作。
+    def drop_success(route):
+        assert route.fetch().ok
+        route.abort()
+
+    page.route(url, drop_success, times=1)
     page.click('#trial-save')
     expect(page.locator('#trial-message')).to_contain_text('已保存')
+    assert page.request.get(url + '?status=1').json()['version'] == 1
     previous = page.request.post(url, form={'action': 'save', '_token': token, 'version': '0'})
     assert previous.status == 422 and '另一页' in previous.json()['error']
     page.reload()
-    expect(page.locator('#trial .monaco-editor')).to_have_count(4)
+    expect(page.locator('#trial [data-source]')).to_have_count(4)
     assert page.locator('#trial-seeds').input_value() == '5\n11\n15'
     page.fill('#trial-seeds', '999')
     run('failed')
-    expect(page.locator('#trial-message')).to_contain_text('校验器')
+    expect(page.locator('#trial-verdict')).to_contain_text('校验器')
     expect(page.locator('#trial-release')).to_be_hidden()
     page.fill('#trial-seeds', '5\n11\n15')
     run('failed')
-    expect(page.locator('#trial-issues')).to_contain_text('未在任何正式点')
+    expect(page.locator('#trial-verdict')).to_contain_text('通过了全部正式点')
+    expect(page.locator('#trial-issues')).to_contain_text('题面检查')
     expect(page.locator('#trial-apply')).to_be_hidden()
     code('trial', 'a,b = map(int,input().split())\nprint(a+b if a!=b else a)')
     run('ready')
@@ -106,6 +196,17 @@ def check(page, root, user, password, work=None):
     page.get_by_role('button', name='正式点 1', exact=True).press('Enter')
     expect(page.locator('#trial-table')).to_contain_text('实际输出')
     assert page.locator('#trial-table tbody tr:visible pre').all_text_contents() == ['5 5\n', '10\n', '5\n']
+    expect(page.locator('#trial-table')).to_contain_text('第 1 项，预期 10，实际 5')
+    page.click('#trial-change')
+    page.focus('#trial-seeds')
+    page.keyboard.press('End')
+    page.keyboard.insert_text('0')
+    expect(page.locator('#trial-release')).to_be_hidden()
+    expect(page.locator('#trial-report-title')).to_contain_text('上次试判')
+    expect(page.locator('#trial-table tbody tr:visible pre').first).to_be_visible()
+    page.keyboard.press('Control+z')
+    expect(page.locator('#trial-release')).to_be_visible()
+    expect(page.locator('#trial-table tbody tr:visible pre').first).to_be_visible()
     layout()
     status = page.request.get(url + '?status=1')
     assert 'draft' not in status.json() and 'no-store' in status.headers['cache-control']
@@ -114,11 +215,15 @@ def check(page, root, user, password, work=None):
     with ZipFile(BytesIO(result.body())) as package:
         assert package.testzip() is None and len(package.namelist()) == 11
         assert package.read('data/sample/0001.ans') == b'3\n'
+        assert package.read('data/sample/0001.in') == b'1 2\n'
+        assert package.read('problem_statement/problem.html').count(b'<pre>1 2\n</pre>') == 1
+        assert b'1.357' in package.read('domjudge-problem.ini') and b'384' in package.read('problem.yaml')
         assert package.read('data/secret/0002.ans') == b'10\n'
         assert not any(name.endswith(('.py', '.cpp')) for name in package.namelist())
     old = str(status.json()['version'])
     assert page.request.post(url, form={'action': 'apply', '_token': token, 'version': old}).status == 422
     page.click('#trial-apply')
+    assert page.locator('#trial-confirm tbody td').all_text_contents() == ['1', '1', '0', '3']
     expect(page.locator('#trial-confirm button[value=cancel]')).to_be_focused()
     page.keyboard.press('Escape')
     assert page.request.get(url + '?status=1').json()['state'] == 'ready'
@@ -126,6 +231,7 @@ def check(page, root, user, password, work=None):
     with page.expect_navigation():
         page.click('#trial-confirm button[value=apply]')
     expect(page.locator('#trial-message')).to_have_attribute('data-state', 'applied')
+    assert page.input_value('#trial-keep') == 'none'
     assert page.request.get(url + '?download=' + old, max_redirects=0).status == 302
     page.goto(root + f'/p/{pid}')
     assert page.locator('a[href$="/trial"]').count() == 1
@@ -137,7 +243,8 @@ def check(page, root, user, password, work=None):
     page.wait_for_url(re.compile('/p/[0-9]+$'))
     assert page.url != root + f'/p/{pid}'
     page.locator('a[href$="/trial"]').click()
-    expect(page.locator('#trial-keep option:checked')).to_contain_text('4 个测试点')
+    expect(page.locator('#trial-keep option:checked')).to_contain_text('3 个正式点')
+    expect(page.locator('.trial-samples')).to_contain_text('1 2')
     # 资源中断时，原生输入框可独立保存和试判。
     page.route('**/vs/loader.js*', lambda route: route.abort(), times=1)
     page.reload()
@@ -146,6 +253,7 @@ def check(page, root, user, password, work=None):
     page.locator('[data-source=solution] [data-language]').select_option('py3')
     url = page.url
     run('ready')
+    check_replacement(page, root, int(url.split('/')[-2]), 3)
     return pid
 
 

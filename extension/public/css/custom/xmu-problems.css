@@ -167,9 +167,8 @@
 .xmu-testdata-page .xmu-data-info h2.ui.header { margin: 0; }
 .xmu-data-info > span, .xmu-current-format { color: #526477; font-size: .93rem; font-weight: 400; }
 .xmu-current-format { display: inline-block; }
-.xmu-data-settings { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 2rem; }
-.xmu-data-settings > section { min-width: 0; }
-.xmu-data-settings > section > h2.ui.header { margin-top: 0; }
+.ui.main.xmu-testdata-page:has(.xmu-data-settings) { max-width: min(48rem, 100%) !important; }
+.xmu-data-settings > h2.ui.header { margin-top: 0; }
 .xmu-data-upload summary {
     display: inline-flex;
     align-items: center;
@@ -193,6 +192,7 @@
 .xmu-data-upload[open] summary::before { transform: rotate(45deg); }
 .xmu-data-upload summary:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; border-radius: 3px; }
 .xmu-data-upload form { margin-top: 1rem; }
+.xmu-data-upload form button[type="submit"] { box-sizing: border-box; }
 .xmu-testdata-page .ui.table.xmu-testcases { table-layout: fixed; margin-top: .5rem; }
 .xmu-testcases th:first-child { width: 8rem; }
 .xmu-testcases td { overflow-wrap: anywhere; }
@@ -207,9 +207,6 @@
 .xmu-testcases td i.icon { color: #526c83; margin-right: .5rem; }
 .xmu-testcases td a:hover span { text-decoration: underline; }
 .xmu-testcases td a:hover i.icon { color: #1678c2; }
-@media (max-width: 991.98px) {
-    .xmu-data-settings { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 575.98px) {
     .xmu-testcases th:first-child { width: 5rem; }
     .xmu-testcases td a { grid-template-columns: minmax(0, 1fr); gap: .1rem; }

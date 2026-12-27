@@ -5,7 +5,7 @@ namespace App\Controller;
 use App\Entity\{Contest, Problem, ProblemAttachment, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
-use App\Service\{ConfigurationService, DOMJudgeService, XmuBuildFiles, XmuBuildJobs, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuStatementLint};
+use App\Service\{ConfigurationService, DOMJudgeService, XmuBuildFiles, XmuBuildJobs, XmuContestDraft, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuStatementLint};
 use App\Utils\Utils;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,6 +31,8 @@ final class XmuProblemsetController extends AbstractController
         private readonly XmuContestRegistration $registration,
         private readonly DOMJudgeService $dj,
         private readonly ConfigurationService $config,
+        private readonly XmuProblemEditor $editor,
+        private readonly XmuContestDraft $drafts,
     ) {}
 
     private function isAdmin(): bool
@@ -1007,10 +1009,33 @@ final class XmuProblemsetController extends AbstractController
         if (!$this->isCsrfTokenValid('problemset-preview', (string)$request->request->get('_token'))) {
             throw $this->createAccessDeniedException();
         }
-        $source = (string)$request->request->get('s', '');
-        return new Response(XmuProblemArchive::renderMarkdownFragment($source), 200, [
-            'Content-Type' => 'text/html; charset=UTF-8',
-        ]);
+        $form = $request->request;
+        $headers = ['Cache-Control' => 'private, no-store'];
+        try {
+            if ($form->getString('preview_form') === '1') {
+                $pid = $form->getInt('preview_pid');
+                [$problem, , , $canApply] = $pid ? $this->checkOwnedEditable($request, $pid, true) : [null, null, null, true];
+                $html = $this->editor->preview($form, $problem, $canApply);
+            } else {
+                $html = XmuProblemArchive::renderMarkdownFragment($form->getString('s'));
+            }
+            return new Response($html, 200, $headers + ['Content-Type' => 'text/html; charset=UTF-8']);
+        } catch (DomainException $e) {
+            return new Response($e->getMessage(), 422, $headers + ['Content-Type' => 'text/plain; charset=UTF-8']);
+        }
+    }
+
+    private function contestId(Request $request, ?int $pid = null): ?int
+    {
+        if (!$request->query->has('contest')) {
+            return null;
+        }
+        $raw = $request->query->getString('contest');
+        $cid = (int)$raw;
+        if ($cid < 1 || (string)$cid !== $raw) {
+            throw $this->createNotFoundException();
+        }
+        return $pid === null || $this->drafts->includes($cid, $pid) ? $cid : null;
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
@@ -1018,65 +1043,13 @@ final class XmuProblemsetController extends AbstractController
     public function create(Request $request, XmuProblemArchive $archive): Response
     {
         $uid = $this->requireSoloUid($request);
-        $importForm = $this->createForm(ProblemUploadType::class);
-        $importForm->remove('contest');
-        $mode = $request->query->get('mode') === 'zip' ? 'zip' : 'online';
-        $fields = [
-            'title' => '',
-            'description' => '',
-            'input_format' => '',
-            'output_format' => '',
-            'example' => '',
-            'limit_and_hint' => '',
-        ];
-
-        if ($request->isMethod('POST')) {
-            $postMode = (string)$request->request->get('create_mode', '');
-            if ($postMode === 'online') {
-                $mode = 'online';
-                if (!$this->isCsrfTokenValid('problemset-create', (string)$request->request->get('_token'))) {
-                    throw $this->createAccessDeniedException();
-                }
-                $fields = [
-                    'title' => trim((string)($request->request->get('title') ?? $request->request->get('name', ''))),
-                    'description' => (string)$request->request->get('description', ''),
-                    'input_format' => (string)$request->request->get('input_format', ''),
-                    'output_format' => (string)$request->request->get('output_format', ''),
-                    'example' => (string)$request->request->get('example', ''),
-                    'limit_and_hint' => (string)$request->request->get('limit_and_hint', ''),
-                ];
-                try {
-                    $statement = XmuProblemArchive::composeYbtOjMarkdown(
-                        $fields['description'],
-                        $fields['input_format'],
-                        $fields['output_format'],
-                        $fields['example'],
-                        $fields['limit_and_hint'],
-                    );
-                    if ($statement === '') {
-                        $statement = trim((string)$request->request->get('statement', ''));
-                    }
-                    $spec = [
-                        'name' => $fields['title'],
-                        'timelimit' => (string)$request->request->get('timelimit', '1'),
-                        'memlimit' => (string)$request->request->get('memlimit', '256'),
-                        'statement' => $statement,
-                    ];
-                    $problem = $this->db->transactional(function () use ($uid, $spec, $archive) {
-                        $p = $archive->createOnline(null, $spec, null, $uid);
-                        $this->db->insert('xmu_problem_author', ['probid' => $p->getProbid(), 'userid' => $uid]);
-                        return $p;
-                    });
-                    if ($request->request->getString('next') === 'trial') {
-                        return $this->redirectToRoute('xmu_problemset_trial', ['pid' => $problem->getProbid()]);
-                    }
-                    $this->addFlash('success', "题目 #{$problem->getProbid()} 已创建。");
-                    return $this->redirectToRoute('xmu_problemset_show', ['pid' => $problem->getProbid()]);
-                } catch (DomainException $e) {
-                    $this->addFlash('danger', $e->getMessage());
-                }
-            } else {
-                $mode = 'zip';
+        $cid = $this->contestId($request);
+        $form = $request->request;
+        $online = $request->isMethod('POST') ? $form->getString('create_mode') === 'online' : $request->query->get('mode') !== 'zip';
+        if (!$online && $cid === null) {
+            $importForm = $this->createForm(ProblemUploadType::class);
+            $importForm->remove('contest');
+            if ($request->isMethod('POST')) {
                 $importForm->handleRequest($request);
                 if ($importForm->isSubmitted() && $importForm->isValid()) {
                     try {
@@ -1094,83 +1067,95 @@ final class XmuProblemsetController extends AbstractController
                     $this->addFlash('danger', '请选择有效的 ZIP 题包后重新导入。');
                 }
             }
-        }
-
-        if ($mode === 'zip') {
             return $this->render('xmu/problemset/new.html.twig', [
-                'teamView' => true,
-                'importForm' => $importForm->createView(),
+                'teamView' => true, 'importForm' => $importForm->createView(),
             ]);
         }
 
+        $query = $cid ? ['contest' => $cid] : [];
+        $intent = 'problemset-create' . ($cid ? "-$cid" : '');
+        $fields = $this->editor->fields();
+        if ($request->isMethod('POST')) {
+            if (!$online || !$this->isCsrfTokenValid($intent, $form->getString('_token'))) {
+                throw $this->createAccessDeniedException();
+            }
+            try {
+                $fields = XmuProblemEditor::submitted($form, $fields);
+                [$seconds, $memory] = XmuProblemEditor::limits($fields);
+                $spec = [
+                    'name' => $fields['title'], 'timelimit' => $seconds, 'memlimit' => $memory,
+                    'statement' => XmuProblemEditor::markdown($fields), 'linkSamples' => true,
+                    'cases' => array_map(static fn(array $pair) => ['input' => $pair[0], 'output' => $pair[1], 'sample' => true],
+                        XmuProblemEditor::pairs($fields)),
+                ];
+                $problem = $this->db->transactional(function () use ($uid, $spec, $archive, $cid) {
+                    $contest = $cid ? $this->drafts->requireEditable($cid) : null;
+                    $p = $archive->createOnline(null, $spec, null, $uid);
+                    $this->db->insert('xmu_problem_author', ['probid' => $p->getProbid(), 'userid' => $uid]);
+                    if ($contest) {
+                        $this->drafts->attach($contest, $p);
+                    }
+                    return $p;
+                });
+                if ($form->getString('next') === 'trial') {
+                    return $this->redirectToRoute('xmu_problemset_trial', ['pid' => $problem->getProbid()] + $query);
+                }
+                $this->addFlash('success', "题目 #{$problem->getProbid()} 已创建。");
+                return $cid ? $this->redirectToRoute('xmu_manage_edit', ['id' => $cid])
+                    : $this->redirectToRoute('xmu_problemset_show', ['pid' => $problem->getProbid()]);
+            } catch (DomainException $e) {
+                $this->addFlash('danger', $e->getMessage());
+            }
+        }
+        if ($cid) {
+            $this->drafts->requireEditable($cid);
+        }
         return $this->render('xmu/problemset/edit.html.twig', [
-            'teamView' => true,
-            'isNew' => true,
-            'problem' => null,
-            'formAction' => $this->generateUrl('xmu_problemset_new'),
-            'csrfIntent' => 'problemset-create',
-            'fields' => $fields,
-        ]);
+            'teamView' => true, 'isNew' => true, 'problem' => null, 'contestId' => $cid,
+            'formAction' => $this->generateUrl('xmu_problemset_new', $query),
+            'csrfIntent' => $intent, 'fields' => $fields,
+        ], new Response('', 200, ['Cache-Control' => 'private, no-store']));
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
     #[Route('/team/p/{pid<\d+>}/edit', name: 'xmu_problemset_edit', methods: ['GET', 'POST'])]
     public function edit(Request $request, int $pid): Response
     {
-        $this->requireSoloUid($request);
-        [$problem] = $this->checkOwnedEditable($request, $pid, true);
-        $sections = XmuProblemArchive::extractYbtOjSections($problem);
-        $fields = ['title' => $problem->getName()] + $sections;
-
+        $uid = $this->requireSoloUid($request);
+        [$problem, , , $canApply] = $this->checkOwnedEditable($request, $pid, true);
+        $cid = $this->contestId($request, $pid);
+        $query = ['pid' => $pid] + ($cid ? ['contest' => $cid] : []);
+        $returnTrial = $request->query->get('from') === 'trial';
+        $original = $fields = $this->editor->fields($problem, $canApply);
+        $form = $request->request;
         if ($request->isMethod('POST')) {
-            if (!$this->isCsrfTokenValid("problemset-edit-$pid", (string)$request->request->get('_token'))) {
+            if (!$this->isCsrfTokenValid("problemset-edit-$pid", $form->getString('_token'))) {
                 throw $this->createAccessDeniedException();
             }
-            $fields = [
-                'title' => trim((string)($request->request->get('title') ?? $request->request->get('name', ''))),
-                'description' => (string)$request->request->get('description', ''),
-                'input_format' => (string)$request->request->get('input_format', ''),
-                'output_format' => (string)$request->request->get('output_format', ''),
-                'example' => (string)$request->request->get('example', ''),
-                'limit_and_hint' => (string)$request->request->get('limit_and_hint', ''),
-            ];
             try {
-                $this->db->transactional(function () use ($request, $pid, $fields, $sections) {
-                    [$problem] = $this->checkOwnedEditable($request, $pid, true);
-                    $name = $fields['title'];
-                    if ($name === '' || mb_strlen($name) > 120 || !mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1f<>]/', $name)) {
-                        throw new DomainException('请填写有效的题目标题（最多 120 个字符）。');
-                    }
-                    $problem->setName($name);
-
-                    $markdown = XmuProblemArchive::composeYbtOjMarkdown(
-                        $fields['description'],
-                        $fields['input_format'],
-                        $fields['output_format'],
-                        $fields['example'],
-                        $fields['limit_and_hint'],
-                    );
-                    if ($markdown !== '') {
-                        $original = XmuProblemArchive::composeYbtOjMarkdown(...array_values($sections));
-                        XmuProblemArchive::updateStatement($problem, $markdown, false, $original);
-                    }
+                $fields = XmuProblemEditor::submitted($form, $fields);
+                $contests = $this->access->contests($pid);
+                $this->db->transactional(function () use ($request, $pid, $uid, $fields, $original, $contests, $form) {
+                    $this->access->lockForApply($pid, $contests);
+                    [$problem, , , $canApply] = $this->checkOwnedEditable($request, $pid, true);
+                    $this->editor->save($problem, $uid, $original, $fields, $form->getString('samples_form') === '1', $canApply);
                     $this->em->flush();
                 });
+                if ($returnTrial || $form->getString('next') === 'trial') {
+                    return $this->redirectToRoute('xmu_problemset_trial', $query);
+                }
                 $this->addFlash('success', '题目已保存。');
-                return $this->redirectToRoute('xmu_problemset_show', ['pid' => $pid]);
+                return $cid ? $this->redirectToRoute('xmu_manage_edit', ['id' => $cid])
+                    : $this->redirectToRoute('xmu_problemset_show', ['pid' => $pid]);
             } catch (DomainException $e) {
                 $this->addFlash('danger', $e->getMessage());
             }
         }
-
         return $this->render('xmu/problemset/edit.html.twig', [
-            'teamView' => true,
-            'isNew' => false,
-            'problem' => $problem,
-            'formAction' => $this->generateUrl('xmu_problemset_edit', ['pid' => $pid]),
-            'csrfIntent' => "problemset-edit-$pid",
-            'fields' => $fields,
-        ]);
+            'teamView' => true, 'isNew' => false, 'problem' => $problem, 'contestId' => $cid, 'returnTrial' => $returnTrial,
+            'formAction' => $this->generateUrl('xmu_problemset_edit', $query + ($returnTrial ? ['from' => 'trial'] : [])),
+            'csrfIntent' => "problemset-edit-$pid", 'fields' => $fields,
+        ], new Response('', 200, ['Cache-Control' => 'private, no-store']));
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
@@ -1181,6 +1166,7 @@ final class XmuProblemsetController extends AbstractController
         [$problem, , , $canApply] = $this->checkOwnedEditable($request, $pid, true);
         $private = ['Cache-Control' => 'private, no-store'];
         $intent = "problem-trial-$pid-$uid";
+        $cid = $this->contestId($request, $pid);
         try {
             if ($request->isMethod('POST')) {
                 $form = $request->request;
@@ -1198,7 +1184,7 @@ final class XmuProblemsetController extends AbstractController
                         throw new DomainException('请确认替换。已发布或已有提交的题目不能在这里替换数据。');
                     }
                     $jobs->change($problem, $uid, $form->getInt('version', -1), $action,
-                        $form->getString('draft'), $form->getString('fingerprint'));
+                        $form->getString('draft'), $form->getString('fingerprint'), $form->getString('request_id'));
                 });
                 return $this->json($jobs->status($pid, $uid), 200, $private);
             }
@@ -1211,6 +1197,9 @@ final class XmuProblemsetController extends AbstractController
             }
             if ($request->query->has('status')) {
                 $job = $jobs->status($pid, $uid);
+                if (isset($job['fingerprint']) && !in_array($job['state'], ['queued', 'running'], true)) {
+                    $job['stale'] = $job['fingerprint'] !== $files->snapshot($pid)['fingerprint'];
+                }
                 if ($job['state'] === 'queued' && !$this->db->fetchOne("SELECT IS_USED_LOCK('xmu_build_worker')")) {
                     $job['message'] = '试判服务暂时离线，恢复后自动运行。';
                 }
@@ -1223,10 +1212,31 @@ final class XmuProblemsetController extends AbstractController
             if ($job['stale'] || !isset($job['report']['lint'])) {
                 $job['initialLint'] = $lint->lintProblem($problem);
             }
+            $samplePreview = $this->db->fetchAllAssociative(
+                'SELECT LEFT(c.input, 101) AS input, LEFT(c.output, 101) AS output
+                   FROM testcase t JOIN testcase_content c USING (testcaseid)
+                  WHERE t.probid = ? AND t.deleted = 0 AND t.sample = 1 ORDER BY t.ranknumber LIMIT 3', [$pid]
+            );
+            foreach ($samplePreview as &$pair) {
+                foreach ($pair as $part => $value) {
+                    $pair[$part] = strlen($value) > 100 ? mb_strcut($value, 0, 100, 'UTF-8') . '…' : $value;
+                }
+            }
+            unset($pair);
+            $previousTests = $previousSamples = null;
+            $base = $job['draft']['base'] ?? [];
+            if ($base) {
+                $previous = array_filter($snapshot['cases'], static fn(array $c) => in_array($c['md5sum_input'], $base, true));
+                if (count($previous) === count($base)) {
+                    $previousSamples = array_sum(array_column($previous, 'sample'));
+                    $previousTests = count($previous) - $previousSamples;
+                }
+            }
             $response = $this->render('xmu/problemset/trial.html.twig', [
                 'problem' => $problem, 'job' => $job, 'intent' => $intent, 'fingerprint' => $snapshot['fingerprint'],
                 'samples' => $snapshot['samples'], 'tests' => count($snapshot['cases']) - $snapshot['samples'],
-                'canApply' => $canApply,
+                'canApply' => $canApply, 'contestId' => $cid, 'linkedSamples' => XmuProblemArchive::linkedSamples($problem),
+                'samplePreview' => $samplePreview, 'previousTests' => $previousTests, 'previousSamples' => $previousSamples,
                 'memory' => (int)ceil($snapshot['problem']['memlimit'] / 1024),
             ]);
             $response->headers->set('Cache-Control', $private['Cache-Control']);
@@ -1238,7 +1248,7 @@ final class XmuProblemsetController extends AbstractController
             if (!$request->query->has('download')) {
                 // 自定义评测等特殊题型仍可在试判内查看题面检查，不能生成或应用普通题数据。
                 return $this->render('xmu/problemset/trial.html.twig', [
-                    'problem' => $problem, 'unavailable' => $e->getMessage(), 'issues' => $lint->lintProblem($problem),
+                    'problem' => $problem, 'unavailable' => $e->getMessage(), 'issues' => $lint->lintProblem($problem), 'contestId' => $cid,
                 ], new Response('', 200, $private));
             }
             $this->addFlash('warning', $e->getMessage());
@@ -1248,7 +1258,7 @@ final class XmuProblemsetController extends AbstractController
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
     #[Route('/team/p/{pid<\d+>}/manage', name: 'xmu_problemset_manage', methods: ['GET', 'POST'])]
-    public function manage(Request $request, int $pid, XmuProblemArchive $archive): Response
+    public function manage(Request $request, int $pid): Response
     {
         $this->requireSoloUid($request);
         [$problem] = $this->checkOwnedEditable($request, $pid, true);
@@ -1258,22 +1268,19 @@ final class XmuProblemsetController extends AbstractController
                 throw $this->createAccessDeniedException();
             }
             try {
-                $this->db->transactional(function () use ($request, $pid, $archive) {
+                if ($request->files->count()) {
+                    throw new DomainException('设置未保存。请在「测试数据」中单独上传并确认替换。');
+                }
+                $contests = $this->access->contests($pid);
+                $this->db->transactional(function () use ($request, $pid, $contests) {
+                    $this->access->lockForApply($pid, $contests);
                     [$problem] = $this->checkOwnedEditable($request, $pid, true);
-                    $timeLimitMs = $request->request->get('time_limit');
-                    $memLimitMb = $request->request->get('memory_limit');
-                    if (!is_numeric($timeLimitMs) || $timeLimitMs < 10 || $timeLimitMs > 60000
-                        || !is_numeric($memLimitMb) || $memLimitMb < 1 || $memLimitMb > 2048) {
-                        throw new DomainException('请检查时间限制（10-60000 ms）与内存限制（1-2048 MiB）。');
-                    }
-                    $problem->setTimelimit(round(((float)$timeLimitMs) / 1000.0, 3))
-                        ->setMemlimit((int)$memLimitMb * 1024);
+                    [$time, $memory] = XmuProblemEditor::limits([
+                        'time_limit' => $request->request->getString('time_limit'),
+                        'memory_limit' => $request->request->getString('memory_limit'),
+                    ]);
+                    $problem->setTimelimit($time)->setMemlimit($memory * 1024);
                     $this->em->flush();
-
-                    $testdataZip = $request->files->get('testdata');
-                    if ($testdataZip instanceof UploadedFile) {
-                        $archive->replaceTestdata($problem, [], $testdataZip);
-                    }
                 });
                 $this->addFlash('success', '题目设置已保存。');
                 return $this->redirectToRoute('xmu_problemset_manage', ['pid' => $pid]);
@@ -1282,12 +1289,10 @@ final class XmuProblemsetController extends AbstractController
             }
         }
 
-        [$tcRows] = $this->loadTestcases($pid);
         return $this->render('xmu/problemset/manage.html.twig', [
             'teamView' => true,
             'problem' => $problem,
-            'memLimitMb' => (int)round(($problem->getMemlimit() ?? 262144) / 1024),
-            'tcRows' => $tcRows,
+            'memLimitMb' => $this->editor->memory($problem),
         ]);
     }
 
@@ -1412,25 +1417,57 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/team/p/{pid<\d+>}/testdata', name: 'xmu_problemset_testdata', methods: ['GET', 'POST'])]
     public function testdata(Request $request, int $pid, XmuProblemArchive $archive): Response
     {
-        $this->requireSoloUid($request);
+        $uid = $this->requireSoloUid($request);
         [$problem] = $this->checkOwnedEditable($request, $pid, true);
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid("problemset-testdata-$pid", (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException();
             }
+            $preview = $request->request->getString('action') === 'preview';
+            $private = ['Cache-Control' => 'private, no-store'];
             try {
                 $testdataZip = $request->files->get('testdata_zip');
-                if (!$testdataZip instanceof UploadedFile) {
+                if (!$testdataZip instanceof UploadedFile || !$testdataZip->isValid()) {
                     throw new DomainException('请选择包含成对 .in / .out(.ans) 的 ZIP 数据包。');
                 }
-                $this->db->transactional(function () use ($request, $pid, $testdataZip, $archive) {
+                $revision = $request->request->getString('revision');
+                if (!hash_equals($this->editor->revision($pid), $revision)) {
+                    throw new DomainException('题目或原数据已改变，请刷新后重新核对。');
+                }
+                [$samples, $tests] = $archive->readTestdata($testdataZip);
+                $digest = hash_file('sha256', $testdataZip->getPathname());
+                $session = $request->getSession();
+                $key = "xmu.testdata.$uid.$pid";
+                if ($preview) {
+                    if (XmuProblemArchive::linkedSamples($problem)) {
+                        XmuProblemArchive::syncSamples($problem->getProblemstatement(), $samples);
+                    }
+                    $confirmation = bin2hex(random_bytes(16));
+                    $session->set($key, compact('revision', 'digest', 'confirmation'));
+                    return $this->json(['samples' => count($samples), 'tests' => count($tests),
+                        'confirmation' => $confirmation], 200, $private);
+                }
+                $confirmation = $request->request->getString('confirmation');
+                if ($confirmation === '' || $session->get($key) !== compact('revision', 'digest', 'confirmation')) {
+                    throw new DomainException('请重新选择数据包并确认替换。');
+                }
+                $session->remove($key);
+                $contests = $this->access->contests($pid);
+                $this->db->transactional(function () use ($request, $pid, $contests, $revision, $samples, $tests, $archive) {
+                    $this->access->lockForApply($pid, $contests);
                     [$problem] = $this->checkOwnedEditable($request, $pid, true);
-                    $archive->replaceTestdata($problem, [], $testdataZip);
+                    if (!hash_equals($this->editor->revision($pid), $revision)) {
+                        throw new DomainException('题目或原数据已改变，请刷新后重新核对。');
+                    }
+                    $archive->replacePairs($problem, $samples, $tests);
                 });
                 $this->addFlash('success', '测试数据已更新。');
                 return $this->redirectToRoute('xmu_problemset_testdata', ['pid' => $pid]);
             } catch (DomainException $e) {
+                if ($preview) {
+                    return $this->json(['error' => $e->getMessage()], 422, $private);
+                }
                 $this->addFlash('danger', $e->getMessage());
             }
         }
@@ -1440,11 +1477,14 @@ final class XmuProblemsetController extends AbstractController
 
     private function renderTestdata(Problem $problem, bool $canEdit): Response
     {
+        $revision = $canEdit ? $this->editor->revision($problem->getProbid()) : null;
         [$tcRows, $totalSize] = $this->loadTestcases($problem->getProbid());
         return $this->render('xmu/problemset/testdata.html.twig', [
             'canEdit' => $canEdit,
             'problem' => $problem,
             'tcRows' => $tcRows,
+            'revision' => $revision,
+            'linkedSamples' => $canEdit && XmuProblemArchive::linkedSamples($problem),
             'totalSize' => $totalSize,
         ]);
     }

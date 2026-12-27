@@ -14,6 +14,10 @@ use ZipArchive;
 /** 个人账号只可导入/创建普通 pass-fail 评测题。原生导入器还支持程序、附件和评委提交，不能直接转交用户上传的 ZIP。 */
 final class XmuProblemArchive
 {
+    private const HTML_START = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"></head><body><main>\n";
+    private const SAMPLE_START = '<!--xmu-public-samples-->';
+    private const SAMPLE_END = '<!--/xmu-public-samples-->';
+
     public function __construct(
         private readonly ImportProblemService $importer,
         private readonly Connection $db,
@@ -27,7 +31,8 @@ final class XmuProblemArchive
     }
 
     /** 只改标题时保留原文件。表单提交会把 LF 转为 CRLF。 */
-    public static function updateStatement(Problem $problem, string $text, bool $plainText, ?string $original): void
+    public static function updateStatement(Problem $problem, string $text, bool $plainText, ?string $original,
+                                           ?array $samples = null): void
     {
         $normalize = static fn(string $value) => str_replace(["\r\n", "\r"], "\n", $value);
         if ($original !== null && $normalize($text) === $normalize($original)) {
@@ -42,7 +47,7 @@ final class XmuProblemArchive
             $content = new ProblemStatementContent();
             $problem->setProblemStatementContent($content);
         }
-        $content->setContent($plainText ? $text : self::renderMarkdownHtml($text));
+        $content->setContent($plainText ? $text : self::renderMarkdownHtml($text, $samples ?? [], $samples !== null));
         $problem->setProblemstatementType($plainText ? 'txt' : 'html');
     }
 
@@ -154,7 +159,8 @@ final class XmuProblemArchive
      *     memlimit: int|string,
      *     color?: string,
      *     statement: string,
-     *     cases?: list<array{input: string, output: string, sample: bool}>
+     *     cases?: list<array{input: string, output: string, sample: bool}>,
+     *     linkSamples?: bool
      * } $spec
      */
     public function createOnline(?Contest $contest, array $spec, ?UploadedFile $testdataZip = null, ?int $authorUid = null): Problem
@@ -197,7 +203,7 @@ final class XmuProblemArchive
         // 私有题允许先写题面，再试判生成数据。赛内直接创建仍须提供测试点。
         $emptyDraft = $contest === null && $authorUid !== null && empty($spec['cases']) && $testdataZip === null;
         [$samples, $secrets] = $emptyDraft ? [[], []] : $this->collectCases($spec['cases'] ?? [], $testdataZip);
-        $html = self::renderMarkdownHtml($statementRaw, $samples);
+        $html = self::renderMarkdownHtml($statementRaw, $samples, $spec['linkSamples'] ?? false);
 
         $path = tempnam(sys_get_temp_dir(), 'xmu-online-');
         $clean = new ZipArchive();
@@ -235,7 +241,7 @@ final class XmuProblemArchive
     }
 
     /**
-     * 替换已有私有题的测试数据（保留题名、时空限制与题面）。
+     * 替换已有私有题的测试数据，仅同步题面中已关联的公开样例。
      *
      * @param list<array{input: string, output: string, sample: bool}> $inlineCases
      */
@@ -243,6 +249,11 @@ final class XmuProblemArchive
     {
         [$samples, $secrets] = $this->collectCases($inlineCases, $testdataZip);
         return $this->replacePairs($problem, $samples, $secrets);
+    }
+
+    public function readTestdata(UploadedFile $upload): array
+    {
+        return $this->collectCases([], $upload);
     }
 
     /** 已完成格式与大小校验的测试点，输入和答案原样保存。 */
@@ -253,6 +264,9 @@ final class XmuProblemArchive
         }
         // 全题导入会清除附件和评测配置。仅更新测试点，保留已有评测引用的旧数据。
         $this->db->transactional(function () use ($problem, $samples, $secrets) {
+            if (self::linkedSamples($problem)) {
+                $problem->getProblemStatementContent()->setContent(self::syncSamples($problem->getProblemstatement(), $samples));
+            }
             $existing = $problem->getTestcases();
             // 导出包按样例、正式点分别编号。两组数量不变时，按原来的交错顺序逐点替换。
             $order = array_map(static fn(Testcase $tc) => $tc->getSample(), $existing->toArray());
@@ -290,21 +304,13 @@ final class XmuProblemArchive
                 $existing->removeElement($case);
             }
             if (!$changed && !$cases) {
+                $this->em->flush();
                 return;
             }
             // 先释放旧序号，避免同一题的序号冲突。
             $this->em->flush();
             foreach ($cases as $offset => [$in, $out, $sample]) {
-                $case = (new Testcase())
-                    ->setProblem($problem)
-                    ->setRank($offset + 1)
-                    ->setOrigInputFilename(sprintf('%04d', $offset + 1))
-                    ->setSample($sample)
-                    ->setMd5sumInput(md5($in))
-                    ->setMd5sumOutput(md5($out))
-                    ->setContent((new TestcaseContent())->setInput($in)->setOutput($out));
-                $problem->addTestcase($case);
-                $this->em->persist($case);
+                $this->addCase($problem, $offset + 1, $sample, $in, $out);
             }
             $this->em->flush();
             if ($this->testcaseCount($problem) !== count($samples) + count($secrets)) {
@@ -313,6 +319,61 @@ final class XmuProblemArchive
             $this->events->log('problem', $problem->getProbid(), EventLogService::ACTION_UPDATE);
         });
         return $problem;
+    }
+
+    private function addCase(Problem $problem, int $rank, bool $sample, string $input, string $output): void
+    {
+        $case = (new Testcase())
+            ->setProblem($problem)
+            ->setRank($rank)
+            ->setOrigInputFilename(sprintf('%04d', $rank))
+            ->setSample($sample)
+            ->setMd5sumInput(md5($input))
+            ->setMd5sumOutput(md5($output))
+            ->setContent((new TestcaseContent())->setInput($input)->setOutput($output));
+        $problem->addTestcase($case);
+        $this->em->persist($case);
+    }
+
+    /** 题面编辑只写公开样例，正式点不读入表单，也不重新创建。调用者已锁定题目。 */
+    public function replaceSamples(Problem $problem, array $samples): void
+    {
+        $existing = $problem->getTestcases();
+        $rank = $index = 0;
+        $add = $move = [];
+        $last = (int)$this->db->fetchOne('SELECT MAX(ranknumber) FROM testcase WHERE probid = ?', [$problem->getProbid()]);
+        foreach ($existing->toArray() as $case) {
+            if ($case->getSample()) {
+                $pair = $samples[$index++] ?? null;
+                if (!$pair || $case->getMd5sumInput() !== md5($pair[0]) || $case->getMd5sumOutput() !== md5($pair[1])) {
+                    $case->setDeleted(true)->setProblem(null);
+                    $existing->removeElement($case);
+                    if ($pair) {
+                        $add[++$rank] = $pair;
+                    }
+                    continue;
+                }
+            }
+            // 删除中间的样例后压紧序号，先暂存到空位，避免唯一索引冲突。
+            if ($case->getRank() !== ++$rank) {
+                $move[$rank] = $case->setRank(++$last);
+            }
+        }
+        foreach (array_slice($samples, $index) as $pair) {
+            $add[++$rank] = $pair;
+        }
+        $this->em->flush();
+        foreach ($move as $number => $case) {
+            $case->setRank($number);
+        }
+        foreach ($add as $number => [$input, $output]) {
+            $this->addCase($problem, $number, true, $input, $output);
+        }
+        $this->em->flush();
+        if ($this->testcaseCount($problem) !== $rank) {
+            throw new DomainException('保存样例失败，请重新检查。');
+        }
+        $this->events->log('problem', $problem->getProbid(), EventLogService::ACTION_UPDATE);
     }
 
     /**
@@ -427,6 +488,9 @@ final class XmuProblemArchive
         }
         if ($type !== 'html' || preg_match('/<\s*(?:script|iframe|object|embed)\b/i', $raw)) {
             return $res;
+        }
+        if (self::hasSampleSlot($raw)) {
+            $raw = str_replace(self::SAMPLE_START . self::SAMPLE_END, '', self::syncSamples($raw, []));
         }
 
         // 将 MathML 中的 TeX 注解还原为 $...$ / $$...$$，便于在编辑器中直接修改公式。
@@ -577,9 +641,57 @@ final class XmuProblemArchive
         return $res;
     }
 
-    public static function renderMarkdownFragment(string $source): string
+    public static function linkedSamples(Problem $problem): bool
     {
-        return self::renderMarkdownBody($source, []);
+        return $problem->getProblemstatementType() === 'html' && self::hasSampleSlot((string)$problem->getProblemstatement());
+    }
+
+    public static function isOnlineHtml(string $html): bool
+    {
+        return str_starts_with($html, self::HTML_START) && !preg_match('/<\s*(?:script|iframe|object|embed)\b/i', $html);
+    }
+
+    public static function hasSampleSlot(string $html): bool
+    {
+        return self::isOnlineHtml($html)
+            && substr_count($html, self::SAMPLE_START) === 1 && substr_count($html, self::SAMPLE_END) === 1
+            && strpos($html, self::SAMPLE_START) < strpos($html, self::SAMPLE_END);
+    }
+
+    /** 只替换编辑器预留的位置。题面中的手写内容和包内其他文件都不参与推断。 */
+    public static function syncSamples(string $html, array $samples): string
+    {
+        if (!self::hasSampleSlot($html)) {
+            return $html;
+        }
+        $prefix = substr($html, 0, strpos($html, self::SAMPLE_START));
+        $suffix = substr($html, strpos($html, self::SAMPLE_END));
+        $tables = self::sampleTables($samples, !str_ends_with($prefix, "<h2>样例</h2>\n"));
+        $result = $prefix . self::SAMPLE_START . $tables . $suffix;
+        if (strlen($result) > 8 * 1024 * 1024) {
+            throw new DomainException('含公开样例的题面不能超过 8 MiB，请缩短样例。');
+        }
+        return $result;
+    }
+
+    public static function renderMarkdownFragment(string $source, ?array $samples = null): string
+    {
+        $body = self::renderMarkdownBody($source);
+        if ($samples === null) {
+            return $body;
+        }
+        $heading = '<h2>样例</h2>';
+        $position = strpos($body, $heading);
+        if ($position !== false) {
+            $position += strlen($heading);
+        } else {
+            $position = strpos($body, '<h2>数据范围与提示</h2>');
+            $position = $position === false ? strlen($body) : $position;
+        }
+        $prefix = rtrim(substr($body, 0, $position)) . "\n";
+        $suffix = "\n" . ltrim(substr($body, $position));
+        return $prefix . self::SAMPLE_START . self::sampleTables($samples, !str_ends_with($prefix, $heading . "\n"))
+            . self::SAMPLE_END . $suffix;
     }
 
     /**
@@ -587,20 +699,23 @@ final class XmuProblemArchive
      *
      * @param list<array{0:string,1:string}> $samples
      */
-    public static function renderMarkdownHtml(string $source, array $samples = []): string
+    public static function renderMarkdownHtml(string $source, array $samples = [], bool $linkSamples = false): string
     {
-        return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"></head><body><main>\n"
-            . self::renderMarkdownBody($source, $samples)
-            . "\n</main></body></html>\n";
+        $body = self::renderMarkdownFragment($source, $linkSamples ? $samples : null);
+        if (!$linkSamples && $samples) {
+            $body .= "\n" . self::sampleTables($samples, true);
+        }
+        $html = self::HTML_START . $body . "\n</main></body></html>\n";
+        if ($linkSamples && strlen($html) > 8 * 1024 * 1024) {
+            throw new DomainException('含公开样例的题面不能超过 8 MiB，请缩短样例。');
+        }
+        return $html;
     }
 
-    /**
-     * @param list<array{0:string,1:string}> $samples
-     */
-    private static function renderMarkdownBody(string $source, array $samples = []): string
+    private static function renderMarkdownBody(string $source): string
     {
         $source = str_replace(["\r\n", "\r"], "\n", trim($source));
-        if ($source === '' && !$samples) {
+        if ($source === '') {
             return '';
         }
         $lines = $source === '' ? [] : explode("\n", $source);
@@ -713,16 +828,27 @@ final class XmuProblemArchive
         $flushPara();
         $flushList();
 
-        if ($samples) {
-            $out[] = '<h2>样例</h2>';
-            foreach ($samples as $idx => [$in, $ans]) {
-                $num = count($samples) > 1 ? ' ' . ($idx + 1) : '';
-                $out[] = '<table><thead><tr><th>样例输入' . $num . '</th><th>样例输出' . $num . '</th></tr></thead>'
-                    . '<tbody><tr><td><pre>' . htmlspecialchars($in, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre></td>'
-                    . '<td><pre>' . htmlspecialchars($ans, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre></td></tr></tbody></table>';
-            }
-        }
+        return implode("\n", $out);
+    }
 
+    private static function sampleTables(array $samples, bool $heading): string
+    {
+        $out = $heading && $samples ? ['<h2>样例</h2>'] : [];
+        $bytes = 0;
+        foreach ($samples as $idx => [$in, $ans]) {
+            if (!mb_check_encoding([$in, $ans], 'UTF-8') || str_contains($in, "\0") || str_contains($ans, "\0")) {
+                throw new DomainException('题面中的公开样例须为不含空字符的 UTF-8 文本。');
+            }
+            $num = count($samples) > 1 ? ' ' . ($idx + 1) : '';
+            $table = '<table><thead><tr><th>样例输入' . $num . '</th><th>样例输出' . $num . '</th></tr></thead>'
+                . '<tbody><tr><td><pre>' . htmlspecialchars($in, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre></td>'
+                . '<td><pre>' . htmlspecialchars($ans, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre></td></tr></tbody></table>';
+            $bytes += strlen($table);
+            if ($bytes > 8 * 1024 * 1024) {
+                throw new DomainException('公开样例超过题面大小限制，请缩短样例。');
+            }
+            $out[] = $table;
+        }
         return implode("\n", $out);
     }
 

@@ -3,66 +3,105 @@
     const root = document.getElementById('trial');
     const get = id => document.getElementById('trial-' + id);
     const all = selector => [...root.querySelectorAll(selector)];
-    const editors = new Map();
-    const languages = {cpp: 'cpp', cpp23: 'cpp', py3: 'python'};
     const src = role => root.querySelector('[data-source="' + role + '"]');
-    const text = (tag, value) => {
-        const node = document.createElement(tag);
-        node.textContent = value;
-        return node;
+    const node = (tag, value, className = '') => {
+        const el = document.createElement(tag);
+        el.textContent = value;
+        el.className = className;
+        return el;
     };
-    let job = JSON.parse(get('job').textContent);
-    const initialLint = job.initialLint ?? job.report?.lint ?? [];
-    let pending = false;
-    let dirty = false;
-    let tabModeSet = false;
-    let poll;
-    let fingerprint = root.dataset.fingerprint;
-    const busy = () => ['running', 'queued'].includes(job.state);
+    const url = (name, value) => {
+        const target = new URL(root.dataset.url, location.href);
+        target.searchParams.set(name, value);
+        return target.pathname + target.search;
+    };
     const error = message => {
         get('error').hidden = !message;
         get('error').textContent = message;
     };
-    const controls = () => {
-        const locked = busy() || pending;
-        get('fields').disabled = locked;
-        get('fields').setAttribute('aria-busy', String(locked));
-        get('save').disabled = locked || !dirty;
-        get('run').disabled = get('cancel').disabled = pending;
-        get('run').hidden = get('save').hidden = busy();
-        get('cancel').hidden = !busy();
-        for (const editor of editors.values()) editor.updateOptions({readOnly: locked});
-        get('release').hidden = dirty || locked || job.stale || !['ready', 'applied'].includes(job.state);
-        if (get('apply')) get('apply').hidden = job.state !== 'ready';
-    };
-    const changed = () => {
-        if (dirty) return;
-        dirty = true;
-        get('message').dataset.state = 'draft';
-        get('message').textContent = '有未保存的修改';
-        get('report').hidden = true;
-        controls();
-    };
+    const fields = get('fields');
+    const samples = Number(root.dataset.samples);
+    const tests = Number(root.dataset.tests);
+    const linked = root.dataset.linked === '1';
+    const editors = new Map();
+    const languages = {cpp: 'cpp', cpp23: 'cpp', py3: 'python'};
+    const roles = {AC: '正解', WA: '错解', TLE: '慢解'};
+    let job = JSON.parse(get('job').textContent);
+    const draft = job.draft ?? {};
+    let last, saved, poll, verify, recheck;
+    let pending = false;
+    let dirty = false;
+    let conflict = false;
+    const busy = () => ['running', 'queued'].includes(job.state);
+    const current = () => last && !dirty && !conflict && !job.stale && last.version === job.version;
+    const valid = () => current() && ['ready', 'applied'].includes(job.state);
 
-    function code(block) {
-        return editors.get(block)?.getValue() ?? block.querySelector('textarea').value;
-    }
+    // 折叠时保留模型和光标，首次展开再挂载。加载失败或正在输入时沿用原生文本框。
     const editorReady = window.xmuLoadEditor(root).then(() => true, () => false);
+    let tabModeSet = false;
+    const code = block => editors.get(block)?.getValue() ?? block.querySelector('.trial-fallback').value;
+    function describe(block) {
+        const lang = block.querySelector('[data-language]');
+        const editor = editors.get(block);
+        const model = editor?.getModel();
+        const value = model ? model.getValueLength() : code(block);
+        const state = block.dataset.source === 'generator' ? '按需添加' : '待填写';
+        block.querySelector('[data-code-state]').textContent = value ? (model?.getLineCount() ?? value.split('\n').length) + ' 行' : state;
+        block.querySelector('[data-lang-name]').textContent = value ? lang.selectedOptions[0].textContent : '';
+        block.querySelector('.trial-code').classList.toggle('has-code', !!value);
+    }
+    async function mount(block) {
+        if (!(await editorReady) || !block.open || fields.hidden || !block.isConnected) return;
+        const fallback = block.querySelector('.trial-fallback');
+        if (editors.has(block)) return editors.get(block).layout();
+        if (document.activeElement === fallback) return;
+        const target = block.querySelector('.editor');
+        target.hidden = false;
+        try {
+            const lang = block.querySelector('[data-language]').value;
+            const editor = window.createCodeEditor(target, languages[lang], fallback.value);
+            if (!tabModeSet) {
+                // Monaco 0.16 的 Tab 行为由所有编辑器共享。保留 Ctrl+M 手动切换。
+                if (!editor.getConfiguration().tabFocusMode) editor.trigger('trial', 'editor.action.toggleTabFocusMode');
+                tabModeSet = true;
+            }
+            editor.updateOptions({ariaLabel: fallback.getAttribute('aria-label'), minimap: {enabled: false},
+                readOnly: fields.disabled, scrollBeyondLastLine: false, renderLineHighlight: 'none'});
+            editors.set(block, editor);
+            fallback.hidden = true;
+            editor.onDidChangeModelContent(() => { describe(block); changed(); });
+        } catch {
+            target.hidden = true;
+            fallback.hidden = false;
+        }
+    }
+    function focusCode(block) {
+        block.open = true;
+        mount(block);
+        requestAnimationFrame(() => {
+            block.scrollIntoView({block: 'nearest'});
+            (editors.get(block) ?? block.querySelector('.trial-fallback')).focus();
+        });
+    }
     function setup(block, value = {}) {
         const lang = block.querySelector('[data-language]');
-        const fallback = block.querySelector('textarea');
-        const mount = block.querySelector('.editor');
-        const hint = block.querySelector('.trial-code');
-        const update = () => hint.classList.toggle('has-code', !!code(block));
+        const fallback = block.querySelector('.trial-fallback');
+        const expected = block.querySelector('[data-expected]');
         lang.value = value.lang ?? 'cpp';
         fallback.value = value.code ?? '';
-        update();
-        fallback.addEventListener('input', update);
+        describe(block);
+        if (expected) expected.value = value.expected ?? 'wa';
+        fallback.addEventListener('input', () => describe(block));
+        fallback.addEventListener('blur', () => mount(block));
         lang.addEventListener('change', () => {
             const editor = editors.get(block);
             if (editor) monaco.editor.setModelLanguage(editor.getModel(), languages[lang.value]);
+            describe(block);
         });
-        if (block.dataset.source === 'trial') block.querySelector('[data-expected]').value = value.expected ?? 'wa';
+        block.addEventListener('toggle', () => {
+            if (block.open && block === src('generator')) mode('generator');
+            mount(block);
+        });
         const file = block.querySelector('[type=file]');
         block.querySelector('[data-load]').onclick = () => file.click();
         file.addEventListener('change', async () => {
@@ -72,47 +111,48 @@
             if (selected.size > 131072) return error('每份源码最多 128 KiB。');
             try {
                 const value = new TextDecoder('utf-8', {fatal: true}).decode(await selected.arrayBuffer());
-                if (pending || busy() || !block.isConnected) return;
+                if (fields.disabled || !block.isConnected) return;
                 if (code(block) && !confirm('用文件内容替换这份代码吗？')) return;
                 if (/\.py$/i.test(selected.name)) lang.value = 'py3';
                 else if (/\.(cpp|cc|cxx)$/i.test(selected.name) && lang.value === 'py3') lang.value = 'cpp';
                 lang.dispatchEvent(new Event('change'));
                 if (editors.has(block)) editors.get(block).setValue(value);
                 else fallback.value = value;
-                update();
+                describe(block);
                 changed();
                 error('');
             } catch {
                 error('无法读取源码，请选择 UTF-8 文本文件。');
             }
         });
-        // 低速网络或编辑器资源加载失败时，原生文本框仍可用。
-        editorReady.then(ready => {
-            if (!ready || !block.isConnected || document.activeElement === fallback) return;
-            mount.hidden = false;
-            const editor = window.createCodeEditor(mount, languages[lang.value], fallback.value);
-            if (!tabModeSet) {
-                // Monaco 0.16 的 Tab 行为由所有编辑器共享。保留 Ctrl+M 手动切换。
-                if (!editor.getConfiguration().tabFocusMode) editor.trigger('trial', 'editor.action.toggleTabFocusMode');
-                tabModeSet = true;
-            }
-            editor.updateOptions({ariaLabel: fallback.getAttribute('aria-label'), minimap: {enabled: false},
-                readOnly: pending || busy(), scrollBeyondLastLine: false, renderLineHighlight: 'none'});
-            editors.set(block, editor);
-            fallback.hidden = true;
-            editor.onDidChangeModelContent(() => { update(); changed(); });
-        }).catch(() => { mount.hidden = true; fallback.hidden = false; });
     }
 
-    function limitExtras() {
-        root.querySelector('[data-add=trial]').hidden = all('[data-source=trial]').length >= 5;
+    function mode(which) {
+        for (const button of all('[data-mode]')) button.setAttribute('aria-pressed', String(which === button.dataset.mode));
+        get('inputs').hidden = which !== 'manual';
+        get('params').hidden = which !== 'generator';
+    }
+    function numberBlocks() {
+        const trials = all('[data-source=trial]');
+        const pairs = all('.trial-pair');
+        root.querySelector('[data-add=trial]').hidden = trials.length >= 5;
         root.querySelector('[data-add=validator]').hidden = !!src('validator');
-        root.querySelector('[data-add=manual]').hidden = all('.trial-pair').length >= 100;
-        all('[data-source=trial]').forEach((block, i) => {
-            block.querySelector('h2').textContent = '对拍程序 ' + (i + 1);
+        root.querySelector('[data-add=manual]').hidden = pairs.length >= 100;
+        trials.forEach((block, i) => {
+            const select = block.querySelector('[data-expected]');
+            const name = roles[select.value.toUpperCase()] + ' ' + (i + 1);
+            block.querySelector('[data-name]').textContent = name;
+            select.setAttribute('aria-label', '对拍程序 ' + (i + 1) + ' 预期结果');
+            block.querySelector('[data-language]').setAttribute('aria-label', name + ' 语言');
+            block.querySelector('.trial-fallback').setAttribute('aria-label', name + ' 代码');
+            editors.get(block)?.updateOptions({ariaLabel: name + ' 代码'});
+            block.querySelector('[data-load]').setAttribute('aria-label', '导入' + name);
+            block.querySelector('[data-remove]').setAttribute('aria-label', '移除' + name);
         });
-        all('.trial-pair').forEach((block, i) => {
-            block.querySelector('h2').textContent = '手填数据 ' + (i + 1);
+        pairs.forEach((block, i) => {
+            const name = '手填数据 ' + (i + 1);
+            block.querySelector('[data-name]').textContent = name;
+            block.querySelector('[data-remove]').setAttribute('aria-label', '移除' + name);
         });
     }
     function add(kind, value = {}, focus = false) {
@@ -123,7 +163,10 @@
             const [input, output] = block.querySelectorAll('textarea');
             input.value = value.input ?? '';
             output.value = value.output ?? '';
-            block.querySelector('input').checked = !!value.sample;
+            const sample = block.querySelector('input');
+            sample.checked = !!value.sample;
+            sample.onchange = () => { block.querySelector('small').hidden = !sample.checked; };
+            sample.onchange();
         } else {
             setup(block, value);
         }
@@ -138,185 +181,449 @@
                 editors.delete(block);
             }
             block.remove();
-            limitExtras();
+            numberBlocks();
             changed();
             root.querySelector('[data-add="' + kind + '"]').focus();
         };
-        limitExtras();
         if (focus) {
+            numberBlocks();
             changed();
-            block.scrollIntoView({block: 'nearest'});
-            requestAnimationFrame(() => {
-                if (editors.has(block)) editors.get(block).focus();
-                else block.querySelector('textarea').focus();
-            });
+            if (manual) block.querySelector('textarea').focus();
+            else focusCode(block);
         }
+    }
+    function manualData() {
+        return all('.trial-pair').map(block => {
+            const [input, output] = block.querySelectorAll('textarea');
+            return {input: input.value, output: output.value, sample: block.querySelector('input').checked};
+        }).filter(pair => pair.input || pair.output || pair.sample);
     }
     function collect() {
         const program = block => ({
             lang: block?.querySelector('[data-language]').value ?? 'cpp', code: block ? code(block) : '',
         });
-        return {
+        const keep = get('keep')?.value ?? (samples ? 'all' : 'none');
+        return JSON.stringify({
             solution: program(src('solution')), generator: program(src('generator')),
-            validator: program(src('validator')), seeds: get('seeds').value, keep: get('keep')?.value ?? 'none',
-            base: d.base,
+            validator: program(src('validator')), seeds: get('seeds').value, keep,
+            base: keep === 'previous' ? draft.base : undefined,
             trials: all('[data-source=trial]').map(block => ({
                 ...program(block), expected: block.querySelector('[data-expected]').value,
             })),
-            manual: all('.trial-pair').map(block => {
-                const [input, output] = block.querySelectorAll('textarea');
-                return {input: input.value, output: output.value, sample: block.querySelector('input').checked};
-            }),
+            manual: manualData(),
+        });
+    }
+
+    function counts() {
+        const kept = get('keep')?.selectedOptions[0].dataset;
+        const oldSamples = Number(kept?.samples ?? samples);
+        const oldTests = Number(kept?.tests ?? 0);
+        const manual = manualData().length;
+        const seeds = get('seeds').value.split('\n').filter(line => line.trim()).length;
+        const generator = !!code(src('generator')).trim();
+        const generated = generator ? Math.max(seeds, 1) : 0;
+        const parts = [];
+        if (oldSamples || oldTests) {
+            const kept = [];
+            if (oldSamples) kept.push(oldSamples + ' 组样例');
+            if (oldTests) kept.push(oldTests + ' 个正式点');
+            parts.push('沿用 ' + kept.join('和 '));
+        }
+        if (manual) parts.push('手填 ' + manual + ' 组');
+        if (generated) parts.push('生成 ' + generated + ' 个正式点');
+        const total = oldSamples + oldTests + manual + generated;
+        get('data-summary').textContent = total ? parts.join('，') + '。' : '至少需要一个正式点，可同时使用手填数据和生成器。';
+        const warning = get('data-warning');
+        warning.textContent = total > 100 ? '样例和正式点合计不能超过 100 组。'
+            : seeds && !generator ? '已填写生成参数，请补充生成器代码。'
+            : get('keep')?.value === 'all' && (manual || generated) && (job.state === 'applied' || draft.base)
+                ? '若原有数据已包含本次手填或生成的测试点，请调整沿用范围，避免重复。' : '';
+        warning.hidden = !warning.textContent;
+        return generator;
+    }
+
+    function renderLint(items) {
+        const area = get('issues');
+        if (!items.length) {
+            area.replaceChildren(node('span', '题面检查通过', 'trial-pass'));
+            return;
+        }
+        const details = document.createElement('details');
+        details.open = location.hash === '#trial-issues' || !!area.querySelector('details[open]');
+        const list = document.createElement('ul');
+        for (const item of items) list.append(node('li', item));
+        details.append(node('summary', '题面检查（' + items.length + ' 项）'), list);
+        area.replaceChildren(details);
+    }
+
+    function renderRow(body, row, programs) {
+        const tr = body.insertRow();
+        const toggle = node('button', row.label, 'trial-link');
+        toggle.type = 'button';
+        const heading = node('th', '');
+        heading.scope = 'row';
+        heading.append(toggle);
+        tr.append(heading);
+        const extra = body.insertRow();
+        extra.id = 'trial-detail-' + extra.rowIndex;
+        extra.hidden = true;
+        toggle.setAttribute('aria-controls', extra.id);
+        toggle.setAttribute('aria-expanded', 'false');
+        const cell = extra.insertCell();
+        cell.colSpan = programs.length + 1;
+        const detail = node('div', '', 'trial-detail');
+        cell.append(detail);
+        for (const [label, value] of [['输入', row.input], ['答案', row.output]]) {
+            detail.append(node('strong', label), node('pre', value));
+        }
+        const usage = node('div', '', 'trial-usage');
+        row.results.forEach((result, i) => {
+            const {name, expected} = programs[i];
+            const verdict = result.verdict;
+            const td = tr.insertCell();
+            const hit = verdict === expected;
+            const good = hit && (!row.sample || expected === 'AC');
+            const bad = !hit && verdict !== 'AC' && (!row.sample || expected === 'AC');
+            td.append(node('span', verdict, good ? 'trial-pass' : bad ? 'trial-fail' : ''));
+            if (hit && expected !== 'AC') td.append(node('small', row.sample ? '样例不计入' : '符合预期'));
+            const stat = result.ms + ' ms　' + result.kb + ' KiB';
+            td.title = stat;
+            usage.append(node('span', name + '　' + stat));
+            if (result.detail || result.difference) {
+                detail.append(node('strong', name + (verdict === 'WA' ? ' 的实际输出' : ' 的错误信息')));
+                if (result.difference) detail.append(node('p', result.difference));
+                if (result.detail) detail.append(node('pre', result.detail));
+            }
+        });
+        detail.append(usage);
+        toggle.onclick = () => {
+            extra.hidden = !extra.hidden;
+            toggle.setAttribute('aria-expanded', String(!extra.hidden));
+            if (!extra.hidden) extra.scrollIntoView({block: 'nearest', inline: 'nearest'});
         };
     }
 
-    function renderReport(report) {
+    function renderResult() {
+        const {state, report, message} = last;
         const table = get('table');
-        const issues = get('issues');
+        const verdict = get('verdict');
         table.replaceChildren();
-        issues.replaceChildren();
-        get('report').hidden = !report?.rows && !report?.lint;
-        if (get('report').hidden) return;
-        for (const issue of report.issues ?? []) issues.append(text('p', issue));
-        if (report.lint?.length) {
-            const details = document.createElement('details');
-            details.open = location.hash === '#trial-issues';
-            const list = document.createElement('ul');
-            for (const item of report.lint) list.append(text('li', item));
-            const edit = text('a', '编辑题面');
-            edit.href = root.dataset.edit;
-            details.append(text('summary', '题面检查（' + report.lint.length + ' 项）'), list, edit);
-            issues.append(details);
-        } else if (report.lint) {
-            const ok = text('span', '题面检查通过');
-            ok.className = 'trial-pass';
-            issues.append(ok);
+        verdict.replaceChildren();
+        get('report').hidden = false;
+        table.parentElement.hidden = !report?.rows?.length;
+        if (state === 'failed' && (!report?.issues?.length || !report?.rows?.length)) {
+            verdict.append(node('pre', message, 'trial-fail'));
         }
-        table.parentElement.hidden = !report.rows;
-        if (!report.rows) return;
-        get('download').href = root.dataset.url + '?download=' + job.version;
+        if (table.parentElement.hidden) return;
+        const programs = report.programs.map((title, i) => {
+            const expected = report.expected?.[i] ?? title.match(/预期\s*(AC|WA|TLE)/)?.[1] ?? 'AC';
+            const name = i ? roles[expected] + ' ' + i : '标程';
+            return {name, expected};
+        });
         const header = table.createTHead().insertRow();
-        for (const name of ['测试点', ...report.programs]) header.append(text('th', name));
-        const body = table.createTBody();
-        for (const row of report.rows) {
-            const tr = body.insertRow();
-            const toggle = text('button', row.label);
-            toggle.type = 'button';
-            toggle.setAttribute('aria-expanded', 'false');
-            tr.insertCell().append(toggle);
-            const extra = body.insertRow();
-            extra.hidden = true;
-            const detail = extra.insertCell();
-            detail.colSpan = header.cells.length;
-            for (const [label, value] of [['输入', row.input], ['答案', row.output]]) {
-                detail.append(text('strong', label), text('pre', value));
+        header.append(node('th', '测试点'));
+        const official = report.rows.filter(row => !row.sample);
+        last.tests = official.length;
+        last.samples = report.rows.length - last.tests;
+        // 同类程序得到相同结论时合并说明，表格仍逐份列出全部程序。
+        const conclusions = new Map();
+        programs.forEach(({name, expected}, i) => {
+            header.append(node('th', i ? name + '（预期 ' + expected + '）' : name));
+            if (!i && programs.length > 1) return;
+            function summarize(reason, passed) {
+                const role = i ? roles[expected] : '标程';
+                const key = role + reason;
+                if (!conclusions.has(key)) conclusions.set(key, {role, reason, passed, ids: []});
+                if (i) conclusions.get(key).ids.push(i);
             }
-            const usage = text('div', '');
-            usage.className = 'trial-usage';
-            row.results.forEach((result, i) => {
-                const cell = tr.insertCell();
-                cell.className = result.verdict === 'AC' ? 'trial-pass' : 'trial-fail';
-                cell.append(text('strong', result.verdict), text('small', result.ms + ' ms'));
-                cell.title = result.kb + ' KiB';
-                const name = report.programs[i].split('（')[0];
-                usage.append(text('span', name + '  ' + result.ms + ' ms  ' + result.kb + ' KiB'));
-                if (result.detail) {
-                    const label = name + (result.verdict === 'WA' ? ' 的实际输出' : ' 的错误信息');
-                    detail.append(text('strong', label), text('pre', result.detail));
-                }
-            });
-            detail.append(usage);
-            toggle.onclick = () => {
-                extra.hidden = !extra.hidden;
-                toggle.setAttribute('aria-expanded', String(!extra.hidden));
-            };
+            if (expected === 'AC') {
+                const fail = report.rows.find(row => row.results[i].verdict !== 'AC');
+                if (fail) summarize('在' + fail.label + ' 得到 ' + fail.results[i].verdict + '，请检查程序。', false);
+                else summarize('通过全部 ' + report.rows.length + ' 组数据。', true);
+                return;
+            }
+            const hits = official.filter(row => row.results[i].verdict === expected).length;
+            if (hits) summarize('在 ' + hits + ' 个正式点得到 ' + expected + '，符合预期。', true);
+            else {
+                const allAC = official.every(row => row.results[i].verdict === 'AC');
+                const reason = allAC ? '通过了全部正式点' : '未在正式点得到 ' + expected;
+                const suggestion = allAC ? '请补充能识别它的正式点。' : '请检查程序和判定详情。';
+                summarize(reason + '。' + suggestion, false);
+            }
+        });
+        for (const {role, reason, passed, ids} of [...conclusions.values()].sort((a, b) => a.passed - b.passed)) {
+            const label = role + (ids.length ? ' ' + ids.join('、') + ' ' : '') + (ids.length > 1 ? '均' : '');
+            verdict.append(node('p', label + reason, passed ? 'trial-pass' : 'trial-fail'));
         }
+        for (const cell of header.cells) cell.scope = 'col';
+        const body = table.createTBody();
+        for (const row of report.rows) renderRow(body, row, programs);
+    }
+
+    // 错误位置取自本次试判，修改草稿后不再依赖旧编号定位程序。
+    function correction() {
+        const message = last.message;
+        const sample = /^样例 (\d+)/.exec(message);
+        if (sample && linked && Number(sample[1]) <= samples && message.includes('答案与标程')) return 'sample';
+        if (message.includes('生成器')) return 'generator';
+        if (message.includes('校验器') && src('validator')) return 'validator';
+        if (message.startsWith('标程') || message.includes('的标程')) return 'solution';
+        const match = /对拍程序 (\d+)/.exec(last.report?.issues?.[0] ?? message);
+        if (match && !last.report?.issues?.[0]?.includes('未在任何正式点')) return Number(match[1]);
+        return 'data';
+    }
+    function showFields(open) {
+        fields.hidden = !open;
+        if (open) all('[data-source][open]').forEach(mount);
+    }
+    get('change').onclick = () => {
+        const fix = current() && last.state === 'failed' ? correction() : null;
+        showFields(!!fix || fields.hidden);
+        controls();
+        if (fields.hidden) return get('report').focus();
+        if (fix === 'data') {
+            if (!get('params').hidden) return get('seeds').focus();
+            return (get('manual').querySelector('textarea') ?? root.querySelector('[data-add=manual]')).focus();
+        }
+        const block = typeof fix === 'number' ? all('[data-source=trial]')[fix - 1] : fix && src(fix);
+        if (block) focusCode(block);
+        else src('solution').querySelector('summary').focus();
+    };
+
+    function controls() {
+        const locked = pending || busy();
+        const active = current();
+        const ready = valid();
+        if (fields.disabled !== locked) {
+            fields.disabled = locked;
+            fields.setAttribute('aria-busy', String(locked));
+            for (const editor of editors.values()) editor.updateOptions({readOnly: locked});
+        }
+        const disabled = pending || !!verify || conflict;
+        const generator = counts();
+        const run = get('run');
+        get('save').disabled = disabled || !dirty;
+        get('save').hidden = busy() || ready;
+        run.disabled = get('cancel').disabled = disabled;
+        run.hidden = busy() || (ready && fields.hidden);
+        run.classList.toggle('primary', !ready);
+        run.classList.toggle('basic', !!ready);
+        run.textContent = last ? '重新试判' : generator ? '生成并试判' : '开始试判';
+        get('cancel').hidden = !busy();
+        get('release').hidden = disabled || !ready;
+        if (get('apply')) {
+            get('apply').hidden = job.state !== 'ready';
+            get('return').hidden = job.state !== 'applied';
+        } else {
+            get('download').classList.add('primary');
+            get('download').classList.remove('basic');
+        }
+        if (ready && !disabled) get('download').href = url('download', job.version);
+        else get('download').removeAttribute('href');
+
+        if (last) {
+            const fix = active && last.state === 'failed' ? correction() : null;
+            get('report').classList.toggle('trial-stale', !active);
+            get('report-title').textContent = active ? '试判结果' : '上次试判（已失效）';
+            get('edit-sample').hidden = fix !== 'sample';
+            const change = get('change');
+            change.hidden = fix === 'sample' || busy();
+            change.setAttribute('aria-expanded', String(!fields.hidden));
+            change.textContent = fix ? ({data: '修改数据', generator: '修改生成器', validator: '修改校验器',
+                solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '收起程序和数据';
+        }
+        const msg = get('message');
+        msg.dataset.state = dirty || conflict || job.stale ? 'draft' : job.state;
+        if (verify) msg.textContent = '正在核对操作结果…';
+        else if (pending) msg.textContent = '正在提交…';
+        else if (busy()) msg.textContent = job.message;
+        else if (conflict) msg.textContent = '请保留当前修改再刷新。';
+        else if (job.stale) msg.textContent = '题目已更改，请重新试判。';
+        else if (dirty) msg.textContent = last ? '内容已变更，请重新试判。' : '有未保存的修改';
+        else if (job.state === 'applied') msg.textContent = '数据已应用。比赛仍需由本场评测机另行验题。';
+        else if (ready) msg.textContent = '试判通过。样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。';
+        else if (job.state === 'failed') msg.textContent = '试判未通过，请根据结果修改后重试。';
+        else msg.textContent = job.message;
+    }
+    function changed() {
+        if (!verify && !conflict) error('');
+        if (!dirty) {
+            dirty = true;
+            controls();
+        }
+        // 先停用旧题包，暂停输入时再比较完整草稿，撤销到原内容可恢复对应结果。
+        clearTimeout(recheck);
+        recheck = setTimeout(() => {
+            dirty = collect() !== saved;
+            controls();
+        }, 220);
     }
 
     function display() {
-        const msg = get('message');
-        msg.dataset.state = job.state;
-        msg.textContent = job.stale ? '题目已更改，请重新试判。' : job.message;
-        const report = job.stale ? null : job.report;
-        renderReport(report ?? (initialLint.length ? {lint: initialLint} : null));
+        if (job.report?.lint && !job.stale) renderLint(job.report.lint);
+        if (['ready', 'applied', 'failed'].includes(job.state) && job.version !== last?.version) {
+            last = {version: job.version, state: job.state, message: job.message, report: job.report};
+            renderResult();
+            showFields(!valid());
+        }
         controls();
         clearTimeout(poll);
         if (busy()) poll = setTimeout(refresh, 1000);
     }
 
-    async function refresh() {
-        if (pending || !busy()) return;
-        const current = job;
-        const abort = new AbortController();
-        const timeout = setTimeout(() => abort.abort(), 10000);
+    async function request(target, options = {}) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), options.body ? 15000 : 8000);
         try {
-            const response = await fetch(root.dataset.url + '?status=1', {signal: abort.signal, cache: 'no-store'});
-            if (pending || job !== current) return;
+            const response = await fetch(target, {...options, signal: controller.signal, cache: 'no-store'});
             if (response.redirected || [401, 403, 404, 409].includes(response.status)) {
-                error('登录或题目权限已变化，请刷新后查看。');
-                return;
+                return {error: '登录或题目权限已变化，请先保留当前修改再刷新。'};
             }
-            const result = await response.json();
-            if (pending || job !== current) return;
-            if (!response.ok) throw new Error();
-            if (result.version !== job.version) return location.reload();
-            job = result;
-            error('');
-            display();
-        } catch {
-            if (!pending && job === current) {
-                error('暂时无法获取进度，正在重试。');
-                poll = setTimeout(refresh, 4000);
-            }
+            const data = await response.json();
+            if (response.status >= 500 || (!response.ok && !data.error)) throw new Error();
+            return data;
         } finally {
             clearTimeout(timeout);
         }
     }
-    async function post(action) {
-        if (pending || (action === 'apply' && dirty)) return;
-        const body = new FormData();
-        body.set('_token', root.dataset.token);
-        body.set('version', job.version);
-        body.set('fingerprint', fingerprint);
-        body.set('action', action);
-        if (action === 'apply') body.set('confirm', 'yes');
-        if (action === 'run' || action === 'save') body.set('draft', JSON.stringify(collect()));
-        pending = true;
-        clearTimeout(poll);
-        controls();
+    function accept(result, sent) {
+        verify = null;
         error('');
+        job = result;
+        if (sent?.content) {
+            saved = sent.content;
+            dirty = collect() !== saved;
+        }
+        if (sent?.action === 'apply') {
+            if (!dirty) return location.reload();
+            conflict = true;
+            error('数据已应用，当前输入已保留。请先复制修改再刷新。');
+        }
+        const previous = last;
+        display();
+        if (last !== previous && current()) {
+            get('report').focus({preventScroll: true});
+            get('report').scrollIntoView({block: 'start'});
+        }
+    }
+    const confirmed = (sent, result) => result.version === sent.version + 1 && result.lastRequest === sent.id;
+
+    // POST 已提交但回包丢失时只查询状态，不重复写入。恢复时保留核对期间的新修改。
+    async function refresh() {
+        if (pending || (!verify && !busy())) return;
+        const before = job;
+        const sent = verify;
         try {
-            const response = await fetch(root.dataset.url, {method: 'POST', redirect: 'error', body});
-            const result = await response.json();
-            if (!response.ok) {
-                error(result.error ?? '操作未完成，请刷新页面检查。');
+            const result = await request(url('status', 1));
+            if (pending || job !== before || sent !== verify) return;
+            if (result.error) {
+                verify = null;
+                conflict = true;
+                error(result.error);
+                controls();
                 return;
             }
-            dirty = false;
-            job = result;
-            if (action === 'apply') return location.reload();
-            if (action === 'run') fingerprint = job.fingerprint;
+            if (sent && confirmed(sent, result)) return accept(result, sent);
+            if (result.version !== before.version) {
+                if (!sent && !dirty) return location.reload();
+                verify = null;
+                conflict = true;
+                error('另一页已更新草稿，当前输入已保留。');
+                controls();
+                return;
+            }
+            if (sent && !sent.checked) {
+                sent.checked = true;
+                poll = setTimeout(refresh, 1200);
+                return;
+            }
+            accept(result);
+            if (sent) error('服务端尚未确认这次操作，当前输入已保留，请重试。');
         } catch {
-            error('未能确认操作结果，请先保留代码再刷新查看。');
-        } finally {
-            pending = false;
-            if (!dirty) display();
-            else controls();
-            if (busy() && !poll) poll = setTimeout(refresh, 1000);
+            if (!pending && job === before && sent === verify) {
+                error(sent ? '暂时无法核对操作结果，输入已保留，正在重试。' : '暂时无法获取进度，正在重试。');
+                poll = setTimeout(refresh, 4000);
+            }
+        }
+    }
+    async function post(action) {
+        if (pending || verify || conflict || (action === 'apply' && (!valid() || job.state !== 'ready'))) return;
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        const sent = {id, action, version: job.version};
+        const body = new FormData();
+        body.set('_token', root.dataset.token);
+        body.set('request_id', id);
+        body.set('version', job.version);
+        body.set('fingerprint', root.dataset.fingerprint);
+        body.set('action', action);
+        if (action === 'apply') body.set('confirm', 'yes');
+        if (action === 'run' || action === 'save') {
+            sent.content = collect();
+            body.set('draft', sent.content);
+        }
+        pending = true;
+        clearTimeout(poll);
+        clearTimeout(recheck);
+        controls();
+        error('');
+        let result;
+        try {
+            result = await request(root.dataset.url, {method: 'POST', body});
+        } catch {
+            // 连接中断也可能发生在数据库已写入之后。
+        }
+        if (result?.error && action === 'apply') {
+            try {
+                const status = await request(url('status', 1));
+                if (status.error || status.version !== job.version) conflict = true;
+                else job.stale = status.stale;
+            } catch {
+                verify = sent;
+                pending = false;
+                controls();
+                refresh();
+                return;
+            }
+        }
+        pending = false;
+        if (result?.error) {
+            error(result.error);
+            controls();
+            if (busy()) poll = setTimeout(refresh, 1000);
+        } else if (result && confirmed(sent, result)) {
+            accept(result, sent);
+        } else {
+            verify = sent;
+            controls();
+            refresh();
         }
     }
 
-    const d = job.draft ?? {};
-    setup(src('solution'), d.solution);
-    setup(src('generator'), d.generator);
-    get('seeds').value = d.seeds ?? '';
-    if (d.keep && get('keep')?.querySelector('option[value="' + d.keep + '"]')) get('keep').value = d.keep;
-    for (const pair of d.manual ?? []) add('manual', pair);
-    if (d.validator?.code) add('validator', d.validator);
-    for (const program of d.trials ?? []) add('trial', program);
-    all('[data-add]').forEach(button => { button.onclick = () => add(button.dataset.add, {}, true); });
-    get('fields').addEventListener('input', event => {
-        if (!event.target.closest('.editor') && event.target.type !== 'file') changed();
+    setup(src('solution'), draft.solution);
+    setup(src('generator'), draft.generator);
+    get('seeds').value = draft.seeds ?? '';
+    const keep = get('keep');
+    if (keep && draft.keep) {
+        const value = (linked || !samples) && draft.keep === 'samples' ? 'none' : draft.keep;
+        if ([...keep.options].some(option => option.value === value)) keep.value = value;
+    }
+    for (const pair of draft.manual ?? []) add('manual', pair);
+    if (draft.validator?.code) add('validator', draft.validator);
+    for (const program of draft.trials ?? []) add('trial', program);
+    const generating = draft.generator?.code || draft.seeds;
+    if (!tests && !draft.manual?.length && !generating) add('manual');
+    numberBlocks();
+    mode(generating ? 'generator' : 'manual');
+    saved = collect();
+    for (const button of all('[data-add]')) button.onclick = () => add(button.dataset.add, {}, true);
+    for (const button of all('[data-mode]')) button.onclick = () => {
+        mode(button.dataset.mode);
+        if (button.dataset.mode === 'generator' && !code(src('generator'))) focusCode(src('generator'));
+    };
+    fields.addEventListener('input', event => {
+        if (event.target.closest('.editor') || event.target.type === 'file') return;
+        if (event.target.matches('[data-expected]')) numberBlocks();
+        changed();
     });
     get('save').onclick = () => post('save');
     get('run').onclick = () => post('run');
@@ -324,7 +631,8 @@
     if (get('apply')) {
         const dialog = get('confirm');
         get('apply').onclick = () => {
-            get('count').textContent = job.report.rows.length;
+            dialog.querySelector('[data-new-samples]').textContent = last.samples;
+            dialog.querySelector('[data-new-tests]').textContent = last.tests;
             dialog.returnValue = '';
             dialog.showModal();
         };
@@ -336,6 +644,8 @@
     window.addEventListener('pageshow', e => {
         if (e.persisted && !dirty) location.reload();
     });
+    renderLint(job.initialLint ?? job.report?.lint ?? []);
     display();
+    if (!fields.hidden) all('[data-source][open]').forEach(mount);
     if (location.hash === '#trial-issues') get('issues').scrollIntoView({block: 'center'});
 })();

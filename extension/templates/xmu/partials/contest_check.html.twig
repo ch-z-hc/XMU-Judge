@@ -2,6 +2,7 @@
   <div class="{{ jury ? 'alert alert-warning' : 'xmu-judge-notice' }}">{{ check.notice }}</div>
 {% endif %}
 {% if check.rows %}
+  <p class="text-secondary">评测机验题只统计导入本场比赛、带预期结果且已由 Judgehost 判定的程序。题库试判不计入。</p>
   {# 仅合并各题完全相同的长列表，单独配置的语言仍逐题显示。 #}
   {% set languages = check.rows[0].languages %}
   {% set shared = check.rows|length > 1 and languages|length > 4 and check.rows|filter(row => row.languages != languages) is empty %}
@@ -17,7 +18,7 @@
         <tr>
           <th>题目</th><th>测试数据</th>
           {% if not shared %}<th>语言</th>{% endif %}
-          <th>符合预期的试判</th><th>检查结果</th>
+          <th>本场评测机验题</th><th>检查结果</th>
         </tr>
       </thead>
       <tbody>
@@ -31,7 +32,7 @@
               </span>
             </td>
             {% if not shared %}<td data-label="语言">{{ row.languages|join('、') ?: '—' }}</td>{% endif %}
-            <td data-label="试判">
+            <td data-label="本场评测机验题">
               {% if row.ac or row.wa or row.tle %}
                 <span class="xmu-check-counts">
                   <span>标程 {{ row.ac }}</span>
@@ -39,7 +40,7 @@
                   <span>慢解 {{ row.tle }}</span>
                 </span>
               {% else %}
-                暂无
+                暂无符合预期的判定
               {% endif %}
             </td>
             <td>
@@ -57,7 +58,7 @@
                 {{ notes|join('。') ?: '已通过' }}
               {% endif %}
               {% if row.lintFailed %}
-                <a href="{{ path('xmu_problemset_trial', {pid: row.pid}) }}#trial-issues">在试判中查看详情</a>
+                <a href="{{ path('xmu_problemset_trial', {pid: row.pid, contest: cid|default(null)}) }}#trial-issues">在题库试判中查看详情</a>
               {% endif %}
             </td>
           </tr>

@@ -54,79 +54,6 @@
         });
     }
 
-    function setupAuthor(form) {
-        const split = form.querySelector('[data-loj-stmt-split]');
-        const raw = form.querySelector('textarea[name="statement"]');
-        const fields = [...split.querySelectorAll('[data-loj-part]')];
-        const headings = {input: '输入格式', output: '输出格式', hint: '数据范围与提示'};
-        const compose = () => fields.map(field => {
-            const text = field.value;
-            const heading = headings[field.dataset.lojPart];
-            return text && heading ? '## ' + heading + '\n\n' + text : text;
-        }).filter(Boolean).join('\n\n');
-
-        // 仅拆分能无损还原的标准小节。其他 Markdown 原样放入描述，避免丢失或调换段落。
-        function distribute(text) {
-            const sections = text.split(/\n\n## (输入格式|输出格式|数据范围与提示)\n\n/);
-            const contents = new Map([['description', sections[0]]]);
-            for (let i = 1; i < sections.length; i += 2) {
-                contents.set(sections[i], sections[i + 1]);
-            }
-            fields.forEach(field => {
-                const key = field.dataset.lojPart;
-                field.value = contents.get(headings[key] || key) || '';
-            });
-            if (compose() !== text || sections.some(s => /^ {0,3}(?:\x60{3}|~{3})/m.test(s))) {
-                fields.forEach((field, i) => { field.value = i ? '' : text; });
-            }
-        }
-
-        let invalidField;
-        function clearError() {
-            invalidField?.setCustomValidity('');
-            invalidField = null;
-        }
-        form.addEventListener('input', clearError);
-        form.addEventListener('change', clearError);
-        const modes = form.querySelectorAll('[data-loj-stmt-mode]');
-        modes.forEach(button => button.addEventListener('click', () => {
-            const mode = button.dataset.lojStmtMode;
-            if (form.dataset.stmtMode === mode) return;
-            clearError();
-            const isRaw = mode === 'raw';
-            if (isRaw) raw.value = compose();
-            else if (raw.value !== compose()) distribute(raw.value);
-            form.dataset.stmtMode = mode;
-            modes.forEach(btn => btn.setAttribute('aria-pressed', String(btn === button)));
-            split.hidden = isRaw;
-            form.querySelector('[data-loj-stmt-raw]').hidden = !isRaw;
-            raw.required = isRaw;
-            fields[0].required = !isRaw;
-        }));
-
-        // 缺少测试点时保留整份表单。只有输入或只有输出的测试点也合法。
-        const dataFile = form.querySelector('#xmu-p-testdata');
-        form.addEventListener('submit', event => {
-            const editingRaw = form.dataset.stmtMode === 'raw';
-            if (!editingRaw) raw.value = compose();
-            const cases = [...form.querySelectorAll('[data-xmu-case-row] textarea')];
-            const title = form.elements.namedItem('name');
-            function invalid(field, message) {
-                event.preventDefault();
-                invalidField = field;
-                field.setCustomValidity(message);
-                field.reportValidity();
-            }
-            if (!title.value.trim() || /[<>]/.test(title.value)) {
-                invalid(title, '请填写题目名称，不能包含尖括号。');
-            } else if (!raw.value.trim() || new Blob([raw.value]).size > 2 * 1024 * 1024) {
-                invalid(editingRaw ? raw : fields[0], '请填写题面正文，最大 2 MB。');
-            } else if (!dataFile.files.length && !cases.some(field => field.value.trim())) {
-                invalid(cases[0], '请填写至少一组测试数据，或上传测试数据 ZIP。');
-            }
-        });
-    }
-
     function setupZipLimit(root) {
         root.querySelectorAll('input[type=file]').forEach(input => {
             input.addEventListener('change', () => {
@@ -208,55 +135,6 @@
             }
         });
     }
-
-    // 在线出题：动态增删测试点行，并同步 Sample 复选框下标。
-    const reindexCases = list => {
-        const rows = [...list.querySelectorAll('[data-xmu-case-row]')];
-        rows.forEach((row, idx) => {
-            row.setAttribute('aria-label', '测试点 #' + (idx + 1));
-            const label = row.querySelector('.xmu-case-index');
-            if (label) label.textContent = `#${idx + 1}`;
-            const cb = row.querySelector('input[name="case_sample[]"]');
-            if (cb) {
-                cb.value = String(idx);
-                cb.id = `xmu-sample-${idx}`;
-                cb.nextElementSibling.htmlFor = cb.id;
-            }
-            const del = row.querySelector('[data-xmu-remove-case]');
-            del.hidden = rows.length <= 1;
-            del.setAttribute('aria-label', '删除测试点 #' + (idx + 1));
-        });
-    };
-
-    document.addEventListener('click', event => {
-        const addBtn = event.target.closest('[data-xmu-add-case]');
-        if (addBtn) {
-            const form = addBtn.closest('form');
-            const list = form?.querySelector('[data-xmu-cases-list]');
-            const first = list?.querySelector('[data-xmu-case-row]');
-            if (!list || !first) return;
-            const clone = first.cloneNode(true);
-            clone.querySelectorAll('textarea').forEach(t => { t.value = ''; });
-            const cb = clone.querySelector('input[name="case_sample[]"]');
-            if (cb) cb.checked = false;
-            list.append(clone);
-            reindexCases(list);
-            clone.querySelector('textarea')?.focus();
-            return;
-        }
-        const rmBtn = event.target.closest('[data-xmu-remove-case]');
-        if (rmBtn) {
-            const row = rmBtn.closest('[data-xmu-case-row]');
-            const list = row?.closest('[data-xmu-cases-list]');
-            if (!row || !list) return;
-            if (list.querySelectorAll('[data-xmu-case-row]').length > 1) {
-                const next = row.nextElementSibling || row.previousElementSibling;
-                row.remove();
-                reindexCases(list);
-                next.querySelector('textarea').focus();
-            }
-        }
-    });
 
     // 保留原生文件输入，点击、键盘、拖放及表单校验仍交给浏览器。
     function setupFileChoice(input) {
@@ -373,7 +251,6 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-xmu-tabs-root]').forEach(setupPanelTabs);
-        document.querySelectorAll('[data-loj-problem-form]').forEach(setupAuthor);
         document.querySelectorAll('[data-xmu-tabs-root], .xmu-problem-import, .xmu-testdata-page').forEach(setupZipLimit);
         document.querySelectorAll('details.xmu-action-menu').forEach(setupActionMenu);
         document.querySelectorAll(

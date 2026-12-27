@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuProblemAccess, XmuProblemTrial, XmuStatementLint};
+use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuStatementLint};
 use Doctrine\DBAL\Connection;
 use DomainException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -98,7 +98,8 @@ final class XmuBuildCommand extends Command
             $problem = $snapshot['problem'];
             $statement = $this->files->statement($pid, $problem);
             $report['lint'] = $this->lint->lint($problem['problemstatement_type'], $statement);
-            $existing = $this->files->existing($pid, $draft['keep'], $draft['base'] ?? []);
+            $linked = $problem['problemstatement_type'] === 'html' && XmuProblemArchive::hasSampleSlot($statement);
+            $existing = $this->files->existing($pid, $draft['keep'], $draft['base'] ?? [], $linked);
             $last = 0.0;
             $checked = $started;
             $progress = function (string $message) use ($key, $started, &$last, &$checked): void {

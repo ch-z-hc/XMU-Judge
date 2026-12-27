@@ -54,7 +54,7 @@ final class XmuProblemTrial
             if (preg_match('/^\s*$/uD', $input)) {
                 throw new DomainException("{$where}，输入不能为空。");
             }
-            $key = hash('sha256', self::tokens($input));
+            $key = self::inputKey($input);
             if (isset($seen[$key])) {
                 throw new DomainException("{$where}，输入与{$seen[$key]} 重复。");
             }
@@ -100,7 +100,8 @@ final class XmuProblemTrial
                 }
                 $cases[$i]['output'] = $answer;
             } elseif (!self::same($answer, $case['output'])) {
-                throw new DomainException("{$label} 的答案与标程输出不一致。\n预期 " . self::excerpt($case['output'])
+                throw new DomainException("{$label} 的答案与标程输出不一致。\n" . self::difference($case['output'], $answer)
+                    . "\n预期 " . self::excerpt($case['output'])
                     . "\n实际 " . self::excerpt($answer));
             }
             $rows[$i]['results'][] = self::cell($result, 'AC');
@@ -108,6 +109,7 @@ final class XmuProblemTrial
         unset($solution, $result, $answer);
 
         $issues = [];
+        $expectations = ['AC'];
         foreach ($draft['trials'] ?? [] as $trial) {
             $expected = strtoupper($trial['expected'] ?? '');
             $name = '对拍程序 ' . count($programs);
@@ -115,6 +117,7 @@ final class XmuProblemTrial
                 throw new DomainException("请为{$name} 选择预期结果。");
             }
             $programs[] = "{$name}（预期 {$expected}）";
+            $expectations[] = $expected;
             $program = $build($trial, $name);
             $firstFailure = null;
             $hit = false;
@@ -122,7 +125,7 @@ final class XmuProblemTrial
                 $label = $rows[$i]['label'];
                 $result = $execute($program, "正在用{$name} 检查{$label}", $case['input']);
                 $verdict = self::verdict($result, $case['output'], $outputBytes);
-                $rows[$i]['results'][] = self::cell($result, $verdict);
+                $rows[$i]['results'][] = self::cell($result, $verdict, $case['output']);
                 if ($verdict !== 'AC') {
                     $firstFailure ??= "{$label} 得到 {$verdict}";
                 }
@@ -137,8 +140,30 @@ final class XmuProblemTrial
                 $issues[] = "{$name} 未在任何正式点得到预期的 {$expected}。";
             }
         }
-        $report = ['passed' => !$issues, 'issues' => $issues, 'programs' => $programs, 'rows' => $rows];
+        $report = ['passed' => !$issues, 'issues' => $issues, 'programs' => $programs, 'expected' => $expectations, 'rows' => $rows];
         return compact('cases', 'report');
+    }
+
+    /** 在排队前检查已知输入，生成器的实际输出仍由隔离试判再次核对。 */
+    public static function validatePlan(array $draft, array $existing): void
+    {
+        $seen = [];
+        $sample = $test = 0;
+        foreach (self::plans($draft, $existing) as $plan) {
+            if (isset($plan['seed'])) {
+                continue;
+            }
+            $label = $plan['sample'] ? '样例 ' . ++$sample : '正式点 ' . ++$test;
+            self::checkFile($plan['input'], "{$label} 的输入");
+            if (preg_match('/^\s*$/uD', $plan['input'])) {
+                throw new DomainException("{$label} 的输入不能为空。");
+            }
+            $key = self::inputKey($plan['input']);
+            if (isset($seen[$key])) {
+                throw new DomainException("{$label} 的输入与{$seen[$key]} 重复。请检查手填数据或调整沿用范围。");
+            }
+            $seen[$key] = $label;
+        }
     }
 
     private static function plans(array $draft, array $existing): array
@@ -207,6 +232,45 @@ final class XmuProblemTrial
         return trim(preg_replace('/[\x09-\x0d ]+/', ' ', $text), ' ');
     }
 
+    public static function inputKey(string $input): string
+    {
+        return hash('sha256', self::tokens($input));
+    }
+
+    /** 与 same 共用分词和大小写规则，避免展开数百万项的数组。 */
+    private static function difference(string $expected, string $actual): string
+    {
+        $left = self::tokens($expected);
+        $right = self::tokens($actual);
+        $limit = min(strlen($left), strlen($right));
+        $offset = 0;
+        while ($offset + 8192 <= $limit && strcasecmp(substr($left, $offset, 8192), substr($right, $offset, 8192)) === 0) {
+            $offset += 8192;
+        }
+        while ($offset < $limit && strcasecmp($left[$offset], $right[$offset]) === 0) {
+            ++$offset;
+        }
+        $prefix = substr($left, 0, $offset);
+        $number = substr_count($prefix, ' ') + 1;
+        $space = strrpos($prefix, ' ');
+        $start = $space === false ? 0 : $space + 1;
+        if ($offset === $limit && (($left[$offset] ?? '') === ' ' || ($right[$offset] ?? '') === ' ')) {
+            ++$number;
+            $start = $offset + 1;
+        }
+        $show = static function (string $text) use ($start, $offset): string {
+            if (!isset($text[$start])) {
+                return '（已结束）';
+            }
+            $from = max($start, $offset - 32);
+            while ($from > $start && (ord($text[$from]) & 0xc0) === 0x80) {
+                --$from;
+            }
+            return ($from > $start ? '…' : '') . self::brief(substr($text, $from, min(512, strcspn($text, ' ', $from))));
+        };
+        return "第 {$number} 项，预期 " . $show($left) . '，实际 ' . $show($right);
+    }
+
     private static function same(string $a, string $b): bool
     {
         // 默认比较器忽略 ASCII 大小写和空白差异，保留分词边界，不做浮点近似。
@@ -252,10 +316,11 @@ final class XmuProblemTrial
         }
     }
 
-    private static function cell(array $result, string $verdict): array
+    private static function cell(array $result, string $verdict, string $answer = ''): array
     {
         $cell = ['verdict' => $verdict, 'ms' => $result['ms'], 'kb' => $result['kb']];
         if ($verdict === 'WA') {
+            $cell['difference'] = self::difference($answer, $result['output']);
             $cell['detail'] = self::excerpt($result['output']);
         } elseif ($verdict !== 'AC' && ($result['detail'] ?? '') !== '') {
             $cell['detail'] = self::brief($result['detail']);

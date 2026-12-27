@@ -1,131 +1,269 @@
 (() => {
     'use strict';
-
     const form = document.getElementById('problem_edit_form');
-    const edit = form.querySelector('#edit_tab');
-    const preview = form.querySelector('#preview_tab');
     const panel = form.querySelector('#problem-editor');
-    const fields = [...form.querySelectorAll('.xmu-markdown-field')].map(row => {
-        const input = row.querySelector('textarea');
-        return {
-            input,
-            label: row.querySelector('label'),
-            mount: row.querySelector('.editor'),
-            output: form.querySelector('[data-preview="' + input.name + '"]'),
-        };
+    const preview = form.querySelector('#preview');
+    const showPreview = form.querySelector('#preview_tab');
+    const showEdit = form.querySelector('#edit_tab');
+    const heading = document.getElementById('statement-heading');
+    const editTitle = heading.textContent;
+    const notes = form.querySelector('#sample-notes');
+    const linkSamples = form.querySelector('[name=link_samples]');
+    const pairs = form.querySelector('#sample-pairs');
+    const addSample = form.querySelector('[data-sample-add]');
+    const fields = [...form.querySelectorAll('.xmu-markdown-field')].map(row => ({
+        input: row.querySelector('textarea'),
+        label: row.querySelector('label'),
+        mount: row.querySelector('.editor'),
+    }));
+
+    const inputs = () => [...panel.querySelectorAll('input[name]:not([type=hidden]), textarea[name]')];
+    const initial = inputs().map(el => el.type === 'checkbox' ? el.defaultChecked : el.defaultValue);
+    let submitting = false;
+    function sync() {
+        for (const {input, editor} of fields) {
+            if (editor) input.value = editor.getValue();
+        }
+    }
+    function protect(event) {
+        if (submitting) return;
+        sync();
+        const current = inputs();
+        if (initial.length === current.length && current.every((el, i) => (el.type === 'checkbox' ? el.checked : el.value) === initial[i])) return;
+        event.preventDefault();
+        event.returnValue = '';
+    }
+    const changed = () => window.addEventListener('beforeunload', protect);
+    panel.addEventListener('input', changed);
+    form.addEventListener('submit', event => {
+        sync();
+        submitting = !event.defaultPrevented;
     });
 
-    // 浏览器只滚动到输入光标，切换字段时一并露出字段名和编辑区域。
-    form.addEventListener('keydown', event => {
-        if (event.key !== 'Tab') return;
-        requestAnimationFrame(() => {
-            const field = document.activeElement.closest('.xmu-markdown-field');
-            if (field && form.contains(field) && document.activeElement !== event.target) {
-                field.scrollIntoView({block: 'nearest', behavior: 'instant'});
+    // 原生文本框既是无脚本入口，也是编辑器加载期间的输入区。
+    const autoSize = CSS.supports('field-sizing: content');
+    function fitText(input) {
+        if (autoSize || !input.clientWidth) return;
+        input.style.height = '0px';
+        input.style.height = input.scrollHeight + 2 + 'px';
+    }
+    panel.addEventListener('input', event => {
+        if (event.target.matches('textarea[name]')) fitText(event.target);
+    });
+
+    // Monaco 0.16 无内容高度事件。末行末列的位置包含软换行，长文的上限由样式控制。
+    let frame;
+    function fitEditors() {
+        if (frame) return;
+        frame = requestAnimationFrame(() => {
+            frame = null;
+            if (panel.hidden) return;
+            for (const {editor, mount} of fields) {
+                if (!editor || !mount.clientWidth) continue;
+                const model = editor.getModel();
+                const line = model.getLineCount();
+                const top = editor.getTopForPosition(line, model.getLineMaxColumn(line));
+                const height = top + editor.getConfiguration().lineHeight + 18 + 'px';
+                if (mount.style.height !== height) {
+                    mount.style.height = height;
+                    editor.layout();
+                }
             }
         });
-    }, true);
-
-    function initEditors() {
-        if (panel.hidden || !window.createMarkdownEditor) return;
+    }
+    let tabModeSet = false;
+    function layout() {
+        if (panel.hidden) return;
+        if (!autoSize) panel.querySelectorAll('textarea[name]').forEach(fitText);
         for (const field of fields) {
+            const {input, label, mount} = field;
+            if (!notes.open && notes.contains(input)) continue;
             if (field.editor) {
-                field.editor.layout();
+                if (mount.clientWidth) field.editor.layout();
                 continue;
             }
-            const {input, mount, label} = field;
-            if (input === document.activeElement) continue;
+            if (!window.createMarkdownEditor || input === document.activeElement || !input.clientWidth) continue;
             mount.hidden = false;
             try {
-                field.editor = window.createMarkdownEditor(mount, input.value, input);
-                field.editor.updateOptions({ariaLabel: label.textContent});
-                label.addEventListener('click', () => field.editor.focus());
+                const editor = window.createMarkdownEditor(mount, input.value, input);
+                if (!tabModeSet) {
+                    // 同页编辑器共用 Tab 设置。默认切换字段，仍可用 Ctrl+M 切换缩进。
+                    if (!editor.getConfiguration().tabFocusMode) editor.trigger('edit', 'editor.action.toggleTabFocusMode');
+                    tabModeSet = true;
+                }
+                editor.updateOptions({
+                    ariaLabel: label.textContent, lineHeight: 21, scrollBeyondLastLine: false,
+                    scrollbar: {alwaysConsumeMouseWheel: false},
+                });
+                field.editor = editor;
                 input.hidden = true;
+                label.addEventListener('click', () => editor.focus());
+                editor.onDidChangeModelContent(() => { changed(); fitEditors(); });
+                editor.onDidLayoutChange(fitEditors);
             } catch {
                 mount.hidden = true;
+                input.hidden = false;
             }
         }
+        fitEditors();
+    }
+    notes.addEventListener('toggle', layout);
+    // 加载完成时仍在原生框内输入，等用户离开该框再切换，以免打断中文输入。
+    panel.addEventListener('focusout', event => {
+        if (event.target.matches('.markdown-edit')) requestAnimationFrame(layout);
+    });
+    window.addEventListener('resize', layout);
+    window.xmuLoadEditor?.(form).then(layout).catch(() => {});
+
+    // 浏览器只保证输入光标可见。切换字段时还要避开固定导航与底部操作栏。
+    panel.addEventListener('focusin', event => {
+        const field = event.target.closest('.xmu-markdown-field, label, summary, button');
+        if (field) requestAnimationFrame(() => {
+            if (field.contains(document.activeElement)) field.scrollIntoView({block: 'nearest', behavior: 'instant'});
+        });
+    });
+
+    function numberPairs() {
+        addSample.disabled = pairs.children.length >= 100;
+        addSample.title = addSample.disabled ? '公开样例最多 100 组' : '';
+        [...pairs.children].forEach((pair, index) => {
+            const name = '样例 ' + (index + 1);
+            const remove = pair.querySelector('[data-sample-remove]');
+            remove.hidden = false;
+            remove.setAttribute('aria-label', '移除' + name);
+            pair.querySelectorAll('label').forEach((label, i) => {
+                const caption = i ? '输出' : '输入';
+                label.querySelector('span').textContent = pairs.children.length > 1 ? name + ' ' + caption : caption;
+                label.querySelector('textarea').setAttribute('aria-label', name + ' ' + caption);
+            });
+        });
+    }
+    if (linkSamples) {
+        const samples = form.querySelector('#public-samples');
+        linkSamples.closest('label').hidden = false;
+        linkSamples.addEventListener('change', () => {
+            samples.disabled = samples.hidden = !linkSamples.checked;
+            if (linkSamples.checked) layout();
+        });
+    }
+    if (pairs) {
+        const blankPair = () => form.querySelector('#sample-template').content.firstElementChild.cloneNode(true);
+        numberPairs();
+        addSample.hidden = false;
+        addSample.addEventListener('click', () => {
+            const pair = blankPair();
+            pairs.append(pair);
+            numberPairs();
+            pair.querySelector('textarea').focus();
+            changed();
+        });
+        pairs.addEventListener('click', event => {
+            const pair = event.target.closest('[data-sample-remove]')?.closest('[data-sample-pair]');
+            if (!pair) return;
+            if ([...pair.querySelectorAll('textarea')].some(el => el.value) && !confirm('移除这组公开样例吗？')) return;
+            const target = pair.nextElementSibling || pair.previousElementSibling || blankPair();
+            pair.remove();
+            if (!pairs.children.length) pairs.append(target);
+            numberPairs();
+            target.querySelector('textarea').focus();
+            changed();
+        });
     }
 
-    function value(field) {
-        return field.editor ? field.editor.getValue() : field.input.value;
-    }
+    const body = preview.querySelector('[data-preview-body]');
+    const title = preview.querySelector('#pv-title');
+    const status = preview.querySelector('#pv-status');
+    const failure = preview.querySelector('.xmu-preview-failure');
+    const retry = preview.querySelector('#pv-retry');
+    let request, editPosition;
 
-    async function render(field, text, signal) {
-        const output = field.output;
-        output.classList.remove('xmu-preview-failure');
-        output.textContent = '正在预览…';
-        try {
-            const response = await fetch(form.dataset.previewUrl, {
-                method: 'POST', redirect: 'error', signal,
-                body: new URLSearchParams({_token: form.dataset.previewToken, s: text}),
-            });
-            if (!response.ok) throw new Error();
-            const html = await response.text();
-            if (signal.aborted) return;
-            output.innerHTML = html;
-            output.querySelectorAll('pre').forEach(pre => {
-                if (pre.closest('.ui.existing.segment')) return;
-                const segment = document.createElement('div');
-                segment.className = 'ui existing segment';
-                pre.replaceWith(segment);
-                segment.append(pre);
-            });
-            window.xmuRenderMath?.(output);
-        } catch {
-            if (signal.aborted) return;
-            output.textContent = '预览加载失败';
-            output.classList.add('xmu-preview-failure');
-            const retry = document.createElement('button');
-            retry.type = 'button';
-            retry.className = 'ui small button';
-            retry.textContent = '重试';
-            retry.setAttribute('aria-label', '重试预览' + field.label.textContent);
-            retry.addEventListener('click', () => {
-                output.tabIndex = -1;
-                output.focus({preventScroll: true});
-                render(field, text, signal);
-            });
-            output.append(retry);
-        }
-    }
-
-    // 切回编辑时中止旧请求，晚到的响应不能覆盖下一版预览。
-    let current;
-    preview.addEventListener('click', () => {
-        current?.abort();
-        current = new AbortController();
-        const title = form.querySelector('#pv-title');
+    async function render() {
+        request?.abort();
+        request = new AbortController();
+        const {signal} = request;
+        sync();
+        const data = new FormData(form, form.querySelector('#submit_button'));
+        data.set('_token', form.dataset.previewToken);
+        data.set('preview_form', '1');
         title.textContent = form.querySelector('#title').value.trim();
         title.hidden = !title.textContent;
-        let empty = true;
-        for (const field of fields) {
-            const text = value(field);
-            const section = field.output.closest('section');
-            section.hidden = !text.trim();
-            if (!section.hidden) {
-                empty = false;
-                render(field, text, current.signal);
+        failure.hidden = true;
+        status.textContent = '正在预览…';
+        body.replaceChildren();
+        try {
+            const response = await fetch(form.dataset.previewUrl, {
+                method: 'POST', redirect: 'error', body: data, signal,
+            });
+            const html = await response.text();
+            if (signal.aborted) return;
+            if (!response.ok) {
+                if (response.status !== 422) throw new Error();
+                failure.querySelector('span').textContent = html;
+                status.textContent = '';
+                retry.hidden = true;
+                failure.hidden = false;
+                return;
             }
+            body.innerHTML = html;
+            status.textContent = body.childElementCount || body.textContent.trim() ? '' : '暂无题面内容';
+            window.xmuPrepareStatement?.(preview);
+        } catch {
+            if (signal.aborted) return;
+            status.textContent = '';
+            failure.querySelector('span').textContent = '预览加载失败';
+            retry.hidden = false;
+            failure.hidden = false;
         }
-        form.querySelector('#pv-empty').hidden = !empty;
+    }
+    showPreview.hidden = false;
+    showPreview.addEventListener('click', () => {
+        editPosition = {body: document.body.scrollTop, top: window.scrollY};
+        panel.hidden = showPreview.hidden = true;
+        preview.hidden = showEdit.hidden = false;
+        heading.textContent = '题面预览';
+        preview.focus({preventScroll: true});
+        document.body.scrollTop = 0;
+        window.scrollTo({top: 0, behavior: 'instant'});
+        render();
     });
-    edit.addEventListener('click', () => {
-        current?.abort();
-        requestAnimationFrame(initEditors);
+    retry.addEventListener('click', () => {
+        preview.focus({preventScroll: true});
+        render();
     });
+    function returnToEdit() {
+        request?.abort();
+        preview.hidden = showEdit.hidden = true;
+        panel.hidden = showPreview.hidden = false;
+        heading.textContent = editTitle;
+        layout();
+        document.body.scrollTop = editPosition.body;
+        window.scrollTo({top: editPosition.top, behavior: 'instant'});
+        showPreview.focus({preventScroll: true});
+    }
+    showEdit.addEventListener('click', returnToEdit);
     form.addEventListener('invalid', () => {
-        if (panel.hidden) edit.click();
+        if (panel.hidden) returnToEdit();
     }, true);
+
+    function visitSamples() {
+        if (location.hash !== '#samples') return;
+        if (panel.hidden) returnToEdit();
+        if (!pairs) notes.open = true;
+        const target = linkSamples && !linkSamples.checked ? linkSamples :
+            (pairs?.querySelector('textarea') || notes.querySelector('summary'));
+        target.focus({preventScroll: true});
+        form.querySelector('#samples').scrollIntoView({block: 'start', behavior: 'instant'});
+    }
+    window.addEventListener('hashchange', visitSamples);
     window.addEventListener('pagehide', () => {
-        current?.abort();
-        for (const field of fields) field.input.value = value(field);
+        request?.abort();
+        sync();
     });
-
     window.addEventListener('pageshow', event => {
-        if (event.persisted && panel.hidden) preview.click();
+        submitting = false;
+        if (event.persisted && panel.hidden) render();
+        else layout();
+        if (!event.persisted) visitSamples();
     });
-
-    // 初始化失败时继续使用可直接提交的文本框。
-    window.xmuLoadEditor(form).then(initEditors).catch(() => {});
+    layout();
 })();

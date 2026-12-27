@@ -115,6 +115,19 @@ function initContestForm(editor) {
     });
     if (start.form) start.form.addEventListener('submit', sync);
     sync();
+
+    // 建题和导入会离开设置页，避免丢失尚未保存的赛程或题单。
+    const add = editor.querySelector('[data-contest-add]');
+    if (add) {
+        const values = () => JSON.stringify([...new FormData(start.form)].filter(([name]) => name !== 'reviewed'));
+        const saved = values();
+        add.addEventListener('click', event => {
+            if (event.target.closest('a') && !event.ctrlKey && !event.metaKey && !event.shiftKey
+                && values() !== saved && !confirm('离开后会丢失尚未保存的比赛设置，确认继续？')) {
+                event.preventDefault();
+            }
+        });
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -134,6 +147,7 @@ function initProblemOrder(select) {
     const template = picker.querySelector('template');
     const options = Array.from(select.options, item => ({item, text: item.text.toLowerCase()}));
     const indexed = new Map(options.map(({item}) => [item.value, item]));
+    const saved = select.form.elements.namedItem('saved_problems')?.value.split(',').filter(Boolean) ?? [];
     const batch = 40;
     let matches = [], first = 0, active = -1;
 
@@ -188,11 +202,33 @@ function initProblemOrder(select) {
         search.setAttribute('aria-expanded', String(!!matches.length));
     }
 
+    // 与 XmuContestDraft::defaults 一致。追加时顺延 Q1、Q2 等手工题号，换序时恢复按位置编号。
+    function nextLabel(previous) {
+        const part = previous.match(/[0-9]+$|[A-Za-z]+$/)?.[0];
+        if (!part) return previous + '1';
+        const prefix = previous.slice(0, -part.length);
+        if (/^\d/.test(part)) return prefix + String(BigInt(part) + 1n).padStart(part.length, '0');
+        let ending = '';
+        for (let i = part.length - 1; i >= 0; --i) {
+            if (part[i] !== 'Z' && part[i] !== 'z') {
+                return prefix + part.slice(0, i) + String.fromCharCode(part.charCodeAt(i) + 1) + ending;
+            }
+            ending = (part[i] === 'Z' ? 'A' : 'a') + ending;
+        }
+        return prefix + ending[0] + ending;
+    }
+
     function render() {
         const selected = Array.from(select.selectedOptions);
+        const append = saved.length && saved.every((id, i) => selected[i]?.value === id);
+        let label = '';
         list.replaceChildren(...selected.map((item, index) => {
             const row = template.content.firstElementChild.cloneNode(true);
             row.dataset.value = item.value;
+            if (append) {
+                label = item.dataset.label || nextLabel(label);
+                row.dataset.label = label;
+            }
             row.querySelector('span').textContent = item.text;
             for (const button of row.querySelectorAll('button')) {
                 button.setAttribute('aria-label', button.title + ' #' + item.value);

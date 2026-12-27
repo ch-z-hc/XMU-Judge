@@ -50,8 +50,11 @@ final class XmuBuildFiles
         return compact('problem', 'cases', 'attachments', 'fingerprint', 'samples');
     }
 
-    public function existing(int $pid, string $keep, array $base): array
+    public function existing(int $pid, string $keep, array $base, bool $linked = false): array
     {
+        if ($linked && $keep === 'none') {
+            $keep = 'samples';
+        }
         if ($keep === 'none') {
             return [];
         }
@@ -59,17 +62,16 @@ final class XmuBuildFiles
                   WHERE t.probid = ? AND t.deleted = 0' . ($keep === 'samples' ? ' AND t.sample = 1' : '');
         $params = [$pid];
         if ($keep === 'previous') {
-            $sql .= ' AND t.md5sum_input IN (' . implode(',', array_fill(0, count($base), '?')) . ')';
+            $sql .= ' AND (' . ($linked ? 't.sample = 1 OR ' : '')
+                . 't.md5sum_input IN (' . implode(',', array_fill(0, count($base), '?')) . '))';
             $params = array_merge($params, $base);
         }
         $size = $this->db->fetchAssociative('SELECT COUNT(*) AS n, SUM(OCTET_LENGTH(c.input) + OCTET_LENGTH(c.output)) AS size' . $sql, $params);
-        if ($keep === 'previous' && (int)$size['n'] !== count($base)) {
-            throw new DomainException('上次沿用的数据已更改，请重新选择保留范围。');
-        }
         if ((int)$size['n'] > 100 || (int)$size['size'] > 32 * self::MIB) {
             throw new DomainException('原有数据超过 100 个测试点或 32 MiB，请调整保留范围。');
         }
         $cases = [];
+        $remaining = array_fill_keys($base, true);
         foreach ($this->db->iterateAssociative('SELECT t.sample, c.input, c.output, t.md5sum_input, t.md5sum_output'
             . $sql . ' ORDER BY t.ranknumber', $params) as $row) {
             if (!isset($row['input'], $row['output']) || md5($row['input']) !== $row['md5sum_input']
@@ -77,6 +79,10 @@ final class XmuBuildFiles
                 throw new DomainException('原测试数据不完整，请先修复或选择不保留。');
             }
             $cases[] = ['input' => $row['input'], 'output' => $row['output'], 'sample' => (bool)$row['sample']];
+            unset($remaining[$row['md5sum_input']]);
+        }
+        if ($keep === 'previous' && $remaining) {
+            throw new DomainException('上次沿用的数据已更改，请重新选择沿用范围。');
         }
         return $cases;
     }
@@ -114,6 +120,15 @@ final class XmuBuildFiles
             $put('problem.yaml', Yaml::dump(['name' => (string)$p['name'], 'limits' => [
                 'memory' => (int)ceil($p['memlimit'] / 1024), 'output' => (int)ceil($p['outputlimit'] / 1024),
             ]]));
+            if ($p['problemstatement_type'] === 'html' && XmuProblemArchive::hasSampleSlot($statement)) {
+                $samples = [];
+                foreach ($cases as $case) {
+                    if ($case['sample']) {
+                        $samples[] = [$case['input'], $case['output']];
+                    }
+                }
+                $statement = XmuProblemArchive::syncSamples($statement, $samples);
+            }
             $put('problem_statement/problem.' . $p['problemstatement_type'], $statement);
             foreach ($snapshot['attachments'] as $a) {
                 $name = $a['name'];

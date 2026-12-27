@@ -1,0 +1,25 @@
+dialog.xmu-data-confirm {
+    width: min(30rem, 93vw);
+    max-height: 92dvh;
+    padding: 1.5rem;
+    color: #243b53;
+    background: #fff;
+    border: 0;
+    border-radius: .45rem;
+    box-shadow: 0 1rem 3rem #102e4533;
+    overflow: auto;
+}
+.xmu-data-confirm::backdrop { background: #1f34465c; }
+.xmu-data-confirm h2 { font-size: 1.15rem; line-height: 1.5; margin: 0; }
+.xmu-data-confirm table { width: 100%; border-collapse: collapse; margin: .9rem 0; text-align: left; }
+.xmu-data-confirm :is(td, th) { padding: .6rem .8rem; border-bottom: 1px solid #dce4ed; font-weight: 400; }
+.xmu-data-confirm thead th { color: #435e76; background: #f5f8fb; font-weight: 600; }
+.xmu-data-confirm p { margin: .5rem 0 0; line-height: 1.6; }
+.xmu-data-confirm a[download] { display: inline-block; white-space: nowrap; }
+.xmu-data-confirm form { margin: 1.2rem 0 0; display: flex; justify-content: flex-end; gap: .65rem; }
+.xmu-data-confirm form .ui.button { margin: 0; }
+.xmu-data-confirm :is(a, button):focus-visible { outline: 2px solid #1979bd; outline-offset: 2px; }
+@media (max-width: 380px) {
+    dialog.xmu-data-confirm { padding: 1rem; }
+    .xmu-data-confirm :is(td, th) { padding-inline: .5rem; }
+}

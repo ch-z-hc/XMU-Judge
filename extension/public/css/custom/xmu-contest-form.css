@@ -117,6 +117,7 @@
     font-weight: 700;
     text-align: center;
 }
+.xmu-problem-picker li[data-label]::before { content: attr(data-label); overflow-wrap: anywhere; }
 .xmu-problem-picker li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .xmu-problem-picker button {
     display: grid;
@@ -168,9 +169,8 @@
     .xjury-content .xmu-check-table.table tbody tr td { padding: 0; border: 0; overflow-wrap: anywhere; }
 }
 
-/* 办赛页面的在线出题和导入题包共用标签栏。 */
+/* 比赛题目编辑与预览。 */
 .ui.tabular.menu.xmu-author-tabs { min-height: 0; }
-.xmu-author-tabs [role=tablist] { display: flex; align-items: stretch; }
 .ui.tabular.menu.xmu-author-tabs .item {
     padding: .75rem 1.1rem;
     min-height: 3rem;
@@ -202,8 +202,6 @@
 .ui.form .xmu-author-fields input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
 .ui.form .xmu-author-fields input[type=color]::-webkit-color-swatch { border: none; border-radius: .16rem; }
 .ui.form .xmu-author-fields input[type=color]::-moz-color-swatch { border: none; border-radius: .16rem; }
-[data-loj-problem-form] .xmu-segmented { margin: .35rem 0 1rem; }
-.ui.form .xmu-import-id { max-width: 12rem; }
 .ui.form .xmu-author-hint { font-size: .94rem; line-height: 1.6; color: #536578; margin-top: .55rem; }
 .xmu-author-hint a { white-space: nowrap; }
 .xmu-author-data { margin-top: 1.5rem; }
@@ -218,32 +216,12 @@
     }
 }
 .xmu-author-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin-top: 1.4rem; }
-.xmu-author-actions .ui.button, .xmu-author-cases .ui.button { margin: 0; }
-.xmu-author-cases { margin-top: 1.4rem; }
-.xmu-author-cases .ui.block.header { display: flex; justify-content: space-between; align-items: center; gap: .4rem; padding-block: .6rem; }
-.xmu-author-cases [data-xmu-case-row] {
-    display: grid;
-    grid-template-columns: 2.5rem max-content repeat(2, minmax(0, 1fr)) auto;
-    align-items: center;
-    gap: 1rem;
-    padding-bottom: 1rem;
-    margin-bottom: 1rem;
-    border-bottom: 1px solid rgba(34,36,38,.12);
-}
-.xmu-case-index { color: #425569; }
-.xmu-case-io { min-width: 0; font-size: .94rem; font-weight: 600; }
-.ui.form .xmu-case-io textarea { margin-top: .4rem; font-weight: 400; scroll-margin-top: 8rem; }
-.xmu-author-cases .ui.checkbox input:focus-visible + label::before { outline: 2px solid #2185d0; outline-offset: 2px; }
+.xmu-author-actions .ui.button { margin: 0; }
 @media (max-width: 767.98px) {
     .ui.form .xmu-author-fields { grid-template-columns: minmax(4.6rem, .7fr) repeat(2, minmax(0, 1fr)); gap: 1rem .65rem; }
     .ui.form .xmu-author-fields .field input { padding-inline: .7rem; }
     .ui.form .xmu-author-fields .field input[type=color] { padding: .28rem; }
     .xmu-author-title { grid-column: span 2; }
-    .xmu-author-cases [data-xmu-case-row] { grid-template-columns: auto 1fr auto; gap: .65rem 1rem; }
-    .xmu-author-cases [data-xmu-remove-case] { grid-row: 1; grid-column: 3; }
-    .xmu-author-cases .xmu-case-io { grid-column: 1 / -1; }
-    .xmu-author-cases .ui.checkbox { justify-self: start; }
-    .xmu-author-cases .ui.button { padding-inline: .9rem; }
 }
 @media (max-width: 419.98px) {
     .ui.tabular.menu.xmu-author-tabs .item { padding-inline: .8rem; }

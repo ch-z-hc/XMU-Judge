@@ -1,92 +1,27 @@
 {% extends 'xmu/manage/base.html.twig' %}
-{% block title %}添加题目{% endblock %}
+{% block title %}导入题包{% endblock %}
 {% block content %}
-<main class="ui main container" data-xmu-tabs-root>
+<main class="ui main container xmu-problem-import">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
-    <h1 class="visually-hidden">{{ block('title') }}</h1>
-    <div class="ui top attached tabular menu xmu-author-tabs">
-      <div role="tablist" aria-label="添加题目方式">
-        {% for method, label in {online:'在线编辑', zip:'导入题包'} %}
-          <button type="button" class="item{{ mode == method ? ' active' }}" role="tab" id="author-tab-{{ method }}"
-                  data-xmu-panel-tab="{{ method }}" aria-controls="author-panel-{{ method }}"
-                  aria-selected="{{ mode == method ? 'true' : 'false' }}" tabindex="{{ mode == method ? 0 : -1 }}">{{ label }}</button>
-        {% endfor %}
-      </div>
-      <div class="right menu">
-        <a class="item" href="{{ path('xmu_manage_show', {id:contest.cid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回<span>比赛设置</span></a>
-      </div>
-    </div>
-
-    <div class="ui bottom attached tab segment{{ mode == 'online' ? ' active' }}" role="tabpanel" id="author-panel-online" aria-labelledby="author-tab-online" data-xmu-panel="online"{% if mode != 'online' %} hidden{% endif %}>
-      <form class="ui form" method="post" action="{{ path('xmu_manage_problem_create', {id:contest.cid}) }}" enctype="multipart/form-data" data-loj-problem-form data-stmt-mode="split">
-        <input type="hidden" name="_token" value="{{ csrf_token('contest-create-' ~ contest.cid) }}">
-        {% include 'xmu/partials/author_problem_fields.html.twig' with {prefix:'xmu-p', shortname:nextLabel} only %}
-
-        <div class="xmu-segmented" role="group" aria-label="题面编辑方式">
-          <button type="button" data-loj-stmt-mode="split" aria-pressed="true">分栏编辑</button>
-          <button type="button" data-loj-stmt-mode="raw" aria-pressed="false">整篇 Markdown</button>
-        </div>
-
-        <div data-loj-stmt-split>
-          <div class="field"><label for="xmu-p-desc">题目描述</label><textarea class="markdown-edit" id="xmu-p-desc" rows="7" data-loj-part="description" required></textarea></div>
-          <div class="field" style="margin-top: 15px;"><label for="xmu-p-input">输入格式</label><textarea class="markdown-edit" id="xmu-p-input" rows="4" data-loj-part="input"></textarea></div>
-          <div class="field" style="margin-top: 15px;"><label for="xmu-p-output">输出格式</label><textarea class="markdown-edit" id="xmu-p-output" rows="4" data-loj-part="output"></textarea></div>
-          <div class="field" style="margin-top: 15px;"><label for="xmu-p-hint">数据范围与提示</label><textarea class="markdown-edit" id="xmu-p-hint" rows="4" data-loj-part="hint"></textarea></div>
-        </div>
-        <div data-loj-stmt-raw hidden>
-          <div class="field"><label for="xmu-p-stmt">题面正文（Markdown）</label><textarea class="markdown-edit" id="xmu-p-stmt" name="statement" rows="14"></textarea></div>
-        </div>
-
-        <section class="xmu-author-cases" aria-labelledby="xmu-cases-title">
-          <h2 class="ui small top attached block header" id="xmu-cases-title">
-            测试数据
-            <button type="button" class="ui small button" data-xmu-add-case><i class="plus icon" aria-hidden="true"></i>添加测试点</button>
-          </h2>
-          <div class="ui bottom attached segment">
-            <div data-xmu-cases-list>
-              <div data-xmu-case-row role="group" aria-label="测试点 #1">
-                <strong class="xmu-case-index">#1</strong>
-                <div class="ui checkbox">
-                  <input type="checkbox" name="case_sample[]" id="xmu-sample-0" value="0" checked>
-                  <label for="xmu-sample-0">样例</label>
-                </div>
-                <label class="xmu-case-io">输入<textarea class="markdown-edit" name="case_in[]" rows="3"></textarea></label>
-                <label class="xmu-case-io">输出<textarea class="markdown-edit" name="case_out[]" rows="3"></textarea></label>
-                <button type="button" class="ui small red basic button" data-xmu-remove-case hidden aria-label="删除测试点 #1">删除</button>
-              </div>
-            </div>
-            <div class="field">
-              <label for="xmu-p-testdata">测试数据 ZIP（可选，最大 8 MB）</label>
-              <input id="xmu-p-testdata" name="testdata_zip" type="file" accept=".zip,application/zip" aria-describedby="xmu-data-hint">
-              <p id="xmu-data-hint" class="xmu-author-hint">同名 .in 与 .out 或 .ans 配对，和手填测试点一并保存。</p>
-            </div>
-          </div>
-        </section>
-
-        <div class="xmu-author-actions">
-          <button type="submit" class="ui small primary button">添加题目</button>
-        </div>
-      </form>
-    </div>
-
-    <div class="ui bottom attached tab segment{{ mode == 'zip' ? ' active' }}" role="tabpanel" id="author-panel-zip" aria-labelledby="author-tab-zip" data-xmu-panel="zip"{% if mode != 'zip' %} hidden{% endif %}>
-      {{ form_start(importForm, {action: path('xmu_manage_import', {id:contest.cid}), attr:{class:'ui form'}}) }}
-      <div class="field xmu-import-id">
-        <label for="xmu-zip-id">题号（可选）</label>
-        <input id="xmu-zip-id" name="shortname" type="text" placeholder="自动（{{ nextLabel }}）" maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}">
-      </div>
+    <header class="xmu-page-heading">
+      <h1 class="ui small header">导入题包</h1>
+      <a href="{{ path('xmu_manage_example') }}" download><i class="download icon" aria-hidden="true"></i>下载示例题包</a>
+    </header>
+    {{ form_start(importForm, {action: path('xmu_manage_import', {id:contest.cid}), attr:{class:'ui form'}}) }}
+      {{ form_errors(importForm) }}
       <div class="field">
         <label for="{{ importForm.archive.vars.id }}">DOMjudge 通过制题包（ZIP，最大 8 MB）</label>
         {{ form_widget(importForm.archive, {attr:{accept:'.zip,application/zip'}}) }}
+        {{ form_errors(importForm.archive) }}
       </div>
-      <p class="xmu-author-hint">题面支持 PDF、HTML 或 TXT，数据按 .in 和 .ans 配对。<a href="{{ path('xmu_manage_example') }}">下载示例题包</a></p>
-      <div class="xmu-author-actions">
+      <p class="xmu-author-hint">题面支持 PDF、HTML 或 TXT，数据按 .in 和 .ans 配对。</p>
+      <div class="xmu-page-actions">
         <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary button">导入题包</button>
+        <a href="{{ path('xmu_manage_edit', {id:contest.cid}) }}" class="ui small button">返回比赛设置</a>
       </div>
       {% do importForm.upload.setRendered() %}
-      {{ form_end(importForm) }}
-    </div>
+    {{ form_end(importForm) }}
   </div>
 </main>
 {% endblock %}
