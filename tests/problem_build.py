@@ -184,8 +184,11 @@ def check(page, root, user, password, work=None):
     def layout():
         for width in (320, 390, 768, 1440):
             page.set_viewport_size({'width': width, 'height': 760})
-            page.wait_for_function("""() => [...document.querySelectorAll('#trial .monaco-editor')].filter(el => el.offsetWidth).every(
-                el => Math.abs(el.offsetWidth - el.closest('.trial-code').offsetWidth) <= 3)""")
+            page.wait_for_function("""() => [...document.querySelectorAll('#trial .monaco-editor')].filter(el => el.offsetWidth).every(el => {
+                const box = el.closest('.trial-code').getBoundingClientRect()
+                const area = el.getBoundingClientRect()
+                return Math.abs(area.width - box.width) <= 3 && area.top >= box.top + 6 && area.bottom <= box.bottom - 6
+            })""")
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert page.locator('.trial-pair:visible').evaluate_all("""pairs => pairs.every(pair => {
                 const [a,b] = [...pair.querySelectorAll('textarea')].map(el => el.getBoundingClientRect())
@@ -193,6 +196,13 @@ def check(page, root, user, password, work=None):
             })""")
 
     layout()
+    solution = page.locator('[data-source=solution] .trial-code')
+    expect(solution.locator('.margin-view-overlays .line-numbers').first).to_be_visible()
+    assert solution.evaluate("""box => {
+        const hint = box.querySelector('.trial-hint').getBoundingClientRect()
+        const line = box.querySelector('.view-line').getBoundingClientRect()
+        return Math.abs(hint.left - line.left) <= 1 && Math.abs(hint.top - line.top) <= 1
+    }""")
     expect(page.locator('#trial-inputs')).to_have_js_property('open', True)
     expect(page.locator('#trial-manual .trial-pair')).to_have_count(1)
     expect(page.locator('#trial-data-warning')).to_contain_text('正式点')
@@ -288,6 +298,7 @@ def check(page, root, user, password, work=None):
     with page.expect_navigation():
         page.click('#trial-confirm button[value=apply]')
     expect(page.locator('#trial-message')).to_have_attribute('data-state', 'applied')
+    expect(page.locator('#trial-message')).to_have_text('数据已应用')
     assert page.input_value('#trial-keep') == 'none'
     assert page.request.get(url + '?download=' + old, max_redirects=0).status == 302
     page.goto(root + f'/p/{pid}')

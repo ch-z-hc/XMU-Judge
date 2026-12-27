@@ -69,7 +69,18 @@
                 tabModeSet = true;
             }
             editor.updateOptions({ariaLabel: fallback.getAttribute('aria-label'), minimap: {enabled: false},
+                lineNumbersMinChars: 3, lineDecorationsWidth: 0,
                 readOnly: fields.disabled, scrollBeyondLastLine: false, renderLineHighlight: 'none'});
+            const box = target.parentElement;
+            const alignHint = () => box.style.setProperty('--code-left', editor.getLayoutInfo().contentLeft + 'px');
+            alignHint();
+            editor.onDidLayoutChange(alignHint);
+            box.onmousedown = event => {
+                if (event.target === box) {
+                    event.preventDefault();
+                    editor.focus();
+                }
+            };
             editors.set(block, editor);
             fallback.hidden = true;
             editor.onDidChangeModelContent(() => { describe(block); changed(); });
@@ -511,7 +522,7 @@
         else if (conflict) msg.textContent = '请保留当前修改再刷新。';
         else if (job.stale) msg.textContent = '题目已更改，请重新试判。';
         else if (dirty) msg.textContent = last ? '内容已变更，请重新试判。' : '有未保存的修改';
-        else if (job.state === 'applied') msg.textContent = '数据已应用。比赛仍需由本场评测机另行验题。';
+        else if (job.state === 'applied') msg.textContent = '数据已应用';
         else if (ready) msg.textContent = '试判通过。样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
             + (release && !get('apply') ? '本题不能在此替换数据。' : '');
         else if (job.state === 'failed') msg.textContent = '试判未通过，请根据结果修改后重试。';

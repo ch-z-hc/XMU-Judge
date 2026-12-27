@@ -6,7 +6,7 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=4">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=5">
 {% endblock %}
 
 {% macro source(role, name, hint) %}
@@ -43,7 +43,7 @@
   {% if role == 'solution' %}</header>{% else %}</div>{% endif %}
   <div class="trial-code">
     <textarea class="trial-fallback" aria-label="{{ name }}代码" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
-    <div class="editor editor-with-border" hidden></div>
+    <div class="editor" hidden></div>
     <span class="trial-hint">{{ hint }}</span>
   </div>
   {% if role == 'generator' %}
@@ -123,7 +123,6 @@
       <div class="trial-topic">
         <h1 class="ui small header">试判 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
         <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
-        {% if reportOnly %}<span class="trial-note">仅生成报告</span>{% endif %}
       </div>
       <div id="trial-issues"></div>
       <div class="xmu-page-actions">
@@ -251,6 +250,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=4" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=5" defer></script>
 {% endif %}
 {% endblock %}

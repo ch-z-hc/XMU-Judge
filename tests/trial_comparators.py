@@ -124,6 +124,7 @@ def check(page, root, user, password):
         assert page.goto(url).ok
         panel = page.locator('#trial')
         expect(panel).to_be_visible()
+        expect(panel.locator('.trial-heading')).not_to_contain_text('仅生成报告')
         fields = {'_token': panel.get_attribute('data-token'), 'fingerprint': panel.get_attribute('data-fingerprint')}
         version = page.request.get(url + '?status=1', max_redirects=0).json()['version']
         blank = {'lang': 'py3', 'code': ''}
