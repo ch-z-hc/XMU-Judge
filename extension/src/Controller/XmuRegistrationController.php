@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Role, Team, TeamAffiliation, TeamCategory, User};
-use App\Service\{XmuPersonalData, XmuTeams};
+use App\Service\{XmuEmailAccounts, XmuPersonalData, XmuTeams};
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\{RetryableException, UniqueConstraintViolationException};
 use Doctrine\ORM\EntityManagerInterface;
@@ -146,7 +146,7 @@ final class XmuRegistrationController extends AbstractController
                 [$category->getCategoryid(), $participant->getName()])) {
                 throw new DomainException($captain ? '队名已使用，请换一个。' : '用户名已使用，请换一个。');
             }
-            if ($personal && $db->fetchOne('SELECT 1 FROM `user` WHERE email = ?', [$user->getEmail()])) {
+            if ($personal && XmuEmailAccounts::inUse($db, $user->getEmail())) {
                 throw new DomainException('邮箱已使用，请核对后重试。');
             }
             $em->persist($participant);

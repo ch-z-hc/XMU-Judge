@@ -3,22 +3,59 @@
 // 在 MariaDB 临时表中验证虚拟参赛资格、时间模拟榜单、打星队与正式队的排名。
 // 用法：sudo -u xmudb /etc/xmu-judge/cli php -- /var/lib/xmu-judge/domserver/webapp < tests/virtual_participation.php
 
-$webapp = $argv[1] ?? '/var/lib/xmu-judge/domserver/webapp';
-require_once $webapp . '/config/load_db_secrets.php';
-
 use App\Doctrine\XmuParticipationGuard;
-use App\Entity\{Contest, Team, TeamCategory, User};
+use App\Entity\{Contest, ContestProblem, Problem, Team, TeamCategory, User};
 use App\Kernel;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use App\Utils\Scoreboard\Filter;
 use App\Utils\Utils;
-use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\{Connection, DriverManager};
 use Doctrine\ORM\{EntityManager, Events};
 use Psr\Log\NullLogger;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\HttpFoundation\{Request, RequestStack};
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
+$webapp = $argv[1] ?? '/var/lib/xmu-judge/domserver/webapp';
+// php tests/virtual_participation.php <webapp> --offline 只加载类库，使用内存中的赛初提交。
+if (($argv[2] ?? null) === '--offline') {
+    require_once $webapp . '/vendor/autoload.php';
+    foreach (['XmuContestRegistration', 'XmuPractice', 'XmuVirtualService'] as $service) {
+        require_once __DIR__ . "/../extension/src/Service/$service.php";
+    }
+    $conn = new class extends Connection {
+        public function __construct() {}
+        public function iterateAssociative($query, $params = [], $types = []): Generator
+        {
+            yield ['teamid' => 101, 'probid' => 501, 'rel_time' => 0, 'result' => 'correct', 'starred' => 0, 'verified' => 1];
+        }
+    };
+    $config = new class extends ConfigurationService {
+        public function __construct() {}
+        public function get(string $name, bool $onlyIfPublic = false): mixed { return false; }
+    };
+    $practice = (new ReflectionClass(XmuPractice::class))->newInstanceWithoutConstructor();
+    $virtual = new XmuVirtualService($conn, $practice, new XmuContestRegistration($conn), $config);
+    $start = time() - 3600;
+    $contest = (new Contest())->setEnabled(true)->setPublic(true)->setOpenToAllTeams(false)->setStarttimeEnabled(true)
+        ->setActivatetime((string)($start - 60))->setStarttime($start)
+        ->addTeamCategory((new TeamCategory())->setExternalid('xmu-solo'));
+    (new ReflectionProperty(Contest::class, 'cid'))->setValue($contest, 50);
+    $contest->addProblem((new ContestProblem())->setProblem((new Problem())->setProbid(501))
+        ->setShortname('A')->setAllowSubmit(true));
+    foreach ([60 => 60, 0 => 1, -1 => 1] as $duration => $expected) {
+        $contest->setEndtime((string)($start + $duration));
+        assertOk($practice->available($contest) === ($duration > 0), '只应开放时长为正的训练赛');
+        $stats = $virtual->replayProblemStats($contest, [101 => new Team()], [], 0.0, time(), false);
+        $buckets = $stats['problems'][501]['correct'];
+        assertOk($buckets[0]['count'] === 1 && end($buckets)['end']['timestamp'] === $start + $expected,
+            '赛初提交应落在第一个时间段，异常时长按 1 秒统计');
+    }
+    echo "比赛时长和回放统计测试通过。\n";
+    exit(0);
+}
+
+require_once $webapp . '/config/load_db_secrets.php';
 (new Dotenv())->bootEnv(WEBAPPDIR . '/.env');
 $kernel = new Kernel($_ENV['APP_ENV'], false);
 $kernel->boot();

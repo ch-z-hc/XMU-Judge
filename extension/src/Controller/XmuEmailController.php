@@ -387,7 +387,7 @@ final class XmuEmailController extends AbstractController
                 } else {
                     $binding = $this->codes->binding($email);
                     $this->codes->consume($purpose, $email, trim($form->getString('code')));
-                    if ($this->db->fetchOne('SELECT 1 FROM `user` WHERE TRIM(email) = ?', [$email])) {
+                    if (XmuEmailAccounts::inUse($this->db, $email)) {
                         throw new DomainException('此邮箱已注册，请登录或找回密码。');
                     }
                     $request->getSession()->set(self::VERIFIED, [

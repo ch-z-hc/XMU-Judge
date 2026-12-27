@@ -117,6 +117,7 @@ final class XmuPractice
         $freeze = $contest->getFreezeData();
         $groups = $contest->getTeamCategories();
         return $contest->getPublic() && $contest->getEnabled() && !$contest->isOpenToAllTeams()
+            && $contest->getEndtime() > $contest->getStarttime()
             && $contest->getActivatetime() <= Utils::now() && $contest->getEndtime() <= Utils::now()
             && $freeze->started() && $freeze->stopped() && $freeze->showFinal()
             && $contest->getScoreboardType() === ScoreboardType::PASS_FAIL

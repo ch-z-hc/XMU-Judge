@@ -102,9 +102,7 @@ final class XmuEmailCodes
 
     private function available(string $email): void
     {
-        // 登录先查同名用户名，避免绑定后仍无法使用新邮箱登录。
-        if ($this->db->fetchOne('SELECT 1 FROM `user` WHERE LOWER(TRIM(email)) = LOWER(?) OR username = ? LIMIT 1',
-            [$email, $email])) {
+        if (XmuEmailAccounts::inUse($this->db, $email)) {
             throw new DomainException('该邮箱已被使用，请更换邮箱。');
         }
     }

@@ -84,6 +84,15 @@ final class XmuFeedback
             ORDER BY (request_key = ?) DESC LIMIT 1', [$uid, $key, $formKey, $key]);
     }
 
+    private function checkRate(int $uid, int $images): void
+    {
+        $recent = $this->db->fetchAssociative('SELECT COUNT(*) AS total, COALESCE(SUM(image_count),0) AS images
+            FROM xmu_feedback_message WHERE sender_id = ? AND created_at >= ?', [$uid, time() - 60]);
+        if ($recent['total'] >= 20 || $recent['images'] + $images > 20) {
+            throw new TooManyRequestsHttpException(60, '发送较频繁，请稍后再试。');
+        }
+    }
+
     public function send(int $uid, bool $inbox, int $id, string $key, string $body, array $files): int
     {
         if ($id) {
@@ -119,15 +128,14 @@ final class XmuFeedback
                 return (int)$previous['thread_id'];
             }
         }
-        $recent = $this->db->fetchAssociative('SELECT COUNT(*) AS total, COALESCE(SUM(image_count),0) AS images
-            FROM xmu_feedback_message WHERE sender_id = ? AND created_at >= ?', [$uid, time() - 60]);
-        if ($recent['total'] >= 20 || $recent['images'] + count($files) > 20) {
-            throw new TooManyRequestsHttpException(60, '发送较频繁，请稍后再试。');
-        }
+        $this->checkRate($uid, count($files));
 
         $images ??= array_map(XmuFeedbackImage::encode(...), array_values($files));
         try {
             return $this->db->transactional(function (Connection $db) use ($uid, $id, $inbox, $key, $body, $images): int {
+                // 转码期间可能已有其他请求送达，锁定发送者后再复核额度。
+                $db->fetchOne('SELECT userid FROM `user` WHERE userid = ? FOR UPDATE', [$uid]);
+                $this->checkRate($uid, count($images));
                 if ($id) {
                     // 同一对话的最后一条消息及其待回复状态必须一起更新。
                     $db->fetchOne('SELECT id FROM xmu_feedback WHERE id = ? FOR UPDATE', [$id]);
@@ -156,8 +164,8 @@ final class XmuFeedback
                 $db->update('xmu_feedback', $changes, ['id' => $id]);
                 return $id;
             });
-        } catch (UniqueConstraintViolationException $error) {
-            // 发送后断网，重试同一条消息不会重复建单或重复回复。
+        } catch (UniqueConstraintViolationException|TooManyRequestsHttpException $error) {
+            // 同一条消息可能刚好用完额度，重试仍返回已保存的对话。
             $previous = $this->previous($uid, $key) ?: throw $error;
             return (int)$previous['thread_id'];
         }

@@ -331,7 +331,7 @@ final class XmuVirtualService
     ): array {
         $bins = StatisticsService::NUM_GROUPED_BINS;
         $start = (float)$contest->getStarttime();
-        $duration = (float)$contest->getEndtime() - $start;
+        $duration = max(1.0, (float)$contest->getEndtime() - $start);
         $freeze = $elapsed < $duration ? $contest->getFreezetime() : null;
         $verified = (bool)$this->config->get('verification_required');
         $buckets = [];

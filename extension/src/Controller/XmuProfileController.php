@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Service\{XmuPersonalData, XmuTeamImage};
+use App\Service\{XmuContestRegistration, XmuPersonalData, XmuTeamImage};
 use DomainException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\{Connection, ParameterType};
@@ -28,13 +28,23 @@ final class XmuProfileController extends AbstractController
         $uid = $state['userId'];
         try {
             $data = XmuPersonalData::read($request->request);
-            // 学号也有唯一索引，不能用 ON DUPLICATE KEY UPDATE 覆盖另一人的资料。
-            $previousName = $db->fetchOne('SELECT full_name FROM xmu_person WHERE userid = ?', [$uid]);
-            if ($previousName !== false) {
+            $previousName = $db->transactional(static function (Connection $db) use ($uid, $state, $data): string|false {
+                // 首次保存还没有资料行可锁，先锁账号。学号冲突时不能覆盖另一人的资料。
+                $db->fetchOne('SELECT userid FROM `user` WHERE userid = ? FOR UPDATE', [$uid]);
+                $person = $db->fetchAssociative(
+                    'SELECT full_name, student_number FROM xmu_person WHERE userid = ? FOR UPDATE', [$uid]
+                );
+                if (!$person) {
+                    $db->insert('xmu_person', ['userid' => $uid] + $data);
+                    return false;
+                }
+                if (($person['student_number'] ?? '') !== '' && $person['student_number'] !== $data['student_number']
+                    && (new XmuContestRegistration($db))->running($state['teamId'])) {
+                    throw new DomainException('比赛或虚拟参赛进行中，暂不能修改学号。');
+                }
                 $db->update('xmu_person', $data, ['userid' => $uid]);
-            } else {
-                $db->insert('xmu_person', ['userid' => $uid] + $data);
-            }
+                return $person['full_name'];
+            });
         } catch (DomainException $e) {
             return new Response($e->getMessage(), 422);
         } catch (UniqueConstraintViolationException) {

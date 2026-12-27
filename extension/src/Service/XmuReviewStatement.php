@@ -185,7 +185,8 @@ REGEX;
         if (preg_match('/(?:^|\R|[。？！；：][」）】》”’]*)\h*\z/u', $left)) {
             return true;
         }
-        if (!preg_match('/[.!?]\h*\z/u', $left)) {
+        $end = '[\p{Pe}\p{Pf}"\']*\h*\z';
+        if (!preg_match('/[.!?]' . $end . '/u', $left)) {
             return false;
         }
         if (preg_match('/^\h*(?:\R|\z)/u', $right)) {
@@ -193,8 +194,8 @@ REGEX;
         }
         // 英文行内须能识别下一句，避免拆开小数、缩写和阶乘。
         return (preg_match('/\h\z/u', $left) || preg_match('/^\h/u', $right))
-            && preg_match('/^\h*[\p{Lu}\p{Han}]/u', $right)
-            && !preg_match('/\b(?:(?:[a-z]\.){2,}|(?:mr|mrs|ms|dr|prof|fig|no|eq|st|vs|etc)\.)\h*\z/iu', $left);
+            && preg_match('/^\h*[\p{Lu}\p{Han}\p{Ps}\p{Pi}$`"\']/u', $right)
+            && !preg_match('/\b(?:(?:[a-z]\.){2,}|(?:mr|mrs|ms|dr|prof|fig|no|eq|st|vs|etc)\.)' . $end . '/iu', $left);
     }
 
     /** @param list<string> $wordings 同一栏由出题人选定的完整句子。 */
@@ -214,8 +215,9 @@ REGEX;
             }
             [$left, $right] = explode($sentence, $after, 2);
             $marked = $left . "\x02" . $right;
+            // 同时核对原句界与插句两侧，避免插句掩盖原文中的小数、缩写或阶乘。
             // 在行内代码、引号或公式中插句会被归到对应字面量，正文中不能再找到插入位置。
-            if (!self::sentenceBoundary($left, $right)
+            if (!self::sentenceBoundary($left, $right) || !self::sentenceBoundary($left, $sentence)
                 || (!self::sentenceBoundary($sentence, $right) && !preg_match('/^\h*(?:[。？！；：.]|\R|$)/u', $right))
                 || !str_contains(self::normalized($marked)[0], "\x02")
                 || str_contains(implode('', self::codeBlocks($marked)), "\x02")

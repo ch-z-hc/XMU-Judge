@@ -95,11 +95,30 @@ foreach (['Read a number.', 'Is it odd?', 'Be careful!'] as $first) {
     ensure(XmuReviewStatement::revisionOnly("$first Print it.", "$first $sentence Print it.", [$sentence]),
         "不能在英文句间插入改句：$first");
 }
+foreach ([
+    ['Given an array.', 'It is sorted.', '$n \le 10^5$.'],
+    ['Given an array.', '$1 \le n \le 10^5$.', '`n` is its length.'],
+    ['Print "YES."', '"NO" is invalid.', '“OK” is also valid.'],
+    ['He said “Stop!”', 'Wait.', '「GO」 means start.'],
+    ['He said “Read it (once.)”', '`n` is positive.', '(Skip blanks.)'],
+    ['Read it (once.)', '(Skip blanks.)', 'Print it.'],
+] as [$first, $sentence, $last]) {
+    ensure(XmuReviewStatement::revisionOnly("$first $last", "$first $sentence $last", [$sentence]),
+        "未识别英文改句两侧的句界：$first $sentence $last");
+}
+ensure(XmuReviewStatement::revisionOnly('Given an array.', 'Given an array. $n \le 10^5$.', ['$n \le 10^5$.']),
+    '无法在英文句后追加公式句');
+foreach ([['Read it.Stop. Print it.', 'Stop.'], ['Read it. Stop.Print it.', 'Stop.'],
+          ['Read it. lowercase. Print it.', 'lowercase.']] as [$after, $sentence]) {
+    ensure(!XmuReviewStatement::revisionOnly('Read it. Print it.', $after, [$sentence]),
+        "英文改句必须与两侧分句：$after");
+}
 foreach (['输出「完成。」', '读入正数（不含零。）', '说明【不含零。】', '见《示例。》', '输出“完成！”'] as $first) {
     ensure(XmuReviewStatement::revisionOnly($first . '结束。', $first . $approved . '结束。', [$approved]),
         "未识别句末的闭引号或括号：$first");
 }
 foreach (['上界为 3.|14。', 'Use e.|g. integers.', 'Use e.g. |X or Y.', 'See Fig. |1.', 'In U.S. |English.', 'Ask Dr. |Wu.',
+          'Use e.g. |$x$.', 'Ask Mr. |Smith.', 'Use etc. |(see below).', 'Use (e.g.) |X.', 'Read the ar|ray.', 'Pi is 3.|14.',
           'There are n! |permutations.', '输出「甲」|表示合法。', '范围（含端点）|保持不变。',
           '输出 `A. |B`。', '输出「A. |B」。', '输出 $A. |B$。', '参见 https://example.|org/。'] as $case) {
     ensure(!XmuReviewStatement::revisionOnly(str_replace('|', '', $case), str_replace('|', $approved, $case), [$approved]),

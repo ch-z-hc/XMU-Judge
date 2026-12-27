@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\User;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Http\Authenticator\FormLoginAuthenticator;
@@ -16,6 +17,15 @@ final class XmuEmailAccounts
     public static function valid(string $email): bool
     {
         return strlen($email) <= 254 && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    // 登录先查用户名，注册和换绑都须排除同名账号。
+    public static function inUse(Connection $db, string $email): bool
+    {
+        return (bool)$db->fetchOne(
+            'SELECT 1 FROM `user` WHERE LOWER(TRIM(email)) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1',
+            [$email, $email]
+        );
     }
 
     // 全表判重，包括停用和管理账号。仅开放唯一且启用的普通选手账号。
