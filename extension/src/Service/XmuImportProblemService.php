@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use DomainException;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 use Symfony\Contracts\Service\Attribute\Required;
 use ZipArchive;
@@ -182,7 +183,12 @@ final class XmuImportProblemService extends ImportProblemService
             if (!array_key_exists('externalid', $meta) && $name === 'problem-' . $problem->getProbid() . '.zip'
                 && $id !== null && preg_match('/^[a-zA-Z0-9_-]+$/D', $id)) {
                 $yaml = $zip->getFromName('problem.yaml');
-                if ($yaml === false || (Yaml::parse($yaml)['name'] ?? null) !== $problem->getName()) {
+                try {
+                    $parsed = $yaml === false ? null : Yaml::parse($yaml);
+                } catch (ParseException) {
+                    $parsed = null;
+                }
+                if (!is_array($parsed) || ($parsed['name'] ?? null) !== $problem->getName()) {
                     throw new DomainException('下载包题名与当前题目不一致，请核对题号和题名。');
                 }
                 // 仅补上游按文件名推导的标识，显式 externalid 仍须完全匹配。

@@ -8,7 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpFoundation\{InputBag, JsonResponse, RedirectResponse, Response};
+use Symfony\Component\HttpFoundation\{InputBag, JsonResponse, RedirectResponse, Request, Response};
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -139,24 +139,21 @@ final class XmuContestRegistrationListener
             return;
         }
 
-        $contest = $this->resolveContest($request, $route, $isPublicRoute, $isApi, $myTeamId);
-        if (!$contest || $contest->getFreezeData()->stopped()) {
-            return;
-        }
+        foreach ($this->resolveContests($request, $route, $isPublicRoute, $isApi, $myTeamId) as $contest) {
+            if (!$contest || $contest->getFreezeData()->stopped()) {
+                continue;
+            }
+            // 自定义题面沿用同场题单的报名要求，其他赛制的浏览方式不变。
+            if ($isProblemView && self::division($contest) === null) {
+                continue;
+            }
+            if ($myTeamId === null || !$this->registration->isRegistered($contest->getCid(), $myTeamId)) {
+                throw new AccessDeniedException(self::DENIED_MESSAGE);
+            }
 
-        // 自定义题面沿用同场题单的报名要求，其他赛制的浏览方式不变。
-        if ($isProblemView && self::division($contest) === null) {
-            return;
-        }
-        if ($myTeamId === null || !$this->registration->isRegistered($contest->getCid(), $myTeamId)) {
-            throw new AccessDeniedException(self::DENIED_MESSAGE);
-        }
-
-        // 报名后组别可能被调整。保留报名和赛程，只限制参赛入口与赛题，不影响公开榜单。
-        if (($isTeamRoute || $isProblemView || str_starts_with($route, 'public_problem')
-                || $route === 'public_contest_problemset' || ($isApi && str_contains($route, '_problem')))
-            && self::mismatched($contest, $accountGroup)) {
-            throw new AccessDeniedException('账号与比赛组别不符。');
+            if ((!$isApi || str_contains($route, '_problem')) && self::mismatched($contest, $accountGroup)) {
+                throw new AccessDeniedException('账号与比赛组别不符。');
+            }
         }
     }
 
@@ -173,40 +170,86 @@ final class XmuContestRegistrationListener
         return $group !== null && in_array($accountGroup, ['xmu-solo', 'xmu-team'], true) && $accountGroup !== $group;
     }
 
-    private function resolveContest(
-        \Symfony\Component\HttpFoundation\Request $request,
+    /** @return array<int, ?Contest> */
+    private function resolveContests(
+        Request $request,
         string $route,
         bool $isPublicRoute,
         bool $isApi,
         ?int $myTeamId
-    ): ?Contest {
+    ): array {
         if ($isApi) {
             $cidAttr = (string)$request->attributes->get('cid');
             if ($cidAttr === '') {
-                return null;
+                return [];
             }
             $contest = $this->em->getRepository(Contest::class)->findOneBy(['externalid' => $cidAttr]);
             if (!$contest && ctype_digit($cidAttr)) {
                 $contest = $this->dj->getContest((int)$cidAttr);
             }
-            return $contest;
+            return [$contest];
         }
 
         if (in_array($route, ['xmu_team_source', 'xmu_team_problem', 'xmu_public_problem'], true)) {
             $cid = (int)$request->attributes->get('cid');
-            return $cid > 0 ? $this->dj->getContest($cid) : null;
+            return $cid > 0 ? [$this->dj->getContest($cid)] : [];
         }
 
         if ($route === 'team_change_contest' || $route === 'public_change_contest') {
             $cid = (int)$request->attributes->get('contestId');
-            return $cid > 0 ? $this->dj->getContest($cid) : null;
+            return $cid > 0 ? [$this->dj->getContest($cid)] : [];
         }
 
-        $cid = $request->query->getInt('cid');
-        if ($cid > 0) {
-            return $this->dj->getContest($cid);
+        $zip = $route === 'public_scoreboard_data_zip';
+        if ($zip || ($route === 'public_index' && $request->query->has('static'))) {
+            return $this->scoreboardContests($request, $zip);
         }
 
-        return $this->dj->getCurrentContest($isPublicRoute ? null : $myTeamId, onlyPublic: $isPublicRoute);
+        // 只有 XmuContestEntry 会重定向切换场次，其他原生入口不读取查询串中的 cid。
+        if ($request->isMethod('GET') && isset(XmuContestEntry::PAGES[$route])
+            && ($isPublicRoute || ($myTeamId !== null && $request->attributes->get('xmu')))
+            && ($cid = $request->query->getInt('cid')) > 0) {
+            return [$this->dj->getContest($cid)];
+        }
+        return [$this->dj->getCurrentContest($isPublicRoute ? null : $myTeamId, onlyPublic: $isPublicRoute)];
+    }
+
+    /** @return array<int, Contest> */
+    private function scoreboardContests(Request $request, bool $zip): array
+    {
+        // 按 PublicController::getContestFromRequest 的顺序匹配，数字外部 ID 也可能与 cid 重名。
+        $id = $request->query->getString('contest');
+        $options = ($id || $zip) ? $this->dj->getCurrentContests(onlyPublic: true) : [];
+        $selected = null;
+        if ($id) {
+            foreach ($options as $contest) {
+                if ($id === 'auto') {
+                    if ($contest->getPublic() && $contest->getEnabled()
+                        && (!$selected || $contest->getActivatetime() > $selected->getActivatetime())) {
+                        $selected = $contest;
+                    }
+                } elseif ($contest->getCid() == $id || $contest->getExternalid() == $id) {
+                    $selected = $contest;
+                    break;
+                }
+            }
+        }
+        $targets = [];
+        if ($selected) {
+            $targets[$selected->getCid()] = $selected;
+        }
+        // static=0 等值会跳过切换，但控制器仍渲染当前公开场次。
+        if (!$selected || (!$zip && !$request->query->getBoolean('static'))) {
+            $current = $this->dj->getCurrentContest(onlyPublic: true);
+            if ($current) {
+                $targets[$current->getCid()] = $current;
+            }
+        }
+        // getScoreboardZip 另发不带 Cookie 的提交数据子请求，默认选择第一场公开比赛。
+        if ($zip && $options) {
+            $first = reset($options);
+            $targets[$first->getCid()] = $first;
+        }
+        return $targets;
     }
 }

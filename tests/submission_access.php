@@ -1,8 +1,8 @@
 <?php declare(strict_types=1);
 
-// 临时表仅在本次 MariaDB 连接内生效，断开后自动清理，不影响线上数据。
+// 使用隔离实例的 MariaDB 临时表。纯离线回归使用 php tests/contest_access_guards.php。
 use App\Controller\{XmuPracticeController, XmuProblemsetController};
-use App\Entity\{Team, User};
+use App\Entity\{Contest, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice};
 use Doctrine\DBAL\DriverManager;
@@ -222,11 +222,22 @@ $runGuard = static function (
     string $method = 'GET',
     array $query = [],
     ?Request $request = null
-) use ($registration): ?string {
-    $dj = new class($user) extends DOMJudgeService {
-        public function __construct(private readonly ?User $u) {}
+) use ($registration, $em): ?string {
+    $request ??= Request::create('/test', $method, $query);
+    $dj = new class($user, $request, $em) extends DOMJudgeService {
+        public function __construct(
+            private readonly ?User $u,
+            private readonly Request $request,
+            private readonly \Doctrine\ORM\EntityManagerInterface $fixtures
+        ) {}
         public function getUser(): ?User { return $this->u; }
-        public function getCurrentContest(?int $teamId = null, bool $onlyPublic = false): ?\App\Entity\Contest { return null; }
+        public function getCurrentContest(?int $teamId = null, bool $onlyPublic = false): ?Contest
+        {
+            // 未选场时默认归档赛 4。与原生控制器一致，查询串不能修改 Cookie 选择。
+            $cid = $this->request->cookies->getInt('domjudge_cid', 4);
+            $contest = $this->fixtures->find(Contest::class, $cid);
+            return $onlyPublic && !$contest?->getPublic() ? null : $contest;
+        }
         public function getCurrentContests(?int $onlyOfTeam = null, bool $alsofuture = false, bool $onlyPublic = false, bool $honorCookie = false): array
         {
             return $onlyOfTeam === 10 ? [20 => new \App\Entity\Contest()] : [];
@@ -240,7 +251,6 @@ $runGuard = static function (
         }
     };
     $listener = new XmuSubmissionAccessListener($dj, $practice, $registration, $auth);
-    $request ??= Request::create('/test', $method, $query);
     $request->attributes->set('_route', $route);
     foreach ($attrs as $k => $v) {
         $request->attributes->set($k, $v);
@@ -286,7 +296,8 @@ expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission', ['submitId
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission_download', ['submitId' => 102]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时禁止下载他人源码');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'public_submissions_data') === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时禁止访问 public_submissions_data');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'public_submissions', ['teamId' => 't20', 'problemId' => 'p11']) === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时禁止访问他人 public_submissions');
-expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'public_submissions', ['teamId' => 't10', 'problemId' => 'p11']) === null, '赛时允许访问自己队伍的 public_submissions');
+expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'public_submissions', ['teamId' => 't10', 'problemId' => 'p11'])
+    === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时公开提交页只允许查看本队已报名的进行中场次');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'v4_app_api_submission_list') === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时禁止通过 API 拉取全部提交');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'v4_app_api_submission_single', ['id' => 's102']) === XmuSubmissionAccessListener::DENIED_MESSAGE, '赛时禁止通过 API 查看他人提交');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'v4_app_api_submission_single', ['id' => 's101']) === null, '赛时允许通过 API 查看本人提交');
@@ -407,6 +418,8 @@ expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'xmu_virtual_view', $virtualH
     '未报名当场正式赛时可查看自己的虚拟参赛记录');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'xmu_virtual_submission', $virtualSubmission) === null,
     '未报名当场正式赛时可查看自己的虚拟参赛详情');
+// 这组用例模拟已公开的进行中比赛，稍后恢复私有状态，继续检查赛后隔离。
+$db->update('contest', ['public' => 1], ['cid' => 20]);
 $registration->register(20, 10);
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'xmu_virtual_view', $virtualHome) === XmuSubmissionAccessListener::DENIED_MESSAGE,
     '已报名参赛者赛时不能通过虚拟赛 Home 查看旧提交');
@@ -417,10 +430,20 @@ foreach ([$virtualSubmission, $virtualSubmission + ['_xmu_login_required' => tru
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission', ['submitId' => 101]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能通过 team_submission 查看自己非当场比赛的提交');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission_download', ['submitId' => 101]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能下载自己非当场比赛的提交源码');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'v4_app_api_submission_single', ['id' => 's101']) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能通过 API 查看自己非当场比赛的提交');
-expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'public_submissions', ['teamId' => 't10', 'problemId' => 'p11'], 'GET', ['cid' => 4]) === XmuSubmissionAccessListener::DENIED_MESSAGE, '已报名参赛者赛时不能通过 public_submissions 查看非当场比赛的提交');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'team_submission', ['submitId' => 201]) === null, '已报名参赛者赛时允许查看自己当场比赛的 team_submission');
 expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'v4_app_api_submission_single', ['id' => 's201']) === null, '已报名参赛者赛时允许通过 API 查看自己当场比赛的提交');
-expect($runGuard($practice, ['ROLE_TEAM'], $teamA, 'public_submissions', ['teamId' => 't10', 'problemId' => 'p25'], 'GET', ['cid' => 20]) === null, '已报名参赛者赛时允许查看自己当场比赛的 public_submissions');
+foreach (['public_submissions', 'public_submissions_data_cell'] as $route) {
+    foreach (['GET', 'HEAD', 'POST'] as $method) {
+        foreach ([['4', '4'], ['4', '20'], ['-1', '20'], ['20', '20'], ['20', null]] as [$selected, $cid]) {
+            $req = Request::create($cid === null ? '/test' : "/test?cid=$cid", $method, cookies: ['domjudge_cid' => $selected]);
+            $attrs = ['teamId' => 't10', 'problemId' => $selected === '20' ? 'p25' : 'p11'];
+            $result = $runGuard($practice, ['ROLE_TEAM'], $teamA, $route, $attrs, request: $req);
+            expect($result === ($selected === '20' ? null : XmuSubmissionAccessListener::DENIED_MESSAGE),
+                "$method $route 不能用查询参数 cid=$cid 代替当前场次 $selected");
+        }
+    }
+}
+$db->update('contest', ['public' => 0], ['cid' => 20]);
 
 $caught = null;
 try {

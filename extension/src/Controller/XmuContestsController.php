@@ -193,7 +193,11 @@ final class XmuContestsController extends AbstractController
         }
 
         $contest = $dj->getContest($cid);
-        if (!$contest || !$contest->getEnabled()) {
+        $now = Utils::now();
+        if (!$contest || !$contest->getEnabled()
+            || $contest->getActivatetime() === null || $contest->getActivatetime() > $now
+            || ($contest->getDeactivatetime() !== null && $contest->getDeactivatetime() <= $now)
+            || (!$contest->getPublic() && !$registration->isTeamListed($cid, $team->getTeamid()))) {
             throw $this->createNotFoundException();
         }
         if ($contest->getFreezeData()->stopped()) {

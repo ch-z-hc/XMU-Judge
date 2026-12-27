@@ -35,6 +35,15 @@ final class XmuContestRegistration
         );
     }
 
+    // 非公开比赛只认本场显式授权的队伍，同组或向所有队伍开放均不能替代授权。
+    public function isTeamListed(int $cid, int $teamId, bool $lock = false): bool
+    {
+        return (bool)$this->db->fetchOne(
+            'SELECT 1 FROM contestteam WHERE cid = ? AND teamid = ?' . ($lock ? ' LOCK IN SHARE MODE' : ''),
+            [$cid, $teamId]
+        );
+    }
+
     /**
      * @param list<int> $cids
      * @return array<int, true>
@@ -219,16 +228,24 @@ final class XmuContestRegistration
         $this->db->transactional(function () use ($cid, $teamId): void {
             // 与后台改期及预约保持相同顺序，先锁比赛再锁队伍。
             $c = $this->db->fetchAssociative(
-                'SELECT starttime, endtime, starttime_enabled FROM contest WHERE cid = ? AND enabled = 1 LOCK IN SHARE MODE',
+                'SELECT activatetime, deactivatetime, public, starttime, endtime, starttime_enabled
+                   FROM contest WHERE cid = ? AND enabled = 1 LOCK IN SHARE MODE',
                 [$cid]
             );
-            $schedule = $this->bookingSchedule($teamId);
-            if ($this->isRegistered($cid, $teamId, $this->db->getTransactionNestingLevel() > 1)) {
-                return;
-            }
-            $now = Utils::now();
-            if (!$c || ($c['starttime_enabled'] && $now >= $c['endtime'])) {
+            if (!$c || (!$c['public'] && !$this->isTeamListed($cid, $teamId, true))) {
                 throw new \DomainException(self::CHANGED);
+            }
+            $schedule = $this->bookingSchedule($teamId);
+            $registered = $this->isRegistered($cid, $teamId, $this->db->getTransactionNestingLevel() > 1);
+            // 等待队伍或报名记录的锁期间，入场窗口可能已经关闭。
+            $now = Utils::now();
+            if ($c['activatetime'] === null || $c['activatetime'] > $now
+                || ($c['deactivatetime'] !== null && $c['deactivatetime'] <= $now)
+                || ($c['starttime_enabled'] && $now >= $c['endtime'])) {
+                throw new \DomainException(self::CHANGED);
+            }
+            if ($registered) {
+                return;
             }
             if ($c['starttime_enabled'] && self::overlaps($schedule, max($now, (float)$c['starttime']), (float)$c['endtime'])) {
                 throw new \DomainException(self::CONFLICT);

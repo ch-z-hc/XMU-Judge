@@ -21,7 +21,7 @@ final class XmuContestEntry
         private readonly AuthorizationCheckerInterface $auth,
     ) {}
 
-    private const PAGES = [
+    public const PAGES = [
         'team_index' => 'records', 'team_problems' => 'upsolve', 'team_scoreboard' => 'board',
         'public_index' => 'board', 'public_problems' => 'upsolve',
     ];

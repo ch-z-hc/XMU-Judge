@@ -1,7 +1,7 @@
 <?php declare(strict_types=1);
 
-// 在 MariaDB 临时表中验证比赛报名、赛前/赛中准入限制与仅已报名选手上榜，不触碰正式表数据。
-// 用法：sudo -u xmudb /etc/xmu-judge/cli php -- /var/lib/xmu-judge/domserver/webapp < tests/contest_registration.php
+// 在隔离实例的 MariaDB 临时表中验证比赛报名、准入与榜单过滤。
+// 纯离线回归使用 php tests/contest_access_guards.php。
 
 $webapp = $argv[1] ?? '/var/lib/xmu-judge/domserver/webapp';
 require_once $webapp . '/config/load_db_secrets.php';
@@ -16,7 +16,7 @@ use Doctrine\ORM\Decorator\EntityManagerDecorator;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\HttpFoundation\{JsonResponse, Request};
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\{AccessDeniedHttpException, NotFoundHttpException};
 use Symfony\Component\HttpKernel\{HttpKernelInterface, KernelInterface};
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -67,6 +67,7 @@ $conn->executeStatement('CREATE TEMPORARY TABLE xmu_contest_registration (
 )');
 
 $conn->executeStatement('CREATE TEMPORARY TABLE team (teamid INT PRIMARY KEY, enabled TINYINT DEFAULT 1)');
+$conn->executeStatement('CREATE TEMPORARY TABLE contestteam (cid INT, teamid INT, PRIMARY KEY(cid,teamid))');
 $conn->executeStatement('CREATE TEMPORARY TABLE `user` (userid INT PRIMARY KEY, teamid INT, enabled TINYINT DEFAULT 1)');
 $conn->executeStatement('CREATE TEMPORARY TABLE xmu_history_player (cid INT, student_number VARCHAR(32))');
 $conn->executeStatement('CREATE TEMPORARY TABLE xmu_person (userid INT, student_number VARCHAR(32))');
@@ -137,6 +138,23 @@ assertTrue($reg->isRegistered(9102, 26), '报名后应返回已报名');
 assertTrue(!$reg->isRegistered(9102, 27), '未报名的 test2 不应视为已报名');
 assertTrue($reg->registeredContestIds(26, [9101, 9102, 9103]) === [9102 => true], '批量查询应只返回已报名比赛');
 
+// 已启用的比赛仍需检查报名窗口和本队的显式授权。
+$open = ['activatetime' => $now - 600, 'deactivatetime' => null, 'public' => 1];
+foreach ([['activatetime' => $now + 600], ['deactivatetime' => $now], ['public' => 0]] as $closed) {
+    $conn->update('contest', $closed + $open, ['cid' => 9101]);
+    try {
+        $reg->register(9101, 28);
+        assertTrue(false, '未开放的比赛不能直接报名');
+    } catch (DomainException $e) {
+        assertTrue($e->getMessage() === XmuContestRegistration::CHANGED && !$reg->isRegistered(9101, 28),
+            '报名状态变化时事务不应留下记录');
+    }
+}
+$conn->insert('contestteam', ['cid' => 9101, 'teamid' => 28]);
+$reg->register(9101, 28);
+assertTrue($reg->isRegistered(9101, 28), '非公开比赛可接受显式授权的队伍报名');
+$conn->update('contest', $open, ['cid' => 9101]);
+
 // 2. 榜单过滤：仅已报名的队伍出现在 scoreboardTeamIds 中
 $boardIds = $reg->scoreboardTeamIds(9102);
 assertTrue(isset($boardIds[26]) && !isset($boardIds[27]), '进行中比赛榜单仅应包含已报名的 team 26，不包含未报名的 team 27');
@@ -174,7 +192,7 @@ $makeContest = static function (int $cid, string $ext, float $start, float $end)
     return $c;
 };
 
-$cUpcoming = $makeContest(9101, 'tmp-upcoming', $now + 1800, $now + 7200);
+$cUpcoming = $makeContest(9101, 'tmp-upcoming', $now + 1800, $now + 7200)->setActivatetime((string)($now - 600));
 $cLive = $makeContest(9102, 'tmp-live', $now - 600, $now + 3600);
 $cEnded = $makeContest(9103, 'tmp-ended', $now - 7200, $now - 1800);
 
@@ -210,7 +228,7 @@ $uReg = $makeUser($t1, 12);
 $uUnreg = $makeUser($t2, 13);
 $uAdmin = $makeUser(null, 1);
 
-$contestsById = [9101 => $cUpcoming, 9102 => $cLive, 9103 => $cEnded];
+$contestsById = [9103 => $cEnded, 9102 => $cLive, 9101 => $cUpcoming];
 $contestsByExt = ['tmp-upcoming' => $cUpcoming, 'tmp-live' => $cLive, 'tmp-ended' => $cEnded];
 
 $makeDj = static function (?User $user, ?Contest $current) use ($contestsById): DOMJudgeService {
@@ -227,6 +245,9 @@ $makeDj = static function (?User $user, ?Contest $current) use ($contestsById): 
         public function getCurrentContests(?int $onlyOfTeam = null, bool $alsofuture = false,
             bool $onlyPublic = false, bool $honorCookie = false): array
         {
+            if ($onlyPublic) {
+                return $this->byId;
+            }
             return $this->cur ? [$this->cur->getCid() => $this->cur] : [];
         }
     };
@@ -267,7 +288,8 @@ $runGuard = static function (
     $listener = new XmuContestRegistrationListener(
         $makeDj($user, $current), $fakeEm, $reg, $makeAuth($roles), new \Symfony\Component\Security\Csrf\CsrfTokenManager()
     );
-    $req = Request::create($path, $method, $query);
+    $req = Request::create($path, $method);
+    $req->query->replace($query);
     $req->attributes->set('_route', $route);
     foreach ($attrs as $k => $v) {
         $req->attributes->set($k, $v);
@@ -291,12 +313,26 @@ foreach ([
     ['/team/submit', 'team_submit', [], [], $cLive],
     ['/public/problems', 'public_problems', [], ['cid' => 9102], $cLive],
     ['/public', 'public_index', [], ['cid' => 9102], $cLive],
+    ['/scoreboard', 'public_index', [], ['static' => '1', 'cid' => 9103], $cLive],
+    ['/scoreboard', 'public_index', [], ['static' => '1', 'contest' => 'tmp-live', 'cid' => 9103], $cEnded],
+    ['/scoreboard.zip', 'public_scoreboard_data_zip', [], ['contest' => '9102', 'cid' => 9103], $cEnded],
+    ['/scoreboard.zip', 'public_scoreboard_data_zip', [], ['contest' => 'auto', 'cid' => 9103], $cEnded],
     ['/team/contest/9102/submission/1/source', 'xmu_team_source', ['cid' => 9102], [], $cLive],
     ['/api/v4/contests/tmp-live/problems', 'v4_app_api_problem_list', ['cid' => 'tmp-live'], [], $cLive],
 ] as [$path, $route, $attrs, $query, $cur]) {
     [$status, $msg] = $runGuard($uUnreg, ['ROLE_TEAM'], $cur, $path, $route, $attrs, $query);
     assertTrue($status === 'denied' && $msg === XmuContestRegistrationListener::DENIED_MESSAGE,
         "未报名用户访问 {$route} ({$path}) 必须返回 403 提示，实际={$status}:{$msg}");
+}
+
+foreach (['team_clarification_add' => '/team/clarifications/add', 'team_clarification' => '/team/clarifications/1',
+    'team_print' => '/team/print', 'team_problems' => '/team/problems'] as $route => $path) {
+    $attrs = ['xmu' => ['category' => 'xmu-solo', 'teamId' => 27]];
+    foreach (['GET', 'POST', 'HEAD'] as $method) {
+        [$status] = $runGuard($uUnreg, ['ROLE_TEAM'], $cLive, $path, $route, $attrs, ['cid' => 9103], $method);
+        $switch = $route === 'team_problems' && $method === 'GET';
+        assertTrue($status === ($switch ? 'ok' : 'denied'), "$method $route 应按实际生效的场次校验");
+    }
 }
 
 // 未报名用户赛外轮询 team_ajax_updates -> 返回空 JSON 不报错
@@ -315,9 +351,11 @@ foreach ([
     assertTrue($status === 'ok', "已报名用户访问 {$route} 应放行");
 }
 
-// 报名后改组，公开榜仍可看，题目直链和提交入口须重新判断组别。
+// 报名后改组，未结束比赛的榜单、题目直链和提交入口须重新判断组别。
 $mismatch = ['xmu' => ['category' => 'xmu-team', 'teamId' => 26, 'canSubmit' => true]];
 foreach ([
+    ['/scoreboard', 'public_index', []],
+    ['/scoreboard.zip', 'public_scoreboard_data_zip', []],
     ['/team/problems', 'team_problems', []],
     ['/team/submit', 'team_submit', []],
     ['/team/contest/9102/problem/11', 'xmu_team_problem', ['cid' => 9102]],
@@ -335,8 +373,8 @@ foreach ([
         assertTrue($runGuard($uAdmin, ['ROLE_JURY'], $cLive, $path, $route, $attrs)[0] === 'ok', "保留评委访问 $route");
     }
 }
-assertTrue($runGuard($uReg, ['ROLE_TEAM'], $cLive, '/public', 'public_index', $mismatch)[0] === 'ok',
-    '保留已报名队伍对公开榜的访问');
+assertTrue($runGuard($uReg, ['ROLE_TEAM'], $cEnded, '/scoreboard', 'public_index', $mismatch)[0] === 'ok',
+    '改组后仍可查看已结束比赛的公开榜');
 [, $poll] = $runGuard($uReg, ['ROLE_TEAM'], $cLive, '/team/updates', 'team_ajax_updates', $mismatch);
 assertTrue($poll instanceof JsonResponse && $poll->getContent() === '{"unread_clarifications":[]}',
     '改组后不能通过轮询获取赛时澄清');
@@ -430,6 +468,14 @@ $controller->setContainer($services);
 $request->request->set('_token', $csrf->getToken('contest-register-9101')->getValue());
 $request->attributes->set('xmu', $reqPsUnreg->attributes->get('xmu'));
 $conn->delete('xmu_contest_registration', ['cid' => 9101, 'teamid' => 27]);
+$cUpcoming->setPublic(false);
+try {
+    $controller->register($request, 9101, $makeDj($uUnreg, null), $reg);
+    assertTrue(false, '其他队伍的授权不能用于探测非公开场次');
+} catch (NotFoundHttpException) {
+    assertTrue(!$reg->isRegistered(9101, 27), '隐藏场次不应产生报名记录');
+}
+$cUpcoming->setPublic(true);
 foreach ([[], ['xmu-solo', 'xmu-team'], ['other'], ['xmu-team'], ['xmu-solo']] as $groups) {
     $cUpcoming->getTeamCategories()->clear();
     foreach ($groups as $group) {

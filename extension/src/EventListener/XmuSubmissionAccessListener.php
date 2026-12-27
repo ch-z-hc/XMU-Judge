@@ -67,16 +67,17 @@ final class XmuSubmissionAccessListener
     public function guardLiveSubmissions(ControllerArgumentsEvent $event): void
     {
         $request = $event->getRequest();
-        if (!$event->isMainRequest() || !in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
+        $route = (string)$request->attributes->get('_route');
+        $isPublicSub = in_array($route, ['public_submissions', 'public_submissions_data', 'public_submissions_data_cell'], true);
+        $isTeamSub = in_array($route, ['team_submission', 'team_submission_download', 'xmu_virtual_submission'], true);
+        // 公开与队伍提交详情/下载路由不限制 HTTP 方法，POST 也会读取同一份数据。
+        if (!$event->isMainRequest() || (!$isPublicSub && !$isTeamSub && !in_array($request->getMethod(), ['GET', 'HEAD'], true))) {
             return;
         }
         if ($this->auth->isGranted('ROLE_ADMIN') || $this->auth->isGranted('ROLE_JURY')) {
             return;
         }
 
-        $route = (string)$request->attributes->get('_route');
-        $isPublicSub = in_array($route, ['public_submissions', 'public_submissions_data', 'public_submissions_data_cell'], true);
-        $isTeamSub = in_array($route, ['team_submission', 'team_submission_download', 'xmu_virtual_submission'], true);
         $isVirtualHome = $route === 'xmu_virtual_view' && $request->attributes->get('tab') === 'records';
         $isApiSub = (bool)preg_match('/^(?:v[0-9]+|current)_(?:app_api_(?:submission|judgement)_|submission_files)/', $route);
         if (!$isPublicSub && !$isTeamSub && !$isVirtualHome && !$isApiSub) {
@@ -110,11 +111,9 @@ final class XmuSubmissionAccessListener
             if ($myTeamExt === null || !is_string($requestedTeam) || $requestedTeam !== $myTeamExt) {
                 throw new AccessDeniedException(self::DENIED_MESSAGE);
             }
-            if ($liveCids !== []) {
-                $cid = $request->query->getInt('cid') ?: $this->dj->getCurrentContest(onlyPublic: true)?->getCid();
-                if ($cid === null || !in_array($cid, $liveCids, true)) {
-                    throw new AccessDeniedException(self::DENIED_MESSAGE);
-                }
+            $actualCid = $this->dj->getCurrentContest(onlyPublic: true)?->getCid();
+            if ($actualCid === null || !in_array($actualCid, $liveCids, true)) {
+                throw new AccessDeniedException(self::DENIED_MESSAGE);
             }
             return;
         }
