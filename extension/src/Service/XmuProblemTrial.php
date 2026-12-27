@@ -11,7 +11,7 @@ final class XmuProblemTrial
     /**
      * @param callable(array, string, array): callable(string, array, float, int): array $compile
      * @param callable(string): void $progress
-     * @param null|callable(string,string,string):bool $checker 参数依次为输入、预期答案和程序输出。
+     * @param null|callable(string,string,string,?string=):bool $checker 输入、预期答案、程序输出，可选回填拒绝类别。
      * @return array{cases: list<array{input:string,output:string,sample:bool}>, report: array}
      */
     public function run(array $draft, array $existing, float $seconds, int $memoryMiB, callable $compile,
@@ -31,17 +31,26 @@ final class XmuProblemTrial
             return $program($input, $args, $seconds, $memoryMiB);
         };
 
-        $compare = $checker ?? static fn(string $input, string $expected, string $actual) => self::same($actual, $expected);
+        $compare = static function (array $case, array &$result) use ($checker): bool {
+            if ($checker === null) {
+                return self::same($result['output'], $case['output']);
+            }
+            $reason = null;
+            $passed = $checker($case['input'], $case['output'], $result['output'], $reason);
+            if (!$passed && $reason !== null) {
+                $result['checkerReason'] = $reason;
+            }
+            return $passed;
+        };
         // 每个阶段只保留一个作者程序，题目比较器始终在另一个独立隔离槽运行。
         $plans = self::plans($draft, $existing);
-        $rows = $cases = $seen = $targets = [];
+        $rows = $cases = $seen = [];
         $sampleNo = $secretNo = $total = 0;
-        foreach ($plans as $plan) {
+        foreach ($plans as $i => $plan) {
             $target = $plan['target'];
-            $targets[] = $target;
             $sample = $plan['sample'];
             $label = $sample ? '样例 ' . ++$sampleNo : '正式点 ' . ++$secretNo;
-            $rows[] = ['label' => $label, 'sample' => $sample, 'results' => []];
+            $rows[] = compact('label', 'sample', 'target') + ['results' => []];
             if (isset($plan['load'])) {
                 $cases[] = ['load' => $plan['load'], 'sample' => $sample];
                 continue;
@@ -53,8 +62,9 @@ final class XmuProblemTrial
                 $args = $plan['args'];
                 $where .= $args ? '（参数 ' . self::brief($line) . '）' : '（无参数）';
                 $result = $execute($generator, "正在生成{$label}", $line . "\n", $args);
-                self::requireSuccess($result, "{$where}的生成器", ['source' => 'generator']);
+                self::requireSuccess($result, "{$where}的生成器", ['source' => 'generator'], $rows[$i]);
                 $input = $result['output'];
+                $rows[$i]['inputHash'] = hash('sha256', $input);
             } else {
                 $input = $plan['input'];
             }
@@ -83,9 +93,10 @@ final class XmuProblemTrial
             $validator = $build($draft['validator'], '校验器', ['source' => 'validator']);
             foreach (self::readCases($cases) as $i => $case) {
                 $label = $rows[$i]['label'];
+                $rows[$i]['inputBytes'] = strlen($case['input']);
                 $result = $execute($validator, "正在校验{$label}", $case['input']);
                 if ($result['status'] === 're' && ($result['exitCode'] ?? 0) > 0) {
-                    $target = $targets[$i];
+                    $target = $rows[$i]['target'];
                     $origin = match ($target['source']) {
                         'seeds' => "（生成参数第 {$target['index']} 行）",
                         'manual' => "（手填数据 {$target['index']}）",
@@ -93,9 +104,9 @@ final class XmuProblemTrial
                     };
                     $detail = self::brief($result['detail'] ?? '');
                     throw new XmuTrialException("{$label}{$origin} 的输入未通过校验器检查。"
-                        . ($detail === '' ? '' : "\n{$detail}"), $target);
+                        . ($detail === '' ? '' : "\n{$detail}"), $target, self::diagnostics('validator_rejected', $result, $rows[$i]));
                 }
-                self::requireSuccess($result, "{$label} 的校验器", ['source' => 'validator']);
+                self::requireSuccess($result, "{$label} 的校验器", ['source' => 'validator'], $rows[$i]);
             }
             unset($validator, $result, $case);
         }
@@ -104,44 +115,46 @@ final class XmuProblemTrial
         $solution = $build($draft['solution'] ?? [], '标程', ['source' => 'solution']);
         foreach (self::readCases($cases) as $i => $case) {
             $label = $rows[$i]['label'];
+            $rows[$i]['inputBytes'] = strlen($case['input']);
             if ($seen && isset($cases[$i]['load'])) {
                 $duplicate = $seen[self::inputKey($case['input'])] ?? null;
                 if ($duplicate !== null) {
-                    throw new XmuTrialException("{$rows[$duplicate]['label']}，输入与{$label} 重复。", $targets[$duplicate]);
+                    throw new XmuTrialException("{$rows[$duplicate]['label']}，输入与{$label} 重复。", $rows[$duplicate]['target']);
                 }
             }
             $result = $execute($solution, "正在用标程核对{$label}", $case['input']);
-            self::requireSuccess($result, "{$label} 的标程", ['source' => 'solution']);
+            self::requireSuccess($result, "{$label} 的标程", ['source' => 'solution'], $rows[$i]);
             $answer = $result['output'];
             self::checkFile($answer, "{$label} 的标程输出", ['source' => 'solution']);
             if (strlen($answer) > $outputBytes) {
-                throw new XmuTrialException("{$label} 的标程超出题目输出限制。", ['source' => 'solution']);
+                throw new XmuTrialException("{$label} 的标程超出题目输出限制。", ['source' => 'solution'],
+                    self::diagnostics('OLE', $result, $rows[$i]));
             }
             if ($case['output'] === null) {
                 $total += strlen($answer);
                 if ($total > self::TOTAL_LIMIT) {
-                    throw new XmuTrialException("生成{$label} 的答案后，测试数据总计超过 32 MiB。", $targets[$i]);
+                    throw new XmuTrialException("生成{$label} 的答案后，测试数据总计超过 32 MiB。", $rows[$i]['target']);
                 }
                 $case['output'] = $cases[$i]['output'] = $answer;
             }
             $rows[$i]['input'] = self::excerpt($case['input']);
             $rows[$i]['output'] = self::excerpt($case['output']);
-            if (!$compare($case['input'], $case['output'], $answer)) {
+            if (!$compare($case, $result)) {
                 $cell = self::cell($result, 'WA', $case['output'], $checker !== null);
                 $rows[$i]['results'][] = $cell;
                 $message = $checker ? "{$label} 的标程输出未通过题目比较器。" : "{$label} 的答案与标程输出不一致。\n" . $cell['difference'];
                 // 只展示出错点及有限预览。此时尚未验证整套数据，不能下载或应用。
                 return ['cases' => [], 'report' => [
                     'passed' => false, 'issues' => [], 'programs' => $programs, 'expected' => ['AC'],
-                    'message' => $message, 'rows' => [$rows[$i]], 'target' => ['field' => 'output'] + $targets[$i],
+                    'message' => $message, 'rows' => [$rows[$i]], 'target' => ['field' => 'output'] + $rows[$i]['target'],
                 ]];
             }
             $rows[$i]['results'][] = self::cell($result, 'AC');
         }
         unset($solution, $result, $answer, $case);
 
-        $issues = [];
-        $correction = null;
+        $issues = $misses = [];
+        $correction = $missedTarget = null;
         $expectations = ['AC'];
         foreach ($draft['trials'] ?? [] as $trial) {
             $expected = strtoupper($trial['expected'] ?? '');
@@ -175,11 +188,15 @@ final class XmuProblemTrial
             if ($expected === 'AC' && $firstFailure !== null) {
                 $issues[] = "{$name} 预期全部通过，{$firstFailure}。";
                 $correction ??= $target;
-            } elseif ($expected !== 'AC' && !$hit) {
-                $issues[] = "{$name} 未在任何正式点得到预期的 {$expected}。";
-                $correction ??= $allOfficialPassed ? ['source' => 'data'] : $target;
+            } elseif ($expected !== 'AC' && !$hit && ($draft['originalReview'] ?? false) !== true) {
+                // 错解必须在草稿正式点上命中。另跑原题数据时只记录错解结果。
+                $misses[] = "{$name} 未在任何正式点得到预期的 {$expected}。";
+                $missedTarget ??= $allOfficialPassed ? ['source' => 'data', 'trialIndex' => $target['index']] : $target;
             }
         }
+        // 先核对正解冲突，再决定能否补点，程序顺序仍与结果矩阵一致。
+        $issues = array_merge($issues, $misses);
+        $correction ??= $missedTarget;
         $report = ['passed' => !$issues, 'issues' => $issues, 'programs' => $programs, 'expected' => $expectations, 'rows' => $rows];
         if ($correction) {
             $report['target'] = $correction;
@@ -276,7 +293,7 @@ final class XmuProblemTrial
         if (count($plans) > $limit) {
             throw new XmuTrialException("样例与正式测试点合计不能超过 {$limit} 组。", $plans[$limit]['target']);
         }
-        if (!in_array(false, array_column($plans, 'sample'), true)) {
+        if (!in_array(false, array_column($plans, 'sample'), true) && !($plans && ($draft['originalReview'] ?? false) === true)) {
             throw new XmuTrialException('请至少提供一个正式测试点。', ['source' => 'data']);
         }
         usort($plans, static fn(array $a, array $b) => $b['sample'] <=> $a['sample']);
@@ -304,7 +321,7 @@ final class XmuProblemTrial
     }
 
     /** 与 same 共用分词和大小写规则，避免展开数百万项的数组。 */
-    private static function difference(string $expected, string $actual): string
+    private static function difference(string $expected, string $actual): array
     {
         $left = self::tokens($expected);
         $right = self::tokens($actual);
@@ -334,7 +351,7 @@ final class XmuProblemTrial
             }
             return ($from > $start ? '…' : '') . self::brief(substr($text, $from, min(512, strcspn($text, ' ', $from))));
         };
-        return "第 {$number} 项，预期 " . $show($left) . '，实际 ' . $show($right);
+        return ['diffToken' => $number, 'difference' => "第 {$number} 项，预期 " . $show($left) . '，实际 ' . $show($right)];
     }
 
     private static function same(string $a, string $b): bool
@@ -343,7 +360,7 @@ final class XmuProblemTrial
         return $a === $b || strcasecmp(self::tokens($a), self::tokens($b)) === 0;
     }
 
-    private static function verdict(array $result, array $case, int $outputBytes, callable $compare): string
+    private static function verdict(array &$result, array $case, int $outputBytes, callable $compare): string
     {
         if ($result['status'] !== 'ok') {
             return strtoupper($result['status']);
@@ -355,7 +372,7 @@ final class XmuProblemTrial
         if (!mb_check_encoding($output, 'UTF-8') || str_contains($output, "\0")) {
             return 'RE';
         }
-        return $compare($case['input'], $case['output'], $output) ? 'AC' : 'WA';
+        return $compare($case, $result) ? 'AC' : 'WA';
     }
 
     private static function brief(string $text): string
@@ -369,7 +386,17 @@ final class XmuProblemTrial
         return $text === '' ? '（空）' : (strlen($text) <= 640 ? $text : mb_strcut($text, 0, 640, 'UTF-8') . '…');
     }
 
-    private static function requireSuccess(array $result, string $where, array $target): void
+    private static function diagnostics(string $kind, array $result, array $row): array
+    {
+        $info = ['kind' => $kind, 'label' => $row['label'], 'caseSource' => $row['target']['source']];
+        if (isset($row['target']['index'])) {
+            $info['caseIndex'] = $row['target']['index'];
+        }
+        return $info + array_intersect_key($row, ['inputBytes' => true])
+            + array_intersect_key($result, array_flip(['ms', 'kb', 'timeout', 'wallMs', 'exitCode']));
+    }
+
+    private static function requireSuccess(array $result, string $where, array $target, array $row): void
     {
         if ($result['status'] !== 'ok') {
             $reason = match ($result['status']) {
@@ -378,7 +405,8 @@ final class XmuProblemTrial
                 default => '运行失败',
             };
             $detail = self::brief($result['detail'] ?? '');
-            throw new XmuTrialException($where . $reason . ($detail === '' ? '。' : "，{$detail}"), $target);
+            throw new XmuTrialException($where . $reason . ($detail === '' ? '。' : "，{$detail}"), $target,
+                self::diagnostics(strtoupper($result['status']), $result, $row));
         }
     }
 
@@ -386,11 +414,14 @@ final class XmuProblemTrial
     {
         $cell = ['verdict' => $verdict, 'ms' => $result['ms'], 'kb' => $result['kb']];
         if ($verdict === 'WA') {
-            $cell['difference'] = $custom ? '题目比较器判定为 WA。' : self::difference($answer, $result['output']);
+            $cell += $custom ? ['difference' => '题目比较器判定为 WA。'] : self::difference($answer, $result['output']);
+            if ($custom && isset($result['checkerReason'])) {
+                $cell['checkerReason'] = $result['checkerReason'];
+            }
             $cell['detail'] = self::excerpt($result['output']);
         } elseif ($verdict !== 'AC' && ($result['detail'] ?? '') !== '') {
             $cell['detail'] = self::brief($result['detail']);
         }
-        return $cell;
+        return $cell + array_intersect_key($result, ['timeout' => true, 'wallMs' => true]);
     }
 }

@@ -289,6 +289,17 @@ expect(XmuReviewStatement::render($problem, $editable, $clarify) === str_replace
     && $problem->getProblemstatement() === $reviewBody, '审阅旧题时改动了原文、样例或关联状态');
 expect(!XmuReviewStatement::editable($problem, $original, false)
     && !XmuReviewStatement::editable($problem, $editor->fields($problem, false), true), '只读题面允许 AI 写入');
+$code = "\n\n~~~text\n1 2 3\n~~~";
+$withBlock = ['description' => "原文。$code"] + $editable;
+expect(str_contains(XmuReviewStatement::render($problem, $withBlock, ['description' => "新文字。$code"]), '1 2 3'),
+    '正文修订不应破坏完整代码块');
+foreach (['新文字。', '原文。' . str_replace('1 2 3', '2 3', $code)] as $changed) {
+    try {
+        XmuReviewStatement::render($problem, $withBlock, ['description' => $changed]);
+        throw new RuntimeException('允许 AI 删除或篡改题面代码块');
+    } catch (DomainException) {
+    }
+}
 foreach ([['example' => '新样例'], ['description' => "题目\n\n## 样例"], ['input_format' => "#### 样例输入 1\n\n3 4"]] as $invalid) {
     try {
         XmuReviewStatement::render($problem, $editable, $invalid);
@@ -550,8 +561,8 @@ expect(array_column($mine, 'code') === ['solution-7', 'validator-7', 'trial-7']
     && $mine['solution']['language'] === 'C++23' && $mine['trial-1']['filename'] === 'trial-1.py'
     && !str_contains(serialize($mine), 'private-') && $jobs->programs(1, 9) === [], '交接后源文件的用户范围或内容错误');
 
-// 老报告没有保存未通过题面检查的候选稿。只恢复可重新验证的正文建议，查看时不保存。
-$assist = new XmuAssistJobs($db, $em, $access, $editor, $files, $jobs, new XmuStatementLint());
+// 旧模型可以改写对拍程序。升级后所有旧建议都需要重新检查。
+$assist = new XmuAssistJobs($db, $em, $access, $editor, $files, $jobs);
 $db->insert('problem', ['probid' => 2, 'name' => '面积', 'timelimit' => 1, 'types' => 1, 'problemstatement_type' => 'html']);
 $db->insert('problem_statement_content', ['probid' => 2, 'content' => $reviewBody]);
 $change = ['label' => '题目描述', 'before' => $sections['description'], 'after' => '正方形的面积为 $a^2$。',
@@ -564,12 +575,13 @@ $db->insert('xmu_problem_assist', ['probid' => 2, 'userid' => 7, 'version' => 0,
     'draft' => XmuAssistJobs::encode(['keep' => 'all', 'seeds' => '', 'manual' => [], 'trials' => [],
         'solution' => ['code' => 'print(int(input())**2)'] + $program, 'generator' => $program, 'validator' => $program]),
     'message' => '', 'review' => XmuAssistJobs::encode($oldReport)]);
-$restored = $assist->status(2, 7)['review'];
-expect($restored['passed'] && $restored['approval'] && !$restored['lint'] && !isset($restored['candidate'])
-    && $restored['changes'][0]['after'] === '正方形的面积为 $a^{2}$。'
+$status = $assist->status(2, 7);
+$restored = $status['review'];
+expect($status['stale'] && !$restored['approval'] && !$restored['canRevise'] && !isset($restored['candidate'])
+    && $restored['changes'] === $oldReport['changes']
     && $db->fetchOne('SELECT content FROM problem_statement_content WHERE probid = 2') === $reviewBody
     && $db->fetchOne('SELECT review FROM xmu_problem_assist WHERE probid = 2') === XmuAssistJobs::encode($oldReport),
-    '仅缺公式分组的旧建议不能采纳，或核对时发生写入');
+    '旧版报告仍可采纳，或核对时发生写入');
 foreach ([['checks' => ['复测未通过']], ['questions' => [['question' => '请确认。']]],
           ['changes' => [$change, ['prose' => false] + $change]], ['changes' => [['after' => '面积为 $a^10$。'] + $change]]] as $blocked) {
     $db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($blocked + $oldReport)], ['probid' => 2]);

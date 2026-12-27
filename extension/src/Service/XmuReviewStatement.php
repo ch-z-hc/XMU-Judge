@@ -59,6 +59,39 @@ REGEX;
             preg_replace($script, '$2{$3}', $match[0]) ?? $match[0], $markdown) ?? $markdown;
     }
 
+    public static function formattingOnly(string $before, string $after): bool
+    {
+        $literals = '/(\x60++)[^\r\n]*?\1/u';
+        if (preg_match_all($literals, $before, $left) === false || preg_match_all($literals, $after, $right) === false
+            || $left[0] !== $right[0]) {
+            return false;
+        }
+        $normalize = static function (string $value): string {
+            $value = self::normalizeScripts($value);
+            $value = preg_replace_callback('/(?<!\\\\)\$([^\$\r\n]+)\$/u', static function ($match) {
+                $formula = preg_replace('/\\\\(le|ge|ne)(?![a-zA-Z])/', '\\\\$1q', $match[0]) ?? $match[0];
+                $formula = strtr($formula, ['<=' => '\leq', '>=' => '\geq', '!=' => '\neq', '==' => '=', '*' => '\times']);
+                return preg_replace('/\h*(\\\\(?:leq|geq|neq|times)(?![a-zA-Z])|[<>=])\h*/u', '$1', $formula) ?? $formula;
+            }, $value) ?? $value;
+            // 保留数字间的分隔和运算符，避免把「1 2」压成「12」。
+            $value = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]/u', '', $value) ?? $value;
+            $value = preg_replace('/(?<=\p{Han})\h+|\h+(?=\p{Han})/u', '', $value) ?? $value;
+            $value = preg_replace('/[。.]?\h*$/mu', '', str_replace("\r", '', $value)) ?? $value;
+            return trim(strtr($value, ['，' => ',', '：' => ':', '；' => ';', '？' => '?', '！' => '!']));
+        };
+        return $normalize($before) === $normalize($after);
+    }
+
+    private static function codeBlocks(string $value): array
+    {
+        $value = str_replace(["\r\n", "\r"], "\n", $value);
+        if (preg_match_all('/^\h*(~{3,}|\x60{3,})[^\n]*\n.*?(?:^\h*\1\h*$|\z)|^(?: {4}|\t)[^\n]*$/msu',
+            $value, $matches) === false) {
+            throw new DomainException('无法核对题面代码块，请保留原文。');
+        }
+        return $matches[0];
+    }
+
     public static function render(Problem $problem, array $editable, array $text): string
     {
         if (array_diff_key($text, XmuProblemReview::SECTIONS)) {
@@ -70,6 +103,9 @@ REGEX;
             }
             if (!is_string($value) || trim($value) === '' || self::protectedTail($value) !== self::protectedTail($editable[$key])) {
                 throw new DomainException('请保留题面分栏、样例及说明。');
+            }
+            if (self::codeBlocks($value) !== self::codeBlocks($editable[$key])) {
+                throw new DomainException('请保留题面中的代码块。');
             }
         }
         $markdown = XmuProblemEditor::markdown($text + $editable);

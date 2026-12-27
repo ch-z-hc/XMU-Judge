@@ -34,6 +34,41 @@ final class XmuStatementLint
         return $this->lint($type, $content);
     }
 
+    /** 行号从各分栏的第 1 行开始，仅定位已在整份题面中确认的提醒。 */
+    public function locations(array $fields, array $issues): array
+    {
+        $locations = [];
+        $remaining = array_filter(array_flip($issues), static fn(string $issue) => !str_starts_with($issue, '缺少必要章节'), ARRAY_FILTER_USE_KEY);
+        foreach ($fields as $field => $text) {
+            if (!$remaining) {
+                break;
+            }
+            $fence = null;
+            foreach (preg_split('/\R/u', $text, 2001) as $index => $line) {
+                if ($index === 2000) {
+                    break;
+                }
+                if (preg_match('/^\h*(\x60{3,}|~{3,})/', $line, $match)) {
+                    $fence = $fence === null ? $match[1] : (str_starts_with($match[1], $fence) ? null : $fence);
+                    continue;
+                }
+                if ($fence !== null || strlen($line) > 8192 || trim($line) === '') {
+                    continue;
+                }
+                foreach ($this->lint('txt', $line) as $issue) {
+                    if (isset($remaining[$issue])) {
+                        $locations[] = ['rule' => $remaining[$issue], 'field' => $field, 'line' => $index + 1];
+                        unset($remaining[$issue]);
+                    }
+                }
+                if (!$remaining) {
+                    return $locations;
+                }
+            }
+        }
+        return $locations;
+    }
+
     /** @return list<string> */
     public function lint(string $type, string $content): array
     {

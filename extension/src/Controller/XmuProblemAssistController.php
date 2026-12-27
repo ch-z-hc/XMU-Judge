@@ -42,7 +42,8 @@ final class XmuProblemAssistController extends AbstractController
                 } elseif ($action === 'discard') {
                     $jobs->discard($pid, $uid, $form->getString('id'));
                 } elseif ($action === 'accept' && $form->getString('confirm') === 'yes') {
-                    $jobs->accept($pid, $uid, $form->getString('id'), $form->getString('draft'), $form->getString('approval'));
+                    $jobs->accept($pid, $uid, $form->getString('id'), $form->getString('draft'),
+                        $form->getString('approval'), $form->getString('confirmed') === 'yes');
                     return $this->json(['accepted' => true], 200, $headers);
                 } else {
                     throw new DomainException('请核对后确认操作。');
@@ -50,6 +51,9 @@ final class XmuProblemAssistController extends AbstractController
             }
             return $this->json($jobs->status($pid, $uid), 200, $headers);
         } catch (DomainException $error) {
+            if ($error->getCode() === 409) {
+                return $this->json(['error' => $error->getMessage(), 'stale' => true], 409, $headers);
+            }
             return $this->json(['error' => $error->getMessage()], 422, $headers);
         }
     }

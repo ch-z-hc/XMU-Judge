@@ -23,9 +23,11 @@ final class XmuBuildSandbox
         if ($result['status'] !== 'ok') {
             $why = $result['status'] === 'tle' ? '编译超时' : '编译失败';
             $detail = $lang === 'checker' ? '' : $result['detail'];
-            $error = trim($label . (preg_match('/\d$/D', $label) ? ' ' : '') . $why . "\n" . $detail);
+            $error = trim($label . (preg_match('/\d$/D', $label) ? ' ' : '') . $why . "\n" . mb_strcut($detail, 0, 1500, 'UTF-8'));
             if ($target !== null && in_array($result['status'], ['re', 'tle'], true)) {
-                throw new XmuTrialException($error, $target);
+                $diagnostics = ['kind' => 'CE', 'stderr' => mb_strcut($detail, 0, 8192, 'UTF-8')]
+                    + array_intersect_key($result, array_flip(['compiler', 'compilerVersion', 'ms', 'kb', 'timeout', 'wallMs', 'exitCode']));
+                throw new XmuTrialException($error, $target, $diagnostics);
             }
             throw new DomainException($error);
         }
@@ -63,7 +65,7 @@ final class XmuBuildSandbox
         }
         $socket = $this->start('checker', $code, '比较器');
         stream_set_timeout($socket, 68);
-        return function (string $input, string $expected, string $actual) use ($socket, $args): bool {
+        return function (string $input, string $expected, string $actual, ?string &$reason = null) use ($socket, $args): bool {
             if (strlen($input) > self::INPUT_LIMIT || max(strlen($expected), strlen($actual)) > self::OUTPUT_LIMIT) {
                 throw new DomainException('比较器的单个输入不能超过 32 MiB，答案和程序输出各不能超过 8 MiB。');
             }
@@ -75,6 +77,10 @@ final class XmuBuildSandbox
                     default => '比较器运行失败。',
                 });
             }
+            $reason = match ($result['checkerReason'] ?? null) {
+                'missing_output', 'extra_output', 'invalid_format', 'out_of_range', 'precision', 'wrong_value' => $result['checkerReason'],
+                default => null,
+            };
             return match ($result['exitCode'] ?? null) {
                 42 => true,
                 43 => false,

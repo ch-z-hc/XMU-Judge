@@ -19,6 +19,7 @@
 .xmu-assist li + li { margin-top: .25rem; }
 .xmu-assist :is(#assist-progress, #assist-notice) { color: var(--subtle); font-size: .93rem; }
 .xmu-assist #assist-progress[data-state="passed"] { color: var(--ok); }
+.xmu-assist :is(#assist-progress[data-state="warning"], .assist-priority h3) { color: #935212; }
 .xmu-assist :is(#assist-progress[data-state="failed"], #assist-progress[data-state="ready"], #assist-error) {
     color: var(--error);
 }
@@ -70,6 +71,7 @@
     font-size: .93rem;
 }
 .xmu-assist .assist-pair > div { min-width: 0; }
+.xmu-assist .assist-pair > pre { grid-column: 1 / -1; }
 .xmu-assist pre {
     position: relative;
     margin: .3rem 0 0;
@@ -88,10 +90,23 @@
 .xmu-assist mark { padding: 0; color: inherit; background: #ffdfde; }
 .xmu-assist .assist-pair > :last-child mark { background: #cff1df; }
 .xmu-assist .assist-buttons { justify-content: flex-end; gap: .65rem; margin-top: .8rem; }
+.xmu-assist #assist-verification {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-right: auto;
+    padding-block: .5rem;
+    min-width: 0;
+    cursor: pointer;
+}
+.xmu-assist #assist-confirmed { flex: none; margin: 0; accent-color: var(--blue); }
 .xmu-assist .assist-buttons .ui.button {
     margin: 0;
     min-height: var(--xmu-control-height, 38px);
     white-space: nowrap;
+}
+@media (max-width: 900px) {
+    .xmu-assist #assist-verification { flex-basis: 100%; }
 }
 @media (max-width: 600px) {
     .xmu-assist .assist-choices label { flex-basis: 100%; padding: .2rem 0; }

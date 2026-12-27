@@ -11,6 +11,70 @@ from playwright.sync_api import expect, sync_playwright
 from trial_comparators import preview_database
 
 
+def check_review_states(page, url, job):
+    # 模拟缺少独立答案及采纳时过期，所有检查请求均由浏览器拦截。
+    submitted = []
+    change = {'path': 'solution', 'label': '标程', 'before': 'print(0)', 'after': 'print(2 * int(input()))',
+              'reason': '按定义计算。', 'prose': False}
+    point = {'path': 'manual.0', 'label': '新增手填数据 1', 'before': '', 'after': '输入\n3\n预期输出\n6',
+             'reason': '三的两倍为六。', 'prose': False}
+    review = dict(job['review'], changes=[change, point], statement=False, questions=[], canRevise=False,
+                  passed=False, trialPassed=True, evidence='self_consistent_only', confirmations=['answers'],
+                  checks=[], lint=[], pauseReason='', approval='test')
+
+    def intercept(route):
+        if route.request.method == 'POST':
+            submitted.append(route.request.post_data_buffer)
+            route.fulfill(status=409, json={'error': '题目已更新，请刷新后重新检查。', 'stale': True})
+        else:
+            route.fulfill(json=dict(job, review=review))
+
+    page.route(url + '/assist', intercept)
+    page.goto(url)
+    progress = page.locator('#assist-progress')
+    accept = page.locator('#assist-accept')
+    confirmed = page.locator('#assist-confirmed')
+    expect(progress).to_have_attribute('data-state', 'warning')
+    expect(progress).to_contain_text('答案待核对')
+    expect(page.locator('#assist-diffs h3').first).to_have_text(point['label'])
+    expect(page.locator('#assist-diffs article').first.locator('pre')).to_have_text(point['after'])
+    page.click('#assist-restore')
+    expect(confirmed).to_be_visible()
+    expect(accept).to_be_disabled()
+    for width in [320, 768, 1440]:
+        page.set_viewport_size({'width': width, 'height': 800})
+        assert page.locator('#assist-panel').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    confirmed.press('Space')
+    expect(accept).to_be_enabled()
+    page.click('#assist-fold')
+    page.click('#trial-assist')
+    expect(confirmed).not_to_be_checked()
+    expect(accept).to_be_disabled()
+    confirmed.check()
+    page.locator('#assist-changes summary').click()
+    expect(accept).to_be_hidden()
+    page.locator('#assist-changes summary').click()
+    expect(confirmed).not_to_be_checked()
+    confirmed.check()
+    accept.click()
+    expect(progress).to_contain_text('题目已更新')
+    expect(accept).to_be_hidden()
+    expect(page.locator('#assist-restart')).to_contain_text('新标签页')
+    expect(page.locator('#trial-manual textarea').first).to_have_value('9')
+    assert len(submitted) == 1 and b'name="confirmed"\r\n\r\nyes\r\n' in submitted[0]
+
+    review.update(passed=True, evidence='manual', canEdit=False, lint=['题面有提醒'], confirmations=[])
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.reload()
+    expect(progress).to_contain_text('只读题面')
+    expect(progress).to_have_attribute('data-state', 'warning')
+    review.update(passed=False, trialPassed=False, approval=None, pauseReason='需要核对原始数据。')
+    page.reload()
+    expect(progress).to_contain_text('暂停')
+    page.locator('#assist-changes summary').click()
+    expect(accept).to_be_hidden()
+
+
 def check(page, root, user, password):
     if os.environ.get('XMU_ASSIST_TEST_MODEL') != '1':
         raise RuntimeError('调用真实模型需显式设置 XMU_ASSIST_TEST_MODEL=1。')
@@ -98,6 +162,8 @@ def check(page, root, user, password):
     try:
         button.click()
         expect(dialog).to_be_visible()
+        expect(dialog).to_contain_text('测试点统计和脱敏试判结果')
+        expect(dialog).not_to_contain_text('含隐藏数据')
         dialog.locator('[value=cancel]').click()
         expect(dialog).to_be_hidden()
         expect(panel).to_be_hidden()
@@ -113,14 +179,27 @@ def check(page, root, user, password):
     task = started.value.json()['id']
     expect(panel).to_be_visible()
     progress = page.locator('#assist-progress')
-    expect(progress).to_have_attribute('data-state', re.compile('^(passed|ready|failed)$'), timeout=930000)
+    expect(progress).to_have_attribute('data-state', re.compile('^(passed|warning|ready|failed)$'), timeout=930000)
     job = status(endpoint)
     assert job['id'] == task and job['state'] == 'ready' and not job['stale']
     review = job['review']
     assert review['passed'] and review['trialPassed'] and review['changes'] and review['approval'] and 'candidate' not in review
-    expect(progress).to_have_attribute('data-state', 'passed')
+    assert review['policy'] == 2 and review['evidence'] == 'manual'
+    needs_check = bool(review['confirmations'])
+    expect(progress).to_have_attribute('data-state', 'warning' if needs_check else 'passed')
     accept = page.locator('#assist-accept')
-    expect(accept).to_be_hidden()
+    expect(accept).to_have_text('采纳题面和草稿' if review['statement'] else '采纳到草稿')
+    if not needs_check:
+        expect(accept).to_be_hidden()
+
+    def verify():
+        if needs_check:
+            confirmed = page.locator('#assist-confirmed')
+            expect(accept).to_be_disabled()
+            expect(confirmed).not_to_be_checked()
+            confirmed.check()
+        expect(accept).to_be_enabled()
+
     expect(page.locator('#trial-run')).to_be_hidden()
     page.click('#assist-fold')
     expect(panel).to_be_hidden()
@@ -132,17 +211,23 @@ def check(page, root, user, password):
     expect(diffs.first).to_be_visible()
     assert diffs.evaluate_all("""items => items.every(item => {
         const fields = item.querySelectorAll('pre')
+        if (fields.length === 1) return !!fields[0].textContent
         return fields.length === 2 && item.querySelector('mark') &&
                fields[0].textContent !== fields[1].textContent
     })""")
-    expect(accept).to_be_enabled()
+    verify()
     pair.first.fill('10')
     expect(page.locator('#assist-notice')).to_contain_text('当前输入')
     expect(accept).to_be_disabled()
     assert snapshot() == before and original and sql(statement) == original
     assert sql(count) == '1' and status(url + '?status=1')['state'] == 'new'
     pair.first.fill('9')
-    expect(accept).to_be_enabled()
+    verify()
+    preview = page.context.new_page()
+    try:
+        check_review_states(preview, url, job)
+    finally:
+        preview.close()
     # 发起时尚未保存试判稿。重新打开仍可恢复本轮原始输入，但不会自动保存或采纳。
     page.once('dialog', lambda dialog: dialog.accept())
     page.reload()
@@ -153,7 +238,7 @@ def check(page, root, user, password):
     expect(pair.first).to_have_value('9')
     expect(pair.last).to_have_value('18')
     expect(block.locator('[data-language]')).to_have_value('py3')
-    expect(accept).to_be_enabled()
+    verify()
     for approval in ['', '0' * 64]:
         rejected = page.request.post(endpoint, form={
             '_token': panel.get_attribute('data-token'), 'action': 'accept', 'id': task, 'confirm': 'yes',
@@ -182,5 +267,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        check(browser.new_page(locale='zh-CN'), args.isolated_url.rstrip('/'), args.username, getpass('隔离实例密码 '))
+        check(browser.new_context(locale='zh-CN').new_page(), args.isolated_url.rstrip('/'), args.username, getpass('隔离实例密码 '))
         browser.close()

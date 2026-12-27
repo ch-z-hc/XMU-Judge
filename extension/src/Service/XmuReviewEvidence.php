@@ -1,0 +1,190 @@
+<?php declare(strict_types=1);
+
+namespace App\Service;
+
+/** 模型只能看到复测结论和定位信息，原题正式点和程序运行日志留在本机。 */
+final class XmuReviewEvidence
+{
+    private static function comparableCode(array $program): string
+    {
+        $source = $program['code'];
+        $quoted = <<<'REGEX'
+"(?:[^"\\]++|\\.)*+"|'(?:[^'\\]++|\\.)*+'
+REGEX;
+        $comment = $program['lang'] === 'py3' ? '#[^\r\n]*' : '//[^\r\n]*|/\*.*?\*/';
+        return preg_replace("~(?:$quoted)(*SKIP)(*F)|$comment|\\s+~s", '', $source) ?? '';
+    }
+
+    public static function source(array $before, array $draft, int $originalTests): string
+    {
+        if ($originalTests) {
+            return 'original';
+        }
+        foreach ($before['manual'] as $i => $case) {
+            if (!$case['sample'] && trim($case['output']) !== '' && $case === ($draft['manual'][$i] ?? null)) {
+                return 'manual';
+            }
+        }
+        foreach ($before['trials'] as $i => $trial) {
+            if ($trial['expected'] === 'ac' && $trial === ($draft['trials'][$i] ?? null)) {
+                $code = self::comparableCode($trial);
+                $solution = self::comparableCode($draft['solution']);
+                if ($code !== '' && $solution !== '' && $code !== $solution) {
+                    return 'reference';
+                }
+            }
+        }
+        return count($draft['manual']) > count($before['manual']) ? 'self_consistent_only' : 'none';
+    }
+
+    public static function nearTimeLimit(array $report, float $seconds): bool
+    {
+        $closeTimeout = [];
+        foreach ($report['rows'] as $row) {
+            foreach ($row['results'] as $index => $cell) {
+                $expected = $report['expected'][$index] ?? 'AC';
+                if ($expected === 'AC' && ($cell['ms'] ?? 0) >= $seconds * 1000 * .9) {
+                    return true;
+                }
+                if ($expected === 'TLE' && empty($row['sample']) && ($cell['verdict'] ?? '') === 'TLE') {
+                    $closeTimeout[$index] = ($closeTimeout[$index] ?? true)
+                        && ($cell['timeout'] ?? '') === 'cpu' && $cell['ms'] <= $seconds * 1000 * 1.1;
+                }
+            }
+        }
+        return in_array(true, $closeTimeout, true);
+    }
+
+    private static function caseSource(array $target, int $manualCount): string
+    {
+        return ($target['source'] ?? '') === 'manual' && ($target['index'] ?? 0) > $manualCount
+            ? 'extraTests' : ($target['source'] ?? '');
+    }
+
+    public static function assessment(array $report, array $draft, int $originalTests, array $before): array
+    {
+        $samples = count(array_filter($report['rows'], static fn(array $row) => $row['sample']));
+        $result = ['passed' => $report['passed'], 'samples' => $samples, 'tests' => count($report['rows']) - $samples,
+            'trials' => count($draft['trials'])];
+        if ($report['passed']) {
+            $result['evidence'] = self::source($before, $draft, $originalTests);
+            if ($result['evidence'] === 'none') {
+                $result['passed'] = false;
+                $result['kind'] = 'missing_reference';
+                $result['error'] = '没有可核对的正式点答案。请按题目定义推导小型反例。';
+                $result['target'] = ['source' => 'data'];
+            }
+            return $result;
+        }
+
+        $target = $result['target'] = $report['target'] ?? [];
+        $result['expected'] = $report['expected'] ?? [];
+        $result['error'] = explode("\n", $report['message'] ?? implode(' ', $report['issues']))[0];
+        $column = ($target['source'] ?? '') === 'trial' ? $target['index'] : 0;
+        $expected = $result['expected'][$column] ?? 'AC';
+        if (($target['source'] ?? '') === 'data' || $expected !== 'AC') {
+            $result['kind'] = 'missed_verdict';
+        }
+        foreach ($report['rows'] as $row) {
+            foreach ($row['results'] as $i => $cell) {
+                $result['peak'][$i]['ms'] = max($result['peak'][$i]['ms'] ?? 0, $cell['ms'] ?? 0);
+                $result['peak'][$i]['kb'] = max($result['peak'][$i]['kb'] ?? 0, $cell['kb'] ?? 0);
+            }
+            $cell = $row['results'][$column] ?? [];
+            $verdict = $cell['verdict'] ?? 'AC';
+            if (isset($result['example']) || ($target['source'] ?? '') === 'data' || $verdict === 'AC'
+                || $verdict === $expected || ($row['sample'] && $expected !== 'AC')) {
+                continue;
+            }
+            $result['kind'] ??= $verdict;
+            $source = self::caseSource($row['target'] ?? $target, count($before['manual']));
+            $example = ['caseSource' => $source] + array_intersect_key($row, array_flip(['label', 'sample', 'target', 'inputBytes']));
+            if ($source === 'manual') {
+                $example['fixedAnswer'] = trim($before['manual'][($row['target']['index'] ?? 0) - 1]['output'] ?? '') !== '';
+            }
+            $visible = $row['sample'] || in_array($source, ['manual', 'extraTests'], true);
+            if ($visible && (!$originalTests || $row['sample'] || $source === 'extraTests' || $example['fixedAnswer'])) {
+                $example += array_intersect_key($row, ['input' => true, 'output' => true]);
+            }
+            $keys = ['verdict', 'ms', 'kb', 'timeout', 'wallMs', 'diffToken', 'checkerReason'];
+            if ($visible && !$originalTests && $verdict === 'WA') {
+                $keys[] = 'difference';
+                $keys[] = 'detail';
+            }
+            $example['result'] = array_intersect_key($cell, array_flip($keys));
+            $result['example'] = $example;
+        }
+        if (($target['source'] ?? '') === 'trial' && $expected === 'AC') {
+            $result['kind'] = 'reference_conflict';
+        }
+        return $result;
+    }
+
+    public static function failure(XmuTrialException $e, int $manualCount): array
+    {
+        $diagnostics = $e->diagnostics;
+        $kind = $diagnostics['kind'] ?? 'plan';
+        $source = self::caseSource(['source' => $diagnostics['caseSource'] ?? $e->target['source'],
+            'index' => $diagnostics['caseIndex'] ?? $e->target['index'] ?? null], $manualCount);
+        $label = $diagnostics['label'] ?? '';
+        $message = match ($kind) {
+            'validator_rejected' => "{$label} 的输入未通过校验器检查。",
+            'TLE' => "{$label} 运行超时。",
+            'OLE' => "{$label} 超出输出限制。",
+            'RE' => "{$label} 运行失败。",
+            default => explode("\n", $e->getMessage())[0],
+        };
+        return ['passed' => false, 'error' => trim($message), 'target' => $e->target,
+            'kind' => $kind, 'caseSource' => $source] + $diagnostics;
+    }
+
+    public static function failureKey(array $trial, array $lint, string $invalid): string
+    {
+        $kind = $trial['kind'] ?? '';
+        $example = $trial['example'] ?? [];
+        $error = $kind !== '' && $kind !== 'plan' ? '' : ($trial['error'] ?? '');
+        if ($kind === 'CE') {
+            $stderr = $trial['stderr'] ?? '';
+            $error = preg_match('/^.*?\b(?:\w*error|fatal error):[^\r\n]*/mi', $stderr, $match)
+                ? $match[0] : explode("\n", $stderr, 2)[0];
+            $error = preg_replace('/:\d+(?::\d+)?\b|line \d+/', '', $error);
+        }
+        return hash('sha256', XmuAssistJobs::encode([$invalid, $lint, $trial['phase'] ?? '', $trial['target'] ?? [],
+            $kind, $error, $trial['caseSource'] ?? $example['caseSource'] ?? '', $trial['label'] ?? $example['label'] ?? '',
+            $example['result']['verdict'] ?? '', $example['result']['checkerReason'] ?? '']));
+    }
+
+    public static function pause(array $trial, int $remaining, bool $canGenerate = false): string
+    {
+        $kind = $trial['kind'] ?? '';
+        $source = $trial['target']['source'] ?? '';
+        if ($kind === 'unstable') {
+            return $trial['error'];
+        }
+        if ($kind === 'validator_rejected') {
+            return $trial['error'] . '请核对输入和题面约束。';
+        }
+        if (($trial['example']['caseSource'] ?? '') === 'extraTests' && in_array($kind, ['WA', 'reference_conflict'], true)) {
+            return 'AI 新增点的答案与程序结果冲突，请先核对新增点的推导。';
+        }
+        if ($kind === 'reference_conflict') {
+            $case = $trial['example']['target'] ?? [];
+            if (in_array($case['source'] ?? '', ['keep', 'sample'], true)) {
+                return '另一份正解未通过原题数据，请核对正解和原答案。';
+            }
+            if ($trial['example']['fixedAnswer'] ?? false) {
+                return '另一份正解未通过手填数据，请核对正解和手填答案。';
+            }
+        }
+        if ($source === 'trial' && in_array($kind, ['CE', 'plan'], true)) {
+            return '请先修正只读的对拍程序。';
+        }
+        if ($kind === 'missed_verdict' && !$remaining && !$canGenerate) {
+            return '错解未命中预期，已没有可追加的测试点。';
+        }
+        if ($kind === 'missing_reference' && !$remaining) {
+            return '请补充一份正解或已有正式点的预期答案。';
+        }
+        return '';
+    }
+}

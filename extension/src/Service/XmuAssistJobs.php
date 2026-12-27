@@ -17,7 +17,6 @@ final class XmuAssistJobs
         private readonly XmuProblemEditor $editor,
         private readonly XmuBuildFiles $files,
         private readonly XmuBuildJobs $build,
-        private readonly XmuStatementLint $lint,
     ) {}
 
     public static function encode(array $value): string
@@ -64,9 +63,18 @@ final class XmuAssistJobs
         $pid = (int)$task['probid'];
         $this->verifyVersion($pid, (int)$task['userid'], (int)$task['version'], false);
         if ($task['impact'] !== $this->access->impact($pid, false)['token']) {
-            throw new DomainException('关联比赛或提交已变化，请刷新后重新检查。');
+            throw new DomainException('关联比赛或提交已变化，请刷新后重新检查。', 409);
         }
-        $this->files->snapshot($pid, $task['fingerprint']);
+        $this->verifySnapshot($pid, $task['fingerprint']);
+    }
+
+    private function verifySnapshot(int $pid, string $fingerprint): void
+    {
+        try {
+            $this->files->snapshot($pid, $fingerprint);
+        } catch (DomainException $e) {
+            throw new DomainException($e->getMessage(), 409, $e);
+        }
     }
 
     private function verifyVersion(int $pid, int $uid, int $version, bool $lock = true): void
@@ -74,14 +82,14 @@ final class XmuAssistJobs
         $current = $this->db->fetchAssociative('SELECT version, state FROM xmu_problem_build
             WHERE probid = ? AND userid = ?' . ($lock ? ' FOR UPDATE' : ''), [$pid, $uid]);
         if ($version !== (int)($current['version'] ?? 0) || in_array($current['state'] ?? '', ['queued', 'running'], true)) {
-            throw new DomainException('试判稿已变化或正在运行，请刷新后重新检查。');
+            throw new DomainException('试判稿已变化或正在运行，请刷新后重新检查。', 409);
         }
     }
 
     public static function canRevise(array $review): bool
     {
-        return (!empty($review['questions']) && !empty($review['canEdit']))
-            || (!isset($review['questions']) && !empty($review['concerns']));
+        return ($review['policy'] ?? null) === XmuProblemReview::POLICY
+            && !empty($review['questions']) && !empty($review['canEdit']);
     }
 
     public static function guidance(array $review, string $selection, string $note): array
@@ -102,7 +110,7 @@ final class XmuAssistJobs
             }
             $decisions[] = ['path' => $item['path'], 'question' => $item['question'], 'answer' => $item['options'][$choice]];
         }
-        return ['findings' => $review['concerns'] ?? [], 'decisions' => $decisions, 'note' => trim($note)];
+        return ['decisions' => $decisions, 'note' => trim($note)];
     }
 
     public function enqueue(int $pid, int $uid, int $version, string $fingerprint, string $text, ?array $revision = null): void
@@ -120,7 +128,7 @@ final class XmuAssistJobs
                     AND state IN ('queued', 'running') FOR UPDATE", [$uid])) {
                 throw new DomainException('已有题目正在检查，请等它完成或先取消。');
             }
-            $this->files->snapshot($pid, $fingerprint);
+            $this->verifySnapshot($pid, $fingerprint);
             $impact = $this->access->impact($pid, false)['token'];
             $context = null;
             if ($revision !== null) {
@@ -129,12 +137,14 @@ final class XmuAssistJobs
                     [$pid, $uid, $revision['id']]);
                 if (!$previous || (int)$previous['version'] !== $version || $previous['fingerprint'] !== $fingerprint
                     || $previous['impact'] !== $impact || $previous['draft'] !== $draft) {
-                    throw new DomainException('题目、建议或试判稿已变化，请核对后重新检查。');
+                    throw new DomainException('题目、建议或试判稿已变化，请核对后重新检查。', 409);
                 }
                 $review = json_decode($previous['review'], true, flags: JSON_THROW_ON_ERROR);
-                $context = ['guidance' => self::guidance($review, $revision['selection'], $revision['note'])];
+                self::checkPolicy($review);
+                $context = ['policy' => XmuProblemReview::POLICY,
+                    'guidance' => self::guidance($review, $revision['selection'], $revision['note'])];
                 if (isset($review['candidate']['reasons'])) {
-                    $context['base'] = $review['candidate'];
+                    $context['base'] = ['policy' => XmuProblemReview::POLICY] + $review['candidate'];
                 }
             }
             $this->db->delete('xmu_problem_assist', ['probid' => $pid, 'userid' => $uid]);
@@ -147,66 +157,69 @@ final class XmuAssistJobs
         });
     }
 
-    // 旧报告把程序复测和题面检查合成了一个结果。只恢复已经复测通过、仅公式分组不合规的正文差异。
-    private function reviewed(int $pid, int $uid, array $row): array
+    private static function checkPolicy(array $review): void
     {
-        $review = json_decode($row['review'], true, flags: JSON_THROW_ON_ERROR);
-        if (isset($review['trialPassed']) || $review['passed']) {
-            return $review;
+        if (($review['policy'] ?? null) !== XmuProblemReview::POLICY) {
+            throw new DomainException('检查规则已更新，请重新检查。', 409);
         }
-        $review['trialPassed'] = (bool)preg_grep('/^复测通过，\d+ 组样例、\d+ 个正式点(?:、\d+ 份对拍程序)?$/D', $review['checks']);
-        if (!$review['trialPassed'] || empty($review['statement']) || empty($review['canEdit'])
-            || ($review['questions'] ?? null) !== [] || !$review['changes'] || $review['lint'] !== [XmuStatementLint::UNBRACED_SCRIPT]) {
-            return $review;
-        }
-        $problem = $this->em->find(Problem::class, $pid);
-        $editable = XmuReviewStatement::editable($problem, $this->editor->fields($problem),
-            $this->access->permissions($pid, $uid, true)[2]);
-        if (!$editable) {
-            return $review;
-        }
-        $text = array_intersect_key($editable, XmuProblemReview::SECTIONS);
-        $changes = $review['changes'];
-        $reasons = [];
-        foreach ($changes as $i => $change) {
-            $path = array_search($change['label'], XmuProblemReview::SECTIONS, true);
-            if (empty($change['prose']) || !$path || isset($reasons[$path]) || $text[$path] !== $change['before']) {
-                return $review;
-            }
-            $text[$path] = $changes[$i]['after'] = XmuReviewStatement::normalizeScripts($change['after']);
-            if ($text[$path] === $change['before']) {
-                return $review;
-            }
-            $reasons[$path] = $change['reason'];
-        }
-        if ($changes === $review['changes']) {
-            return $review;
-        }
-        try {
-            $html = XmuReviewStatement::render($problem, $editable, $text);
-        } catch (DomainException) {
-            return $review;
-        }
-        if ($this->lint->lint('html', $html)) {
-            return $review;
-        }
-        $review['changes'] = $changes;
-        $review['passed'] = true;
-        $review['lint'] = [];
-        $review['checks'][0] = '题面检查通过';
-        $review['summary'] = '';
-        $review['candidate'] = ['statement' => $text, 'draft' => XmuBuildJobs::draft($row['draft']),
-            'reasons' => $reasons, 'bodyHash' => hash('sha256', $html)];
-        return $review;
     }
 
-    private static function approval(array $review): ?string
+    private static function approval(array $review, string $id): ?string
     {
-        if (!$review['passed'] || !$review['changes'] || !isset($review['candidate'])
-            || (!empty($review['questions']) && self::canRevise($review))) {
+        if (($review['policy'] ?? null) !== XmuProblemReview::POLICY || ($review['trialPassed'] ?? null) !== true
+            || ($review['questions'] ?? null) !== [] || !empty($review['pauseReason'])
+            || !is_bool($review['canEdit'] ?? null) || ($review['canEdit'] && ($review['lint'] ?? null) !== [])) {
             return null;
         }
-        return hash('sha256', self::encode([$review['changes'], $review['candidate']['bodyHash'] ?? null]));
+        $candidate = $review['candidate'] ?? null;
+        $code = $candidate['draft']['solution']['code'] ?? null;
+        if (!is_string($code) || trim($code) === '' || !is_array($candidate['statement'] ?? null)
+            || !is_array($review['changes'] ?? null) || !$review['changes'] || !is_bool($review['statement'] ?? null)
+            || ($review['statement'] && (!$review['canEdit'] || empty($candidate['bodyHash'])))) {
+            return null;
+        }
+        $confirmations = $review['confirmations'] ?? null;
+        if (!is_array($confirmations) || !array_is_list($confirmations)) {
+            return null;
+        }
+        foreach ($confirmations as $key) {
+            if (!in_array($key, ['answers', 'statement', 'validator', 'generator'], true)) {
+                return null;
+            }
+        }
+        foreach ($review['changes'] as $change) {
+            $path = $change['path'] ?? '';
+            $required = str_starts_with($path, 'manual.') ? 'answers' : match ($path) {
+                'validator' => 'validator',
+                'generator', 'seeds' => 'generator',
+                default => null,
+            };
+            if ($required && !in_array($required, $confirmations, true)) {
+                return null;
+            }
+        }
+        $evidence = $review['evidence'] ?? null;
+        if ($evidence === 'self_consistent_only') {
+            if (($review['passed'] ?? null) !== false || !in_array('answers', $confirmations, true)) {
+                return null;
+            }
+        } elseif (($review['passed'] ?? null) !== true || !in_array($evidence, ['original', 'manual', 'reference'], true)) {
+            return null;
+        }
+        return hash('sha256', self::encode([$id, $review['policy'], $evidence, $confirmations, $review['changes'], $candidate]));
+    }
+
+    private static function approvedCandidate(array $review, string $id, string $approval, bool $confirmed): array
+    {
+        self::checkPolicy($review);
+        $expected = self::approval($review, $id);
+        if ($expected === null || !hash_equals($expected, $approval)) {
+            throw new DomainException('当前改稿未通过检查或差异已变化，请刷新后核对。');
+        }
+        if ($review['confirmations'] && !$confirmed) {
+            throw new DomainException('请先核对并确认本次修改。');
+        }
+        return $review['candidate'];
     }
 
     public function status(int $pid, int $uid): array
@@ -221,10 +234,11 @@ final class XmuAssistJobs
         $row['version'] = (int)$row['version'];
         $row['stale'] = false;
         if ($row['state'] === 'ready') {
+            $row['review'] = json_decode($row['review'], true, flags: JSON_THROW_ON_ERROR);
             try {
+                self::checkPolicy($row['review']);
                 $this->checkSource($row + ['probid' => $pid, 'userid' => $uid]);
-                $row['review'] = $this->reviewed($pid, $uid, $row);
-                $row['review']['approval'] = self::approval($row['review']);
+                $row['review']['approval'] = self::approval($row['review'], $row['id']);
                 $row['review']['canRevise'] = self::canRevise($row['review']);
                 if ($row['review']['canRevise'] || isset($row['review']['candidate'])) {
                     // 刷新后可恢复本次检查时的原始输入，候选稿只供服务端采纳。
@@ -232,7 +246,8 @@ final class XmuAssistJobs
                 }
             } catch (DomainException) {
                 $row['stale'] = true;
-                $row['review'] = json_decode($row['review'], true, flags: JSON_THROW_ON_ERROR);
+                $row['review']['approval'] = null;
+                $row['review']['canRevise'] = false;
             }
         } elseif (in_array($row['state'], ['queued', 'running'], true) && !$this->online()) {
             $row['message'] = '检查服务离线，可取消本次检查。';
@@ -246,44 +261,51 @@ final class XmuAssistJobs
         $this->db->delete('xmu_problem_assist', ['probid' => $pid, 'userid' => $uid, 'request_id' => $id]);
     }
 
-    public function accept(int $pid, int $uid, string $id, string $text, string $approval): void
+    public function accept(int $pid, int $uid, string $id, string $text, string $approval, bool $confirmed = false): void
     {
         $key = [$pid, $uid, $id];
         $sql = "SELECT impact FROM xmu_problem_assist
                  WHERE probid = ? AND userid = ? AND request_id = ? AND state = 'ready'";
         $impact = $this->db->fetchOne($sql, $key);
         if (!$impact) {
-            throw new DomainException('这份建议已失效，请重新检查。');
+            throw new DomainException('这份建议已失效，请重新检查。', 409);
         }
         $contests = $this->access->contests($pid);
-        $this->db->transactional(function () use ($pid, $uid, $id, $key, $impact, $contests, $text, $approval): void {
-            $this->access->lockForApply($pid, $contests, $impact);
+        $this->db->transactional(function () use ($pid, $uid, $id, $key, $impact, $contests, $text, $approval, $confirmed): void {
+            try {
+                $this->access->lockForApply($pid, $contests, $impact);
+            } catch (DomainException $e) {
+                throw new DomainException($e->getMessage(), 409, $e);
+            }
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
             $this->checkPermission($uid);
             $row = $this->db->fetchAssociative("SELECT version, fingerprint, draft, review FROM xmu_problem_assist
                 WHERE probid = ? AND userid = ? AND request_id = ? AND state = 'ready' FOR UPDATE", $key);
             if (!$row || $row['draft'] !== self::encode(XmuBuildJobs::draft($text))) {
-                throw new DomainException('当前输入已变化。请保留修改并重新检查。');
+                throw new DomainException('当前输入已变化。请保留修改并重新检查。', 409);
             }
             $version = (int)$row['version'];
             $this->verifyVersion($pid, $uid, $version);
-            $this->files->snapshot($pid, $row['fingerprint']);
-            $review = $this->reviewed($pid, $uid, $row);
-            $expected = self::approval($review);
-            if ($expected === null || !hash_equals($expected, $approval)) {
-                throw new DomainException('当前改稿未通过检查或差异已变化，请刷新后核对。');
+            $this->verifySnapshot($pid, $row['fingerprint']);
+            $review = json_decode($row['review'], true, flags: JSON_THROW_ON_ERROR);
+            $candidate = self::approvedCandidate($review, $id, $approval, $confirmed);
+            // 快照记录测试点表中的摘要。采纳前再核实内容表，避免文件单独变更后沿用旧复测结果。
+            if ($this->db->fetchOne('SELECT 1 FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
+                    WHERE t.probid = ? AND t.deleted = 0
+                      AND NOT COALESCE(t.md5sum_input = MD5(c.input) AND t.md5sum_output = MD5(c.output), 0)
+                    LIMIT 1 FOR UPDATE', [$pid])) {
+                throw new DomainException('测试数据内容已变化或不完整，请核对后重新检查。', 409);
             }
             $problem = $this->em->find(Problem::class, $pid);
-            $candidate = $review['candidate'];
             if ($review['statement']) {
                 $editable = XmuReviewStatement::editable($problem, $this->editor->fields($problem),
                     $this->access->permissions($pid, $uid, true)[2]);
                 if (!$editable) {
-                    throw new DomainException('当前题面不允许写入，请核对关联比赛和提交。');
+                    throw new DomainException('当前题面不允许写入，请核对关联比赛和提交。', 409);
                 }
                 $html = XmuReviewStatement::render($problem, $editable, $candidate['statement']);
                 if (!hash_equals($candidate['bodyHash'] ?? '', hash('sha256', $html))) {
-                    throw new DomainException('题面与复测时的改稿不一致，请重新检查。');
+                    throw new DomainException('题面与复测时的改稿不一致，请重新检查。', 409);
                 }
                 $problem->getProblemStatementContent()->setContent($html);
                 $this->em->flush();

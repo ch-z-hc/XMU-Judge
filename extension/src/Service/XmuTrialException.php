@@ -8,7 +8,7 @@ use DomainException;
 final class XmuTrialException extends DomainException
 {
     /** @param array{source:string,index?:int,field?:string} $target */
-    public function __construct(string $message, public readonly array $target)
+    public function __construct(string $message, public readonly array $target, public readonly array $diagnostics = [])
     {
         parent::__construct($message);
     }

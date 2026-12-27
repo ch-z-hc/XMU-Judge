@@ -1,7 +1,8 @@
 <?php declare(strict_types=1);
 
-use App\Service\{XmuProblemTrial, XmuTrialException};
+use App\Service\{XmuBuildJobs, XmuProblemTrial, XmuTrialException};
 
+require_once __DIR__ . '/../extension/src/Service/XmuBuildJobs.php';
 require_once __DIR__ . '/../extension/src/Service/XmuTrialException.php';
 require_once __DIR__ . '/../extension/src/Service/XmuProblemTrial.php';
 
@@ -105,6 +106,36 @@ check(array_column($report['rows'][5]['results'], 'verdict') === ['AC', 'AC', 'W
 check($report['rows'][0]['results'][0] === ['verdict' => 'AC', 'ms' => 8, 'kb' => 1024], '标程统计错误');
 check($report['rows'][0]['results'][2]['verdict'] === 'WA', '错解无需通过样例');
 check($report['rows'][0]['results'][2]['detail'] === 'wrong', '对拍未显示错解实际输出');
+check($report['rows'][2]['target'] === ['source' => 'keep'] && $report['rows'][2]['inputBytes'] === 4
+    && !isset($report['rows'][2]['inputHash']), '沿用正式点来源或大小错误');
+check($report['rows'][5]['target'] === ['source' => 'seeds', 'index' => 4]
+    && $report['rows'][5]['inputHash'] === hash('sha256', "gen 0\n"), '生成点未保留参数行和实际输入摘要');
+$recheck = ['originalReview' => true, 'keep' => 'all', 'manual' => [], 'seeds' => '', 'solution' => program('echo'),
+    'generator' => program(''), 'validator' => program(''), 'trials' => [program('other'), program('wrong', 'wa'), program('slow', 'tle')]];
+$baseline = trial($recheck, $existing)['report'];
+check($baseline['passed'] && array_column($baseline['rows'][1]['results'], 'verdict') === ['AC', 'AC', 'AC', 'AC'],
+    '核对原数据时应记录所有错解结果，无需再次命中');
+$broken = trial($recheck, $existing, ['other' => fn() => 'bad'])['report'];
+check(!$broken['passed'] && $broken['target'] === ['source' => 'trial', 'index' => 1], '核对原数据时必须复测其余正解');
+$external = XmuBuildJobs::draft(json_encode($recheck, JSON_THROW_ON_ERROR));
+$sampleOnly = [$existing[1]];
+$replayed = trial($recheck, $sampleOnly)['report'];
+check($replayed['passed'] && count($replayed['rows']) === 1 && count($replayed['rows'][0]['results']) === 4,
+    '原题只有样例时也应复核全部程序');
+mismatch(trial($recheck, $sampleOnly, ['echo' => fn() => 'bad']), '样例 1', ['source' => 'sample', 'index' => 1, 'field' => 'output']);
+rejects(fn() => trial($recheck), '正式测试点', ['source' => 'data']);
+rejects(fn() => trial($external, $sampleOnly), '正式测试点', ['source' => 'data']);
+$missed = trial($external, $existing)['report'];
+check(!isset($external['originalReview']) && count($missed['issues']) === 2
+    && $missed['target'] === ['source' => 'data', 'trialIndex' => 2], '外部草稿不能跳过错解预期检查');
+$next = trial($external, $existing, ['wrong' => fn() => 'bad'])['report'];
+check($next['target'] === ['source' => 'data', 'trialIndex' => 3] && str_starts_with($next['issues'][0], '对拍程序 3 '),
+    '错解命中后应定位到下一份漏测的程序');
+$mixed = trial(['trials' => [program('wrong', 'wa'), program('other'), program('slow', 'tle')]], $existing,
+    ['other' => fn() => 'bad'])['report'];
+check($mixed['target'] === ['source' => 'trial', 'index' => 2] && str_starts_with($mixed['issues'][0], '对拍程序 2 ')
+    && count($mixed['issues']) === 3 && array_column($mixed['rows'][1]['results'], 'verdict') === ['AC', 'AC', 'WA', 'AC'],
+    '正解冲突应优先于错解未命中，同时保留各程序的结果和位置');
 $prefix = str_repeat('0 ', 400);
 foreach ([
     [$prefix . '1', $prefix . '2', '第 401 项，预期 1，实际 2'],
@@ -125,6 +156,7 @@ XmuProblemTrial::validatePlan(['manual' => [point('A b')]], [point('a b', true)]
 $failed = mismatch(trial(['manual' => [point('1', true, $prefix . '1'), point('2')]], [], ['echo' => fn() => $prefix . '2']),
     '第 401 项，预期 1，实际 2');
 check(substr_count($failed['message'], '预期') === 1 && substr_count($failed['message'], '实际') === 1, '摘要重复打印输出');
+check($failed['rows'][0]['results'][0]['diffToken'] === 401, '大文件首处差异缺少分词序号');
 check($failed['rows'][0]['input'] === "1\n" && strlen($failed['rows'][0]['output']) < 650
     && strlen($failed['rows'][0]['results'][0]['detail']) < 650, '失败点缺失或保留了过长预览');
 // 整理成「样例在前」后，仍然用原来的字段序号。手填样例与已经保存的样例使用不同编辑入口。
@@ -136,9 +168,12 @@ mismatch(trial(['manual' => [point('2'), point('3', true, '4')]], [point('1', tr
 mismatch(trial(['manual' => [point('2', true), point('3', false, '4')]], [point('1', false, '1')]), '正式点 2 的答案',
     ['source' => 'manual', 'index' => 2, 'field' => 'output']);
 $invalid = ['manual' => [point('a')], 'generator' => program('gen'), 'seeds' => "1\r\n \n\n0", 'validator' => program('v')];
-rejects(fn() => trial($invalid, [], ['v' => fn(string $input) => trim($input) === '0'
+$rejected = rejects(fn() => trial($invalid, [], ['v' => fn(string $input) => trim($input) === '0'
     ? ['status' => 're', 'exitCode' => 3, 'detail' => 'FAIL bad value'] : '']), '生成参数第 4 行',
     ['source' => 'seeds', 'index' => 4]);
+check($rejected->diagnostics['kind'] === 'validator_rejected' && $rejected->diagnostics['caseSource'] === 'seeds'
+    && $rejected->diagnostics['caseIndex'] === 4 && !str_contains(json_encode($rejected->diagnostics), 'bad value'),
+    '校验器拒绝应保留位置，但不能复制其错误输出到诊断字段');
 rejects(fn() => trial($invalid, [], ['v' => fn() => ['status' => 're', 'exitCode' => 1]]), '未通过校验器检查',
     ['source' => 'manual', 'index' => 1, 'field' => 'input']);
 rejects(fn() => trial($invalid, [], ['v' => fn() => ['status' => 're', 'exitCode' => -11]]), '校验器运行失败',
@@ -181,6 +216,13 @@ foreach ([
 }
 
 $two = ['manual' => [point('s', true), point('t')]];
+$timed = rejects(fn() => trial([], [point('fixed', false, 'answer')], ['echo' => fn() =>
+    ['status' => 'tle', 'ms' => 1255, 'kb' => 4096, 'timeout' => 'cpu', 'wallMs' => 1304]]), '超时', ['source' => 'solution']);
+check($timed->diagnostics == ['kind' => 'TLE', 'label' => '正式点 1', 'caseSource' => 'keep', 'inputBytes' => 5,
+    'ms' => 1255, 'kb' => 4096, 'timeout' => 'cpu', 'wallMs' => 1304], '标程超时应保留实际耗时、内存和来源');
+$timed = trial($two + ['trials' => [program('slow', 'tle')]], [], ['slow' => fn() =>
+    ['status' => 'tle', 'ms' => 10, 'kb' => 2048, 'timeout' => 'wall', 'wallMs' => 3502]])['report']['rows'][1]['results'][1];
+check($timed['timeout'] === 'wall' && $timed['ms'] === 10 && $timed['wallMs'] === 3502, '墙钟超时与 CPU 时间混淆');
 $negative = trial($two + ['trials' => [
     program('re', 'wa'), program('ole', 'wa'), program('partial'), program('fake-slow', 'tle'), program('binary', 'wa'),
 ]], [], [
@@ -267,6 +309,12 @@ check(strlen(json_encode($result)) < 10000, '大数据未截断为报告预览')
 $wrong = mismatch(trial([], $history, ['echo' => fn($s) => "CASE $s[0]\n"], checker: $strict, reportOnly: true),
     '未通过题目比较器', ['source' => 'sample', 'index' => 1, 'field' => 'output']);
 check($wrong['rows'][0]['results'][0]['detail'] === "CASE 0\n", '比较器拒绝时未保留实际输出');
+$spj = static function ($input, $expected, $actual, &$reason) {
+    $reason = 'missing_output';
+    return false;
+};
+$rejected = trial($two, checker: $spj)['report']['rows'][0]['results'][0];
+check($rejected['checkerReason'] === 'missing_output' && !isset($rejected['diffToken']), '比较器拒绝时应保留类别并跳过分词差异');
 $alternative = trial([], [point('input', false, 'official')], ['echo' => fn() => 'another'],
     checker: fn($input, $expected, $actual) => $input === 'input' && $expected === 'official' && $actual === 'another',
     reportOnly: true);

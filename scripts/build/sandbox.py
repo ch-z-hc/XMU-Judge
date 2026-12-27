@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import resource
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,37 @@ INPUT_LIMIT = 32 * MIB
 
 def reply(**data):
     print(json.dumps(data, ensure_ascii=False), flush=True)
+
+
+def checker_reason(feedback, err):
+    # 比较器可回显任意输入或答案。只识别固定类别，反馈文件也可能是符号链接或管道。
+    err.seek(0)
+    text = err.read(1024)
+    try:
+        directory = os.open(feedback, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open('judgemessage.txt', os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
+            try:
+                if stat.S_ISREG(os.fstat(fd).st_mode):
+                    text += b'\n' + os.read(fd, 1024)
+            finally:
+                os.close(fd)
+        finally:
+            os.close(directory)
+    except OSError:
+        pass
+    text = text.lower()
+    for category, phrases in (
+        ('missing_output', (b'unexpected eof', b'premature end', b'unexpected end', b'missing output')),
+        ('extra_output', (b'extra output', b'extra token', b'trailing output', b'extra information')),
+        ('invalid_format', (b'wrong output format', b'presentation error', b'invalid format')),
+        ('out_of_range', (b'out of range', b'violates the range', b'outside the range')),
+        ('precision', (b'tolerance', b'relative error', b'absolute error')),
+        ('wrong_value', (b'wrong answer', b'wrong value', b'mismatch', b'does not match')),
+    ):
+        if any(phrase in text for phrase in phrases):
+            return category
+    return None
 
 
 def run(args, data, seconds, memory, compiling=False, checker_files=None):
@@ -43,7 +75,9 @@ def run(args, data, seconds, memory, compiling=False, checker_files=None):
         proc = subprocess.Popen(args, stdin=src, stdout=out, stderr=err, cwd=cwd,
                                 env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'HOME': cwd},
                                 start_new_session=True, preexec_fn=restrict)
-        end = time.monotonic() + 2 * seconds + 1
+        start = time.monotonic()
+        end = start + 2 * seconds + 1
+        wall_timeout = False
         while True:
             pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
             if pid:
@@ -53,25 +87,33 @@ def run(args, data, seconds, memory, compiling=False, checker_files=None):
                     os.killpg(proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
-                proc.wait()
-                return {'status': 'tle', 'ms': round(seconds * 1000)}
+                _, status, usage = os.wait4(proc.pid, 0)
+                wall_timeout = True
+                break
             time.sleep(.005)
         proc.returncode = os.waitstatus_to_exitcode(status)
         cpu = usage.ru_utime + usage.ru_stime
         result = {'status': 'ok', 'ms': round(cpu * 1000), 'kb': usage.ru_maxrss}
-        if cpu > seconds or proc.returncode == -signal.SIGXCPU:
-            result['status'] = 'tle'
+        if wall_timeout or cpu > seconds or proc.returncode == -signal.SIGXCPU:
+            result.update(status='tle', timeout='wall' if wall_timeout else 'cpu',
+                          wallMs=round((time.monotonic() - start) * 1000))
         elif not compiling and (os.fstat(out.fileno()).st_size > LIMIT or proc.returncode == -signal.SIGXFSZ):
             result['status'] = 'ole'
         elif checker_files is not None:
-            # 仅返回退出码，比较器的反馈、标准输出和错误输出均可能包含测试数据。
             result['exitCode'] = proc.returncode
+            if proc.returncode == 43:
+                reason = checker_reason(feedback, err)
+                if reason:
+                    result['checkerReason'] = reason
         elif proc.returncode:
             result['status'] = 're'
             # 正数为程序的退出码，负数表示被信号终止。校验器拒绝输入与程序崩溃需分别提示。
             result['exitCode'] = proc.returncode
             err.seek(0)
-            result['detail'] = err.read(1500).decode(errors='replace').strip()
+            if compiling:
+                result['detail'] = '\n'.join(err.read(8192).decode(errors='replace').splitlines()[:80]).strip()
+            else:
+                result['detail'] = err.read(1500).decode(errors='replace').strip()
         elif not compiling:
             out.seek(0)
             result['output'] = base64.b64encode(out.read(LIMIT)).decode('ascii')
@@ -108,6 +150,21 @@ def execute(program, checker, msg):
                max(1, min(int(msg['memory']), 2048)))
 
 
+def compile_program(compiler, checker):
+    built = run(compiler, b'', 20, 1536, True)
+    if checker:
+        built.pop('detail', None)
+    elif built['status'] != 'ok':
+        built['compiler'] = compiler
+        try:
+            version = subprocess.run([compiler[0], '--version'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, timeout=2, check=True)
+            built['compilerVersion'] = version.stdout[:200].decode(errors='replace').partition('\n')[0]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return built
+
+
 def main():
     os.chdir('/tmp')
     spec = json.loads(sys.stdin.buffer.readline(1024 * 1024))
@@ -126,9 +183,7 @@ def main():
         if lang != 'checker':
             compiler.append('-DONLINE_JUDGE')
         compiler.extend(['-I/usr/local/share/xmu-judge-build', '/tmp/main.cpp', '-o', program[0]])
-    built = run(compiler, b'', 20, 1536, True)
-    if lang == 'checker':
-        built.pop('detail', None)
+    built = compile_program(compiler, lang == 'checker')
     reply(**built)
     if built['status'] != 'ok':
         return
