@@ -1,8 +1,8 @@
 <?php declare(strict_types=1);
 
-use App\Service\{XmuAssistJobs, XmuBuildJobs, XmuProblemReview};
+use App\Service\{XmuAssistJobs, XmuBuildJobs, XmuProblemReview, XmuProblemTrial};
 
-foreach (['XmuBuildJobs', 'XmuAssistJobs', 'XmuProblemReview', 'XmuReviewStatement'] as $service) {
+foreach (['XmuBuildJobs', 'XmuAssistJobs', 'XmuProblemReview', 'XmuReviewStatement', 'XmuProblemTrial', 'XmuTrialException'] as $service) {
     require_once __DIR__ . "/../extension/src/Service/$service.php";
 }
 
@@ -97,7 +97,87 @@ ensure($assess($second), '独立正解应可用作对拍');
 $bad = ['passed' => false, 'issues' => ['第二份程序未通过'], 'target' => ['source' => 'trial', 'index' => 2],
     'expected' => ['AC', 'WA', 'AC'], 'rows' => [$row(false, 'AC', 'WA', 'AC'), $row(false, 'AC', 'AC', 'WA')]];
 $review = XmuProblemReview::assessment($bad, $second, 2);
-ensure(!$review['passed'] && $review['example'] === $bad['rows'][1], '预期 WA 不应掩盖真正的错误');
+ensure(!$review['passed'] && $review['example'] === $bad['rows'][1] && $review['target'] === $bad['target']
+    && $review['expected'] === $bad['expected'], '预期 WA 不应掩盖真正的错误');
 $bad['target'] = ['source' => 'data'];
 ensure(!isset(XmuProblemReview::assessment($bad, $second, 2)['example']), '未区分错解时不能给出无关反例');
-echo "单题检查的修改范围、独立答案与反例定位测试通过。\n";
+
+$state = compact('text', 'draft') + ['trial' => ['passed' => false, 'error' => '答案错误'], 'reasons' => [],
+    'bodyHash' => null, 'lint' => [], 'manualLimit' => count($draft['manual']) + 1];
+$inspect = static fn(array $fields) => ['lint' => $fields['description'] === '错误公式' ? ['公式未闭合'] : [],
+    'bodyHash' => hash('sha256', $fields['description'])];
+$run = static fn(callable $ask, callable $verify, array $start = []) => XmuProblemReview::repair(
+    $start + $state, true, $ask, $inspect, $verify, static fn($draft) => XmuProblemTrial::validatePlan($draft, [])
+);
+$answer = static fn(string $code) => ['changes' => [$edit('solution', $code)]] + $reply;
+$solved = ['passed' => true];
+$never = static fn() => throw new RuntimeException('不应复测未改变的程序或重复的失败版本');
+$repair = $run(static function (array $input, int $round) use ($answer, $reply, $edit, $review): array {
+    ensure(!array_intersect(['reasons', 'bodyHash', 'manualLimit'], array_keys($input))
+        && ($round === 1) === !isset($input['retry']), '修复上下文不正确');
+    switch ($round) {
+        case 1:
+            return $answer('编译错误的版本');
+        case 2:
+            ensure($input['draft']['solution']['code'] === '编译错误的版本'
+                && $input['trial']['error'] === '编译失败', '未回传最新编译错误');
+            return $answer('待修复的版本');
+        case 3:
+            ensure($input['trial'] === $review && $input['draft']['solution']['code'] === '待修复的版本',
+                '未回传最近一次失败测试点');
+            return ['changes' => [$edit('description', '错误公式'), $edit('solution', '正确版本')]] + $reply;
+        case 4:
+            ensure($input['trial']['passed'] && $input['lint'] === ['公式未闭合'], '未继续修复题面');
+            return ['changes' => [$edit('description', '共有 $2^n$ 种选法。')]] + $reply;
+        default:
+            throw new RuntimeException('已通过检查仍在调用模型');
+    }
+}, static fn(array $draft, int $round) => match ($round) {
+    1 => ['passed' => false, 'error' => '编译失败'], 2 => $review, 3 => $solved,
+});
+ensure($repair['passed'] && $repair['rounds'] === 4 && !$repair['pauseReason']
+    && $repair['draft']['solution']['code'] === '正确版本' && $repair['text']['description'] === '共有 $2^{n}$ 种选法。'
+    && $repair['bodyHash'] === hash('sha256', $repair['text']['description']) && $state['draft'] === $draft,
+    '多轮复测丢失已修复内容、题面版本或原稿');
+
+$stopped = $run(static fn() => $reply, $never);
+ensure(!$stopped['passed'] && $stopped['rounds'] === 2 && $stopped['pauseReason'], '没有改动时应停止重复调用');
+$stopped = $run(static fn($input, $round) => $answer($round === 1 ? '新程序' : 'print(0)'),
+    static fn($draft, $round) => $round === 1 ? $review : $never());
+ensure(!$stopped['passed'] && $stopped['rounds'] === 2 && $stopped['pauseReason'], '未识别循环修改');
+$stopped = $run(static fn($input, $round) => $answer("版本 $round"), static fn() => $review);
+ensure(!$stopped['passed'] && $stopped['rounds'] === 3 && $stopped['pauseReason'], '相同错误不应耗尽所有轮次');
+$stopped = $run(static fn($input, $round) => $answer("版本 $round"),
+    static fn($draft, $round) => ['passed' => false, 'error' => "正式点 $round 不通过"]);
+ensure(!$stopped['passed'] && $stopped['rounds'] === XmuProblemReview::MAX_ROUNDS && $stopped['pauseReason'], '检查轮次超限');
+$stopped = $run(static fn() => ['questions' => [$question]] + $answer('部分修复'), static fn() => $review);
+ensure(!$stopped['passed'] && $stopped['rounds'] === 1 && $stopped['questions'] && $stopped['draft']['solution']['code'] === '部分修复',
+    '需要确认题意时应保留临时稿并暂停');
+$stopped = $run(static fn() => ['changes' => [$edit('manual.0.output', '改答案')]] + $reply, $never);
+ensure(!$stopped['passed'] && $stopped['draft'] === $draft && $stopped['pauseReason'], '连续无效建议不能覆盖原稿');
+$stopped = $run(static fn() => $reply, $never, ['trial' => $solved, 'lint' => ['公式未闭合']]);
+ensure(!$stopped['passed'] && $stopped['pauseReason'], '可编辑的题面未通过时不能采纳');
+
+$fixed = $run(static function ($input, $round) use ($reply, $answer, $point) {
+    if ($round === 1) {
+        return ['extraTests' => [['input' => '2'] + $point]] + $answer('修正标程');
+    }
+    ensure($round === 2 && str_contains($input['retry'], '重复') && count($input['draft']['manual']) === 1
+        && $input['draft']['solution']['code'] === '修正标程', '新增点重复时应保留原数据和已修正的程序');
+    return ['extraTests' => [$point]] + $reply;
+}, static fn() => $solved);
+ensure($fixed['passed'] && $fixed['rounds'] === 2 && $fixed['draft']['manual'][1]['input'] === '3'
+    && !$fixed['draft']['manual'][1]['sample'], '未正确复测替代的正式点');
+$limited = $run(static function ($input, $round) use ($reply, $point) {
+    ensure($input['allowExtraTests'] === ($round === 1), '跨轮新增测试点数量限制失效');
+    return ['extraTests' => [['input' => (string)($round + 3)] + $point]] + $reply;
+}, static fn() => $review);
+ensure(!$limited['passed'] && count($limited['draft']['manual']) === 2 && $limited['pauseReason'], '多轮增加了过多测试点');
+$failure = new DomainException('试判服务中断');
+try {
+    $run(static fn($input, $round) => $round === 1 ? $answer('修复') : $never(), static fn() => throw $failure);
+    throw new RuntimeException('未中止服务异常');
+} catch (DomainException $e) {
+    ensure($e === $failure, '试判服务失败时不应重发请求');
+}
+echo "单题检查的修改范围、多轮修复、独立答案与反例定位测试通过。\n";

@@ -2,8 +2,6 @@
 
 namespace App\Service;
 
-use DomainException;
-
 /** 普通 pass-fail 题的试判。编译、隔离运行和取消检查由调用方提供。 */
 final class XmuProblemTrial
 {
@@ -11,7 +9,7 @@ final class XmuProblemTrial
     private const TOTAL_LIMIT = 32 * 1024 * 1024;
 
     /**
-     * @param callable(array, string): callable(string, array, float, int): array $compile
+     * @param callable(array, string, array): callable(string, array, float, int): array $compile
      * @param callable(string): void $progress
      * @param null|callable(string,string,string):bool $checker 参数依次为输入、预期答案和程序输出。
      * @return array{cases: list<array{input:string,output:string,sample:bool}>, report: array}
@@ -25,11 +23,7 @@ final class XmuProblemTrial
                 throw new XmuTrialException("请为「{$label}」填写代码并选择支持的语言。", $target);
             }
             $progress("正在编译{$label}");
-            try {
-                return $compile($spec, $label);
-            } catch (DomainException $e) {
-                throw new XmuTrialException($e->getMessage(), $target);
-            }
+            return $compile($spec, $label, $target);
         };
         $execute = static function (callable $program, string $step, string $input, array $args = [])
             use ($progress, $seconds, $memoryMiB): array {

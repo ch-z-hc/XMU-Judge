@@ -12,7 +12,7 @@ function check(bool $ok, string $message): void
     }
 }
 
-function rejects(callable $run, string $reason, ?array $target = null): void
+function rejects(callable $run, string $reason, ?array $target = null): DomainException
 {
     try {
         $run();
@@ -22,7 +22,7 @@ function rejects(callable $run, string $reason, ?array $target = null): void
         if ($target) {
             check($e instanceof XmuTrialException && $e->target == $target, "未定位到原始字段「{$reason}」");
         }
-        return;
+        return $e;
     }
     throw new RuntimeException("未拒绝「{$reason}」");
 }
@@ -42,9 +42,9 @@ function trial(array $draft, array $existing = [], array $runs = [], ?callable $
                ?callable $checker = null, bool $reportOnly = false): array
 {
     $draft += ['solution' => ['lang' => 'cpp', 'code' => 'echo']];
-    $compile = static function (array $spec, string $label) use ($runs): callable {
+    $compile = static function (array $spec, string $label, array $target) use ($runs): callable {
         if ($spec['code'] === 'compile-error') {
-            throw new DomainException("{$label} 编译失败");
+            throw new XmuTrialException("{$label} 编译失败", $target);
         }
         $mock = $runs[$spec['code']] ?? static fn(string $input) => $input;
         return static function (string $input, array $args, float $seconds, int $memory) use ($mock): array {
@@ -197,8 +197,14 @@ check(strlen($negative['rows'][1]['results'][1]['detail']) < 512, '运行错误�
 
 rejects(fn() => trial($two + ['trials' => [program('compile-error', 'wa')]]), '对拍程序 1 编译失败',
     ['source' => 'trial', 'index' => 1]);
+rejects(fn() => trial($two + ['solution' => program('compile-error')]), '标程', ['source' => 'solution']);
+$outage = new DomainException('试判服务连接中断');
+$offline = static fn() => throw $outage;
+check(rejects(fn() => (new XmuProblemTrial())->run($two + ['solution' => program('echo')], [], 1, 256, $offline,
+    static fn() => null), '连接中断') === $outage, '编译时服务中断不应归为草稿错误');
+check(rejects(fn() => trial($two, [], ['echo' => $offline]), '连接中断') === $outage, '运行时服务中断不应归为草稿错误');
 rejects(fn() => trial($two, [], [], static function (): void { throw new DomainException('已取消'); }), '已取消');
-rejects(fn() => trial(['manual' => [point('s', true)]]), '正式测试点');
+rejects(fn() => trial(['manual' => [point('s', true)]]), '正式测试点', ['source' => 'data']);
 rejects(fn() => trial($two + ['solution' => program('')]), '标程');
 rejects(fn() => trial($two + ['trials' => [program('bad', 're')]]), '预期结果');
 rejects(fn() => trial($two + ['seeds' => '0']), '生成器');
@@ -208,7 +214,7 @@ rejects(fn() => trial($gen, [], ['generate' => fn() => " \r\n\t"]), '不能为�
 rejects(fn() => trial(['manual' => [point("\0")]]), 'UTF-8');
 rejects(fn() => trial($gen, [], ['generate' => fn() => "\xff"]), 'UTF-8');
 rejects(fn() => trial($two, [], ['echo' => fn() => "\0"]), 'UTF-8');
-rejects(fn() => trial($two, [], ['echo' => fn() => ['status' => 'tle']]), '样例 1 的标程运行超时');
+rejects(fn() => trial($two, [], ['echo' => fn() => ['status' => 'tle']]), '样例 1 的标程运行超时', ['source' => 'solution']);
 rejects(fn() => trial($two + ['validator' => program('v')], [], [
     'v' => fn(string $text) => $text === "s\n" ? '' : ['status' => 're', 'detail' => "非正整数\n" . str_repeat('错', 999)],
 ]), '正式点 1 的校验器运行失败，非正整数');
@@ -265,7 +271,8 @@ $alternative = trial([], [point('input', false, 'official')], ['echo' => fn() =>
     checker: fn($input, $expected, $actual) => $input === 'input' && $expected === 'official' && $actual === 'another',
     reportOnly: true);
 check($alternative['report']['passed'] && !$alternative['cases'], '合法的多解被普通文本比较器误拒绝');
-rejects(fn() => trial([], [point('ok', false, 'ok')], checker: fn() => throw new DomainException('比较器异常')),
-    '比较器异常');
+$checkerError = new DomainException('比较器异常');
+check(rejects(fn() => trial([], [point('ok', false, 'ok')], checker: fn() => throw $checkerError),
+    '比较器异常') === $checkerError, '比较器异常不应归为草稿错误');
 
 echo "试判逻辑离线回归通过。\n";

@@ -14,7 +14,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     let checkedDraft = null, matches = false, recovery = null, folded = false;
     const running = () => job.state === 'queued' || job.state === 'running';
     const canRevise = () => job.state === 'ready' && job.review?.canRevise;
-    const candidate = () => job.state === 'ready' && !!job.review?.approval;
+    const candidate = () => job.state === 'ready' && job.review?.passed === true && !!job.review.approval;
+    const pauseReason = () => job.state === 'ready' && !job.review?.passed ? job.review?.pauseReason?.trim() : '';
     const hasDraft = () => candidate() || canRevise();
     const stale = () => job.stale || job.version !== version();
     const available = () => !writing && get('retry').hidden && !locked();
@@ -123,17 +124,24 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             for (const value of values) ul.append(node('li', value));
             return ul;
         };
-        if (review.summary && (review.passed || changes.hidden)) result.append(node('p', review.summary));
-        if (review.concerns?.length) {
+        const reason = pauseReason();
+        if (reason) {
+            if (!review.questions?.length) result.append(node('p', reason));
+        } else if (review.summary && (review.passed || changes.hidden)) {
+            result.append(node('p', review.summary));
+        }
+        const concerns = review.concerns?.filter(value => value !== reason);
+        if (concerns?.length) {
             const notes = node('div', '', 'assist-concerns');
-            notes.append(list(review.concerns));
+            notes.append(list(concerns));
             result.append(notes);
         }
         review.questions?.forEach((item, index) => result.append(question(item, index)));
-        if (review.checks.length) {
+        const records = [...(review.checks ?? []), ...(review.lint ?? [])].filter(value => value !== reason);
+        if (records.length) {
             const checks = node('details');
             checks.open = !review.passed;
-            checks.append(node('summary', '复测记录'), list([...review.checks, ...(review.lint || [])]));
+            checks.append(node('summary', '复测记录'), list(records));
             result.append(checks);
         }
         if (!changes.hidden) {
@@ -146,7 +154,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     function controls() {
         const disabled = !available();
         button.textContent = running() || writing === 'start' || writing === 'revise' ? '查看进度'
-            : job.review ? '查看建议' : job.state === 'failed' ? '查看结果' : 'AI 检查';
+            : pauseReason() || job.state === 'failed' ? '查看结果' : job.review ? '查看建议' : 'AI 检查';
         get('dismiss').textContent = running() ? '取消检查' : job.review?.changes?.length || canRevise() ? '放弃建议' : '关闭';
         get('dismiss').disabled = !!writing;
         const revise = canRevise() && !stale() && matches;
@@ -158,7 +166,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const recover = hasDraft() && job.original && !stale() && !matches && !dirty();
         get('restore').hidden = !recover;
         get('restore').disabled = disabled;
-        accept.hidden = !!recover || changes.hidden || !changes.open || !!(canRevise() && job.review.questions?.length);
+        accept.hidden = !!recover || !!pauseReason() || changes.hidden || !changes.open
+            || !!(canRevise() && job.review.questions?.length);
         accept.disabled = accept.hidden || !candidate() || disabled || stale() || !matches;
         let note = '';
         if (job.state === 'ready' && stale()) note = '题目或试判草稿已更新，请重新检查。';
@@ -206,15 +215,16 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         panel.hidden = folded || (job.state === 'none' && !error);
         get('retry').hidden = true;
         text(get('error'), error);
+        const review = job.state === 'ready' ? job.review : null;
         let progress = job.message;
-        if (job.review) {
-            const {passed, trialPassed, rounds} = job.review;
-            progress = (passed ? '复测通过' : trialPassed ? '程序通过，题面待修正' : '程序复测未通过')
+        if (review) {
+            const {passed, trialPassed, rounds} = review;
+            progress = (passed ? '复测通过' : pauseReason() ? '已暂停' : trialPassed ? '题面检查未通过' : '程序复测未通过')
                 + (rounds > 1 ? '（共 ' + rounds + ' 轮）' : '');
         }
-        get('progress').dataset.state = job.review?.passed ? 'passed' : job.state;
+        get('progress').dataset.state = review?.passed ? 'passed' : job.state;
         text(get('progress'), progress);
-        reviewResult(job.review);
+        reviewResult(review);
         matches = false;
         compareDraft();
         if (running()) poll = setTimeout(() => refresh(), 1500);

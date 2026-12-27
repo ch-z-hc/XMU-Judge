@@ -113,7 +113,7 @@ def check(page, root, user, password):
     task = started.value.json()['id']
     expect(panel).to_be_visible()
     progress = page.locator('#assist-progress')
-    expect(progress).to_have_attribute('data-state', re.compile('^(passed|ready|failed)$'), timeout=360000)
+    expect(progress).to_have_attribute('data-state', re.compile('^(passed|ready|failed)$'), timeout=930000)
     job = status(endpoint)
     assert job['id'] == task and job['state'] == 'ready' and not job['stale']
     review = job['review']

@@ -11,7 +11,7 @@ final class XmuBuildSandbox
     private const OUTPUT_LIMIT = 8 * 1024 * 1024;
 
     /** @return resource */
-    private function start(string $lang, string $code, string $label)
+    private function start(string $lang, string $code, string $label, ?array $target = null)
     {
         $socket = @stream_socket_client('unix://' . (getenv('XMU_BUILD_SOCKET') ?: '/run/xmu-judge-build-run.sock'),
             $errno, $message, 3);
@@ -23,14 +23,18 @@ final class XmuBuildSandbox
         if ($result['status'] !== 'ok') {
             $why = $result['status'] === 'tle' ? '编译超时' : '编译失败';
             $detail = $lang === 'checker' ? '' : $result['detail'];
-            throw new DomainException(trim($label . (preg_match('/\d$/D', $label) ? ' ' : '') . $why . "\n" . $detail));
+            $error = trim($label . (preg_match('/\d$/D', $label) ? ' ' : '') . $why . "\n" . $detail);
+            if ($target !== null && in_array($result['status'], ['re', 'tle'], true)) {
+                throw new XmuTrialException($error, $target);
+            }
+            throw new DomainException($error);
         }
         return $socket;
     }
 
-    public function compile(array $spec, string $label): \Closure
+    public function compile(array $spec, string $label, ?array $target = null): \Closure
     {
-        $socket = $this->start($spec['lang'], $spec['code'], $label);
+        $socket = $this->start($spec['lang'], $spec['code'], $label, $target);
         return function (string $input, array $args, float $seconds, int $memory) use ($socket): array {
             if (strlen($input) > self::INPUT_LIMIT) {
                 throw new DomainException('单个试判输入不能超过 32 MiB。');
@@ -95,7 +99,8 @@ final class XmuBuildSandbox
         }
         $line = @fgets($socket, 12 * 1024 * 1024);
         $result = $line && str_ends_with($line, "\n") ? json_decode($line, true) : null;
-        if (!in_array($result['status'] ?? '', ['ok', 're', 'tle', 'ole'], true)) {
+        if (!in_array($result['status'] ?? '', ['ok', 're', 'tle', 'ole'], true)
+            || ($result['status'] === 'ok' && isset($request['seconds']) && !is_string($result['output'] ?? null))) {
             throw new DomainException('试判服务未返回有效结果，请重试。');
         }
         $result['output'] = base64_decode($result['output'] ?? '', true);

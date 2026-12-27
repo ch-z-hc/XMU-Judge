@@ -10,6 +10,8 @@ use DomainException;
 /** 只向模型提供当前题的出题资料。判断是否通过以本机题面检查和原比较器复测为准。 */
 final class XmuProblemReview
 {
+    public const MAX_ROUNDS = 8;
+    private const MAX_EXTRA_TESTS = 10;
     public const SECTIONS = ['description' => '题目描述', 'input_format' => '输入格式',
         'output_format' => '输出格式', 'limit_and_hint' => '数据范围与提示'];
     private const PROGRAMS = ['solution' => '标程', 'generator' => '生成器', 'validator' => '输入校验器'];
@@ -48,7 +50,7 @@ final class XmuProblemReview
     private function verify(int $pid, array $snapshot, array $draft, bool $linked, callable $progress): array
     {
         if (trim($draft['solution']['code']) === '') {
-            return ['passed' => false, 'error' => '缺少标程'];
+            return ['passed' => false, 'error' => '缺少标程', 'target' => ['source' => 'solution']];
         }
         $originalTests = count($snapshot['cases']) - $snapshot['samples'];
         $run = fn(array $plan) => $this->files->trial($snapshot, $pid, $plan, $linked, $this->sandbox, $this->trial, $progress)['report'];
@@ -66,10 +68,8 @@ final class XmuProblemReview
                 $result['original'] = count($all['rows']);
             }
             return $result;
-        } catch (DomainException $e) {
-            // 作废或取消的任务不把异常当作程序错误交给模型。
-            $progress('', true);
-            return ['passed' => false, 'error' => mb_substr($e->getMessage(), 0, 1500)];
+        } catch (XmuTrialException $e) {
+            return ['passed' => false, 'error' => mb_substr($e->getMessage(), 0, 1500), 'target' => $e->target];
         }
     }
 
@@ -80,7 +80,8 @@ final class XmuProblemReview
             'trials' => count($draft['trials'])];
         if (!$report['passed']) {
             $result['error'] = $report['message'] ?? implode("\n", $report['issues']);
-            $target = $report['target'] ?? [];
+            $target = $result['target'] = $report['target'] ?? [];
+            $result['expected'] = $report['expected'] ?? [];
             $column = ($target['source'] ?? '') === 'trial' ? $target['index'] : 0;
             if (($target['source'] ?? '') !== 'data') {
                 foreach ($report['rows'] as $row) {
@@ -98,6 +99,7 @@ final class XmuProblemReview
                 && trim($t['code']) !== trim($draft['solution']['code']))) {
             $result['passed'] = false;
             $result['error'] = '缺少可独立核对的正式点。请补充有独立答案的手填数据或另一份正解。';
+            $result['target'] = ['source' => 'data'];
         }
         return $result;
     }
@@ -109,7 +111,7 @@ final class XmuProblemReview
         if (!$validText($reply['summary'] ?? null, 3000) || !is_array($reply['questions'] ?? null)
             || !is_array($reply['changes'] ?? null) || !is_array($reply['extraTests'] ?? null)
             || !array_is_list($reply['questions']) || count($reply['questions']) > 4
-            || count($reply['changes']) > 16 || count($reply['extraTests']) > 10) {
+            || count($reply['changes']) > 16 || count($reply['extraTests']) > self::MAX_EXTRA_TESTS) {
             throw new DomainException('建议格式无效或修改过多。');
         }
         $questions = [];
@@ -170,6 +172,114 @@ final class XmuProblemReview
         return compact('text', 'draft', 'reasons', 'questions');
     }
 
+    /**
+     * @param array{text:array,draft:array,trial:array,lint:array,bodyHash:?string,reasons:array,manualLimit:int} $current
+     * @param callable(array, int): array $ask
+     * @param callable(array): array{lint:array,bodyHash:string} $inspect
+     * @param callable(array, int): array $verify
+     * @param callable(array): void $validateExtra
+     */
+    public static function repair(array $current, bool $canEdit, callable $ask, callable $inspect,
+                                  callable $verify, callable $validateExtra): array
+    {
+        $questions = [];
+        $summary = $pauseReason = $retry = '';
+        $idle = 0;
+        $attempts = [];
+        $seen = [];
+        $version = static fn(array $state) => hash('sha256', XmuAssistJobs::encode([$state['text'], $state['draft']]));
+        $passes = static fn(array $state) => $state['trial']['passed'] && (!$canEdit || !$state['lint']);
+        if (!$passes($current)) {
+            $seen[$version($current)] = true;
+        }
+        $passed = false;
+        $rounds = 0;
+        while ($rounds < self::MAX_ROUNDS) {
+            ++$rounds;
+            $input = array_intersect_key($current, array_flip(['text', 'draft', 'lint', 'trial']));
+            $remaining = max(0, $current['manualLimit'] - count($current['draft']['manual']));
+            $input['allowExtraTests'] = $remaining > 0;
+            if ($retry !== '') {
+                $input['retry'] = $retry;
+            }
+            $reply = $ask($input, $rounds);
+            try {
+                $proposal = self::propose($reply, $current['text'], $current['draft'], $canEdit);
+                if (count($reply['extraTests']) > $remaining) {
+                    throw new DomainException($remaining ? "本次还可新增 {$remaining} 个测试点。" : '本轮不允许新增测试点。');
+                }
+                if ($proposal['text'] !== $current['text']) {
+                    $proposal += $inspect($proposal['text']);
+                }
+            } catch (DomainException $e) {
+                $retry = $e->getMessage() . ' 本轮建议未采用。请根据当前版本重新修正。';
+                if (++$idle >= 2 || $rounds === self::MAX_ROUNDS) {
+                    $pauseReason = $e->getMessage();
+                    break;
+                }
+                continue;
+            }
+
+            // 只撤回尚未通过输入检查的本轮新增点，不能删掉暴露了程序错误的反例。
+            $invalid = '';
+            if ($reply['extraTests']) {
+                try {
+                    $validateExtra($proposal['draft']);
+                } catch (XmuTrialException $e) {
+                    $invalid = $e->getMessage() . ' 本轮新增测试点已撤回。';
+                    $proposal['draft']['manual'] = $current['draft']['manual'];
+                    $proposal['reasons'] = array_filter($proposal['reasons'],
+                        static fn($key) => !str_starts_with($key, 'manual.'), ARRAY_FILTER_USE_KEY);
+                }
+            }
+            $questions = $proposal['questions'];
+            $changed = $proposal['draft'] !== $current['draft'] || $proposal['text'] !== $current['text'];
+            $signature = $version($proposal);
+            if ($changed && isset($seen[$signature]) && !$questions) {
+                $pauseReason = '改稿回到了之前未通过的版本。';
+                break;
+            }
+            if ($proposal['draft'] !== $current['draft']) {
+                $proposal['trial'] = $verify($proposal['draft'], $rounds);
+            }
+            $proposal['reasons'] += $current['reasons'];
+            $current = $proposal + $current;
+            if ($invalid !== '') {
+                $summary = '';
+            } elseif ($changed || $summary === '' || $questions) {
+                $summary = $reply['summary'];
+            }
+            $passed = $passes($current) && $invalid === '';
+            if ($passed || ($questions && $canEdit)) {
+                if (!$passed) {
+                    $pauseReason = '需要先确定题意。';
+                }
+                break;
+            }
+
+            $seen[$signature] = true;
+            $idle = $changed ? 0 : $idle + 1;
+            if ($idle >= 2) {
+                $pauseReason = $invalid ?: '连续两轮没有有效修改。';
+                break;
+            }
+            $trial = $current['trial'];
+            $failure = hash('sha256', XmuAssistJobs::encode([$invalid, $current['lint'], $trial['error'] ?? '',
+                $trial['target'] ?? [], $trial['example']['input'] ?? '', array_column($trial['example']['results'] ?? [], 'detail')]));
+            $attempts[$failure] = ($attempts[$failure] ?? 0) + 1;
+            if ($attempts[$failure] >= 3) {
+                $pauseReason = $invalid ?: '三次修复后仍出现相同错误。';
+                break;
+            }
+            $retry = $invalid . '根据最新的 trial 和 lint 修正当前版本，保留已通过的修改。不要改写已有答案或弱化校验。'
+                . ($idle || $attempts[$failure] > 1 ? '前次修复没有解决问题，请换一种方法。' : '');
+        }
+        if (!$passed && $pauseReason === '') {
+            $pauseReason = '已达到本次自动修复的轮数上限。';
+        }
+        return compact('passed', 'rounds', 'summary', 'questions', 'pauseReason') + $current;
+    }
+
     private function changes(array $original, array $text, array $before, array $draft, array $reasons): array
     {
         $changes = [];
@@ -213,7 +323,7 @@ final class XmuProblemReview
         $original = $text = array_intersect_key($statementFields ?? $fields, self::SECTIONS);
         $before = $draft = XmuBuildJobs::draft($task['draft']);
         $lint = $this->lint->lintProblem($problem);
-        $initialLint = $lint;
+        $bodyHash = null;
         $reasons = [];
         $revision = json_decode($task['review'] ?? 'null', true, flags: JSON_THROW_ON_ERROR);
         if (isset($revision['base'])) {
@@ -227,6 +337,7 @@ final class XmuProblemReview
                 $text = $base['statement'];
                 $body = XmuReviewStatement::render($problem, $statementFields, $text);
                 $lint = $this->lint->lint('html', $body);
+                $bodyHash = hash('sha256', $body);
             }
         }
         $editable = [...array_keys(self::PROGRAMS), 'seeds'];
@@ -252,46 +363,45 @@ final class XmuProblemReview
         if (!trim(implode('', $text))) {
             throw new DomainException('无法读取正文。请先提供可编辑的文字题面。');
         }
-        $trial = $this->verify($pid, $snapshot, $draft, $linked, $progress);
-        $context['allowExtraTests'] = !isset($context['revision']) || !$trial['passed'];
-        $rounds = 0;
-        $initial = $trial;
-        while (++$rounds <= 2) {
-            $progress($rounds === 1 ? 'GPT-6.3 Astra 正在检查题目' : '根据复测结果修正建议', true);
-            $reply = $this->model->review($context + compact('text', 'draft', 'lint', 'trial'), $progress);
-            $progress('正在核对修改范围', true);
+        $validateInputs = function (array $next) use ($pid, $snapshot, $linked): void {
+            XmuProblemTrial::validatePlan($next, $this->files->existing($snapshot, $pid, $next, $linked));
+        };
+        // 固定输入冲突无法靠修改程序解决。缺少正式点则可以让模型补充。
+        if ($before['manual']) {
             try {
-                if (!$context['allowExtraTests'] && !empty($reply['extraTests'])) {
-                    throw new DomainException('只修改上轮指出的问题，不新增测试点。');
-                }
-                $proposal = self::propose($reply, $text, $draft, $canEdit);
-                $next = $proposal['text'];
-                if ($next !== $text) {
-                    $body = XmuReviewStatement::render($problem, $statementFields, $next);
-                    $lint = $this->lint->lint('html', $body);
-                }
-            } catch (DomainException $e) {
-                if ($rounds === 2) {
+                $validateInputs(['seeds' => '', 'generator' => ['code' => '']] + $before);
+            } catch (XmuTrialException $e) {
+                if ($e->target['source'] !== 'data') {
                     throw $e;
                 }
-                $context['retry'] = $e->getMessage() . ' 请仅返回允许字段的完整内容。';
-                continue;
             }
-            $text = $next;
-            $reasons = $proposal['reasons'] + $reasons;
-            if ($proposal['draft'] !== $draft) {
-                $draft = $proposal['draft'];
-                $progress('正在隔离复测', true);
-                $trial = $this->verify($pid, $snapshot, $draft, $linked, $progress);
-            }
-            if (($trial['passed'] && (!$canEdit || !$lint)) || $rounds === 2) {
-                break;
-            }
-            $context['retry'] = '请按复测结果修正当前版本。不允许改写题目答案来掩盖错误。';
         }
+        $trial = $this->verify($pid, $snapshot, $draft, $linked, $progress);
+        $initial = $trial;
+        $manualLimit = isset($context['revision']) && $trial['passed'] ? count($draft['manual'])
+            : min(100, count($before['manual']) + self::MAX_EXTRA_TESTS);
+        $result = self::repair(compact('text', 'draft', 'lint', 'reasons', 'bodyHash', 'trial', 'manualLimit'), $canEdit,
+            function (array $input, int $round) use ($context, $progress): array {
+                $step = $round === 1 ? '正在检查题目' : '正在根据报错修复';
+                $progress("第 {$round} 轮，{$step}", true);
+                $reply = $this->model->review($context + $input, $progress);
+                $progress("第 {$round} 轮，正在核对修改范围", true);
+                return $reply;
+            },
+            function (array $next) use ($problem, $statementFields): array {
+                $body = XmuReviewStatement::render($problem, $statementFields, $next);
+                return ['lint' => $this->lint->lint('html', $body), 'bodyHash' => hash('sha256', $body)];
+            },
+            function (array $next, int $round) use ($pid, $snapshot, $linked, $progress): array {
+                $progress("第 {$round} 轮，正在复测", true);
+                return $this->verify($pid, $snapshot, $next, $linked,
+                    static fn(string $step, bool $force = false) => $progress($step === '' ? '' : "第 {$round} 轮，{$step}", $force));
+            }, $validateInputs);
+        ['text' => $text, 'draft' => $draft, 'trial' => $trial, 'lint' => $lint, 'reasons' => $reasons,
+            'passed' => $passed, 'rounds' => $rounds, 'summary' => $summary, 'questions' => $questions,
+            'pauseReason' => $pauseReason] = $result;
         $statement = $original !== $text;
         $trialPassed = $trial['passed'];
-        $passed = $trialPassed && (!$statement || !$lint);
         $checks = [$lint ? '题面检查有 ' . count($lint) . ' 项提醒' : '题面检查通过'];
         if ($initial['passed'] === false && trim($before['solution']['code']) !== '') {
             $checks[] = '修复前，' . mb_substr($initial['error'], 0, 300);
@@ -305,16 +415,16 @@ final class XmuProblemReview
         } else {
             $checks[] = '复测未通过，' . $trial['error'];
         }
-        $questions = $proposal['questions'];
-        $summary = $reply['summary'];
         $changes = $this->changes($original, $text, $before, $draft, $reasons);
-        if (!$statement && $initialLint && $canEdit && $lint && $passed) {
+        if (!$statement && $lint && $passed) {
             $checks[] = '程序复测通过，原题面仍需处理。';
         }
-        $result = compact('passed', 'trialPassed', 'statement', 'rounds', 'summary', 'questions', 'canEdit', 'lint', 'checks', 'changes');
-        if ($passed && $changes) {
+        $bodyHash = $result['bodyHash'];
+        $result = compact('passed', 'trialPassed', 'statement', 'rounds', 'summary', 'questions', 'canEdit',
+            'lint', 'checks', 'changes', 'pauseReason');
+        if ($changes && ($passed || ($canEdit && $questions))) {
             $result['candidate'] = ['statement' => $text, 'draft' => $draft, 'reasons' => $reasons,
-                'bodyHash' => $statement ? hash('sha256', $body) : null];
+                'bodyHash' => $statement ? $bodyHash : null];
         }
         return $result;
     }
