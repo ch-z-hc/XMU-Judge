@@ -506,6 +506,7 @@
             detail.append(node('strong', label), node('pre', value));
         }
         const usage = node('div', '', 'trial-usage');
+        let rowFailed = false;
         row.results.forEach((result, i) => {
             const {name, expected} = programs[i];
             const verdict = result.verdict;
@@ -513,7 +514,8 @@
             const hit = verdict === expected;
             const good = hit && (!row.sample || expected === 'AC');
             const bad = !hit && verdict !== 'AC' && (!row.sample || expected === 'AC');
-            td.append(node('span', verdict, good ? 'trial-pass' : bad ? 'trial-fail' : ''));
+            if (bad) rowFailed = true;
+            td.append(node('span', verdict, 'trial-verdict-badge ' + (good ? 'trial-pass' : bad ? 'trial-fail' : 'trial-neutral')));
             if (hit && expected !== 'AC') td.append(node('small', row.sample ? '样例不计入' : '符合预期'));
             const stat = result.ms + ' ms　' + result.kb + ' KiB';
             td.title = stat;
@@ -524,6 +526,7 @@
                 if (result.detail) detail.append(node('pre', result.detail));
             }
         });
+        if (rowFailed) tr.classList.add('trial-row-fail');
         detail.append(usage);
         toggle.onclick = () => {
             extra.hidden = !extra.hidden;
@@ -700,6 +703,7 @@
             const target = active && last.state === 'failed' ? correction() : null;
             const fix = target?.source;
             get('report').classList.toggle('trial-stale', !active);
+            get('report').dataset.state = !active ? 'stale' : last.state;
             get('report-title').textContent = active ? '试判结果' : '上次试判（已失效）';
             get('edit-sample').hidden = fix !== 'sample';
             get('edit-sample').textContent = get('save-samples') ? '修改样例' : '查看样例';

@@ -6,7 +6,7 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=7">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=8">
 {% endblock %}
 
 {% macro source(role, name) %}
@@ -117,18 +117,20 @@
       data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=3">
   <div class="padding">
     <header class="xmu-page-heading trial-heading">
-      <div class="trial-topic">
-        <h1 class="ui small header">试判 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
-        <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
+      <div class="trial-heading-bar">
+        <div class="trial-topic">
+          <h1 class="ui small header">试判 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
+          <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
+        </div>
+        <div class="xmu-page-actions">
+          {% if contest %}<a href="{{ back }}">返回比赛设置</a>{% endif %}
+          <a href="{{ edit }}">编辑题面</a>
+        </div>
       </div>
       <div id="trial-issues"></div>
-      <div class="xmu-page-actions">
-        {% if contest %}<a href="{{ back }}">返回比赛设置</a>{% endif %}
-        <a href="{{ edit }}">编辑题面</a>
-      </div>
     </header>
     <fieldset id="trial-fields">
-      <section aria-labelledby="trial-programs-title">
+      <section class="trial-panel trial-programs-panel" aria-labelledby="trial-programs-title">
         {{ _self.source('solution', '标程') }}
         <div class="trial-tools">
           <button type="button" class="trial-link" data-add="validator">＋ 输入校验器</button>
@@ -136,7 +138,7 @@
         </div>
         <div id="trial-extra"></div>
       </section>
-      <section id="trial-data" aria-labelledby="trial-data-title">
+      <section class="trial-panel trial-data-panel" id="trial-data" aria-labelledby="trial-data-title">
         <header class="trial-section-head">
           <h2 id="trial-data-title">测试数据</h2>
           {% if tests or (samples and not linkedSamples) %}
@@ -158,7 +160,7 @@
         {% set editable = sampleFields.samplesEditable %}
         <form class="trial-samples" id="trial-samples" data-revision="{{ sampleFields.revision }}" autocomplete="off">
           <div class="trial-sample-head">
-            <button type="button" id="trial-toggle-samples" aria-expanded="false" aria-controls="trial-preview">公开样例 <span>{{ sampleFields.samples|length ?: samples }} 组</span></button>
+            <button type="button" id="trial-toggle-samples" aria-expanded="false" aria-controls="trial-preview">公开样例 <span>{{ sampleFields.samples|length ?: samples }} 组</span>{% if editable %}<em class="trial-tag">同步题面</em>{% endif %}</button>
             {% if editable %}
               <button type="button" id="trial-add-sample" class="trial-link">＋ 添加样例</button>
             {% endif %}
@@ -259,6 +261,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=7" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=8" defer></script>
 {% endif %}
 {% endblock %}
