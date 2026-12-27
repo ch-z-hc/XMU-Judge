@@ -149,10 +149,12 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             return ul;
         };
         const reason = pauseReason();
-        if (reason) {
-            if (!review.questions?.length) result.append(node('p', reason));
-        } else if (review.summary && (review.passed || changes.hidden || candidate())) {
-            result.append(node('p', review.summary));
+        const summary = review.summary?.trim();
+        if (!review.questions?.length) {
+            if (reason) result.append(node('p', reason));
+            if (summary && summary !== reason && (reason || review.passed || changes.hidden || candidate())) {
+                result.append(node('p', summary));
+            }
         }
         review.questions?.forEach((item, index) => result.append(question(item, index)));
         const records = [...(review.checks ?? []), ...(review.lint ?? [])].filter(value => value !== reason);

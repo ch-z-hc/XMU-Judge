@@ -22,6 +22,8 @@ $fields = ['description' => '求和。', 'input_format' => '输入整数。', 'o
 foreach ([
     ['上界为 1e5。', '上界为 $10^{5}$。'],
     ['上界为 $2E+5$。', '上界为 $2 \times 10^{5}$。'],
+    ['$1 \le n \le 1e5 + 5$', '$1 \leq n \leq 10^{5} + 5$'],
+    ['$n \le 2e5 - 1$', '$n \leq 2 \times 10^{5} - 1$'],
     ['误差小于 1.25e-6。', '误差小于 $1.25 \times 10^{-6}$。'],
     ['上界为 $1000000$。', '上界为 $10^{6}$。'],
     ['上界为 1000000', '上界为 $10^{6}$。'],
@@ -57,6 +59,8 @@ foreach ([
     ['1e5', '$10^{6}$'], ['$10^12$', '$10^{12}$'], ['上界为 1000001', '上界为 $10^{6}$。'],
     ['取 $n < 1000000$。', '取 $n \leq 10^{6}$。'], ['$n != 0$', '$n = 0$'],
     ['$x / 200000$', '$x / 2 \times 10^{5}$'], ['$a_{100000}$', '$a_{10^{5}}$'],
+    ['$n \le 1e5 + 5$', '$n \leq 10^{5} - 5$'], ['$n \le 1e5 - 1$', '$n \leq 10^{5} - 2$'],
+    ['$2e5^2$', '$2 \times 10^{5}^{2}$'], ['$x / 2e5 + 1$', '$x / 2 \times 10^{5} + 1$'],
     ['$1e-6$', '$10^{6}$'], ['$1.25e-6$', '$1.26 \times 10^{-6}$'],
     ['$x \text{ 与 } y$', '$x \text{ 或 } y$'], ['$1.0000001$', '$1.0000002$'],
     ['$a+b$', '$a-b$'], ['$1<2$', '$1>2$'], ['$1!$', '$1$'],
@@ -86,6 +90,21 @@ $updated = '请处理区间。' . $approved . '长度不超过 $10^{5}$。';
 ensure(XmuReviewStatement::revisionOnly($base, $updated, [$approved]), '无法同时排版和增补改句');
 ensure(XmuReviewStatement::revisionOnly($updated, $updated, [$approved]), '再次复测时误拒已写入的改句');
 ensure(XmuReviewStatement::revisionOnly($base, $updated . "\n\n" . $extra, [$extra, $approved]), '未支持同栏多条改句');
+foreach (['Read a number.', 'Is it odd?', 'Be careful!'] as $first) {
+    $sentence = 'Zero is valid.';
+    ensure(XmuReviewStatement::revisionOnly("$first Print it.", "$first $sentence Print it.", [$sentence]),
+        "不能在英文句间插入改句：$first");
+}
+foreach (['输出「完成。」', '读入正数（不含零。）', '说明【不含零。】', '见《示例。》', '输出“完成！”'] as $first) {
+    ensure(XmuReviewStatement::revisionOnly($first . '结束。', $first . $approved . '结束。', [$approved]),
+        "未识别句末的闭引号或括号：$first");
+}
+foreach (['上界为 3.|14。', 'Use e.|g. integers.', 'Use e.g. |X or Y.', 'See Fig. |1.', 'In U.S. |English.', 'Ask Dr. |Wu.',
+          'There are n! |permutations.', '输出「甲」|表示合法。', '范围（含端点）|保持不变。',
+          '输出 `A. |B`。', '输出「A. |B」。', '输出 $A. |B$。', '参见 https://example.|org/。'] as $case) {
+    ensure(!XmuReviewStatement::revisionOnly(str_replace('|', '', $case), str_replace('|', $approved, $case), [$approved]),
+        "误在句中插入改句：$case");
+}
 foreach ([$base, $approved, $updated . $approved, $updated . '额外限制。',
           str_replace('10^{5}', '10^{6}', $updated), '请处理' . $approved . '区间。长度不超过 1e5。'] as $invalid) {
     ensure(!XmuReviewStatement::revisionOnly($base, $invalid, [$approved]), '误放行所选改句之外的修改');

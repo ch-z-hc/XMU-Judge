@@ -5,7 +5,7 @@
 use App\Command\XmuQojCommand;
 use App\Controller\XmuQojController;
 use App\Entity\User;
-use App\Service\{XmuPractice, XmuProblemArchive, XmuQojDesktop, XmuQojJobs};
+use App\Service\{XmuContestCheck, XmuPractice, XmuProblemArchive, XmuQojDesktop, XmuQojJobs};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Container;
@@ -329,7 +329,7 @@ $adminResp = $adminCtrl->session($liveReq, $jobs, $desktop, $practice);
 $adminBody = json_decode((string)$adminResp->getContent(), true);
 expect(!str_contains((string)($adminBody['error'] ?? ''), '比赛进行期间'), '赛中评委/管理员不应被普通用户赛中提示拦截');
 
-// 5. 队列按发起人轮转调度（XmuQojCommand::nextJob）
+// 5. 赛时暂停与按发起人轮转调度。
 $jobs->enqueue(4, ['problem/201']);
 $cmd = new XmuQojCommand(
     $db,
@@ -338,6 +338,16 @@ $cmd = new XmuQojCommand(
     $jobs,
     $desktop,
 );
+expect(XmuContestCheck::shouldPauseProblemJobs($db), '正式赛进行中应暂停造题');
+$db->executeStatement('UPDATE contest SET starttime_enabled = 0 WHERE cid = 50');
+expect(!XmuContestCheck::shouldPauseProblemJobs($db), '推迟开赛时不应按原定时间暂停造题');
+$db->executeStatement('UPDATE contest SET starttime_enabled = 1, enabled = 0 WHERE cid = 50');
+expect(!XmuContestCheck::shouldPauseProblemJobs($db), '停用比赛不应暂停造题');
+$db->executeStatement('UPDATE contest SET enabled = 1, endtime = UNIX_TIMESTAMP() WHERE cid = 50');
+expect(!XmuContestCheck::shouldPauseProblemJobs($db), '比赛结束后应立即恢复造题');
+$db->executeStatement('UPDATE contest SET starttime = UNIX_TIMESTAMP()+60, endtime = UNIX_TIMESTAMP()+120 WHERE cid = 50');
+expect(!XmuContestCheck::shouldPauseProblemJobs($db), '比赛开始前不应暂停造题');
+
 $nextJob = new ReflectionMethod(XmuQojCommand::class, 'nextJob');
 $first = $nextJob->invoke($cmd, 0);
 expect($first !== false && (int)$first['userid'] === 3, '首次领取应按最早任务选中 Alice');

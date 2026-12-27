@@ -64,6 +64,7 @@ foreach (['validator' => 'validator_rejected', 'generator' => 'RE'] as $role => 
     checkRepair($repairTool['eligible'] && !$repairTool['passed'] && $repairTool['confirmations'] === [$role]
         && $repairTool['rounds'] === 2, "AI 新建的 $role 修复后未要求人工核对");
 }
+$seeded = array_replace($draft, ['generator' => ['lang' => 'py3', 'code' => 'print(input())'], 'seeds' => '1']);
 foreach (['plan', 'validator_rejected', 'RE', 'TLE'] as $kind) {
     $retry = $repair(static function ($req, $n) use ($reply) {
         checkRepair($n <= 2 && in_array('seeds', $req['editable'], true), '未归还生成参数容量');
@@ -74,8 +75,7 @@ foreach (['plan', 'validator_rejected', 'RE', 'TLE'] as $kind) {
     }, static fn($d) => $d['seeds'] === "1\n3" ? $ok : [
         'kind' => $kind, 'caseSource' => 'seeds', 'caseIndex' => 2,
         'target' => in_array($kind, ['RE', 'TLE'], true) ? ['source' => 'generator'] : ['source' => 'seeds', 'index' => 2],
-    ] + $failure, ['capacity' => 3,
-        'draft' => array_replace($draft, ['generator' => ['lang' => 'py3', 'code' => 'print(input())'], 'seeds' => '1'])]);
+    ] + $failure, ['capacity' => 3, 'draft' => $seeded]);
     checkRepair($retry['eligible'] && $retry['draft']['seeds'] === "1\n3", "未能纠正 $kind 的新增参数");
 }
 
@@ -102,8 +102,22 @@ $later = $repair(static function ($req, $n) use ($reply) {
     };
 }, static fn($d) => $d['solution']['code'] !== 'fix' ? ['kind' => 'CE'] + $failure
     : ($d['seeds'] === "1\n2" ? ['kind' => 'validator_rejected', 'caseSource' => 'seeds', 'caseIndex' => 2] + $failure : $ok),
-    ['draft' => ['generator' => ['lang' => 'py3', 'code' => 'print(input())'], 'seeds' => '1'] + $draft]);
+    ['draft' => $seeded]);
 checkRepair($later['eligible'] && !$later['passed'] && $later['draft']['seeds'] === "1\n3", '未能回退编译失败后才发现的坏参数');
+
+$rollback = $repair(static fn($req, $n) => $n === 1 ? $reply(['solution' => 'fix']) : $reply(),
+    static fn($d) => $d['seeds'] === '1' ? $ok
+        : ['kind' => 'validator_rejected', 'caseSource' => 'seeds', 'caseIndex' => 2] + $failure,
+    ['before' => $seeded, 'draft' => array_replace($seeded, ['seeds' => "1\n2"]), 'reasons' => ['seeds' => '上一轮追加']]);
+checkRepair($rollback['eligible'] && $rollback['draft']['seeds'] === '1' && !isset($rollback['reasons']['seeds']),
+    '撤回至原参数后保留了旧理由');
+$cycle = $repair(static fn($req, $n) => $n === 1 ? $reply(['solution' => 'CE', 'seeds' => "1\n2"])
+    : $reply(['solution' => 'print(0)']),
+    static fn($d) => $d['solution']['code'] === 'CE' ? ['kind' => 'CE'] + $failure
+        : ['kind' => 'validator_rejected', 'caseSource' => 'seeds', 'caseIndex' => 2] + $failure,
+    ['draft' => $seeded]);
+checkRepair(!$cycle['eligible'] && isset($cycle['reasons']['seeds']) === ($cycle['draft']['seeds'] !== $seeded['seeds']),
+    '触发循环保护后，保留的生成参数与理由不匹配');
 
 $badGenerated = $repair(static function ($req, $n) use ($reply) {
     if ($n === 1) {
@@ -115,6 +129,36 @@ $badGenerated = $repair(static function ($req, $n) use ($reply) {
     : ['kind' => 'validator_rejected', 'caseSource' => 'generator'] + $failure,
     ['draft' => ['validator' => ['lang' => 'py3', 'code' => 'assert int(input())>0']] + $draft]);
 checkRepair($badGenerated['eligible'] && !$badGenerated['passed'] && $badGenerated['rounds'] === 2, '生成器被误锁');
+
+foreach (['seeds' => '1', 'generator' => ''] as $source => $seeds) {
+    $rejected = ['kind' => 'validator_rejected', 'caseSource' => $source, 'caseIndex' => 1] + $failure;
+    $generated = $seeded;
+    $generated['seeds'] = $seeds;
+    $generated['generator']['code'] = $seeds === '' ? 'print(1)' : 'print(input())';
+    $fixedValidator = 'assert int(input()) >= 1';
+    foreach ([true, false] as $existing) {
+        $fixed = $repair(static function ($req, $n) use ($reply, $generated, $existing, $fixedValidator) {
+            if (!$existing && $n === 1) {
+                return $reply(array_filter(['generator' => $generated['generator']['code'], 'seeds' => $generated['seeds']]));
+            }
+            if ($req['draft']['validator']['code'] === '') {
+                return $reply(['validator' => 'assert int(input()) > 1']);
+            }
+            $roles = $existing ? ['validator'] : ['generator', 'validator'];
+            checkRepair($req['editable'] === $roles && !$req['allowExtraTests'] && $req['draft']['seeds'] === $generated['seeds'],
+                '生成数据被拒时修复范围不正确或撤回了之前通过的参数');
+            return $reply(['validator' => $fixedValidator]);
+        }, static fn($d) => match ($d['validator']['code']) {
+            '' => $failure, $fixedValidator => $ok, default => $rejected,
+        }, ['draft' => $existing ? $generated : $draft]);
+        checkRepair($fixed['eligible'] && !$fixed['passed'] && $fixed['draft']['validator']['code'] === $fixedValidator
+            && $fixed['confirmations'] === ($existing ? ['validator'] : ['validator', 'generator']),
+            "$source 被误拒时未能修复新建校验器并要求人工核对");
+    }
+    $generated['validator']['code'] = 'assert int(input()) > 1';
+    $locked = $repair($never, $never, ['draft' => $generated, 'trial' => $rejected]);
+    checkRepair(!$locked['rounds'] && $locked['pauseReason'], '生成数据被拒时放开了原有工具');
+}
 
 $conflict = ['example' => ['caseSource' => 'extraTests', 'target' => ['source' => 'manual', 'index' => 2]]] + $failure;
 $fix = static function ($req, $n) use ($reply, $point) {
@@ -132,6 +176,16 @@ $blocked = $repair($fix, static fn() => $conflict);
 checkRepair(!$blocked['eligible'] && $blocked['rounds'] === 2 && $blocked['pauseReason'] !== '', '连续补点冲突未暂停');
 $blocked = $repair($fix, static fn() => $conflict, ['originalTests' => 3]);
 checkRepair(!$blocked['eligible'] && $blocked['rounds'] === 1, '已有独立依据时仍迎合 AI 自拟答案修改标程');
+
+$explanation = '按定义重新核算，新增点的预期答案有误。';
+$disputed = $repair(static fn($req, $n) => $n === 1 ? $reply([], [$point]) : ['summary' => $explanation] + $reply(),
+    static fn() => $conflict);
+checkRepair($disputed['rounds'] === 2 && $disputed['pauseReason'] && $disputed['summary'] === $explanation
+    && !$disputed['eligible'] && $disputed['draft']['solution'] === $draft['solution'], '保留标程时丢失了复核分歧');
+$stopped = $repair(static fn($req, $n) => $n === 1 ? $reply(['solution' => 'first'])
+    : ['summary' => '疑似原题数据冲突，需核对边界。'] + $reply(), static fn() => $failure);
+checkRepair(str_starts_with($stopped['pauseReason'], '疑似原题数据冲突') && $stopped['summary'] === '',
+    '模型主动报告冲突时不应附带前一轮的说明');
 
 $attempts = 0;
 $repeated = $repair(static fn($r, $n) => $n === 1 ? $reply(['solution' => 'next']) :
@@ -157,7 +211,7 @@ foreach ([false, true] as $twice) {
         checkRepair($n === 3 && isset($req['retry']) && $req['draft']['solution']['code'] === 'first', '重试丢失上轮修改');
         return $reply(['solution' => 'next']);
     }, static fn($d) => $d['solution']['code'] === 'next' ? $ok : $failure);
-    checkRepair($private['rounds'] === 3 && !str_contains(serialize($private), $marker)
+    checkRepair($private['rounds'] === 3 && !str_contains(serialize($private), $marker) && (!$twice || $private['summary'] === '')
         && $private['eligible'] === !$twice && $private['draft']['solution']['code'] === ($twice ? 'first' : 'next'),
         '拒收未能正确重试或暴露隐藏数据');
 }

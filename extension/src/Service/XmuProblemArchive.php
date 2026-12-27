@@ -14,9 +14,9 @@ use ZipArchive;
 /** 个人账号只可导入/创建普通 pass-fail 评测题。原生导入器还支持程序、附件和评委提交，不能直接转交用户上传的 ZIP。 */
 final class XmuProblemArchive
 {
-    private const HTML_START = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"></head><body><main>\n";
-    private const SAMPLE_START = '<!--xmu-public-samples-->';
-    private const SAMPLE_END = '<!--/xmu-public-samples-->';
+    public const HTML_START = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"></head><body><main>\n";
+    public const SAMPLE_START = '<!--xmu-public-samples-->';
+    public const SAMPLE_END = '<!--/xmu-public-samples-->';
     private const MAX_DATA_FILES = 512;
     private const MAX_FILE_BYTES = 8 * 1024 * 1024;
     private const MAX_DATA_BYTES = 32 * 1024 * 1024;
@@ -1228,11 +1228,7 @@ final class XmuProblemArchive
                 throw new DomainException('请使用有效的 PDF 或 UTF-8 题面。');
             }
             if ($type === 'html' && !$ownBuild) {
-                $policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
-                $doc = '<meta http-equiv="Content-Security-Policy" content="' . $policy . '">' . $text;
-                $text = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-                    . '<iframe sandbox title="Problem statement" style="position:fixed;inset:0;width:100%;height:100%;border:0" srcdoc="'
-                    . htmlspecialchars($doc, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
+                $text = XmuStatementHtml::wrap($text);
             }
             $clean->addFromString("problem_statement/$key", $text);
             return;

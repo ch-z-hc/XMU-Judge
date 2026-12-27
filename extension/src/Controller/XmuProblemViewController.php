@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, ContestProblem, Problem};
-use App\Service\{DOMJudgeService, XmuPractice};
+use App\Service\{DOMJudgeService, XmuPractice, XmuStatementHtml};
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
@@ -16,46 +16,15 @@ final class XmuProblemViewController extends AbstractController
         private readonly XmuPractice $practice,
     ) {}
 
-    /**
-     * 安全解析题面以便嵌入 OJ 页面：
-     * - 含 <iframe sandbox> 或脚本的 HTML 保持沙箱 iframe 隔离；
-     * - 纯净 HTML（含预编译 MathML）提取主体内容直接内联渲染，自适应浅/深色主题；
-     * - PDF / TXT 分别以嵌入式预览与纯文本渲染。
-     *
-     * @return array{mode: string, html?: string, srcdoc?: string, text?: string}
-     */
+    /** @return array{mode: string, html?: string, srcdoc?: string, text?: string} */
     public static function prepareStatement(Problem $problem): array
     {
-        $type = strtolower((string)$problem->getProblemstatementType());
-        if ($type === 'pdf') {
-            return ['mode' => 'pdf'];
-        }
-        $raw = (string)($problem->getProblemstatement() ?? '');
-        if ($type === 'txt') {
-            return ['mode' => 'txt', 'text' => $raw];
-        }
-        if ($type === 'html') {
-            // 用户自导入的 HTML 题面带有沙箱 iframe 包装，必须继续保留沙箱隔离。
-            if (preg_match('/<iframe\b[^>]*\bsandbox\b[^>]*\bsrcdoc=(["\'])(.*?)\1/is', $raw, $m)) {
-                return [
-                    'mode' => 'html-sandbox',
-                    'srcdoc' => html_entity_decode($m[2], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
-                ];
-            }
-            if (preg_match('/<\s*(?:script|iframe|object|embed)\b/i', $raw)) {
-                return ['mode' => 'html-iframe'];
-            }
-            $body = $raw;
-            if (preg_match('/<main\b[^>]*>(.*?)<\/main>/is', $raw, $m)) {
-                $body = $m[1];
-            } elseif (preg_match('/<body\b[^>]*>(.*?)<\/body>/is', $raw, $m)) {
-                $body = $m[1];
-            }
-            // 页头卡片已显示题号与题名，去掉正文首个重复 <h1>。
-            $body = preg_replace('/^\s*<h1\b[^>]*>.*?<\/h1>\s*/is', '', $body, 1) ?? $body;
-            return ['mode' => 'html-inline', 'html' => trim($body)];
-        }
-        return ['mode' => 'empty'];
+        return match (strtolower((string)$problem->getProblemstatementType())) {
+            'pdf' => ['mode' => 'pdf'],
+            'txt' => ['mode' => 'txt', 'text' => (string)$problem->getProblemstatement()],
+            'html' => XmuStatementHtml::prepare((string)$problem->getProblemstatement()),
+            default => ['mode' => 'empty'],
+        };
     }
 
     #[IsGranted('ROLE_TEAM')]

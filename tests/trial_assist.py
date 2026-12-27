@@ -117,10 +117,25 @@ def check_review_states(page, url, job):
     expect(progress).to_contain_text('暂不能采纳')
     expect(accept).to_be_hidden()
     expect(page.get_by_role('button', name='复制改句')).to_be_visible()
-    update(questions=[], trialPassed=False, pauseReason='需要核对原始数据。')
+    update(canEdit=True, canRevise=True, pauseReason='需要先确定题意。', summary=question['question'])
+    expect(page.locator('#assist-result > p')).to_have_count(0)
+    page.get_by_role('button', name='生成改稿').click()
+    expect(page.get_by_label('代码实现或插入位置（选填）')).to_be_visible()
+    page.locator('#assist-note').press('Escape')
+    expect(page.locator('#assist-confirm')).to_be_hidden()
+
+    reason = 'AI 新增点的答案与程序结果冲突，请先核对新增点的推导。'
+    explanation = '重新核算后，新增点的预期答案有误。'
+    update(questions=[], canRevise=False, trialPassed=False, pauseReason=reason, summary=explanation)
     expect(progress).to_contain_text('暂停')
+    messages = page.locator('#assist-result > p')
+    expect(messages).to_have_text([reason, explanation])
     page.locator('#assist-changes summary').click()
     expect(accept).to_be_hidden()
+    update(summary=' ' + reason + ' ')
+    expect(messages).to_have_text([reason])
+    update(summary=' ', pauseReason='三次修复后仍出现相同错误。')
+    expect(messages).to_have_text(['三次修复后仍出现相同错误。'])
     assert len(submitted) == 1
 
 

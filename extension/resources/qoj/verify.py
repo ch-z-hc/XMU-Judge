@@ -39,7 +39,8 @@ class Program:
             raise Hold('隔离服务异常退出或程序输出超限，请检查沙箱。')
         result = json.loads(line)
         if 'error' in result:
-            error = {'timeout': '超时', 'runtime': '运行错误', 'compile': '编译失败', 'encoding': '输出编码错误'}
+            error = {'timeout': '超时', 'runtime': '运行错误', 'compile': '编译失败',
+                     'encoding': '输出编码错误', 'output_limit': '输出超过 8 MiB 上限'}
             raise Reject(self.role + error.get(result['error'], '执行失败'))
         return result
 

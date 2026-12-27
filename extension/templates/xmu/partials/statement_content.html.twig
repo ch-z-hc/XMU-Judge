@@ -2,9 +2,7 @@
     <div class="xmu-statement-body" data-xmu-statement>{{ statement.html|raw }}</div>
     <script>window.xmuPrepareStatement?.(document.currentScript.parentElement);</script>
 {% elseif statement.mode == 'html-sandbox' %}
-    <iframe class="xmu-statement-frame" sandbox title="{{ cp.shortname }}. {{ item.name }}" srcdoc="{{ statement.srcdoc }}"></iframe>
-{% elseif statement.mode == 'html-iframe' %}
-    <iframe class="xmu-statement-frame" sandbox title="{{ cp.shortname }}. {{ item.name }}" src="{{ rawUrl }}"></iframe>
+    <iframe class="xmu-statement-frame" sandbox referrerpolicy="no-referrer" title="{{ cp.shortname }}. {{ item.name }}" srcdoc="{{ statement.srcdoc }}"></iframe>
 {% elseif statement.mode == 'pdf' %}
     <iframe class="xmu-pdf-frame" title="{{ cp.shortname }}. {{ item.name }}" src="{{ rawUrl }}"></iframe>
 {% elseif statement.mode == 'txt' %}

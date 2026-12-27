@@ -18,20 +18,24 @@
           <input type="hidden" name="_token" value="{{ csrf_token('problemset-manage-' ~ problem.probid) }}">
           <input type="hidden" name="impact" value="{{ impact.token }}">
           <input type="hidden" name="revision" value="{{ revision }}">
-          {% include 'xmu/partials/problem_impact.html.twig' with {impact:impact} only %}
+          {% if impact.locked %}
+            <p>关联比赛已锁定，时间和内存限制只读。</p>
+          {% else %}
+            {% include 'xmu/partials/problem_impact.html.twig' with {impact:impact} only %}
+          {% endif %}
 
           <div class="two fields">
             <div class="field">
               <label for="time_limit">时间限制（ms）</label>
-              <input type="number" id="time_limit" name="time_limit" value="{{ (problem.timelimit * 1000)|round }}" min="10" max="60000" step="1" required>
+              <input type="number" id="time_limit" name="time_limit" value="{{ (problem.timelimit * 1000)|round }}" min="10" max="60000" step="1" {{ impact.locked ? 'readonly' : 'required' }}>
             </div>
             <div class="field">
               <label for="memory_limit">内存限制（MiB）</label>
-              <input type="number" id="memory_limit" name="memory_limit" value="{{ memLimitMb }}" min="1" max="2048" step="1" required>
+              <input type="number" id="memory_limit" name="memory_limit" value="{{ memLimitMb }}" min="1" max="2048" step="1" {{ impact.locked ? 'readonly' : 'required' }}>
             </div>
           </div>
 
-          <button type="submit" class="ui small primary button">保存修改</button>
+          {% if not impact.locked %}<button type="submit" class="ui small primary button">保存修改</button>{% endif %}
           <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
         </form>
     </section>

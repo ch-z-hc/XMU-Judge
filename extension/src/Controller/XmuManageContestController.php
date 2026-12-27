@@ -4,7 +4,7 @@ namespace App\Controller;
 
 use App\Entity\{Contest, ContestProblem, Problem};
 use App\Form\Type\{ContestType, ProblemUploadType};
-use App\Service\{XmuContestCheck, XmuContestDraft, XmuPractice, XmuProblemArchive};
+use App\Service\{XmuContestCheck, XmuContestDraft, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor};
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -14,7 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpFoundation\{Request, Response};
+use Symfony\Component\HttpFoundation\{InputBag, Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -28,6 +28,8 @@ final class XmuManageContestController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly XmuContestCheck $check,
         private readonly XmuContestDraft $drafts,
+        private readonly XmuProblemAccess $access,
+        private readonly XmuProblemEditor $editor,
     ) {}
 
     private function isAdmin(): bool
@@ -593,27 +595,75 @@ final class XmuManageContestController extends AbstractController
             && XmuProblemArchive::linkedSamples($problem);
     }
 
+    private function problemRestriction(int $pid, int $uid, array $impact): ?string
+    {
+        [, , $canApply, $reason] = $this->access->permissions($pid, $uid, $this->isAdmin());
+        if (!$canApply || $impact['locked']) {
+            return $reason ?? '题目只读。';
+        }
+        return $impact['count'] === 1 ? null : '本题关联了多场比赛。';
+    }
+
+    private function updateLegacyProblem(Problem $problem, InputBag $form): void
+    {
+        if ($this->usesProblemsetEditor($problem)) {
+            throw new DomainException('请在题库编辑器中修改题面和公开样例。');
+        }
+        $name = trim($form->getString('name'));
+        if ($name === '' || mb_strlen($name) > 120 || !mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1f<>]/', $name)) {
+            throw new DomainException('请填写有效的题目标题（最多 120 个字符）。');
+        }
+        $seconds = $form->getString('timelimit');
+        $memory = filter_var($form->getString('memlimit'), FILTER_VALIDATE_INT);
+        if (!is_numeric($seconds) || $seconds < 0.01 || $seconds > 60 || $memory < 1 || $memory > 2048) {
+            throw new DomainException('请检查时间限制（0.01-60 s）和内存限制（1-2048 MiB）。');
+        }
+        if ($form->getBoolean('update_statement')) {
+            $plainText = $form->getString('statement_format') === 'txt';
+            $original = $plainText && $problem->getProblemstatementType() === 'txt'
+                ? $problem->getProblemstatement() : null;
+            XmuProblemArchive::updateStatement($problem, $form->getString('statement_text'), $plainText, $original);
+        }
+        $problem->setName($name)->setTimelimit((float)$seconds);
+        if ($this->editor->memory($problem) !== $memory) {
+            $problem->setMemlimit($memory * 1024);
+        }
+    }
+
+    private function entryRevision(ContestProblem $entry): string
+    {
+        return hash('sha256', serialize([$entry->getCid(), $entry->getShortname(), $entry->getColor(),
+            $this->editor->revision($entry->getProbid())]));
+    }
+
     #[Route('/{id<\d+>}/problems/{pid<\d+>}/edit', name: 'problem_edit', methods: ['GET', 'POST'])]
     public function editProblem(Request $request, int $id, int $pid): Response
     {
         $db = $this->em->getConnection();
+        $uid = $this->drafts->author();
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid("contest-edit-$id-$pid", (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException();
             }
             try {
-                $db->transactional(function () use ($request, $id, $pid) {
+                $contests = $this->access->contests($pid);
+                if (!in_array($id, $contests, true)) {
+                    throw $this->createNotFoundException();
+                }
+                $db->transactional(function () use ($request, $id, $pid, $uid, $contests) {
+                    $form = $request->request;
+                    $this->access->lockForApply($pid, $contests, $form->getString('impact'));
                     $contest = $this->drafts->requireEditable($id);
                     $entry = $this->problem($contest, $pid);
                     $problem = $entry->getProblem();
-
-                    // 兼容旧表单的题号与颜色设置，正文和数据必须通过有样例校验的入口更新。
-                    if ($this->usesProblemsetEditor($problem) && ($request->request->getBoolean('update_statement')
-                        || $request->files->count() || $request->request->has('case_in') || $request->request->has('case_out'))) {
-                        throw new DomainException('题面与公开样例已关联，请在题库编辑器中修改。替换数据请进入测试数据页。');
+                    if (!hash_equals($this->entryRevision($entry), $form->getString('revision'))) {
+                        throw new DomainException('题号、颜色、题目或数据已变化，请重新核对。');
+                    }
+                    if ($request->files->count() || $form->has('case_in') || $form->has('case_out')) {
+                        throw new DomainException('请在测试数据页修改数据。');
                     }
 
-                    $shortname = trim((string)$request->request->get('shortname', ''));
+                    $shortname = trim($form->getString('shortname'));
                     if (!preg_match('/\A[A-Za-z0-9_-]{1,16}\z/', $shortname)) {
                         throw new DomainException('题号须为 1-16 位字母、数字、下划线或连字符。');
                     }
@@ -623,34 +673,19 @@ final class XmuManageContestController extends AbstractController
                         }
                     }
 
-                    $name = trim((string)$request->request->get('name', ''));
-                    if ($name === '' || mb_strlen($name) > 120 || !mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1f<>]/', $name)) {
-                        throw new DomainException('请填写有效的题目标题（最多 120 个字符）。');
+                    $color = trim($form->getString('color')) ?: '#3589dc';
+                    if (!preg_match('/^#[a-f0-9]{6}$/iD', $color)) {
+                        throw new DomainException('请检查气球颜色。');
                     }
 
-                    $timelimit = $request->request->get('timelimit');
-                    $memlimitMb = $request->request->get('memlimit');
-                    $color = trim((string)$request->request->get('color', '')) ?: '#3589dc';
-                    if (!is_numeric($timelimit) || $timelimit < 0.01 || $timelimit > 60
-                        || !is_numeric($memlimitMb) || $memlimitMb < 1 || $memlimitMb > 2048
-                        || !preg_match('/^#[a-f0-9]{6}$/iD', $color)) {
-                        throw new DomainException('请检查时间限制（0.01-60 s）、内存限制（1-2048 MiB）与气球颜色。');
+                    if (array_intersect($form->keys(), ['name', 'timelimit', 'memlimit', 'update_statement', 'statement_text'])) {
+                        $restriction = $this->problemRestriction($pid, $uid, $this->access->impact($pid, false));
+                        if ($restriction !== null) {
+                            throw new DomainException($restriction . '仅可修改本场题号和气球颜色。');
+                        }
+                        $this->updateLegacyProblem($problem, $form);
                     }
-
                     $entry->setShortname($shortname)->setColor($color);
-                    $problem->setName($name)
-                        ->setTimelimit((float)$timelimit)
-                        ->setMemlimit((int)$memlimitMb * 1024);
-
-                    // 可选更新题面：在线编辑文本/Markdown 题面
-                    if ($request->request->getBoolean('update_statement')) {
-                        $text = (string)$request->request->get('statement_text', '');
-                        $plainText = $request->request->get('statement_format') === 'txt';
-                        $original = $plainText && $problem->getProblemstatementType() === 'txt'
-                            ? $problem->getProblemstatement() : null;
-                        XmuProblemArchive::updateStatement($problem, $text, $plainText, $original);
-                    }
-
                     $this->em->flush();
                 });
                 $this->addFlash('success', '题目设置已保存。');
@@ -663,10 +698,11 @@ final class XmuManageContestController extends AbstractController
         $contest = $this->drafts->requireEditable($id);
         $entry = $this->problem($contest, $pid);
         $problem = $entry->getProblem();
-        if ($this->usesProblemsetEditor($problem)) {
+        $impact = $this->access->impact($pid, false);
+        $restriction = $this->problemRestriction($pid, $uid, $impact);
+        if ($restriction === null && $this->usesProblemsetEditor($problem)) {
             return $this->redirectToRoute('xmu_problemset_edit', ['pid' => $pid, 'contest' => $id]);
         }
-        $memLimitMb = (int)round(($problem->getMemlimit() ?? 262144) / 1024);
         $rawType = strtolower((string)$problem->getProblemstatementType());
         $editableText = null;
         if ($rawType === 'txt') {
@@ -686,7 +722,10 @@ final class XmuManageContestController extends AbstractController
             'manageTab' => 'problems',
             'entry' => $entry,
             'problem' => $problem,
-            'memLimitMb' => $memLimitMb,
+            'impact' => $impact['token'],
+            'revision' => $this->entryRevision($entry),
+            'restriction' => $restriction,
+            'memLimitMb' => $this->editor->memory($problem),
             'rawType' => $rawType,
             'editableText' => $editableText,
             'tcRows' => $tcRows,

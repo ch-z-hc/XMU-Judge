@@ -265,10 +265,15 @@ final class XmuProblemReview
             $kind = $trial['kind'] ?? '';
             if ($kind === 'validator_rejected') {
                 $source = $trial['caseSource'] ?? $trial['target']['source'] ?? '';
-                $role = in_array($source, ['seeds', 'generator'], true) ? 'generator' : 'validator';
-                if (trim($before[$role]['code']) === '' && trim($draft[$role]['code']) !== '') {
+                $roles = in_array($source, ['seeds', 'generator'], true) ? ['generator', 'validator'] : ['validator'];
+                $editable = [];
+                foreach ($roles as $role) {
+                    if (trim($before[$role]['code']) === '' && trim($draft[$role]['code']) !== '') {
+                        $editable[] = $role;
+                    }
+                }
+                if ($editable) {
                     $pauseReason = '';
-                    $editable = [$role];
                     $remaining = 0;
                 }
             }
@@ -285,6 +290,7 @@ final class XmuProblemReview
                 break;
             }
             ++$rounds;
+            $summary = '';
             $input = array_intersect_key($current, array_flip(['text', 'draft', 'lint', 'trial']));
             unset($input['draft']['base']);
             $input['allowExtraTests'] = $remaining > 0;
@@ -361,7 +367,10 @@ final class XmuProblemReview
                     && in_array($trial['kind'] ?? '', ['validator_rejected', 'plan'], true)) {
                     $invalid = $trial['error'];
                 }
-                if ($proposal['draft']['seeds'] !== $before['seeds'] && self::badNewSeed($trial, $before['seeds'])) {
+                $newValidatorRejected = ($trial['kind'] ?? '') === 'validator_rejected'
+                    && trim($before['validator']['code']) === '' && $proposal['draft']['validator'] !== $draft['validator'];
+                if (!$newValidatorRejected && $proposal['draft']['seeds'] !== $before['seeds']
+                    && self::badNewSeed($trial, $before['seeds'])) {
                     // 先前的编译错误可能遮住坏参数，直到下一轮才有机会运行。
                     $restoreSeeds = self::badNewSeed($trial, $draft['seeds']) ? $draft['seeds'] : $before['seeds'];
                     $invalid = $trial['error'];
@@ -387,11 +396,12 @@ final class XmuProblemReview
             }
             $changed = $proposal['draft'] !== $draft || $proposal['text'] !== $current['text'];
             $proposal['reasons'] += $current['reasons'];
+            if ($restoreSeeds === $before['seeds']) {
+                unset($proposal['reasons']['seeds']);
+            }
             $current = $proposal + $current;
-            if ($invalid !== '') {
-                $summary = '';
-            } elseif ($changed || $summary === '' || $questions) {
-                $summary = $reply['summary'];
+            if ($invalid === '') {
+                $summary = trim($reply['summary']);
             }
             if ($questions) {
                 $pauseReason = '需要先确定题意。';

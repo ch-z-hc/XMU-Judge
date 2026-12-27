@@ -52,8 +52,7 @@ final class XmuAssistJobs
         if (!$this->isAdmin($uid)) {
             throw new DomainException('管理员权限已变化。');
         }
-        if ($this->db->fetchOne('SELECT 1 FROM contest WHERE enabled = 1 AND starttime_enabled = 1
-                AND starttime <= UNIX_TIMESTAMP() AND endtime > UNIX_TIMESTAMP() LIMIT 1')) {
+        if (XmuContestCheck::shouldPauseProblemJobs($this->db)) {
             throw new DomainException('比赛进行中，暂不发送题目或执行复测。');
         }
     }

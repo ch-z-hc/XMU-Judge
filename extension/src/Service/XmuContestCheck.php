@@ -28,6 +28,12 @@ final class XmuContestCheck
         $this->lint = $lint ?? new XmuStatementLint();
     }
 
+    public static function shouldPauseProblemJobs(Connection $db): bool
+    {
+        return (bool)$db->fetchOne('SELECT 1 FROM contest WHERE enabled = 1 AND starttime_enabled = 1
+            AND starttime <= UNIX_TIMESTAMP() AND endtime > UNIX_TIMESTAMP() LIMIT 1');
+    }
+
     // 两个发布入口在同一事务内重新读取最终题单。选题、换序后 ORM 集合可能仍是旧值。
     public function inspect(Contest $contest): array
     {

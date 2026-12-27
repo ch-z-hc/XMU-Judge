@@ -24,6 +24,13 @@ SITES = {b'Q': 'qoj.ac', b'C': 'challenges.cloudflare.com'}
 sessions = {}
 
 
+class ServiceErrors(logging.Handler):
+    def emit(self, record):
+        # 第三方日志可能附带握手请求头、凭证或异常正文，只记录固定故障类别。
+        print('QOJ WebSocket 服务异常' if record.name.startswith('websockets') else 'QOJ 桌面服务异常',
+              file=sys.stderr)
+
+
 async def relay(reader, send):
     while data := await reader.read(65536):
         await send(data)
@@ -41,7 +48,9 @@ async def pair(a, b):
     finally:
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        if any(isinstance(result, Exception) for result in results):
+            print('QOJ 桌面转发失败', file=sys.stderr)
 
 
 async def public_connection(host):
@@ -66,7 +75,7 @@ async def tunnel(sock, host):
         await pair(relay(reader, lambda chunk: send(outbound, chunk)),
                    relay(peer, lambda chunk: send(inbound, chunk)))
     except OSError:
-        pass
+        print('QOJ 桌面隧道连接失败', file=sys.stderr)
     finally:
         if inbound:
             inbound.close()
@@ -155,7 +164,10 @@ class Session:
                 await pair(relay(reader, ws.send), receive())
             finally:
                 writer.close()
-        except (asyncio.CancelledError, TimeoutError):
+        except TimeoutError:
+            print('QOJ 桌面启动超时', file=sys.stderr)
+            await ws.close()
+        except asyncio.CancelledError:
             await ws.close()
         finally:
             self.viewer = None
@@ -291,5 +303,8 @@ async def main():
 
 
 if __name__ == '__main__':
-    logging.disable(logging.CRITICAL)
-    asyncio.run(main())
+    logging.basicConfig(level=logging.ERROR, handlers=[ServiceErrors(logging.ERROR)], force=True)
+    try:
+        asyncio.run(main())
+    except Exception:
+        sys.exit('QOJ 桌面服务异常退出')

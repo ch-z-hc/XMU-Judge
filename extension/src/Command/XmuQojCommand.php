@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuProblemArchive, XmuQojDesktop, XmuQojJobs};
+use App\Service\{XmuContestCheck, XmuProblemArchive, XmuQojDesktop, XmuQojJobs};
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -50,8 +50,7 @@ final class XmuQojCommand extends Command
             $nextBeat = 0;
             $lastUid = 0;
             do {
-                $busy = $this->db->fetchOne('SELECT EXISTS(SELECT 1 FROM contest WHERE enabled=1
-                    AND starttime<=UNIX_TIMESTAMP() AND endtime>UNIX_TIMESTAMP())');
+                $busy = XmuContestCheck::shouldPauseProblemJobs($this->db);
                 if (time() >= $nextBeat) {
                     $this->heartbeat($busy ? XmuQojJobs::PAUSED_STATUS : '造题服务在线');
                     $nextBeat = time() + 9;

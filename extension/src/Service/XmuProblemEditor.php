@@ -408,7 +408,10 @@ final class XmuProblemEditor
         if ($name === '' || mb_strlen($name) > 120 || !mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1f<>]/', $name)) {
             throw new DomainException('请填写有效的题目标题（最多 120 个字符）。');
         }
-        [$seconds, $memory] = self::limits($fields);
+        if (!$mayChangeData && ((string)$original['time_limit'] !== (string)$fields['time_limit']
+            || (string)$original['memory_limit'] !== (string)$fields['memory_limit'])) {
+            throw new DomainException('关联比赛已锁定，不能修改时间和内存限制。');
+        }
         $linked = XmuProblemArchive::linkedSamples($problem);
         $markdown = self::markdown($fields, false);
         $before = self::markdown($original, false);
@@ -430,13 +433,16 @@ final class XmuProblemEditor
         if ($markdown === '' && ($before !== '' || $attach)) {
             throw new DomainException('请填写题面内容。');
         }
+        if ($mayChangeData) {
+            [$seconds, $memory] = self::limits($fields);
+            if ($original['time_limit'] !== (int)$fields['time_limit']) {
+                $problem->setTimelimit($seconds);
+            }
+            if ($original['memory_limit'] !== $memory) {
+                $problem->setMemlimit($memory * 1024);
+            }
+        }
         $problem->setName($name);
-        if ($original['time_limit'] !== (int)$fields['time_limit']) {
-            $problem->setTimelimit($seconds);
-        }
-        if ($original['memory_limit'] !== $memory) {
-            $problem->setMemlimit($memory * 1024);
-        }
         if ($markdown !== $before || $attach || $clean) {
             $includeSamples = $linked || $attach || (!$original['samplesEditable'] && $oldPairs);
             XmuProblemArchive::updateStatement($problem, self::markdown($fields), false, null, $includeSamples ? $pairs : null);

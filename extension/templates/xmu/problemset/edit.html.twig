@@ -85,11 +85,11 @@
           </label>
           <label for="time_limit">时间限制（ms）
             <input id="time_limit" type="number" name="time_limit" min="10" max="60000" step="1"
-                   value="{{ fields.time_limit ?? 1000 }}" required>
+                   value="{{ fields.time_limit ?? 1000 }}" {{ not isNew and impact.locked ? 'readonly' : 'required' }}>
           </label>
           <label for="memory_limit">内存限制（MiB）
             <input id="memory_limit" type="number" name="memory_limit" min="1" max="2048" step="1"
-                   value="{{ fields.memory_limit ?? 256 }}" required>
+                   value="{{ fields.memory_limit ?? 256 }}" {{ not isNew and impact.locked ? 'readonly' : 'required' }}>
           </label>
         </div>
         {{ _self.markdown('description', '题目描述', fields.description) }}

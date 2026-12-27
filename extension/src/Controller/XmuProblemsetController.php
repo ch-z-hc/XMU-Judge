@@ -866,23 +866,42 @@ final class XmuProblemsetController extends AbstractController
         if (!$rows) {
             throw $this->createNotFoundException();
         }
-        $tmp = tempnam(sys_get_temp_dir(), 'xmu-smp-');
-        $zip = new ZipArchive();
-        if (!$tmp || $zip->open($tmp, ZipArchive::OVERWRITE) !== true) {
-            throw $this->createNotFoundException();
+        return self::testcaseZip($pid, $rows, true);
+    }
+
+    private static function testcaseZip(int $pid, array $rows, bool $samplesOnly): Response
+    {
+        $tmp = tempnam(sys_get_temp_dir(), $samplesOnly ? 'xmu-smp-' : 'xmu-td-');
+        if ($tmp === false) {
+            throw new \RuntimeException('无法创建临时数据包。');
         }
-        $i = 0;
-        foreach ($rows as $row) {
-            ++$i;
-            $zip->addFromString("$i.in", (string)$row['input']);
-            $zip->addFromString("$i.ans", (string)$row['output']);
+        try {
+            $zip = new ZipArchive();
+            if ($zip->open($tmp, ZipArchive::OVERWRITE) !== true) {
+                throw new \RuntimeException('无法打开临时数据包。');
+            }
+            $sample = $test = 0;
+            foreach ($rows as $row) {
+                $base = !$samplesOnly && $row['sample'] ? 'sample' . (++$sample) : (string)(++$test);
+                if (!$zip->addFromString("$base.in", (string)$row['input'])
+                    || !$zip->addFromString("$base.ans", (string)$row['output'])) {
+                    throw new \RuntimeException('无法写入测试数据。');
+                }
+            }
+            if (!$zip->close() || ($bytes = file_get_contents($tmp)) === false) {
+                throw new \RuntimeException('无法生成测试数据包。');
+            }
+        } finally {
+            unset($zip);
+            if (is_file($tmp)) {
+                unlink($tmp);
+            }
         }
-        $zip->close();
-        $bytes = file_get_contents($tmp);
-        unlink($tmp);
-        return new Response($bytes ?: '', 200, [
+        $suffix = $samplesOnly ? 'samples' : 'testdata';
+        return new Response($bytes, 200, [
             'Content-Type' => 'application/zip',
-            'Content-Disposition' => "attachment; filename=\"problem-$pid-samples.zip\"",
+            'Content-Disposition' => "attachment; filename=\"problem-$pid-$suffix.zip\"",
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
@@ -1163,6 +1182,10 @@ final class XmuProblemsetController extends AbstractController
                 return $cid ? $this->redirectToRoute('xmu_manage_edit', ['id' => $cid, '_fragment' => "problem-$pid"])
                     : $this->redirectToRoute('xmu_problemset_show', ['pid' => $pid]);
             } catch (DomainException $e) {
+                if ($impact['locked']) {
+                    $fields['time_limit'] = $original['time_limit'];
+                    $fields['memory_limit'] = $original['memory_limit'];
+                }
                 $this->addFlash('danger', $e->getMessage());
             }
         }
@@ -1364,6 +1387,9 @@ final class XmuProblemsetController extends AbstractController
                 $this->db->transactional(function () use ($request, $pid, $contests) {
                     $this->access->lockForApply($pid, $contests, $request->request->getString('impact'));
                     [$problem] = $this->checkOwnedEditable($request, $pid, true);
+                    if ($this->access->impact($pid, false)['locked']) {
+                        throw new DomainException('关联比赛已锁定，不能修改时间和内存限制。');
+                    }
                     if (!hash_equals($this->editor->revision($pid), $request->request->getString('revision'))) {
                         throw new DomainException('题目或测试数据已在其他页面修改，请重新核对当前限制。');
                     }
@@ -1689,26 +1715,7 @@ final class XmuProblemsetController extends AbstractController
         if (!$rows) {
             throw $this->createNotFoundException();
         }
-        $tmp = tempnam(sys_get_temp_dir(), 'xmu-td-');
-        $zip = new ZipArchive();
-        if (!$tmp || $zip->open($tmp, ZipArchive::OVERWRITE) !== true) {
-            throw $this->createNotFoundException();
-        }
-        $sampleIdx = 0;
-        $secretIdx = 0;
-        foreach ($rows as $row) {
-            $base = !empty($row['sample']) ? 'sample' . (++$sampleIdx) : (string)(++$secretIdx);
-            $zip->addFromString("$base.in", (string)$row['input']);
-            $zip->addFromString("$base.ans", (string)$row['output']);
-        }
-        $zip->close();
-        $bytes = file_get_contents($tmp);
-        unlink($tmp);
-        return new Response($bytes ?: '', 200, [
-            'Content-Type' => 'application/zip',
-            'Content-Disposition' => "attachment; filename=\"problem-$pid-testdata.zip\"",
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return self::testcaseZip($pid, $rows, false);
     }
 
     #[Route('/team/p/{pid<\d+>}/testdata/download/{rank<\d+>}/{part<in|out>}', name: 'xmu_problemset_testdata_download_file_legacy', methods: ['GET'])]

@@ -2,7 +2,7 @@
 
 已启用的个人账号、评委和管理员均可打开「题库 → 添加题目 → 从 QOJ 导入」（本机预览为 [http://127.0.0.1:3188/p/qoj](http://127.0.0.1:3188/p/qoj)）。填写 QOJ 题号、题目链接或已结束的比赛链接，点击「开始造题」。单次最多 30 项，每个发起人最多 60 项未完成任务；后台按发起人轮转领取任务。比赛页需能识别结束状态和题目链接。无法展开时可直接粘贴一列公开题号。
 
-有任务时页面约每 1.2 秒更新一次。进度按步骤及当前测试点计算，计时从本次领取任务起算。展开「查看过程」可以看阶段结果和完成后的测试统计。关闭网页不影响任务，重新打开可继续查看。可取消排队中或执行中的任务。失败后可以重试或补充题面并新建任务。重试会重新执行检查。
+有任务时页面约每 1.2 秒更新一次。进度按步骤及当前测试点计算，计时从本次领取任务起算。展开「查看过程」可以看阶段结果和完成后的测试统计。关闭网页不影响任务，重新打开可继续查看。正式比赛期间暂停领取新任务，推迟开赛时仍可领取。可取消排队中或执行中的任务。失败后可以重试或补充题面并新建任务。重试会重新执行检查。
 
 ## 在网页上验证 QOJ
 
@@ -31,7 +31,7 @@
 
 ## 校内服务器安装
 
-按[迁移步骤](../MIGRATION.md)备份数据库和 DOMserver，执行 `scripts/qoj.sql` 并部署扩展。先确认 systemd 支持下列服务的文件系统和系统调用隔离，安装 Python 3.10 以上、GNU C++17 编译器及 Codex CLI。以服务账号 `xmu` 检查 `codex login status`。本机验证使用 Codex CLI 0.178.0。凭据只保存在该账号的登录环境中。
+按[迁移步骤](../MIGRATION.md)备份数据库和 DOMserver，执行 `scripts/qoj.sql` 并部署扩展。先确认 systemd 支持下列服务的文件系统和系统调用隔离，安装 Python 3.10 以上、GNU C++17 编译器、GNU time、util-linux 和 Codex CLI。以服务账号 `xmu` 检查 `codex login status`。本机验证使用 Codex CLI 0.178.0。凭据只保存在该账号的登录环境中。
 
 升级时同样需要执行 `scripts/qoj.sql`，以创建网页会话表和队列版本字段，保留原有任务。校内 Ubuntu 24.04 x86_64 使用 Python 3.12。在仓库根目录以 `xmu` 执行以下命令。升级已有运行目录时，先停止造题服务并备份旧目录。
 
@@ -46,6 +46,7 @@ sudo cp -R --no-preserve=ownership "$stage/pdf/usr" /usr/local/lib/xmu-judge-qoj
 sudo install -m 0644 scripts/qoj/render.py /usr/local/lib/xmu-judge-qoj-pdf/
 sudo chmod -R a+rX /usr/local/lib/xmu-judge-qoj-pdf
 rm -r -- "$stage"
+test -x /usr/bin/time && test -x /usr/bin/prlimit || exit 1
 sudo install -D -m 0644 scripts/qoj/sandbox.py /usr/local/libexec/xmu-judge-qoj-run.py
 sudo install -m 0644 scripts/qoj/xmu-judge-qoj*.{service,socket} /etc/systemd/system/
 sudo systemctl daemon-reload

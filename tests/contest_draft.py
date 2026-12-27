@@ -41,7 +41,7 @@ $1 \leq n \leq 10^{5}$。
     return {'name': 'draft.zip', 'mimeType': 'application/zip', 'buffer': data.getvalue()}
 
 
-def check(page, root, username, password):
+def import_problem(page, root, username, password):
     isolated(root)
     page.set_default_timeout(10000)
     page.goto(root + '/login')
@@ -64,6 +64,11 @@ def check(page, root, username, password):
     pid = urlsplit(page.url).fragment.removeprefix('problem-')
     expect(page.locator('#draft-messages')).to_contain_text('入队 0 份')
     expect(page.locator(f'#problem-{pid}')).to_be_focused()
+    return draft, pid
+
+
+def check(page, root, username, password):
+    draft, pid = import_problem(page, root, username, password)
 
     def testdata():
         response = page.request.get(f'{root}/p/{pid}/testdata/download')
@@ -133,8 +138,9 @@ def check(page, root, username, password):
     page.wait_for_url(root + '/contests')
     expect(page.locator('body')).to_contain_text('草稿比赛已删除')
     assert testdata() == before
-    response = page.request.get(trial + '?program=solution')
-    assert response.ok and response.body().strip() == b'print(input())'
+    page.goto(trial)
+    expect(page.locator('[data-source=solution] .monaco-editor')).to_be_visible()
+    assert page.evaluate('monaco.editor.getModels()[0].getValue().trim()') == 'print(input())'
 
 
 if __name__ == '__main__':

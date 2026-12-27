@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuStatementLint, XmuTrialException};
+use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuContestCheck, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuStatementLint, XmuTrialException};
 use Doctrine\DBAL\Connection;
 use DomainException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -59,8 +59,7 @@ final class XmuBuildCommand extends Command
             $this->db->update('xmu_problem_build', ['state' => 'draft', 'message' => '编辑权限已变化，试判已取消。'], $key);
             return false;
         }
-        if ($this->db->fetchOne('SELECT 1 FROM contest WHERE enabled = 1 AND starttime_enabled = 1
-                AND starttime <= UNIX_TIMESTAMP() AND endtime > UNIX_TIMESTAMP() LIMIT 1')) {
+        if (XmuContestCheck::shouldPauseProblemJobs($this->db)) {
             if ($key['state'] === 'running') {
                 $this->db->update('xmu_problem_build', ['state' => 'queued', 'message' => '正式赛结束后自动试判'], $key);
             } else {

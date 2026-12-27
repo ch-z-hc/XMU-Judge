@@ -87,7 +87,7 @@ REGEX;
 
         // 与 QOJ 导入保持一致。只展开独立的十进制界，不改变除法、幂或下标里的运算顺序。
         return preg_replace_callback('/(^|[≤≥≠<>=,;(\[])\h*(-?)((?:0|[1-9]\d*)(?:\.\d+)?)'
-            . '(?:[eE]([+-]?\d{1,6})|×10\^\{([+-]?\d{1,6})\})?(?=\h*(?:$|[≤≥≠<>=,;)\]]))/u',
+            . '(?:[eE]([+-]?\d{1,6})|×10\^\{([+-]?\d{1,6})\})?(?=\h*(?:$|[≤≥≠<>=,;)\]+-]))/u',
             static function (array $m): string {
                 $digits = str_replace('.', '', $m[3]);
                 $significant = trim($digits, '0');
@@ -180,6 +180,23 @@ REGEX;
             && self::normalized($before) === self::normalized($after));
     }
 
+    private static function sentenceBoundary(string $left, string $right): bool
+    {
+        if (preg_match('/(?:^|\R|[。？！；：][」）】》”’]*)\h*\z/u', $left)) {
+            return true;
+        }
+        if (!preg_match('/[.!?]\h*\z/u', $left)) {
+            return false;
+        }
+        if (preg_match('/^\h*(?:\R|\z)/u', $right)) {
+            return true;
+        }
+        // 英文行内须能识别下一句，避免拆开小数、缩写和阶乘。
+        return (preg_match('/\h\z/u', $left) || preg_match('/^\h/u', $right))
+            && preg_match('/^\h*[\p{Lu}\p{Han}]/u', $right)
+            && !preg_match('/\b(?:(?:[a-z]\.){2,}|(?:mr|mrs|ms|dr|prof|fig|no|eq|st|vs|etc)\.)\h*\z/iu', $left);
+    }
+
     /** @param list<string> $wordings 同一栏由出题人选定的完整句子。 */
     public static function revisionOnly(string $before, string $after, array $wordings): bool
     {
@@ -198,8 +215,8 @@ REGEX;
             [$left, $right] = explode($sentence, $after, 2);
             $marked = $left . "\x02" . $right;
             // 在行内代码、引号或公式中插句会被归到对应字面量，正文中不能再找到插入位置。
-            if (!preg_match('/(?:^|[。？！；：\n])\h*\z/u', $left)
-                || (!preg_match('/[。？！；：.!?]\z/u', $sentence) && !preg_match('/^\h*(?:[。？！；：.]|\R|$)/u', $right))
+            if (!self::sentenceBoundary($left, $right)
+                || (!self::sentenceBoundary($sentence, $right) && !preg_match('/^\h*(?:[。？！；：.]|\R|$)/u', $right))
                 || !str_contains(self::normalized($marked)[0], "\x02")
                 || str_contains(implode('', self::codeBlocks($marked)), "\x02")
                 || str_contains(self::protectedTail($marked) . self::sampleNotes($marked), "\x02")) {
@@ -210,6 +227,8 @@ REGEX;
             }
             if (str_ends_with($left, "\n") && str_starts_with($right, "\n")) {
                 $right = ltrim($right, "\r\n");
+            } elseif (str_ends_with($left, ' ') && str_starts_with($right, ' ')) {
+                $right = substr($right, 1);
             }
             $after = $left . $right;
         }

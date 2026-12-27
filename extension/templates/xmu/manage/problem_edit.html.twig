@@ -7,6 +7,8 @@
     <h1 class="visually-hidden">{{ block('title') }}</h1>
     <form class="ui form" method="post" action="{{ path('xmu_manage_problem_edit', {id:contest.cid, pid:problem.probid}) }}" enctype="multipart/form-data">
       <input type="hidden" name="_token" value="{{ csrf_token('contest-edit-' ~ contest.cid ~ '-' ~ problem.probid) }}">
+      <input type="hidden" name="impact" value="{{ impact }}">
+      <input type="hidden" name="revision" value="{{ revision }}">
 
       <div class="ui top attached tabular menu xmu-author-tabs">
         <span class="item active" aria-current="page">编辑</span>
@@ -20,22 +22,26 @@
       <div class="ui bottom attached tab segment active">
         {% include 'xmu/partials/author_problem_fields.html.twig' with {
           prefix:'ep', shortname:entry.shortname, name:problem.name, color:entry.color,
-          seconds:problem.timelimit + 0, memory:memLimitMb
+          seconds:problem.timelimit + 0, memory:memLimitMb, readOnly:restriction is not null
         } only %}
-        <details class="field" style="margin-top: 15px;"{% if editableText is not null %} open{% endif %}>
-          <summary>在线重写题面正文（Markdown / 纯文本）</summary>
-          <div style="margin-top: 10px;">
-            <input type="hidden" name="statement_format" value="{{ rawType == 'txt' ? 'txt' : 'markdown' }}">
-            <div class="field">
-              <div class="ui checkbox">
-                <input type="checkbox" id="ep-update" name="update_statement" value="1"{% if editableText is not null %} checked{% endif %}>
-                <label for="ep-update">保存时覆盖原题面</label>
+        {% if restriction %}
+          <p class="xmu-author-hint">{{ restriction }}仅可修改本场题号和气球颜色。</p>
+        {% else %}
+          <details class="field" style="margin-top: 15px;"{% if editableText is not null %} open{% endif %}>
+            <summary>在线重写题面正文（Markdown / 纯文本）</summary>
+            <div style="margin-top: 10px;">
+              <input type="hidden" name="statement_format" value="{{ rawType == 'txt' ? 'txt' : 'markdown' }}">
+              <div class="field">
+                <div class="ui checkbox">
+                  <input type="checkbox" id="ep-update" name="update_statement" value="1"{% if editableText is not null %} checked{% endif %}>
+                  <label for="ep-update">保存时覆盖原题面</label>
+                </div>
               </div>
-            </div>
-            <textarea class="markdown-edit" name="statement_text" aria-label="题面正文" rows="10" placeholder="输入 Markdown 或纯文本题面">
+              <textarea class="markdown-edit" name="statement_text" aria-label="题面正文" rows="10" placeholder="输入 Markdown 或纯文本题面">
 {{ editableText ?? '' }}</textarea>
-          </div>
-        </details>
+            </div>
+          </details>
+        {% endif %}
 
         <div class="xmu-author-actions">
           <button type="submit" class="ui small primary button">保存修改</button>

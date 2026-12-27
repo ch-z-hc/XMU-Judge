@@ -3,10 +3,11 @@ import base64
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
 from unittest.mock import AsyncMock, Mock, patch
 from zipfile import ZipFile
 
@@ -45,6 +46,62 @@ class Arithmetic:
         if x == 3 and y == 0:
             return ''
         return str(x+y+int(self.role == 'wrong' and y == 4))
+
+
+class SandboxTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'linux' and Path('/usr/bin/g++').is_file(), '需 Linux 和 g++')
+    def test_per_run_usage(self):
+        # 在独立临时目录中只运行固定的合成程序。同一连接内混合超时、内存峰值和正常输入。
+        code = r"""
+#include <stdio.h>
+#include <sys/resource.h>
+#include <time.h>
+#include <unistd.h>
+int main() {
+    int mode = getchar();
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NPROC, &limit) || limit.rlim_max != 1 || limit.rlim_cur != 1) return 1;
+    if (getrlimit(RLIMIT_AS, &limit) || limit.rlim_max != 128 << 20 || limit.rlim_cur != 128 << 20) return 1;
+    if (getrlimit(RLIMIT_CPU, &limit) || limit.rlim_max != 2 || limit.rlim_cur != 2) return 1;
+    if (getrlimit(RLIMIT_FSIZE, &limit) || limit.rlim_max != 8 << 20 || limit.rlim_cur != 8 << 20) return 1;
+    fputs("ignored diagnostic\n", stderr);
+    if (mode == 'w' || mode == 'c') {
+        while (clock() < CLOCKS_PER_SEC / 6) {}
+        if (mode == 'w') sleep(10);
+    }
+    if (mode == 'm') {
+        static volatile char data[32 << 20];
+        for (int i = 0; i < sizeof(data); i += 4096) data[i] = 1;
+    }
+    if (mode == 'r') return 1;
+    if (mode == 'e') return putchar(255) == EOF;
+    if (mode == 'o') {
+        char data[4096] = {};
+        for (int i = 0; i <= 2048; i++) fwrite(data, 1, sizeof(data), stdout);
+    }
+    puts("ok");
+}
+"""
+        runs = [{'input': mode, 'seconds': 1 if mode in ('memory', 'output_limit') else .05, 'memory': 128}
+                for mode in ('wall', 'fast', 'cpu', 'fast', 'memory', 'fast', 'runtime', 'encoding', 'output_limit', 'fast')]
+        wire = ''.join(json.dumps(msg) + '\n' for msg in [{'code': code}, *runs])
+        runner = "import runpy, sys; runpy.run_path(sys.argv[1])['main']()"
+        with tempfile.TemporaryDirectory() as folder:
+            completed = subprocess.run([sys.executable, '-IB', '-c', runner, ROOT.parents[2] / 'scripts/qoj/sandbox.py'],
+                                       cwd=folder, input=wire, text=True, capture_output=True, check=True, timeout=15)
+        compiled, wall, first, cpu, second, large, third, runtime, encoding, limit, last = map(
+            json.loads, completed.stdout.splitlines())
+        self.assertEqual(wall, {'error': 'timeout'})
+        self.assertEqual(cpu, {'error': 'timeout'})
+        self.assertEqual(runtime, {'error': 'runtime'})
+        self.assertEqual(encoding, {'error': 'encoding'})
+        self.assertEqual(limit, {'error': 'output_limit'})
+        self.assertGreater(large['kb'], 30 * 1024)
+        for result in (first, second, third, last):
+            self.assertEqual(result['output'], 'ok\n')
+            self.assertLess(result['ms'], 50)
+            self.assertGreater(result['kb'], 0)
+            self.assertLess(result['kb'], min(compiled['kb'], large['kb'], 8 * 1024))
 
 
 class DesktopTests(unittest.IsolatedAsyncioTestCase):
@@ -96,6 +153,27 @@ class DesktopTests(unittest.IsolatedAsyncioTestCase):
         await self.d.view(ws)
         self.session.desktop.assert_awaited_once()
         self.assertEqual(ws.close.await_count, 2)
+
+    async def test_errors_hide_credentials(self):
+        d = self.d
+        logger = d.logging.Logger('websockets.server')
+        logger.addHandler(d.ServiceErrors(d.logging.ERROR))
+        with redirect_stderr(io.StringIO()) as errors:
+            try:
+                raise OSError(self.ticket)
+            except OSError:
+                logger.exception('request %s', self.session.proof)
+            with patch.object(d.asyncio, 'open_connection', return_value=(Mock(), Mock())), \
+                    patch.object(d, 'public_connection', side_effect=OSError(self.ticket)):
+                await d.tunnel(Mock(), 'unused')
+            await d.pair(AsyncMock(side_effect=OSError(self.ticket))(), d.asyncio.sleep(5))
+            await d.pair(d.asyncio.sleep(0), d.asyncio.sleep(5))
+            ws = Mock(close=AsyncMock())
+            with patch.object(d.asyncio, 'sleep', side_effect=TimeoutError(self.ticket)):
+                await self.session.desktop(ws)
+            ws.close.assert_awaited_once()
+        self.assertEqual(errors.getvalue().splitlines(), [
+            'QOJ WebSocket 服务异常', 'QOJ 桌面隧道连接失败', 'QOJ 桌面转发失败', 'QOJ 桌面启动超时'])
 
     async def test_verified(self):
         self.session.viewer = Mock()
