@@ -6,7 +6,7 @@ use App\Entity\{Contest, Problem, ProblemAttachment, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuBuildFiles, XmuBuildJobs, XmuContestDraft, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuStatementLint};
-use App\Service\XmuTrialException;
+use App\Service\{XmuAssistJobs, XmuTrialException};
 use App\Utils\Utils;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\ORM\EntityManagerInterface;
@@ -1175,7 +1175,8 @@ final class XmuProblemsetController extends AbstractController
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
     #[Route('/team/p/{pid<\d+>}/trial', name: 'xmu_problemset_trial', methods: ['GET', 'POST'])]
-    public function trial(Request $request, int $pid, XmuBuildJobs $jobs, XmuBuildFiles $files, XmuStatementLint $lint): Response
+    public function trial(Request $request, int $pid, XmuBuildJobs $jobs, XmuBuildFiles $files, XmuStatementLint $lint,
+                          XmuAssistJobs $assist): Response
     {
         $uid = $this->requireSoloUid($request);
         [$problem, $canEdit, , $canApply, $lockReason] = $this->checkOwnedEditable($request, $pid);
@@ -1233,6 +1234,7 @@ final class XmuProblemsetController extends AbstractController
                 return $this->json($job, 200, $private);
             }
             $snapshot = $files->snapshot($pid);
+            $canApply = $canApply && !$snapshot['reportOnly'];
             $job = $jobs->status($pid, $uid, true);
             $job['stale'] = isset($job['fingerprint']) && $job['fingerprint'] !== $snapshot['fingerprint'];
             // 只检查现有题面时，不必先提供标程，也不占用试判队列。
@@ -1262,7 +1264,10 @@ final class XmuProblemsetController extends AbstractController
             $response = $this->render('xmu/problemset/trial.html.twig', [
                 'problem' => $problem, 'job' => $job, 'intent' => $intent, 'fingerprint' => $snapshot['fingerprint'],
                 'samples' => $snapshot['samples'], 'tests' => count($snapshot['cases']) - $snapshot['samples'],
-                'canApply' => $canApply, 'contestId' => $cid, 'linkedSamples' => XmuProblemArchive::linkedSamples($problem),
+                'canApply' => $canApply, 'reportOnly' => $snapshot['reportOnly'], 'contestId' => $cid,
+                'linkedSamples' => XmuProblemArchive::linkedSamples($problem),
+                'agentEnabled' => $this->isGranted('ROLE_ADMIN') && $this->isGranted('IS_AUTHENTICATED_FULLY')
+                    && !$this->isGranted('IS_IMPERSONATOR') && $assist->available($pid, $uid),
                 'impact' => $canApply ? $this->access->impact($pid, $this->isAdmin()) : null,
                 'lockReason' => $lockReason,
                 'samplePreview' => $samplePreview, 'previousTests' => $previousTests, 'previousSamples' => $previousSamples,
@@ -1276,7 +1281,7 @@ final class XmuProblemsetController extends AbstractController
                     422, $private);
             }
             if (!$request->query->has('download')) {
-                // 自定义评测等特殊题型仍可在试判内查看题面检查，不能生成或应用普通题数据。
+                // 暂不支持的交互题仍可在试判页查看题面检查。
                 return $this->render('xmu/problemset/trial.html.twig', [
                     'problem' => $problem, 'unavailable' => $e->getMessage(), 'issues' => $lint->lintProblem($problem), 'contestId' => $cid,
                 ], new Response('', 200, $private));

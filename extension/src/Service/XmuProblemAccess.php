@@ -72,7 +72,7 @@ final class XmuProblemAccess
     public function canRun(int $pid, int $uid): bool
     {
         $user = $this->db->fetchAssociative(
-            "SELECT MAX(r.role IN ('admin', 'jury')) AS jury, MAX(r.role = 'team' AND tc.externalid = 'xmu-solo') AS solo
+            "SELECT MAX(r.role IN ('admin', 'super_admin', 'jury')) AS jury, MAX(r.role = 'team' AND tc.externalid = 'xmu-solo') AS solo
                FROM user u JOIN userrole ur USING (userid) JOIN role r USING (roleid)
                LEFT JOIN team t ON t.teamid = u.teamid LEFT JOIN team_category tc ON tc.categoryid = t.categoryid
               WHERE u.userid = ? AND u.enabled = 1 AND (u.teamid IS NULL OR t.enabled = 1)

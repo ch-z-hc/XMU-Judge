@@ -5,7 +5,7 @@
     <a href="{{ path('xmu_problemset_show', params) }}">#{{ problem.probid }}. {{ problem.name }}</a>
   </h1>
   <div class="xmu-page-actions">
-    {% if showTrial|default(false) and problem.typesAsString == 'pass-fail' and not problem.compareExecutable and not problem.runExecutable and not problem.specialCompareArgs %}
+    {% if showTrial|default(false) %}
       <a class="ui mini button" href="{{ path('xmu_problemset_trial', params) }}">试判</a>
     {% endif %}
     {% if totalSize is defined and tcRows %}

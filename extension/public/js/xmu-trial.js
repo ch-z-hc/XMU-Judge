@@ -45,13 +45,16 @@
         const editor = editors.get(block);
         const model = editor?.getModel();
         const value = model ? model.getValueLength() : code(block);
-        const state = block.dataset.source === 'generator' ? '按需添加' : '待填写';
-        block.querySelector('[data-code-state]').textContent = value ? (model?.getLineCount() ?? value.split('\n').length) + ' 行' : state;
-        block.querySelector('[data-lang-name]').textContent = value ? lang.selectedOptions[0].textContent : '';
+        const state = block.querySelector('[data-code-state]');
+        if (block.dataset.source !== 'generator') {
+            state.textContent = value ? (model?.getLineCount() ?? value.split('\n').length) + ' 行' : '';
+        }
+        const language = block.querySelector('[data-lang-name]');
+        if (language) language.textContent = value ? lang.selectedOptions[0].textContent : '';
         block.querySelector('.trial-code').classList.toggle('has-code', !!value);
     }
     async function mount(block) {
-        if (!(await editorReady) || !block.open || fields.hidden || !block.isConnected) return;
+        if (!(await editorReady) || block.matches('details:not([open])') || fields.hidden || !block.isConnected) return;
         const fallback = block.querySelector('.trial-fallback');
         if (editors.has(block)) return editors.get(block).layout();
         if (document.activeElement === fallback) return;
@@ -76,12 +79,20 @@
         }
     }
     function focusCode(block) {
-        block.open = true;
+        if (block.matches('details')) block.open = true;
         mount(block);
         requestAnimationFrame(() => {
-            block.scrollIntoView({block: 'nearest'});
+            block.querySelector('.trial-code').scrollIntoView({block: 'nearest'});
             (editors.get(block) ?? block.querySelector('.trial-fallback')).focus();
         });
+    }
+    function disposeEditor(block) {
+        const editor = editors.get(block);
+        if (!editor) return;
+        const model = editor.getModel();
+        editor.dispose();
+        model?.dispose();
+        editors.delete(block);
     }
     function setup(block, value = {}) {
         const lang = block.querySelector('[data-language]');
@@ -98,10 +109,7 @@
             if (editor) monaco.editor.setModelLanguage(editor.getModel(), languages[lang.value]);
             describe(block);
         });
-        block.addEventListener('toggle', () => {
-            if (block.open && block === src('generator')) mode('generator');
-            mount(block);
-        });
+        block.addEventListener('toggle', () => mount(block));
         const file = block.querySelector('[type=file]');
         block.querySelector('[data-load]').onclick = () => file.click();
         file.addEventListener('change', async () => {
@@ -127,10 +135,13 @@
         });
     }
 
-    function mode(which) {
-        for (const button of all('[data-mode]')) button.setAttribute('aria-pressed', String(which === button.dataset.mode));
-        get('inputs').hidden = which !== 'manual';
-        get('params').hidden = which !== 'generator';
+    function openManual() {
+        const inputs = get('inputs');
+        if (!inputs.open) inputs.open = true;
+        if (!get('manual').childElementCount) {
+            add('manual');
+            numberBlocks();
+        }
     }
     function numberBlocks() {
         const trials = all('[data-source=trial]');
@@ -173,17 +184,16 @@
         block.querySelector('[data-remove]').onclick = () => {
             const filled = manual ? [...block.querySelectorAll('textarea')].some(t => t.value) : code(block);
             if (filled && !confirm('移除这一项及其内容吗？')) return;
-            const editor = editors.get(block);
-            if (editor) {
-                const model = editor.getModel();
-                editor.dispose();
-                model?.dispose();
-                editors.delete(block);
-            }
+            disposeEditor(block);
             block.remove();
             numberBlocks();
             changed();
-            root.querySelector('[data-add="' + kind + '"]').focus();
+            if (manual && !get('manual').childElementCount) {
+                get('inputs').open = false;
+                get('inputs').querySelector('summary').focus();
+            } else {
+                root.querySelector('[data-add="' + kind + '"]').focus();
+            }
         };
         if (focus) {
             numberBlocks();
@@ -203,12 +213,15 @@
             return {input: input.value, output: output.value, sample: block.querySelector('input').checked};
         });
     }
+    function serialize({solution, generator, validator, seeds, keep, base, trials, manual}) {
+        return JSON.stringify({solution, generator, validator, seeds, keep, base, trials, manual});
+    }
     function collect() {
         const program = block => ({
             lang: block?.querySelector('[data-language]').value ?? 'cpp', code: block ? code(block) : '',
         });
         const keep = get('keep')?.value ?? (samples ? 'all' : 'none');
-        return JSON.stringify({
+        return serialize({
             solution: program(src('solution')), generator: program(src('generator')),
             validator: program(src('validator')), seeds: get('seeds').value, keep,
             base: keep === 'previous' ? draft.base : undefined,
@@ -223,25 +236,27 @@
         const kept = get('keep')?.selectedOptions[0].dataset;
         const oldSamples = Number(kept?.samples ?? samples);
         const oldTests = Number(kept?.tests ?? 0);
-        const manual = manualData().length;
+        const manual = manualData();
+        const addedSamples = manual.filter(row => row.sample).length;
         const seeds = get('seeds').value.split('\n').filter(line => line.trim()).length;
         const generator = !!code(src('generator')).trim();
         const generated = generator ? Math.max(seeds, 1) : 0;
-        const parts = [];
-        if (oldSamples || oldTests) {
-            const kept = [];
-            if (oldSamples) kept.push(oldSamples + ' 组样例');
-            if (oldTests) kept.push(oldTests + ' 个正式点');
-            parts.push('沿用 ' + kept.join('和 '));
-        }
-        if (manual) parts.push('手填 ' + manual + ' 组');
-        if (generated) parts.push('生成 ' + generated + ' 个正式点');
-        const total = oldSamples + oldTests + manual + generated;
-        get('data-summary').textContent = total ? parts.join('，') + '。' : '至少需要一个正式点，可同时使用手填数据和生成器。';
+        const sampleCount = oldSamples + addedSamples;
+        const testCount = oldTests + manual.length - addedSamples + generated;
+        const added = manual.length + generated;
+        const limit = Math.max(100, oldSamples + oldTests);
+        get('manual-count').textContent = manual.length ? manual.length + ' 组' : '';
+        src('generator').querySelector('[data-code-state]').textContent = generated
+            ? generated + ' 个正式点' : seeds ? '待补代码' : '';
+        const summary = get('data-summary');
+        summary.hidden = !added || kept?.tests === '';
+        summary.textContent = '本次试判含 ' + sampleCount + ' 组样例、' + testCount + ' 个正式点。';
         const warning = get('data-warning');
-        warning.textContent = total > 100 ? '样例和正式点合计不能超过 100 组。'
+        warning.textContent = kept?.tests === '' ? '上次沿用的数据已变化，请重新选择范围。'
+            : sampleCount + testCount > limit ? '样例和正式点合计不能超过 ' + limit + ' 组。'
             : seeds && !generator ? '已填写生成参数，请补充生成器代码。'
-            : get('keep')?.value === 'all' && (manual || generated) && (job.state === 'applied' || draft.base)
+            : !testCount ? '请至少提供一个正式点。'
+            : get('keep')?.value === 'all' && added && (job.state === 'applied' || draft.base)
                 ? '若原有数据已包含本次手填或生成的测试点，请调整沿用范围，避免重复。' : '';
         warning.hidden = !warning.textContent;
         return generator;
@@ -316,7 +331,8 @@
         verdict.replaceChildren();
         get('report').hidden = false;
         table.parentElement.hidden = !report?.rows?.length;
-        if (state === 'failed' && (!report?.issues?.length || !report?.rows?.length)) {
+        const pointFailure = state === 'failed' && report?.rows?.length === 1 && report.rows[0].results[0]?.verdict !== 'AC';
+        if (state === 'failed' && (pointFailure || !report?.issues?.length || !report?.rows?.length)) {
             verdict.append(node('pre', message, 'trial-fail'));
         }
         if (table.parentElement.hidden) return;
@@ -334,7 +350,7 @@
         const conclusions = new Map();
         programs.forEach(({name, expected}, i) => {
             header.append(node('th', i ? name + '（预期 ' + expected + '）' : name));
-            if (!i && programs.length > 1) return;
+            if (pointFailure || (!i && programs.length > 1)) return;
             function summarize(reason, passed) {
                 const role = i ? roles[expected] : '标程';
                 const key = role + reason;
@@ -368,14 +384,11 @@
     // 错误位置取自本次试判，修改草稿后不再依赖旧编号定位程序。
     function correction() {
         const target = last.report?.target;
-        if (target) {
-            if (target.source === 'sample' && !linked) return {source: 'keep'};
-            return target;
-        }
+        if (target) return target;
         // 升级前已保存的结果没有来源信息。
         const message = last.message;
         const sample = /^样例 (\d+)/.exec(message);
-        if (sample && linked && Number(sample[1]) <= samples && message.includes('答案与标程')) {
+        if (sample && Number(sample[1]) <= samples && message.includes('答案与标程')) {
             return {source: 'sample', index: Number(sample[1]), field: 'output'};
         }
         if (message.includes('生成器')) return {source: 'generator'};
@@ -389,11 +402,11 @@
     }
     function showFields(open) {
         fields.hidden = !open;
-        if (open) all('[data-source][open]').forEach(mount);
+        if (open) all('[data-source]').forEach(mount);
     }
     function focusCorrection({source, index, field} = {}) {
         if (source === 'manual') {
-            mode('manual');
+            openManual();
             const row = manualRows()[index - 1];
             const input = row?.querySelectorAll('textarea')[field === 'output' ? 1 : 0];
             if (input) {
@@ -404,7 +417,7 @@
             }
         }
         if (source === 'seeds') {
-            mode('generator');
+            src('generator').open = true;
             const input = get('seeds');
             input.focus({preventScroll: true});
             if (index) {
@@ -424,15 +437,14 @@
         if (source === 'keep' && get('keep')) return get('keep').focus();
         if (source === 'sample') return root.querySelector('#trial-data a[href$="#samples"]').focus();
         if (['data', 'manual', 'keep'].includes(source)) {
-            const target = get('params').hidden ? get('manual').querySelector('textarea') ??
-                root.querySelector('[data-add=manual]') : get('seeds');
+            openManual();
+            const target = get('manual').querySelector('textarea');
             target.focus();
             target.scrollIntoView({block: 'center'});
             return;
         }
         const block = source === 'trial' ? all('[data-source=trial]')[index - 1] : source && src(source);
-        if (block) focusCode(block);
-        else src('solution').querySelector('summary').focus();
+        focusCode(block || src('solution'));
     }
     get('change').onclick = () => {
         const fix = current() && last.state === 'failed' ? correction() : undefined;
@@ -446,6 +458,7 @@
         const locked = pending || busy();
         const active = current();
         const ready = valid();
+        const release = ready && !job.report?.reportOnly && !!get('release');
         if (fields.disabled !== locked) {
             fields.disabled = locked;
             fields.setAttribute('aria-busy', String(locked));
@@ -454,24 +467,25 @@
         const disabled = pending || !!verify || conflict;
         const generator = counts();
         const run = get('run');
+        if (get('assist')) get('assist').disabled = !window.xmuTrialAssist || disabled || busy();
+        get('program-files').hidden = !job.version;
         get('save').disabled = disabled || !dirty;
         get('save').hidden = busy() || ready;
         run.disabled = get('cancel').disabled = disabled;
-        run.hidden = busy() || (ready && fields.hidden);
-        run.classList.toggle('primary', !ready);
-        run.classList.toggle('basic', !!ready);
+        run.hidden = busy() || (release && fields.hidden);
+        run.classList.toggle('primary', !release);
+        run.classList.toggle('basic', !!release);
         run.textContent = last ? '重新试判' : generator ? '生成并试判' : '开始试判';
         get('cancel').hidden = !busy();
-        get('release').hidden = disabled || !ready;
-        if (get('apply')) {
-            get('apply').hidden = job.state !== 'ready';
-            get('return').hidden = job.state !== 'applied';
-        } else {
-            get('download').classList.add('primary');
-            get('download').classList.remove('basic');
+        if (get('release')) {
+            get('release').hidden = disabled || !release;
+            if (get('apply')) {
+                get('apply').hidden = job.state !== 'ready';
+                get('return').hidden = job.state !== 'applied';
+            }
+            if (release && !disabled) get('download').href = url('download', job.version);
+            else get('download').removeAttribute('href');
         }
-        if (ready && !disabled) get('download').href = url('download', job.version);
-        else get('download').removeAttribute('href');
 
         if (last) {
             const target = active && last.state === 'failed' ? correction() : null;
@@ -498,7 +512,8 @@
         else if (job.stale) msg.textContent = '题目已更改，请重新试判。';
         else if (dirty) msg.textContent = last ? '内容已变更，请重新试判。' : '有未保存的修改';
         else if (job.state === 'applied') msg.textContent = '数据已应用。比赛仍需由本场评测机另行验题。';
-        else if (ready) msg.textContent = '试判通过。样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。';
+        else if (ready) msg.textContent = '试判通过。样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
+            + (release && !get('apply') ? '本题不能在此替换数据。' : '');
         else if (job.state === 'failed') msg.textContent = '试判未通过，请根据结果修改后重试。';
         else msg.textContent = job.message;
     }
@@ -604,7 +619,13 @@
         }
     }
     async function post(action) {
-        if (pending || verify || conflict || (action === 'apply' && (!valid() || job.state !== 'ready'))) return;
+        if (pending || verify || conflict || (action === 'apply' && (!valid() || job.report?.reportOnly || job.state !== 'ready'))) return;
+        if (action === 'run' && !code(src('solution')).trim()) {
+            error('请先填写标程。');
+            showFields(true);
+            focusCode(src('solution'));
+            return;
+        }
         const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
         const sent = {id, action, version: job.version};
         const body = new FormData();
@@ -663,27 +684,54 @@
         }
     }
 
+    function fillData(source) {
+        get('seeds').value = source.seeds ?? '';
+        const keep = get('keep');
+        if (keep && source.keep) {
+            const value = (linked || !samples) && source.keep === 'samples' ? 'none' : source.keep;
+            if ([...keep.options].some(option => option.value === value)) keep.value = value;
+        }
+        for (const pair of source.manual ?? []) add('manual', pair);
+        if (source.validator?.code || (source.validator && source.validator.lang !== 'cpp')) add('validator', source.validator);
+        for (const program of source.trials ?? []) add('trial', program);
+        const generating = !!(source.generator?.code || source.seeds);
+        src('generator').open = generating;
+        get('inputs').open = !!source.manual?.length || (!tests && !generating);
+        if (get('inputs').open) openManual();
+        numberBlocks();
+    }
+    function restore(source) {
+        if (dirty || conflict || pending || verify || busy()) return;
+        for (const role of ['solution', 'generator']) {
+            const block = src(role);
+            const lang = block.querySelector('[data-language]');
+            lang.value = source[role].lang;
+            lang.dispatchEvent(new Event('change'));
+            block.querySelector('.trial-fallback').value = source[role].code;
+            editors.get(block)?.setValue(source[role].code);
+            describe(block);
+        }
+        all('#trial-extra [data-source]').forEach(disposeEditor);
+        get('extra').replaceChildren();
+        get('manual').replaceChildren();
+        fillData(source);
+        showFields(true);
+        changed();
+    }
+
     setup(src('solution'), draft.solution);
     setup(src('generator'), draft.generator);
-    get('seeds').value = draft.seeds ?? '';
-    const keep = get('keep');
-    if (keep && draft.keep) {
-        const value = (linked || !samples) && draft.keep === 'samples' ? 'none' : draft.keep;
-        if ([...keep.options].some(option => option.value === value)) keep.value = value;
-    }
-    for (const pair of draft.manual ?? []) add('manual', pair);
-    if (draft.validator?.code) add('validator', draft.validator);
-    for (const program of draft.trials ?? []) add('trial', program);
-    const generating = draft.generator?.code || draft.seeds;
-    if (!tests && !draft.manual?.length && !generating) add('manual');
-    numberBlocks();
-    mode(generating ? 'generator' : 'manual');
+    get('inputs').addEventListener('toggle', () => {
+        if (get('inputs').open) openManual();
+    });
+    fillData(draft);
     saved = collect();
-    for (const button of all('[data-add]')) button.onclick = () => add(button.dataset.add, {}, true);
-    for (const button of all('[data-mode]')) button.onclick = () => {
-        mode(button.dataset.mode);
-        if (button.dataset.mode === 'generator' && !code(src('generator'))) focusCode(src('generator'));
+    if (get('toggle-samples')) get('toggle-samples').onclick = () => {
+        const preview = get('preview');
+        preview.hidden = !preview.hidden;
+        get('toggle-samples').setAttribute('aria-expanded', String(!preview.hidden));
     };
+    for (const button of all('[data-add]')) button.onclick = () => add(button.dataset.add, {}, true);
     fields.addEventListener('input', event => {
         if (event.target.closest('.editor') || event.target.type === 'file') return;
         if (event.target.matches('[data-expected]')) numberBlocks();
@@ -710,6 +758,13 @@
     });
     renderLint(job.initialLint ?? job.report?.lint ?? []);
     display();
-    if (!fields.hidden) all('[data-source][open]').forEach(mount);
+    if (!fields.hidden) all('[data-source]').forEach(mount);
     if (location.hash === '#trial-issues') get('issues').scrollIntoView({block: 'center'});
+    if (get('assist') && !window.xmuTrialAssist) {
+        get('assist').textContent = 'AI 暂不可用';
+    } else if (get('assist')) window.xmuTrialAssist(root, {
+        collect, serialize, restore, version: () => job.version, dirty: () => dirty,
+        locked: () => pending || !!verify || conflict || busy(),
+        adopted: () => { dirty = false; location.reload(); },
+    });
 })();

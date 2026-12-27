@@ -7,6 +7,16 @@
 3. 需要时添加输入校验器和对拍程序。点「开始试判」或「生成并试判」。先看结果摘要，再点测试点查看输入、答案、实际输出、用时和内存。长输出只预览开头，出现 WA 时会另列第一处差异。
 4. 试判符合预期后可以「下载题包」。点「应用到题目」会分别列出新旧样例数和正式点数，确认后才替换数据。已有提交、已发布、已锁定或绑定积分赛的题目不能在试判页替换数据。程序保留在个人草稿中，比赛仍需单独核对「本场评测机验题」。
 
+## 管理员的 AI 检查
+
+从题目、管理或测试数据页进入「试判」。底部「AI 检查」只对本人登录的管理员开放，普通评委和作者仍可按原权限手动试判。打开页面或取消确认不会调用模型。
+
+1. 按需填写程序，已有测试点默认全部沿用。点击「AI 检查」并确认，后台通过本机 Codex 调用 OpenAI 的 GPT-6.3 Astra。一次检查最多两轮，使用本机账号额度。正式比赛期间暂停检查。
+2. 发送范围限于当前题目的文字题面、限制、比较规则、样例与测试数据预览、当前管理员在页面上的试判稿，以及本次检查结果。试判稿包括程序、生成参数和手填数据。只预览前 256 组原数据，每个文件至多 6000 字节，大文件有截断标记。比较器源码只在本机使用。不会读取选手源码、身份信息、其他题或其他作者的草稿。上下文大于 220 KiB 时停止发送并提示精简。
+3. 在临时草稿中检查标程、生成器、校验器和对拍程序。题意明确时可补齐标程和带预期答案的手填正式点。候选程序由本机隔离运行，按题目原比较器复测。即使草稿选择重建，已有正式数据也会单独核对。仅靠标程自产答案不能通过独立核对。有提醒时查看「仍需确认」和「复测记录」。
+4. 展开差异核对原文、新文和理由。只有复测通过、输入和版本都未变化时，才能「采纳修改」。采纳会保存自己的试判稿并再跑一次常规试判。未发布、未锁定且无提交的在线题面满足编辑条件时，也可在采纳时写入所列正文修改。已有答案、比赛和评测记录不会自动修改。替换数据、验题与发布仍需分别确认。
+5. 点「收起」返回普通试判。刷新页面后，如果检查时的原始输入还没保存，可先「恢复检查时的输入」，再查看差异。运行中可以取消，结束后可以放弃，两者都保留原题和原试判稿。临时建议由工作进程定期清除，通常保留 24 小时。已在运行的任务中断后不会自动重发模型请求。检查通过不能保证题意或算法一定正确，仍需出题人核对边界和赛前验题。
+
 ## 修改样例与测试数据
 
 - 在线新建题目时，保存题面会同时保存公开样例文件。试判自动带入这些样例。试判中勾选「作为公开样例」的手填输入，会在题包中生成对应的题面样例和文件，确认应用后同步到原题。正式点不会自动公开。
@@ -31,12 +41,13 @@
 
 ## 程序与数据
 
-- 仅支持普通通过制题和默认文本比较器。比较时忽略 ASCII 大小写和空白差异。交互题和自定义比较器仍由评委在原评测环境中验证。
+- 支持默认运行器的通过制题。默认文本比较忽略 ASCII 大小写和空白差异。配置了区分大小写、浮点容差或自定义比较器时，使用题目绑定的比较器和参数。比较器须为不超过 128 KiB 的单个 C++ 源文件，另行隔离编译，不执行题包内的构建脚本。交互题仍需在原评测环境中验证。
 - 支持 C++17、C++23、Python 3。每份源码最多 128 KiB，整个草稿最多 4 MiB。C++ 可以包含 [testlib.h](https://github.com/MikeMirzayanov/testlib)。没有用户可填写的 shell 命令。
 - 生成器每行参数生成一个正式点。比如填两行 `1 100` 和 `2 1000`，分别运行两次。每次按空白拆分为命令行参数，原行也写入标准输入。填了生成器但没有参数时运行一次。每次将完整的标准输出作为一组输入。
 - 校验器从标准输入读取完整测试点，以退出码 0 表示合法。标程和对拍程序从标准输入读取数据，向标准输出写答案。
 - 可以添加最多 5 个对拍程序。正解要求全部通过，错解必须至少在一个正式点得到 WA，慢解必须至少在一个正式点得到 TLE。编译失败、运行错误和输出超限不能代替预期的 WA。
-- 样例和正式点合计最多 100 个，至少有一个正式点。输入要求非空，无重复，使用 UTF-8 文本。单文件最多 8 MiB，解压后合计最多 32 MiB，题包最多 8 MiB。题目输出限制小于 8 MiB 时按题目限制执行。
+- 生成题包时，样例和正式点合计最多 100 个，至少有一个正式点。输入要求非空、无重复，使用 UTF-8 文本。单文件最多 8 MiB，解压后合计最多 32 MiB，题包最多 8 MiB。
+- 有特殊比较规则或原数据超过文件、数量或总量限制时，仅生成报告，不能下载题包或写回。逐点读取原数据，单个原输入最多 32 MiB，答案和程序输出各最多 8 MiB。题目输出限制更低时以题目限制为准。
 - 下载的是 [DOMjudge 题包](https://www.domjudge.org/docs/manual/9.0/problem-format.html)，含题面、限制、样例、正式数据和原题附件。生成器、校验器、标程及对拍源码只保存在作者私有草稿中。本站只在原账号重新导入当前保存且字节完全相同的试判包时保留原附件和可编辑题面。其他上传包按外部题包处理。
 - 后台使用独立隔离进程，Python 使用 CPython。耗时和内存供出题时参考。正式比赛期间暂停执行，赛后重新领取。试判不产生参赛记录，不计入正式榜单，也不替代赛前检查中的原生 Judgehost 判定。
 
@@ -75,10 +86,29 @@ sudo -u xmudb /etc/xmu-judge/cli mariadb --no-defaults --socket=/run/xmu-judge-d
 
 工作进程每次只处理一个任务，同一账号最多排队或运行一个任务。单次试判预算 8 分钟，在运行步骤间检查取消与赛程。进程重启会重新领取中断的任务。服务离线时可以保存草稿或取消排队。回退时停用这两个新增单元，恢复上个版本的扩展和编译缓存并重载 PHP。保留 `xmu_problem_build` 表与已应用的数据，避免覆盖后续提交。
 
+### 按需启用 AI 检查
+
+先核对并备份数据库和运行目录，确认试判已启用。此项仅适用于管理员已授权使用本机 Codex 账号的服务器。要求 `/usr/local/bin/codex` 支持指定模型、当前账号已登录、允许模型服务通过本机回环网络访问配置好的模型服务。不要把登录文件复制到仓库、Web 目录或数据库。
+
+```bash
+sudo -u xmudb /etc/xmu-judge/cli mariadb --no-defaults --socket=/run/xmu-judge-db/mysql.sock domjudge < scripts/assist.sql
+sudo install -D -m0644 scripts/build/assist.py /usr/local/libexec/xmu-judge-assist.py
+sudo install -m0644 scripts/build/xmu-judge-assist*.service scripts/build/xmu-judge-assist*.socket /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now xmu-judge-assist-model.socket xmu-judge-assist.service
+systemctl is-active xmu-judge-assist-model.socket xmu-judge-assist.service
+sudo -u xmudb /etc/xmu-judge/cli mariadb --no-defaults --socket=/run/xmu-judge-db/mysql.sock domjudge \
+  -e "SELECT IS_USED_LOCK('xmu_assist_worker') IS NOT NULL AS worker_ready"
+```
+
+独立工作进程负责读取当前题目和复测。模型进程只读挂载登录文件，每次请求使用新的临时目录，禁用工具、插件和网络搜索。每轮模型等待上限 4 分钟，一项检查预算 15 分钟。更新 PHP 扩展后在队列空闲时单独重启 `xmu-judge-assist.service`。停用时先核对并取消未结束的任务，再执行 `sudo systemctl disable --now xmu-judge-assist.service xmu-judge-assist-model.socket`。回退时保留 `xmu_problem_assist` 表，临时稿与其他出题资料按相同权限管理。
+
 ## 隔离验证
 
 在独立预览库执行 `scripts/build.sql` 并安装扩展。使用独立的隔离运行套接字，在预览实例的 webapp 目录运行 `XMU_BUILD_SOCKET=/run/xmu-build-preview.sock php bin/console xmu:build:work`。Windows 和 WSL 预览不会自动启用试判服务。
 
-在项目根目录运行 `php tests/problem_trial.php`。准备好 Playwright 和 Chromium 后运行 `python3 -B tests/problem_build.py --isolated-url http://127.0.0.1:54982 --username xmu-solo`，按提示输入测试账号密码。测试会在隔离库新建私有题并校验导入、写入、取消与旧版本拒绝。用相同参数运行 `tests/testdata.py`，验证多组文件追加、样例同步、取消删除和批量删除。不要指向线上。
+在项目根目录运行 `php tests/problem_trial.php` 和 `php tests/problem_review.php`。准备好 Playwright 和 Chromium 后运行 `python3 -B tests/problem_build.py --isolated-url http://127.0.0.1:54982 --username xmu-solo`，按提示输入测试账号密码。测试会在隔离库新建私有题并校验导入、写入、取消与旧版本拒绝。用相同参数运行 `tests/testdata.py`，验证多组文件追加、样例同步、取消删除和批量删除。不要指向线上。
+
+在专用隔离实例加载 `scripts/env.sh` 后，使用隔离站管理员运行 `python3 -B tests/trial_comparators.py --isolated-url http://127.0.0.1:54982 --username admin`。如需测试真实模型，先在隔离库执行 `scripts/assist.sql`，另用独立的模型和试判套接字启动 `XMU_ASSIST_SOCKET=/run/xmu-assist-preview.sock XMU_BUILD_SOCKET=/run/xmu-build-preview.sock php bin/console xmu:assist:work`。之后执行 `XMU_ASSIST_TEST_MODEL=1 python3 -B tests/trial_assist.py --isolated-url http://127.0.0.1:54982 --username admin`。后者消耗模型额度，只检查当次创建的合成题，覆盖取消、核对差异、修改后禁用采纳和采纳后试判。
 
 用隔离站的办赛账号运行 `python3 -B tests/contest_draft.py --isolated-url http://127.0.0.1:54982 --username qa-jury`。测试会创建一场草稿，导入一道合成题并保存私人试判稿，验证旧标签页不能覆盖、发布或删除更新后的草稿。删除本次新建的草稿后，再比对保留下来的测试数据与程序。

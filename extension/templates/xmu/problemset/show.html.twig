@@ -70,9 +70,7 @@
           {% if contestId %}
             <a class="ui small basic button" href="{{ path('xmu_manage_edit', {id:contestId, _fragment:'problem-' ~ problem.probid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛设置</a>
           {% endif %}
-          {% if problem.typesAsString == 'pass-fail' and not problem.compareExecutable and not problem.runExecutable and not problem.specialCompareArgs %}
-            <a class="ui small {{ missingData ? 'primary' : 'basic' }} button" href="{{ path('xmu_problemset_trial', params) }}">试判</a>
-          {% endif %}
+          <a class="ui small {{ missingData ? 'primary' : 'basic' }} button" href="{{ path('xmu_problemset_trial', params) }}">试判</a>
           <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑</a>
           <a class="ui small basic button" href="{{ path('xmu_problemset_manage', params) }}">管理</a>
           {% if canDelete %}

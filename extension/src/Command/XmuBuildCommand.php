@@ -95,11 +95,11 @@ final class XmuBuildCommand extends Command
             $draft = XmuBuildJobs::draft($text);
             unset($text);
             $snapshot = $this->files->snapshot($pid, $job['fingerprint']);
+            $report['reportOnly'] = $snapshot['reportOnly'];
             $problem = $snapshot['problem'];
             $statement = $this->files->statement($pid, $problem);
             $report['lint'] = $this->lint->lint($problem['problemstatement_type'], $statement);
             $linked = $problem['problemstatement_type'] === 'html' && XmuProblemArchive::hasSampleSlot($statement);
-            $existing = $this->files->existing($pid, $draft['keep'], $draft['base'] ?? [], $linked);
             $last = 0.0;
             $checked = $started;
             $progress = function (string $message) use ($key, $started, &$last, &$checked): void {
@@ -124,25 +124,20 @@ final class XmuBuildCommand extends Command
                     throw new DomainException('试判已取消。');
                 }
             };
-            $result = $this->trial->run($draft, $existing, (float)$problem['timelimit'],
-                (int)ceil($problem['memlimit'] / 1024), $this->sandbox->compile(...), $progress,
-                (int)$problem['outputlimit'] * 1024);
+            $result = $this->files->trial($snapshot, $pid, $draft, $linked, $this->sandbox, $this->trial, $progress);
             $report += $result['report'];
-            foreach ($result['cases'] as $index => $case) {
-                foreach (['input', 'output'] as $part) {
-                    $report['rows'][$index][$part] = XmuProblemTrial::excerpt($case[$part]);
-                }
-            }
             if ($report['passed']) {
-                $progress('正在打包');
                 $this->files->snapshot($pid, $job['fingerprint']);
-                $package = $this->files->package($snapshot, $statement, $result['cases']);
-                $report['digest'] = hash('sha256', $package);
+                if (!$report['reportOnly']) {
+                    $progress('正在打包');
+                    $package = $this->files->package($snapshot, $statement, $result['cases']);
+                    $report['digest'] = hash('sha256', $package);
+                }
                 $state = 'ready';
                 $message = count($report['rows']) . ' 个测试点，试判符合预期。';
             } else {
                 $state = 'failed';
-                $message = '对拍结果与预期不符。';
+                $message = $report['message'] ?? '对拍结果与预期不符。';
             }
         } catch (\Throwable $e) {
             $state = 'failed';

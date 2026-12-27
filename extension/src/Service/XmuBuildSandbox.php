@@ -7,7 +7,11 @@ use DomainException;
 /** 每次编译使用独立连接。只有后台试判进程可以连接本机隔离服务。 */
 final class XmuBuildSandbox
 {
-    public function compile(array $spec, string $label): \Closure
+    private const INPUT_LIMIT = 32 * 1024 * 1024;
+    private const OUTPUT_LIMIT = 8 * 1024 * 1024;
+
+    /** @return resource */
+    private function start(string $lang, string $code, string $label)
     {
         $socket = @stream_socket_client('unix://' . (getenv('XMU_BUILD_SOCKET') ?: '/run/xmu-judge-build-run.sock'),
             $errno, $message, 3);
@@ -15,24 +19,78 @@ final class XmuBuildSandbox
             throw new DomainException('试判服务暂不可用，请稍后重试。');
         }
         stream_set_timeout($socket, 50);
-        $result = $this->exchange($socket, ['lang' => $spec['lang'], 'code' => $spec['code']]);
+        $result = $this->exchange($socket, compact('lang', 'code'));
         if ($result['status'] !== 'ok') {
             $why = $result['status'] === 'tle' ? '编译超时' : '编译失败';
-            throw new DomainException(trim($label . (preg_match('/\d$/D', $label) ? ' ' : '') . $why . "\n" . $result['detail']));
+            $detail = $lang === 'checker' ? '' : $result['detail'];
+            throw new DomainException(trim($label . (preg_match('/\d$/D', $label) ? ' ' : '') . $why . "\n" . $detail));
         }
+        return $socket;
+    }
+
+    public function compile(array $spec, string $label): \Closure
+    {
+        $socket = $this->start($spec['lang'], $spec['code'], $label);
         return function (string $input, array $args, float $seconds, int $memory) use ($socket): array {
+            if (strlen($input) > self::INPUT_LIMIT) {
+                throw new DomainException('单个试判输入不能超过 32 MiB。');
+            }
             stream_set_timeout($socket, (int)ceil($seconds * 2) + 8);
+            if (strlen($input) > self::OUTPUT_LIMIT) {
+                return $this->exchange($socket, compact('args', 'seconds', 'memory'), [$input]);
+            }
             return $this->exchange($socket, compact('args', 'seconds', 'memory') + ['input' => base64_encode($input)]);
         };
     }
 
-    private function exchange($socket, array $request): array
+    /** @param list<string> $args 题目配置的 DOMjudge 比较器参数 */
+    public function checker(string $code, array $args): \Closure
     {
-        $data = json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
-        for ($offset = 0; $offset < strlen($data); $offset += $written) {
-            $written = @fwrite($socket, substr($data, $offset, 65536));
-            if (!$written) {
-                throw new DomainException('试判服务连接中断，请重试。');
+        if ($code === '' || strlen($code) > 128 * 1024 || str_contains($code, "\0") || !mb_check_encoding($code, 'UTF-8')) {
+            throw new DomainException('比较器需要不超过 128 KiB 的 UTF-8 源码。');
+        }
+        if (!array_is_list($args) || count($args) > 100) {
+            throw new DomainException('比较器参数列表无效。');
+        }
+        foreach ($args as $arg) {
+            if (!is_string($arg) || str_contains($arg, "\0") || !mb_check_encoding($arg, 'UTF-8') || mb_strlen($arg, 'UTF-8') > 1024) {
+                throw new DomainException('比较器参数无效。');
+            }
+        }
+        $socket = $this->start('checker', $code, '比较器');
+        stream_set_timeout($socket, 68);
+        return function (string $input, string $expected, string $actual) use ($socket, $args): bool {
+            if (strlen($input) > self::INPUT_LIMIT || max(strlen($expected), strlen($actual)) > self::OUTPUT_LIMIT) {
+                throw new DomainException('比较器的单个输入不能超过 32 MiB，答案和程序输出各不能超过 8 MiB。');
+            }
+            $result = $this->exchange($socket, ['args' => $args], [$input, $expected, $actual]);
+            if ($result['status'] !== 'ok') {
+                throw new DomainException(match ($result['status']) {
+                    'tle' => '比较器运行超时。',
+                    'ole' => '比较器输出超限。',
+                    default => '比较器运行失败。',
+                });
+            }
+            return match ($result['exitCode'] ?? null) {
+                42 => true,
+                43 => false,
+                default => throw new DomainException('比较器异常退出，未返回有效判定。'),
+            };
+        };
+    }
+
+    private function exchange($socket, array $request, array $files = []): array
+    {
+        if ($files) {
+            $request['sizes'] = array_map('strlen', $files);
+        }
+        $header = json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        foreach ([$header, ...$files] as $data) {
+            for ($offset = 0; $offset < strlen($data); $offset += $written) {
+                $written = @fwrite($socket, substr($data, $offset, 65536));
+                if (!$written) {
+                    throw new DomainException('试判服务连接中断，请重试。');
+                }
             }
         }
         $line = @fgets($socket, 12 * 1024 * 1024);

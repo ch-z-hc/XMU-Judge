@@ -73,6 +73,7 @@ mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/c
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/virtual_participation.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/authors.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/build.sql"
+mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/assist.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/qoj.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge < "$PROJECT/scripts/divisions.sql"
 mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge \

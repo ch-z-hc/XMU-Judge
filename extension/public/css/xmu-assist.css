@@ -1,0 +1,71 @@
+.xmu-assist {
+    padding: 1.1rem 0;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+    outline: 0;
+}
+.xmu-assist :is(header, .assist-buttons) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem 1rem;
+}
+.xmu-assist h2 { margin: 0; font-size: 1.1rem; }
+.xmu-assist #assist-fold { margin-left: auto; font-size: .93rem; }
+.xmu-trial .xmu-assist:not([hidden]) ~ .trial-actions { display: none; }
+.xmu-assist :is(p, ul) { margin: .45rem 0; white-space: pre-wrap; }
+.xmu-assist ul { padding-left: 1.4rem; }
+.xmu-assist li + li { margin-top: .25rem; }
+.xmu-assist :is(#assist-progress, #assist-notice) { color: var(--subtle); font-size: .93rem; }
+.xmu-assist #assist-progress[data-state="passed"] { color: var(--ok); }
+.xmu-assist :is(#assist-progress[data-state="failed"], #assist-progress[data-state="ready"], #assist-error) {
+    color: var(--error);
+}
+.xmu-assist .assist-concerns { margin-top: .85rem; }
+.xmu-assist .assist-concerns strong { color: #935212; }
+.xmu-assist summary {
+    width: fit-content;
+    padding: .45rem 0;
+    cursor: pointer;
+    color: var(--blue);
+}
+.xmu-assist summary:hover { text-decoration: underline; }
+.xmu-assist article { padding: .8rem 0; border-top: 1px solid var(--line); }
+.xmu-assist h3 { font-size: 1rem; margin: 0; }
+.xmu-assist article p { color: var(--subtle); }
+.xmu-assist .assist-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .8rem;
+    color: var(--subtle);
+    font-size: .93rem;
+}
+.xmu-assist .assist-pair > div { min-width: 0; }
+.xmu-assist pre {
+    position: relative;
+    margin: .3rem 0 0;
+    padding: .7rem;
+    max-height: min(22rem, 42vh);
+    overflow: auto;
+    white-space: pre;
+    font: .93rem/1.6 var(--mono);
+    color: #1e354b;
+    background: #f6f9fc;
+    border-radius: .25rem;
+}
+.xmu-assist pre:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.xmu-assist pre span { color: var(--subtle); }
+.xmu-assist mark { padding: 0; color: inherit; background: #ffdfde; }
+.xmu-assist .assist-pair > :last-child mark { background: #cff1df; }
+.xmu-assist .assist-buttons { justify-content: flex-end; gap: .65rem; margin-top: .8rem; }
+.xmu-assist .assist-buttons .ui.button {
+    margin: 0;
+    min-height: var(--xmu-control-height, 38px);
+    white-space: nowrap;
+}
+@media (max-width: 600px) {
+    .xmu-assist .assist-pair { grid-template-columns: minmax(0, 1fr); }
+    .xmu-assist .assist-buttons .ui.button { flex: 1; padding-inline: .6rem; }
+    .xmu-assist summary { padding-block: .7rem; }
+}

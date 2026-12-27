@@ -1,0 +1,35 @@
+<link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=1">
+<section id="assist-panel" class="xmu-assist" tabindex="-1" hidden aria-labelledby="assist-title"
+         data-url="{{ path('xmu_problemset_assist', {pid:problem.probid}) }}"
+         data-token="{{ csrf_token('xmu-assist-' ~ problem.probid) }}">
+  <header>
+    <h2 id="assist-title">AI 检查</h2>
+    <span id="assist-progress" role="status"></span>
+    <button type="button" class="trial-link" id="assist-fold" aria-label="收起 AI 检查，返回试判">收起</button>
+  </header>
+  <div id="assist-result"></div>
+  <details id="assist-changes" hidden>
+    <summary></summary>
+    <div id="assist-diffs"></div>
+  </details>
+  <p id="assist-notice" hidden></p>
+  <div id="assist-error" role="alert" hidden></div>
+  <div class="assist-buttons">
+    <button id="assist-dismiss" type="button" class="ui small basic button">关闭</button>
+    <button id="assist-retry" type="button" class="ui small basic button" hidden>重新获取</button>
+    <button id="assist-restore" type="button" class="ui small basic button" hidden>恢复检查时的输入</button>
+    <button id="assist-restart" type="button" class="ui small basic button" hidden>重新检查</button>
+    <button id="assist-accept" type="button" class="ui small primary button" aria-describedby="assist-notice" hidden disabled>采纳修改</button>
+  </div>
+</section>
+<dialog class="xmu-data-confirm" id="assist-confirm" aria-labelledby="assist-confirm-title">
+  <h2 id="assist-confirm-title">检查并修复这道题？</h2>
+  <p>将本题的题面、样例、含隐藏数据的测试点预览、当前草稿和试判结果发给 OpenAI 的 GPT-6.3 Astra，使用本机 Codex 额度。</p>
+  <p>先在临时草稿中修改并复测，查看差异后由你决定是否采纳。</p>
+  <p id="assist-replace" hidden>重新检查会替换上一次的建议。</p>
+  <form method="dialog">
+    <button type="submit" value="cancel" class="ui small basic button" autofocus>取消</button>
+    <button type="submit" value="run" class="ui small primary button">开始检查</button>
+  </form>
+</dialog>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=1"></script>

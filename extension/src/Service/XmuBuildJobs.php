@@ -198,6 +198,9 @@ final class XmuBuildJobs
         if ($action === 'apply' && ($row['state'] ?? '') === 'ready') {
             $before = $this->files->snapshot($pid, $row['fingerprint']);
             $report = json_decode($row['report'], true, flags: JSON_THROW_ON_ERROR);
+            if ($before['reportOnly'] || !empty($report['reportOnly'])) {
+                throw new DomainException('本题仅生成试判报告，不能替换测试数据。');
+            }
             $draft = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
             // 已关联的公开样例只由题面维护。重跑只沿用原先选中的旧点，其余用草稿重建。
             $linked = XmuProblemArchive::linkedSamples($problem);
@@ -235,7 +238,7 @@ final class XmuBuildJobs
         $run = $action === 'run';
         $draft = self::draft($text);
         if ($run && trim($draft['solution']['code']) === '') {
-            throw new DomainException('请先填写标程。');
+            throw new XmuTrialException('请先填写标程。', ['source' => 'solution']);
         }
         if ($run && $this->db->fetchOne("SELECT 1 FROM xmu_problem_build
                 WHERE userid = ? AND state IN ('queued','running') LIMIT 1 FOR UPDATE", [$uid])) {
@@ -243,7 +246,7 @@ final class XmuBuildJobs
         }
         $snapshot = $this->files->snapshot($pid, $run ? $fingerprint : null);
         if ($run) {
-            $existing = $this->files->existing($pid, $draft['keep'], $draft['base'] ?? [], XmuProblemArchive::linkedSamples($problem));
+            $existing = $this->files->existing($snapshot, $pid, $draft, XmuProblemArchive::linkedSamples($problem));
             XmuProblemTrial::validatePlan($draft, $existing);
         }
         $values = ['version' => $version + 1, 'state' => $run ? 'queued' : 'draft',
@@ -263,7 +266,9 @@ final class XmuBuildJobs
         if (!$row || !$row['package'] || hash('sha256', $row['package']) !== (json_decode($row['report'], true)['digest'] ?? null)) {
             throw new DomainException('没有可用的题包，请先完成试判。');
         }
-        $this->files->snapshot($pid, $row['fingerprint']);
+        if ($this->files->snapshot($pid, $row['fingerprint'])['reportOnly']) {
+            throw new DomainException('本题仅生成试判报告，不能下载题包。');
+        }
         return $row['package'];
     }
 }

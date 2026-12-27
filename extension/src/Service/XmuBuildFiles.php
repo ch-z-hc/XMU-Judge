@@ -3,7 +3,7 @@
 namespace App\Service;
 
 use App\Entity\Problem;
-use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\{ArrayParameterType, Connection};
 use DomainException;
 use Symfony\Component\Yaml\Yaml;
 use ZipArchive;
@@ -28,8 +28,8 @@ final class XmuBuildFiles
         if (!$problem) {
             throw new DomainException('找不到这道题。');
         }
-        if ((int)$problem['types'] !== 1 || $problem['special_run'] || $problem['special_compare'] || $problem['special_compare_args']) {
-            throw new DomainException('试判支持使用默认文本比较器的普通通过制题目。');
+        if ((int)$problem['types'] !== 1 || $problem['special_run']) {
+            throw new DomainException('试判仅支持使用默认运行器的普通通过制题目。');
         }
         $problem['memlimit'] = $problem['memlimit'] ?: $this->config->get('memory_limit');
         $problem['outputlimit'] = $problem['outputlimit'] ?: $this->config->get('output_limit');
@@ -42,49 +42,119 @@ final class XmuBuildFiles
                FROM problem_attachment a LEFT JOIN problem_attachment_content c USING (attachmentid)
               WHERE a.probid = ? ORDER BY a.attachmentid', [$pid]
         );
-        $fingerprint = hash('sha256', serialize([$problem, $cases, $attachments]));
+        // 自定义比较器或比较参数不能随普通题包导出。固定本次使用的程序版本，源码仅在隔离试判时读取。
+        $execid = $problem['special_compare'] ?: $this->config->get('default_compare');
+        $checker = null;
+        $version = [$problem, $cases, $attachments];
+        if ($problem['special_compare'] !== null || $execid !== 'compare' || (string)$problem['special_compare_args'] !== '') {
+            $checker = $this->db->fetchAllAssociative(
+                "SELECT e.immutable_execid, f.execfileid, f.filename, OCTET_LENGTH(f.file_content) AS size,
+                        SHA2(f.file_content, 256) AS digest
+                   FROM executable e JOIN executable_file f USING (immutable_execid)
+                  WHERE e.type = 'compare' AND e.execid = ? ORDER BY f.ranknumber", [$execid]
+            );
+            $version[] = [$execid, $checker];
+        }
+        $fingerprint = hash('sha256', serialize($version));
         if ($expected !== null && $fingerprint !== $expected) {
             throw new DomainException('题面、限制或数据已更改，请刷新并重新试判。');
         }
         $samples = array_sum(array_column($cases, 'sample'));
-        return compact('problem', 'cases', 'attachments', 'fingerprint', 'samples');
+        $reportOnly = $checker !== null || count($cases) > 100;
+        if (!$reportOnly && $cases) {
+            [$total, $largest] = $this->db->fetchNumeric(
+                'SELECT SUM(OCTET_LENGTH(c.input) + OCTET_LENGTH(c.output)), MAX(GREATEST(OCTET_LENGTH(c.input), OCTET_LENGTH(c.output)))
+                   FROM testcase t JOIN testcase_content c USING (testcaseid) WHERE t.probid = ? AND t.deleted = 0', [$pid]
+            );
+            $reportOnly = $total > 32 * self::MIB || $largest > 8 * self::MIB;
+        }
+        return compact('problem', 'cases', 'attachments', 'fingerprint', 'samples', 'checker', 'reportOnly');
     }
 
-    public function existing(int $pid, string $keep, array $base, bool $linked = false): array
+    public function existing(array $snapshot, int $pid, array $draft, bool $linked): array
     {
+        $keep = $draft['keep'];
+        $base = $draft['base'] ?? [];
         if ($linked && $keep === 'none') {
             $keep = 'samples';
         }
         if ($keep === 'none') {
             return [];
         }
-        $sql = ' FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
-                  WHERE t.probid = ? AND t.deleted = 0' . ($keep === 'samples' ? ' AND t.sample = 1' : '');
-        $params = [$pid];
-        if ($keep === 'previous') {
-            $sql .= ' AND (' . ($linked ? 't.sample = 1 OR ' : '')
-                . 't.md5sum_input IN (' . implode(',', array_fill(0, count($base), '?')) . '))';
-            $params = array_merge($params, $base);
-        }
-        $size = $this->db->fetchAssociative('SELECT COUNT(*) AS n, SUM(OCTET_LENGTH(c.input) + OCTET_LENGTH(c.output)) AS size' . $sql, $params);
-        if ((int)$size['n'] > 100 || (int)$size['size'] > 32 * self::MIB) {
-            throw new DomainException('原有数据超过 100 个测试点或 32 MiB，请调整保留范围。');
-        }
-        $cases = [];
+        $selected = [];
         $remaining = array_fill_keys($base, true);
-        foreach ($this->db->iterateAssociative('SELECT t.sample, c.input, c.output, t.md5sum_input, t.md5sum_output'
-            . $sql . ' ORDER BY t.ranknumber', $params) as $row) {
-            if (!isset($row['input'], $row['output']) || md5($row['input']) !== $row['md5sum_input']
-                || md5($row['output']) !== $row['md5sum_output']) {
-                throw new DomainException('原测试数据不完整，请先修复或选择不保留。');
+        $sampleNumber = 0;
+        foreach ($snapshot['cases'] as $row) {
+            $sample = (bool)$row['sample'];
+            if ($sample) {
+                ++$sampleNumber;
             }
-            $cases[] = ['input' => $row['input'], 'output' => $row['output'], 'sample' => (bool)$row['sample']];
+            if (($keep === 'samples' && !$sample) || ($keep === 'previous' && !($linked && $sample)
+                    && !in_array($row['md5sum_input'], $base, true))) {
+                continue;
+            }
+            $selected[$row['testcaseid']] = compact('sample', 'sampleNumber') + $row;
             unset($remaining[$row['md5sum_input']]);
         }
         if ($keep === 'previous' && $remaining) {
             throw new DomainException('上次沿用的数据已更改，请重新选择沿用范围。');
         }
+        // 普通题一次取回所选文件，允许在排队前提示重复输入。只出报告的大题改由后台逐点读取。
+        $pairs = $selected && !$snapshot['reportOnly'] ? $this->readPairs($pid, $selected) : [];
+        $cases = [];
+        foreach ($selected as $id => $row) {
+            $cases[] = ['sample' => $row['sample'], 'sampleNumber' => $row['sampleNumber']]
+                + ($pairs[$id] ?? ['load' => fn() => $this->readPairs($pid, [$id => $row])[$id]]);
+        }
         return $cases;
+    }
+
+    private function readPairs(int $pid, array $selected): array
+    {
+        $pairs = $this->db->fetchAllAssociativeIndexed(
+            'SELECT t.testcaseid, c.input, c.output FROM testcase t JOIN testcase_content c USING (testcaseid)
+              WHERE t.probid = ? AND t.testcaseid IN (?) AND t.deleted = 0
+                AND OCTET_LENGTH(c.input) <= ? AND OCTET_LENGTH(c.output) <= ?',
+            [$pid, array_keys($selected), 32 * self::MIB, 8 * self::MIB], [1 => ArrayParameterType::INTEGER]
+        );
+        foreach ($selected as $id => $row) {
+            $pair = $pairs[$id] ?? null;
+            if (!isset($pair['input'], $pair['output']) || md5($pair['input']) !== $row['md5sum_input']
+                || md5($pair['output']) !== $row['md5sum_output']) {
+                throw new DomainException('原测试数据已变化、不完整或超出试判限制（输入 32 MiB，答案 8 MiB）。');
+            }
+        }
+        return $pairs;
+    }
+
+    /** 题库试判和草稿复测共用原题配置。只编译单文件比较器，不运行题包的构建脚本。 */
+    public function trial(array $snapshot, int $pid, array $draft, bool $linked, XmuBuildSandbox $sandbox,
+                          XmuProblemTrial $trial, callable $progress): array
+    {
+        $p = $snapshot['problem'];
+        $existing = $this->existing($snapshot, $pid, $draft, $linked);
+        $checker = null;
+        if ($snapshot['checker'] !== null) {
+            $sources = array_values(array_filter($snapshot['checker'], static fn(array $f) => $f['filename'] !== 'build'));
+            if (count($sources) !== 1 || !preg_match('/\.(?:cc|cpp|cxx)$/iD', $sources[0]['filename'])
+                || $sources[0]['size'] > 128 * 1024) {
+                throw new DomainException('本题比较器须为不超过 128 KiB 的单个 C++ 源文件。请检查原评测配置。');
+            }
+            $source = $sources[0];
+            $code = $this->db->fetchOne('SELECT file_content FROM executable_file WHERE execfileid = ? AND immutable_execid = ?',
+                [$source['execfileid'], $source['immutable_execid']]);
+            if (!is_string($code) || hash('sha256', $code) !== $source['digest'] || !mb_check_encoding($code, 'UTF-8')) {
+                throw new DomainException('比较器已变化或源码编码有误，请检查后重新试判。');
+            }
+            $args = preg_split('/[ \t\n]+/', (string)$p['special_compare_args'], -1, PREG_SPLIT_NO_EMPTY);
+            $progress('正在编译题目比较器');
+            $checker = $sandbox->checker($code, $args);
+        }
+        $result = $trial->run($draft, $existing, (float)$p['timelimit'], (int)ceil($p['memlimit'] / 1024),
+            $sandbox->compile(...), $progress, (int)$p['outputlimit'] * 1024, $checker, $snapshot['reportOnly']);
+        $progress('正在核对试判结果');
+        $result['report']['reportOnly'] = $snapshot['reportOnly'];
+        return $result;
     }
 
     public function statement(int $pid, array $info): string
@@ -102,6 +172,9 @@ final class XmuBuildFiles
 
     public function package(array $snapshot, string $statement, array $cases): string
     {
+        if ($snapshot['reportOnly']) {
+            throw new DomainException('本题仅生成试判报告，不能打包或替换数据。');
+        }
         $p = $snapshot['problem'];
         $path = tempnam(sys_get_temp_dir(), 'xmu-build-');
         $zip = new ZipArchive();

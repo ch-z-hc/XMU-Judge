@@ -1,0 +1,31 @@
+[Unit]
+Description=XMU Judge 管理员单题审查和隔离复测
+After=xmu-judge-db.service xmu-judge-build-run.socket xmu-judge-assist-model.socket
+Requires=xmu-judge-db.service xmu-judge-build-run.socket xmu-judge-assist-model.socket
+PartOf=xmu-judge.target
+
+[Service]
+User=xmu
+Group=xmujudge
+WorkingDirectory=/var/lib/xmu-judge/domserver/webapp
+ExecStart=/etc/xmu-judge/cli php bin/console xmu:assist:work
+Restart=always
+RestartSec=10s
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0077
+Nice=15
+MemoryMax=768M
+CPUQuota=100%
+TasksMax=64
+
+[Install]
+WantedBy=xmu-judge.target

@@ -1,0 +1,53 @@
+<?php declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Entity\User;
+use App\Service\XmuAssistJobs;
+use DomainException;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\{Request, Response};
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+
+#[IsGranted('ROLE_ADMIN')]
+final class XmuProblemAssistController extends AbstractController
+{
+    #[Route('/team/p/{pid<\d+>}/trial/assist', name: 'xmu_problemset_assist', methods: ['GET', 'POST'])]
+    public function check(Request $request, int $pid, XmuAssistJobs $jobs): Response
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User || !$user->getEnabled() || !$this->isGranted('IS_AUTHENTICATED_FULLY')
+            || $this->isGranted('IS_IMPERSONATOR')) {
+            throw $this->createAccessDeniedException();
+        }
+        $uid = $user->getUserid();
+        $headers = ['Cache-Control' => 'private, no-store'];
+        try {
+            if (!$jobs->available($pid, $uid)) {
+                throw new DomainException('检查服务未就绪，普通试判仍可使用。');
+            }
+            if ($request->isMethod('POST')) {
+                $form = $request->request;
+                if (!$this->isCsrfTokenValid("xmu-assist-$pid", $form->getString('_token'))) {
+                    throw $this->createAccessDeniedException();
+                }
+                $action = $form->getString('action');
+                if ($action === 'start' && $form->getString('confirm') === 'yes') {
+                    $jobs->enqueue($pid, $uid, $form->getInt('version', -1), $form->getString('fingerprint'),
+                        $form->getString('draft'));
+                } elseif ($action === 'discard') {
+                    $jobs->discard($pid, $uid, $form->getString('id'));
+                } elseif ($action === 'accept' && $form->getString('confirm') === 'yes') {
+                    $jobs->accept($pid, $uid, $form->getString('id'), $form->getString('draft'));
+                    return $this->json(['accepted' => true], 200, $headers);
+                } else {
+                    throw new DomainException('请核对后确认操作。');
+                }
+            }
+            return $this->json($jobs->status($pid, $uid), 200, $headers);
+        } catch (DomainException $error) {
+            return $this->json(['error' => $error->getMessage()], 422, $headers);
+        }
+    }
+}

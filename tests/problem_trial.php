@@ -38,7 +38,8 @@ function point(string $input, bool $sample = false, string $output = ''): array
 }
 
 // 使用模拟运行器，默认回显输入。测试过程不执行任何用户程序。
-function trial(array $draft, array $existing = [], array $runs = [], ?callable $progress = null, int $limit = 8388608): array
+function trial(array $draft, array $existing = [], array $runs = [], ?callable $progress = null, int $limit = 8388608,
+               ?callable $checker = null, bool $reportOnly = false): array
 {
     $draft += ['solution' => ['lang' => 'cpp', 'code' => 'echo']];
     $compile = static function (array $spec, string $label) use ($runs): callable {
@@ -53,7 +54,19 @@ function trial(array $draft, array $existing = [], array $runs = [], ?callable $
                 + ['status' => 'ok', 'output' => '', 'ms' => 8, 'kb' => 1024, 'detail' => ''];
         };
     };
-    return (new XmuProblemTrial())->run($draft, $existing, 1.25, 256, $compile, $progress ?? static fn() => null, $limit);
+    return (new XmuProblemTrial())->run($draft, $existing, 1.25, 256, $compile, $progress ?? static fn() => null, $limit,
+        $checker, $reportOnly);
+}
+
+function mismatch(array $result, string $reason, ?array $target = null): array
+{
+    $report = $result['report'];
+    check(!$result['cases'] && !$report['passed'] && str_contains($report['message'], $reason), "标程应停止并报告「{$reason}」");
+    check(count($report['rows']) === 1 && $report['rows'][0]['results'][0]['verdict'] === 'WA', '未保留标程失败的测试点');
+    if ($target) {
+        check($report['target'] == $target, '标程与答案不一致时未定位到原始字段');
+    }
+    return $report;
 }
 
 $draft = [
@@ -109,20 +122,18 @@ foreach ([
 rejects(fn() => XmuProblemTrial::validatePlan(['manual' => [point("a\nb")]], [point("a\tb", true)]), '重复',
     ['source' => 'manual', 'index' => 1, 'field' => 'input']);
 XmuProblemTrial::validatePlan(['manual' => [point('A b')]], [point('a b', true)]);
-try {
-    trial(['manual' => [point('1', true, $prefix . '1'), point('2')]], [], ['echo' => fn() => $prefix . '2']);
-    throw new RuntimeException('标程未核对手填答案');
-} catch (DomainException $e) {
-    check(str_contains($e->getMessage(), '第 401 项，预期 1，实际 2'), '未定位标程与样例输出的差异');
-    check(substr_count($e->getMessage(), '预期') === 1 && substr_count($e->getMessage(), '实际') === 1, '摘要重复打印输出');
-}
+$failed = mismatch(trial(['manual' => [point('1', true, $prefix . '1'), point('2')]], [], ['echo' => fn() => $prefix . '2']),
+    '第 401 项，预期 1，实际 2');
+check(substr_count($failed['message'], '预期') === 1 && substr_count($failed['message'], '实际') === 1, '摘要重复打印输出');
+check($failed['rows'][0]['input'] === "1\n" && strlen($failed['rows'][0]['output']) < 650
+    && strlen($failed['rows'][0]['results'][0]['detail']) < 650, '失败点缺失或保留了过长预览');
 // 整理成「样例在前」后，仍然用原来的字段序号。手填样例与已经保存的样例使用不同编辑入口。
 $eight = array_map(static fn(int $i) => point((string)$i, true, $i === 8 ? '7' : (string)$i), range(1, 8));
-rejects(fn() => trial(['manual' => [point('9')]], $eight), '样例 8 的答案',
+mismatch(trial(['manual' => [point('9')]], $eight), '样例 8 的答案',
     ['source' => 'sample', 'index' => 8, 'field' => 'output']);
-rejects(fn() => trial(['manual' => [point('2'), point('3', true, '4')]], [point('1', true, '1')]), '样例 2 的答案',
+mismatch(trial(['manual' => [point('2'), point('3', true, '4')]], [point('1', true, '1')]), '样例 2 的答案',
     ['source' => 'manual', 'index' => 2, 'field' => 'output']);
-rejects(fn() => trial(['manual' => [point('2', true), point('3', false, '4')]], [point('1', false, '1')]), '正式点 2 的答案',
+mismatch(trial(['manual' => [point('2', true), point('3', false, '4')]], [point('1', false, '1')]), '正式点 2 的答案',
     ['source' => 'manual', 'index' => 2, 'field' => 'output']);
 $invalid = ['manual' => [point('a')], 'generator' => program('gen'), 'seeds' => "1\r\n \n\n0", 'validator' => program('v')];
 rejects(fn() => trial($invalid, [], ['v' => fn(string $input) => trim($input) === '0'
@@ -204,10 +215,10 @@ rejects(fn() => trial($two + ['validator' => program('v')], [], [
 rejects(fn() => trial(['generator' => program('g'), 'seeds' => 'seed 9'], [], [
     'g' => fn() => ['status' => 'ole'],
 ]), '参数 seed 9');
-rejects(fn() => trial([], [point('answer')]), '答案与标程输出不一致');
-rejects(fn() => trial($two + ['solution' => program('echo')], [point('1 23', true, '12 3')]), '样例 1');
+mismatch(trial([], [point('answer')]), '答案与标程输出不一致');
+mismatch(trial($two + ['solution' => program('echo')], [point('1 23', true, '12 3')]), '样例 1');
 foreach ([['1', '1.0'], ['É', 'é'], ['ab', 'a b']] as [$input, $answer]) {
-    rejects(fn() => trial(['manual' => [point($input, false, $answer)]]), '答案与标程输出不一致');
+    mismatch(trial(['manual' => [point($input, false, $answer)]]), '答案与标程输出不一致');
 }
 
 $hundred = array_map(static fn(int $i) => point((string)$i), range(1, 100));
@@ -222,5 +233,39 @@ check(!trial($two + ['trials' => [program('big', 'wa')]], [], ['big' => fn() => 
     '输出过大的对拍程序不能视作 WA');
 rejects(fn() => trial($two, $full), '32 MiB');
 rejects(fn() => trial(['manual' => [point('1'), point('2')]], [$full[0]], ['echo' => fn() => $large]), '32 MiB');
+
+// 大题按点读取，HTTP 预检和报告均不得持有完整原数据。
+unset($full, $large);
+$loads = 0;
+$history = [];
+foreach ([true, false, false, false] as $index => $sample) {
+    $history[] = ['sample' => $sample, 'load' => static function () use ($index, &$loads): array {
+        ++$loads;
+        return ['input' => str_repeat((string)$index, 10 * 1024 * 1024), 'output' => "Case $index\n"];
+    }];
+}
+$review = ['validator' => program('validate'), 'trials' => [program('lower', 'wa')]];
+XmuProblemTrial::validatePlan($review, $history);
+check($loads === 0, '排队前读取了全部原数据');
+$comparisons = 0;
+$strict = static function (string $input, string $expected, string $actual) use (&$comparisons): bool {
+    ++$comparisons;
+    check(strlen($input) === 10 * 1024 * 1024 && $expected === "Case $input[0]\n", '比较器接收的数据被截断或错位');
+    return $expected === $actual;
+};
+$result = trial($review, $history, ['echo' => fn($s) => "Case $s[0]\n", 'validate' => fn() => '',
+    'lower' => fn($s) => "case $s[0]\n"], checker: $strict, reportOnly: true);
+check(!$result['cases'] && $result['report']['passed'] && $comparisons === 8 && $loads === 12,
+    '未按原比较器检查标程和错解，或大题报告持有文件');
+check(strlen(json_encode($result)) < 10000, '大数据未截断为报告预览');
+$wrong = mismatch(trial([], $history, ['echo' => fn($s) => "CASE $s[0]\n"], checker: $strict, reportOnly: true),
+    '未通过题目比较器', ['source' => 'sample', 'index' => 1, 'field' => 'output']);
+check($wrong['rows'][0]['results'][0]['detail'] === "CASE 0\n", '比较器拒绝时未保留实际输出');
+$alternative = trial([], [point('input', false, 'official')], ['echo' => fn() => 'another'],
+    checker: fn($input, $expected, $actual) => $input === 'input' && $expected === 'official' && $actual === 'another',
+    reportOnly: true);
+check($alternative['report']['passed'] && !$alternative['cases'], '合法的多解被普通文本比较器误拒绝');
+rejects(fn() => trial([], [point('ok', false, 'ok')], checker: fn() => throw new DomainException('比较器异常')),
+    '比较器异常');
 
 echo "试判逻辑离线回归通过。\n";
