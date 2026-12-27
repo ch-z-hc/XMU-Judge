@@ -1,0 +1,4 @@
+# 保护全部 xmu_* 自定义表与 sessions 表，避免误执行 Doctrine schema 工具时被判定为多余表而删除。
+doctrine:
+    dbal:
+        schema_filter: ~^(?!sessions|xmu_)~

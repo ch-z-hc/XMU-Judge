@@ -1,0 +1,203 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOMJUDGE_VERSION: 9.0.2
+  DOMJUDGE_SHA256: f4c376e22fba85d064b247fe952ca3dfeb3d6b18f595ae367324f4ec9fa9effc
+
+jobs:
+  offline:
+    name: 第 1 层：语法与纯离线测试
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 PHP 8.3 与扩展
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            php8.3-cli php8.3-mbstring php8.3-xml php8.3-zip php8.3-gd php8.3-intl php8.3-bcmath php8.3-curl
+
+      - name: 运行第 1 层离线门禁
+        run: bash scripts/ci.sh --offline --php php
+
+  domjudge-and-mariadb:
+    name: 第 2 + 3 层：DOMjudge 契约、SQL 幂等与 MariaDB 集成测试
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 PHP 8.3、Composer 与 MariaDB
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            php8.3-cli php8.3-mbstring php8.3-xml php8.3-zip php8.3-gd \
+            php8.3-intl php8.3-bcmath php8.3-curl php8.3-mysql \
+            mariadb-server mariadb-client composer unzip
+
+      - name: 缓存 DOMjudge 9.0.2 webapp 依赖
+        id: dj-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/dj-9.0.2-base
+          key: domjudge-${{ env.DOMJUDGE_VERSION }}-php83-v1
+
+      - name: 下载、校验并准备 DOMjudge 9.0.2 webapp
+        if: steps.dj-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dj-9.0.2-base
+          curl --proto '=https' -fsSL --retry 3 \
+            "https://www.domjudge.org/releases/domjudge-${DOMJUDGE_VERSION}.tar.gz" \
+            -o /tmp/dj-9.0.2-base/domjudge.tar.gz
+          echo "${DOMJUDGE_SHA256}  /tmp/dj-9.0.2-base/domjudge.tar.gz" | sha256sum --check
+          tar -xzf /tmp/dj-9.0.2-base/domjudge.tar.gz -C /tmp/dj-9.0.2-base
+          rm -f /tmp/dj-9.0.2-base/domjudge.tar.gz
+          mv "/tmp/dj-9.0.2-base/domjudge-${DOMJUDGE_VERSION}/webapp" /tmp/dj-9.0.2-base/webapp
+          rm -rf "/tmp/dj-9.0.2-base/domjudge-${DOMJUDGE_VERSION}"
+          cd /tmp/dj-9.0.2-base/webapp
+          if [[ ! -f vendor/autoload.php ]]; then
+            composer install --no-dev --no-interaction --no-progress --no-plugins --no-scripts --optimize-autoloader
+          fi
+
+      - name: 启动临时隔离 MariaDB（Unix 套接字）并准备 DOMserver
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/dj-run /tmp/ci-db
+          mkdir -p /tmp/ci-db/data /tmp/dj-run/etc /tmp/dj-run/webapp/var/{cache,log} /tmp/dj-run/webapp/public/js/custom
+          mariadb-install-db --no-defaults --basedir=/usr --datadir=/tmp/ci-db/data \
+            --auth-root-authentication-method=socket --skip-test-db >/tmp/ci-db/init.log 2>&1
+          nohup mariadbd --no-defaults --basedir=/usr --datadir=/tmp/ci-db/data \
+            --socket=/tmp/ci-db/mysql.sock --skip-networking --pid-file=/tmp/ci-db/db.pid \
+            --innodb-buffer-pool-size=128M --max-allowed-packet=64M \
+            --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci \
+            --log-error=/tmp/ci-db/db.log >/dev/null 2>&1 &
+          for _ in $(seq 1 60); do
+            if mariadb --no-defaults --socket=/tmp/ci-db/mysql.sock -Nse 'SELECT 1' >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.25
+          done
+          mariadb --no-defaults --socket=/tmp/ci-db/mysql.sock <<SQL
+          CREATE DATABASE domjudge CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+          CREATE USER 'domjudge'@'localhost' IDENTIFIED BY 'ci_domjudge_password';
+          GRANT ALL PRIVILEGES ON domjudge.* TO 'domjudge'@'localhost';
+          CREATE USER 'xmudb'@'localhost' IDENTIFIED VIA unix_socket OR mysql_native_password USING '';
+          GRANT ALL PRIVILEGES ON domjudge.* TO 'xmudb'@'localhost';
+          CREATE USER '${USER}'@'localhost' IDENTIFIED VIA unix_socket;
+          GRANT ALL PRIVILEGES ON domjudge.* TO '${USER}'@'localhost';
+          FLUSH PRIVILEGES;
+          SQL
+
+          cp -a /tmp/dj-9.0.2-base/webapp/. /tmp/dj-run/webapp/
+          cat > /tmp/dj-run/etc/dbpasswords.secret <<'EOF'
+          dummy:localhost:domjudge:domjudge:ci_domjudge_password:3306
+          EOF
+          cat > /tmp/dj-run/etc/symfony_app.secret <<'EOF'
+          ci-only-ephemeral-secret-not-for-production-0000
+          EOF
+          cat > /tmp/dj-run/webapp/config/static.yaml <<'EOF'
+          parameters:
+              domjudge.version: '9.0.2'
+              domjudge.bindir: '/tmp/dj-run/bin'
+              domjudge.etcdir: '/tmp/dj-run/etc'
+              domjudge.webappdir: '/tmp/dj-run/webapp'
+              domjudge.libdir: '/tmp/dj-run/lib'
+              domjudge.sqldir: '/tmp/dj-run/sql'
+              domjudge.libvendordir: '/tmp/dj-run/lib/vendor'
+              domjudge.logdir: '/tmp/dj-run/webapp/var/log'
+              domjudge.rundir: '/tmp/dj-run/webapp/var'
+              domjudge.tmpdir: '/tmp/dj-run/webapp/var'
+              domjudge.baseurl: 'http://127.0.0.1/'
+              domjudge.dbhost: 'localhost'
+              domjudge.dbport: '3306'
+              domjudge.dbname: 'domjudge'
+              domjudge.dbuser: 'domjudge'
+              domjudge.dbpass: 'ci_domjudge_password'
+          EOF
+          cat > /tmp/dj-run/webapp/config/load_db_secrets.php <<'EOF'
+          <?php declare(strict_types=1);
+          define('WEBAPPDIR', '/tmp/dj-run/webapp');
+          define('ETCDIR', '/tmp/dj-run/etc');
+          $_ENV['DATABASE_URL'] = $_SERVER['DATABASE_URL'] = 'mysql://domjudge:ci_domjudge_password@localhost/domjudge?unix_socket=/tmp/ci-db/mysql.sock&serverVersion=mariadb-10.11.0&charset=utf8mb4';
+          $_ENV['APP_SECRET'] = $_SERVER['APP_SECRET'] = 'ci-only-ephemeral-secret-not-for-production-0000';
+          $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'prod';
+          $_ENV['APP_DEBUG'] = $_SERVER['APP_DEBUG'] = '0';
+          EOF
+
+      - name: 运行第 2 层（DOMjudge 类库离线测试与模板替换契约）
+        run: bash scripts/ci.sh --tier2 --webapp /tmp/dj-run/webapp --php php
+
+      - name: 部署扩展、初始化空库并验证全部 SQL 迁移幂等（连跑两遍）
+        env:
+          APP_ENV: prod
+          APP_DEBUG: '0'
+          APP_SECRET: ci-only-ephemeral-secret-not-for-production-0000
+          DATABASE_URL: mysql://domjudge:ci_domjudge_password@localhost/domjudge?unix_socket=/tmp/ci-db/mysql.sock&serverVersion=mariadb-10.11.0&charset=utf8mb4
+          MYSQL_UNIX_PORT: /tmp/ci-db/mysql.sock
+        run: |
+          set -euo pipefail
+          cd /tmp/dj-run/webapp
+          php -d pdo_mysql.default_socket=/tmp/ci-db/mysql.sock bin/console doctrine:migrations:migrate --no-interaction
+          mariadb --no-defaults --socket=/tmp/ci-db/mysql.sock domjudge <<'SQL'
+          CREATE TABLE IF NOT EXISTS sessions (
+              sess_id VARBINARY(128) NOT NULL PRIMARY KEY,
+              sess_data LONGBLOB NOT NULL,
+              sess_lifetime INT UNSIGNED NOT NULL,
+              sess_time INT UNSIGNED NOT NULL,
+              INDEX sessions_sess_lifetime_idx (sess_lifetime)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+          SQL
+          SQL_ORDER=(
+            rating.sql flags.sql feedback.sql members.sql email.sql sessions.sql
+            awards.sql practice.sql contest_registration.sql virtual_participation.sql
+            authors.sql build.sql assist.sql qoj.sql divisions.sql
+          )
+          for pass in 1 2; do
+            echo "执行迁移 SQL 第 ${pass} 轮…"
+            for f in "${SQL_ORDER[@]}"; do
+              mariadb --no-defaults --socket=/tmp/ci-db/mysql.sock domjudge < "${GITHUB_WORKSPACE}/scripts/${f}"
+            done
+          done
+          bash "${GITHUB_WORKSPACE}/scripts/extension.sh" /tmp/dj-run/webapp
+
+      - name: 验证 Doctrine schema 工具不会误删任何 xmu_* 自定义表
+        env:
+          APP_ENV: prod
+          APP_DEBUG: '0'
+          APP_SECRET: ci-only-ephemeral-secret-not-for-production-0000
+          DATABASE_URL: mysql://domjudge:ci_domjudge_password@localhost/domjudge?unix_socket=/tmp/ci-db/mysql.sock&serverVersion=mariadb-10.11.0&charset=utf8mb4
+        run: |
+          set -euo pipefail
+          cd /tmp/dj-run/webapp
+          dump=$(php -d pdo_mysql.default_socket=/tmp/ci-db/mysql.sock bin/console doctrine:schema:update --dump-sql)
+          echo "$dump"
+          if echo "$dump" | grep -iE 'DROP TABLE.*xmu_|DROP TABLE.*sessions'; then
+            echo "致命错误：Doctrine schema_filter 未保护 xmu_* 或 sessions 表！" >&2
+            exit 1
+          fi
+          echo "Doctrine schema_filter 实库保护校验通过。"
+
+      - name: 运行第 3 层（MariaDB 临时表安全与业务集成测试）
+        env:
+          MYSQL_UNIX_PORT: /tmp/ci-db/mysql.sock
+        run: |
+          set -euo pipefail
+          PHP="php -d pdo_mysql.default_socket=/tmp/ci-db/mysql.sock"
+          $PHP tests/contest_registration.php /tmp/dj-run/webapp
+          $PHP tests/submission_access.php /tmp/dj-run/webapp
+          $PHP tests/virtual_participation.php /tmp/dj-run/webapp
+          $PHP tests/preflight.php /tmp/dj-run/webapp
+          $PHP tests/qoj_access.php /tmp/dj-run/webapp
