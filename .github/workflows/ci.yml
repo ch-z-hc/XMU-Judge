@@ -133,16 +133,14 @@ jobs:
           <?php declare(strict_types=1);
           define('WEBAPPDIR', '/tmp/dj-run/webapp');
           define('ETCDIR', '/tmp/dj-run/etc');
+          require_once WEBAPPDIR . '/vendor/autoload.php';
           $_ENV['DATABASE_URL'] = $_SERVER['DATABASE_URL'] = 'mysql://domjudge:ci_domjudge_password@localhost/domjudge?unix_socket=/tmp/ci-db/mysql.sock&serverVersion=mariadb-10.11.0&charset=utf8mb4';
           $_ENV['APP_SECRET'] = $_SERVER['APP_SECRET'] = 'ci-only-ephemeral-secret-not-for-production-0000';
           $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'prod';
           $_ENV['APP_DEBUG'] = $_SERVER['APP_DEBUG'] = '0';
           EOF
 
-      - name: 运行第 2 层（DOMjudge 类库离线测试与模板替换契约）
-        run: bash scripts/ci.sh --tier2 --webapp /tmp/dj-run/webapp --php php
-
-      - name: 部署扩展、初始化空库并验证全部 SQL 迁移幂等（连跑两遍）
+      - name: 初始化空库、验证全部 SQL 迁移幂等（连跑两遍）并部署扩展
         env:
           APP_ENV: prod
           APP_DEBUG: '0'
@@ -174,6 +172,9 @@ jobs:
             done
           done
           bash "${GITHUB_WORKSPACE}/scripts/extension.sh" /tmp/dj-run/webapp
+
+      - name: 运行第 2 层（DOMjudge 类库离线测试与模板替换契约）
+        run: bash scripts/ci.sh --tier2 --webapp /tmp/dj-run/webapp --php php
 
       - name: 验证 Doctrine schema 工具不会误删任何 xmu_* 自定义表
         env:
