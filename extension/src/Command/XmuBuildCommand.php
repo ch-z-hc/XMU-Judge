@@ -108,7 +108,8 @@ final class XmuBuildCommand extends Command
                 unset($old['preparing']);
                 $previous = $old;
             }
-            $draft = XmuBuildJobs::draft($saved['draft']);
+            $storedDraft = $saved['draft'];
+            $draft = XmuBuildJobs::draft($storedDraft);
             unset($saved, $old);
             $snapshot = $this->files->snapshot($pid, $job['fingerprint']);
             $report['reportOnly'] = $snapshot['reportOnly'] || isset($draft['checker']);
@@ -213,8 +214,14 @@ final class XmuBuildCommand extends Command
         } elseif (isset($failure) && ($repair = XmuReviewEvidence::diagnostic($failure, $draft))) {
             $report['repair'] = $repair;
         }
-        $this->db->update('xmu_problem_build', compact('state', 'message', 'package') + [
-            'report' => json_encode($report, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
-        ], $key);
+        $flags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+        $json = json_encode($report, $flags);
+        if ($package !== null && !XmuBuildFiles::fitsSqlPacket($storedDraft, $json, $package)) {
+            $package = null;
+            unset($report['additionDigest'], $report['digest']);
+            $report['prepareError'] = '草稿、报告和验题包合计超出数据库 64 MiB 包限制，请减少本次新增数据。';
+            $json = json_encode($report, $flags);
+        }
+        $this->db->update('xmu_problem_build', compact('state', 'message', 'package') + ['report' => $json], $key);
     }
 }

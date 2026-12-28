@@ -1,6 +1,10 @@
 """仅用本测试的合成程序检查验题诊断，不连接服务或读取题库。"""
 from pathlib import Path
+import base64
+import json
 import runpy
+import subprocess
+import sys
 import tempfile
 
 
@@ -29,6 +33,37 @@ def check_timeout():
     assert wall['status'] == 'tle' and wall['timeout'] == 'wall' and wall['wallMs'] >= 1200 and wall['kb'] > 0
 
 
+def check_output():
+    mib = 1024 * 1024
+    size = 9 * mib
+    producer = python + [f"import sys; sys.stdout.buffer.write(b'x' * {size})"]
+    assert run(producer, b'', 3, 256)['status'] == 'ole'
+    assert run(producer, b'', 3, 256, output_limit=size - 1)['status'] == 'ole'
+    result = run(producer, b'', 3, 256, output_limit=size)
+    assert result['status'] == 'ok' and result['payload'] == b'x' * size and 'output' not in result
+    for limit in [0, -1, True, '10', 64 * mib + 1]:
+        try:
+            run(producer, b'', 3, 256, output_limit=limit)
+        except ValueError:
+            continue
+        raise AssertionError('非法上限被接受')
+    script = Path(__file__).resolve().parents[1] / 'scripts/build/sandbox.py'
+    runner = """import runpy,sys,json
+s = runpy.run_path(sys.argv[1])
+for line in sys.stdin.buffer:
+    s['reply'](**s['execute']([sys.executable, '-IB', '-c', 'import sys;sys.stdout.buffer.write(b"x"*int(sys.argv[1]))'],
+                               False, json.loads(line)))
+"""
+    data = b''.join(json.dumps(dict(input='', args=[str(n)], seconds=3, memory=256, outputLimit=limit)).encode() + b'\n'
+                    for n, limit in [(size, size), (0, size), (3, 3)])
+    response = subprocess.check_output([sys.executable, '-IB', '-c', runner, script], input=data)
+    for n in (size, 0):
+        header, rest = response.split(b'\n', 1)
+        assert json.loads(header)['outputSize'] == n and rest[:n] == b'x' * n
+        response = rest[n:]
+    assert base64.b64decode(json.loads(response)['output']) == b'xxx'
+
+
 def check_comparator(folder):
     checker = folder / 'checker'
     checker.write_text("""#!/usr/bin/python3 -IB
@@ -39,6 +74,12 @@ mode = sys.argv[4]
 print('TEST_MARKER')
 if mode == 'feedback':
     message.write_text(sys.argv[5] + ' TEST_MARKER')
+elif mode in ('long-feedback', 'long-stdout'):
+    data = b'Wrong answer ' + Path(sys.argv[2]).read_bytes() + sys.stdin.buffer.read()
+    if mode == 'long-feedback':
+        message.write_bytes(data)
+    else:
+        sys.stdout.buffer.write(data)
 elif mode == 'stderr':
     print(sys.argv[5] + ' TEST_MARKER', file=sys.stderr)
 elif mode == 'symlink':
@@ -75,6 +116,13 @@ sys.exit(43)
         assert reply['exitCode'] == 43 and reply.get('checkerReason') == reason, (mode, message)
         assert 'TEST_MARKER' not in str(reply) and 'output' not in reply and 'detail' not in reply
         assert not message or message not in str(reply)
+    answer = b'a' * (5 * 1024 * 1024)
+    output = b'b' * (4 * 1024 * 1024)
+    reply = run([str(checker), 'long-feedback'], output, 3, 256, checker_files=(b'input', answer))
+    assert reply['status'] == 'ok' and reply['exitCode'] == 43 and reply['checkerReason'] == 'wrong_value'
+    assert 'output' not in reply and 'detail' not in reply
+    reply = run([str(checker), 'long-stdout'], output, 3, 256, checker_files=(b'input', answer))
+    assert reply['status'] == 'ole' and 'checkerReason' not in reply
 
 
 if __name__ == '__main__':
@@ -82,4 +130,5 @@ if __name__ == '__main__':
         check_compiler(Path(directory))
         check_comparator(Path(directory))
         check_timeout()
+        check_output()
     print('验题编译、比较器诊断和超时统计检查通过。')

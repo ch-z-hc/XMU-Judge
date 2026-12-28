@@ -8,7 +8,7 @@ use DomainException;
 final class XmuBuildSandbox
 {
     private const INPUT_LIMIT = 32 * 1024 * 1024;
-    private const OUTPUT_LIMIT = 8 * 1024 * 1024;
+    private const INLINE_LIMIT = 8 * 1024 * 1024;
 
     /** @return resource */
     private function start(string $lang, string $code, string $label, ?array $target = null)
@@ -34,18 +34,22 @@ final class XmuBuildSandbox
         return $socket;
     }
 
-    public function compile(array $spec, string $label, ?array $target = null): \Closure
+    public function compile(array $spec, string $label, ?array $target = null, int $outputLimit = self::INLINE_LIMIT): \Closure
     {
+        if ($outputLimit < 1 || $outputLimit > XmuProblemTrial::OUTPUT_LIMIT) {
+            throw new DomainException('验题输出限制无效。');
+        }
         $socket = $this->start($spec['lang'], $spec['code'], $label, $target);
-        return function (string $input, array $args, float $seconds, int $memory) use ($socket): array {
+        return function (string $input, array $args, float $seconds, int $memory) use ($socket, $outputLimit): array {
             if (strlen($input) > self::INPUT_LIMIT) {
                 throw new DomainException('单个验题输入不能超过 32 MiB。');
             }
             stream_set_timeout($socket, (int)ceil($seconds * 2) + 8);
-            if (strlen($input) > self::OUTPUT_LIMIT) {
-                return $this->exchange($socket, compact('args', 'seconds', 'memory'), [$input]);
+            $request = compact('args', 'seconds', 'memory', 'outputLimit');
+            if (strlen($input) > self::INLINE_LIMIT) {
+                return $this->exchange($socket, $request, [$input]);
             }
-            return $this->exchange($socket, compact('args', 'seconds', 'memory') + ['input' => base64_encode($input)]);
+            return $this->exchange($socket, $request + ['input' => base64_encode($input)]);
         };
     }
 
@@ -66,8 +70,8 @@ final class XmuBuildSandbox
         $socket = $this->start('checker', $code, '比较器');
         stream_set_timeout($socket, 68);
         return function (string $input, string $expected, string $actual, ?string &$reason = null) use ($socket, $args): bool {
-            if (strlen($input) > self::INPUT_LIMIT || max(strlen($expected), strlen($actual)) > self::OUTPUT_LIMIT) {
-                throw new DomainException('比较器的单个输入不能超过 32 MiB，答案和程序输出各不能超过 8 MiB。');
+            if (strlen($input) > self::INPUT_LIMIT || max(strlen($expected), strlen($actual)) > XmuProblemTrial::OUTPUT_LIMIT) {
+                throw new DomainException('比较器的单个输入不能超过 32 MiB，答案和程序输出各不能超过 64 MiB。');
             }
             $result = $this->exchange($socket, ['args' => $args], [$input, $expected, $actual]);
             if ($result['status'] !== 'ok') {
@@ -106,12 +110,22 @@ final class XmuBuildSandbox
         }
         $line = @fgets($socket, 12 * 1024 * 1024);
         $result = $line && str_ends_with($line, "\n") ? json_decode($line, true) : null;
-        if (!in_array($result['status'] ?? '', ['ok', 're', 'tle', 'ole'], true)
-            || ($result['status'] === 'ok' && isset($request['seconds']) && !is_string($result['output'] ?? null))) {
+        if (!in_array($result['status'] ?? '', ['ok', 're', 'tle', 'ole'], true)) {
             throw new DomainException('验题服务未返回有效结果，请重试。');
         }
-        $result['output'] = base64_decode($result['output'] ?? '', true);
-        if ($result['output'] === false) {
+        if (isset($result['outputSize'])) {
+            $size = $result['outputSize'];
+            if (!is_int($size) || $size < 0 || $size > ($request['outputLimit'] ?? -1)
+                || $result['status'] !== 'ok' || isset($result['output'])) {
+                throw new DomainException('验题服务返回的输出长度无效。');
+            }
+            $result['output'] = $size ? @stream_get_contents($socket, $size) : '';
+            if ($result['output'] === false || strlen($result['output']) !== $size) {
+                throw new DomainException('验题服务返回的输出不完整。');
+            }
+        } elseif ($result['status'] === 'ok' && isset($request['seconds']) && !is_string($result['output'] ?? null)) {
+            throw new DomainException('验题服务未返回有效结果，请重试。');
+        } elseif (($result['output'] = base64_decode($result['output'] ?? '', true)) === false) {
             throw new DomainException('验题服务返回的输出不完整。');
         }
         return $result + ['ms' => 0, 'kb' => 0, 'detail' => ''];

@@ -191,12 +191,24 @@ def check_review_states(page, url, job):
 
     question = {'section': '题目描述', 'question': '是否允许负数？',
                 'options': [{'label': '允许', 'wording': '输入可以为负数。', 'impact': '覆盖负数。'}]}
-    update(canEdit=False, changes=[change], questions=[question], confirmations=[], approval=None)
-    expect(progress).to_contain_text('题面只读')
-    expect(progress).to_contain_text('暂不能采纳')
+    update(canEdit=False, changes=[change], questions=[question], confirmations=[], approval=None,
+           pauseReason='旧建议无法完整恢复，请保留原稿并重新验题。')
+    messages = page.locator('#assist-result > p')
+    expect(messages).to_contain_text('旧建议无法完整恢复')
+    expect(page.locator('#assist-restart')).to_be_hidden()
     expect(accept).to_be_hidden()
+    update(canRevise=True, questions=[question, dict(question, question='是否允许零？')], pauseReason='需要先确定题意。')
+    expect(progress).to_contain_text('题面只读')
+    options = page.locator('.assist-question input')
+    expect(options).to_have_count(2)
+    options.first.press('Space')
+    expect(page.locator('#assist-restart')).to_be_disabled()
+    options.last.check()
+    expect(page.locator('#assist-restart')).to_be_enabled()
+    expect(page.locator('#assist-changes')).to_be_hidden()
+    expect(page.get_by_role('button', name='复制改句')).to_be_hidden()
+    update(canEdit=True, questions=[question], summary=question['question'])
     expect(page.get_by_role('button', name='复制改句')).to_be_visible()
-    update(canEdit=True, canRevise=True, pauseReason='需要先确定题意。', summary=question['question'])
     expect(page.locator('#assist-result > p')).to_have_count(0)
     page.get_by_role('button', name='生成改稿').click()
     expect(page.get_by_label('补充要求（选填）')).to_be_visible()
@@ -210,7 +222,6 @@ def check_review_states(page, url, job):
     explanation = '重新核算后，新增点的预期答案有误。'
     update(questions=[], canRevise=False, trialPassed=False, pauseReason=reason, summary=explanation)
     expect(progress).to_contain_text('暂停')
-    messages = page.locator('#assist-result > p')
     expect(messages).to_have_text([reason, explanation])
     page.locator('#assist-changes > summary').click()
     expect(accept).to_be_hidden()
@@ -247,6 +258,7 @@ def check(page, root, user, password):
         check_checker(page, root, user, calls, checks)
     check_repair(page, root, user)
     check_repair(page, root, user, duplicate=True)
+    check_meaning(page, root, user)
 
 
 def create_example(page, root, user, sql, split=False, hint=None):
@@ -568,6 +580,28 @@ def check_tools(page, root, user, calls, selected):
     first.locator('summary').press('Space')
     expect(first.locator('pre')).to_be_hidden()
     expect(accept).to_be_disabled()
+
+    # 旧沙箱的输出超限记录只需按新限额复测，原建议可用时不再请求模型。
+    sql(f"""UPDATE xmu_problem_assist SET review=JSON_SET(review,
+            '$.trialPassed',JSON_EXTRACT('false','$'), '$.passed',JSON_EXTRACT('false','$'),
+            '$.repair',JSON_OBJECT('kind','OLE','source','solution','phase','draft','caseSource','seeds'),
+            '$.pauseReason','标程输出超限。', '$.retryNotice','本次修改未完成。已保留上次建议。')
+            WHERE probid={pid} AND request_id='{task['id']}'""")
+    page.reload()
+    expect(progress).to_contain_text('验题上限已调整')
+    expect(page.locator('#assist-result details')).to_contain_text('标程输出超限')
+    expect(page.locator('#assist-result > p, #assist-notice:visible')).to_have_count(0)
+    expect(accept).to_be_hidden()
+    restart = page.get_by_role('button', name='复测并修复')
+    restart.click()
+    expect(dialog.locator('#assist-disclosure')).to_contain_text('先在本机复测')
+    dialog.locator('[value=cancel]').click()
+    restart.click()
+    dialog.locator('[value=run]').click()
+    expect(accept).to_be_visible(timeout=60000)
+    expect(accept).to_be_disabled()
+    expect(page.locator('#assist-result')).to_contain_text('本次未调用 AI')
+    assert calls.count(title) == 3
     page.click('#assist-dismiss')
     expect(page.locator('#assist-panel')).to_be_hidden()
     expect(page.locator('#trial-fields')).to_be_visible()
@@ -608,6 +642,105 @@ def check_tools(page, root, user, calls, selected):
     expect(accept).to_be_hidden()
     expect(page.get_by_role('link', name='编辑题面')).to_be_visible()
     assert not page.request.get(url + '/assist').json()['review']['approval'] and calls.count(title) == 1
+
+
+def check_meaning(page, root, user):
+    sql = preview_database(root)
+    pid, title = create_example(page, root, user, sql)
+    url = f'{root}/team/p/{pid}/trial'
+    endpoint = url + '/assist'
+    sql(f"""UPDATE problem_statement_content SET content=CONCAT(content,CHAR(10)) WHERE probid={pid};
+            UPDATE problem SET special_compare_args='case_sensitive' WHERE probid={pid};
+            SET @i=CONCAT('21',CHAR(10)), @o=CONCAT('42',CHAR(10));
+            INSERT INTO testcase(probid,ranknumber,sample,deleted,md5sum_input,md5sum_output)
+            VALUES({pid},2,0,0,MD5(@i),MD5(@o));
+            INSERT INTO testcase_content(testcaseid,input,output) VALUES(LAST_INSERT_ID(),@i,@o)""")
+    snapshot = f"""SELECT MD5(content), special_compare_args FROM problem_statement_content JOIN problem USING(probid)
+                   WHERE probid={pid};
+                   SELECT t.testcaseid,t.deleted,MD5(c.input),MD5(c.output) FROM testcase t
+                   JOIN testcase_content c USING(testcaseid) WHERE t.probid={pid} ORDER BY t.ranknumber"""
+    before = sql(snapshot)
+    question = {'path': 'input_format', 'question': '整数可以等于 100 吗？', 'options': [
+        {'label': '不包含上界', 'wording': '输入小于 100。', 'impact': '拒绝 100。'},
+        {'label': '包含上界', 'wording': '输入可以等于 100。', 'impact': '检查上界 100。'},
+    ]}
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        proposal = tools_reply(False)
+        if len(requests) == 1:
+            proposal['questions'] = [question]
+            del proposal['invalidInputs']
+            proposal['changes'] = [c for c in proposal['changes'] if c['path'] not in ('solution', 'validator')]
+            proposal['extraTests'] += [{'input': f'{n}\n', 'output': f'{2*n}\n', 'reason': '奇数。'} for n in (3, 99)]
+        else:
+            proposal['changes'] = [c for c in proposal['changes'] if c['path'] == 'validator']
+            proposal['extraTests'] = []
+        return proposal
+
+    with mock_worker(root, reply) as calls:
+        page.goto(url)
+        page.locator('[data-source=solution] [data-language]').select_option('py3')
+        page.locator('[data-source=solution] .monaco-editor').click()
+        page.keyboard.insert_text('print(2 * int(input()))')
+        page.click('#trial-run')
+        dialog = page.locator('#assist-confirm')
+        dialog.locator('[value=run]').click()
+        restart = page.locator('#assist-restart')
+        expect(restart).to_have_text('生成并复测草稿', timeout=60000)
+        first = page.request.get(endpoint).json()
+        review = first['review']
+        assert not review['canEdit'] and review['canRevise'] and not review['approval']
+        assert review['trialPassed'] and len(review['changes']) == 7 and '输入校验器' in review['missing']
+        # 旧版只读题只保存七项差异，没有候选草稿。
+        sql(f"""UPDATE xmu_problem_assist SET review=JSON_REMOVE(review,'$.candidate')
+                WHERE probid={pid} AND request_id='{first['id']}'""")
+        page.reload()
+        options = page.locator('.assist-question input')
+        expect(options).to_have_count(2)
+        expect(page.locator('.assist-question :checked')).to_have_count(0)
+        expect(restart).to_be_disabled()
+        expect(page.locator('#assist-changes')).to_be_hidden()
+        expect(page.locator('#assist-result details')).to_have_count(0)
+        options.last.press('Space')
+        expect(page.locator('.assist-wording')).to_have_text(question['options'][1]['wording'])
+        for width, height in [(1366, 800), (768, 1024), (390, 844), (320, 650)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            page.evaluate('window.scrollTo(0, 0)')
+            expect(restart).to_be_in_viewport(ratio=1)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        restart.click()
+        expect(dialog).to_contain_text('题面不变')
+        dialog.locator('[value=cancel]').click()
+        expect(options.last).to_be_checked()
+        assert calls == [title] and sql(snapshot) == before
+        restart.click()
+        with page.expect_response(lambda r: r.url == endpoint and r.request.method == 'POST') as submitted:
+            dialog.locator('[value=run]').dblclick()
+        assert submitted.value.ok and b'name="selection"\r\n\r\n[1]\r\n' in submitted.value.request.post_data_buffer
+        accept = page.locator('#assist-accept')
+        expect(accept).to_be_visible(timeout=90000)
+        assert calls == [title, title]
+        revision = requests[-1]['revision']
+        assert revision['draftOnly'] and revision['decisions'][0]['answer'] == question['options'][1]
+        assert requests[-1]['editable'] == ['validator'] and len(requests[-1]['draft']['manual']) == 3
+        second = page.request.get(endpoint).json()
+        assert second['review']['approval'] and not second['review']['statement']
+        retained = {c['path']: c['after'] for c in second['review']['changes']}
+        assert all(retained[c['path']] == c['after'] for c in review['changes'])
+        page.reload()
+        expect(page.locator('#assist-result')).to_contain_text(question['options'][1]['wording'])
+        expect(page.locator('#assist-verify-label')).to_contain_text('题意选择')
+        expect(accept).to_have_text('采纳到草稿')
+        expect(accept).to_be_disabled()
+        assert sql(snapshot) == before
+        page.check('#assist-confirmed')
+        with page.expect_navigation(url=url):
+            accept.click()
+        result = wait_for_build(page, url, second['id'])
+        assert result['state'] == 'ready' and result['report']['passed'] and len(result['report']['rows']) == 7
+        assert sql(snapshot) == before and calls == [title, title]
 
 
 def check_repair(page, root, user, *, duplicate=False):

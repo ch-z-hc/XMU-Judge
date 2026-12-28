@@ -50,6 +50,10 @@ def check(page, root, user, password):
     shared = snapshot()
     post(legacy, current, '已变化')
     assert snapshot() == shared
+    assert page.goto(f'{root}/p/{pid}').ok
+    tools = page.locator('.xmu-author-tools')
+    expect(tools.locator('a[href$="/trial"]')).to_be_visible()
+    expect(tools.locator('details')).to_have_count(0)
     restricted = form(legacy)
     for selector in ['#ep-name', '#ep-tl', '#ep-ml']:
         expect(page.locator(selector)).to_be_disabled()
@@ -100,6 +104,12 @@ def check(page, root, user, password):
 
     sql(f'DELETE FROM contest WHERE cid={other}')
     assert snapshot().splitlines() == updated.splitlines()[:-1]
+    assert page.goto(f'{root}/p/{pid}').ok
+    tools.locator('summary').press('ArrowDown')
+    expect(tools.get_by_role('link', name='调整时限和内存')).to_be_focused()
+    expect(tools.locator('.menu .item')).to_have_count(1)
+    page.keyboard.press('Escape')
+    expect(tools.locator('summary')).to_be_focused()
     post(manage, form(manage) | dict(time_limit='3200', memory_limit='256'))
     assert '262144' in snapshot()
     sql(f'INSERT INTO xmu_rated_contest (cid,declared_at) VALUES ({cid},UNIX_TIMESTAMP())')

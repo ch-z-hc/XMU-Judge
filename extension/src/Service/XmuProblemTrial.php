@@ -7,6 +7,9 @@ final class XmuProblemTrial
 {
     private const FILE_LIMIT = 8 * 1024 * 1024;
     private const TOTAL_LIMIT = 32 * 1024 * 1024;
+    public const OUTPUT_LIMIT = 64 * 1024 * 1024;
+    // 增量包和验题报告在同一条 SQL 中保存，给 64 MiB 的数据库包预留空间。
+    public const GENERATED_LIMIT = 60 * 1024 * 1024;
 
     public static function checkerSpec(mixed $spec): array
     {
@@ -60,7 +63,7 @@ final class XmuProblemTrial
             $other = $test['alternative'];
             $result = $execute($solution, "正在用标程核对{$label}", $input);
             $output = $result['output'];
-            if ($result['status'] !== 'ok' || strlen($output) > min($outputBytes, self::FILE_LIMIT)
+            if ($result['status'] !== 'ok' || strlen($output) > $outputBytes
                 || !mb_check_encoding($output, 'UTF-8') || str_contains($output, "\0")) {
                 throw self::checkerError("{$label} 的标程运行失败或输出无效。");
             }
@@ -82,7 +85,7 @@ final class XmuProblemTrial
     }
 
     /**
-     * @param callable(array, string, array): callable(string, array, float, int): array $compile
+     * @param callable(array, string, array, int): callable(string, array, float, int): array $compile
      * @param callable(string): void $progress
      * @param null|callable(string,string,string,?string=):bool $checker 输入、预期答案、程序输出，可选回填拒绝类别。
      * @return array{cases: list<array{input:string,output:string,sample:bool}>, report: array, additions?: array}
@@ -91,12 +94,14 @@ final class XmuProblemTrial
                         callable $progress, int $outputBytes = self::FILE_LIMIT, ?callable $checker = null,
                         bool $reportOnly = false, ?array $recovery = null): array
     {
-        $build = static function (array $spec, string $label, array $target) use ($compile, $progress): callable {
+        $outputBytes = min($outputBytes, self::OUTPUT_LIMIT);
+        $build = static function (array $spec, string $label, array $target) use ($compile, $progress, $outputBytes): callable {
             if (trim($spec['code'] ?? '') === '' || !in_array($spec['lang'] ?? '', ['cpp', 'cpp23', 'py3'], true)) {
                 throw new XmuTrialException("请为「{$label}」填写代码并选择支持的语言。", $target);
             }
             $progress("正在编译{$label}");
-            return $compile($spec, $label, $target);
+            $limit = in_array($target['source'], ['solution', 'trial'], true) ? $outputBytes : self::FILE_LIMIT;
+            return $compile($spec, $label, $target, $limit);
         };
         $execute = static function (callable $program, string $step, string $input, array $args = [])
             use ($progress, $seconds, $memoryMiB): array {
@@ -272,6 +277,7 @@ final class XmuProblemTrial
         }
 
         $programs = ['标程'];
+        $largeAnswer = false;
         $solution = $build($draft['solution'] ?? [], '标程', ['source' => 'solution']);
         if ($checkerTests) {
             self::testChecker($checkerTests, $checker, $solution, $execute, $progress, $outputBytes);
@@ -289,18 +295,22 @@ final class XmuProblemTrial
                 }
             }
             $result = $execute($solution, "正在用标程核对{$label}", $case['input']);
+            if ($result['status'] === 'ok' && strlen($result['output']) > $outputBytes) {
+                $result['status'] = 'ole';
+            }
+            if ($result['status'] === 'ole') {
+                $result['outputLimitBytes'] = $outputBytes;
+            }
             self::requireSuccess($result, "{$label} 的标程", ['source' => 'solution'], $rows[$i]);
             $answer = $result['output'];
-            self::checkFile($answer, "{$label} 的标程输出", ['source' => 'solution']);
-            if (strlen($answer) > $outputBytes) {
-                throw new XmuTrialException("{$label} 的标程超出题目输出限制。", ['source' => 'solution'],
-                    self::diagnostics('OLE', $result, $rows[$i]));
-            }
+            self::checkFile($answer, "{$label} 的标程输出", ['source' => 'solution'], self::OUTPUT_LIMIT);
             if ($case['output'] === null) {
                 $total += strlen($answer);
-                if ($total > self::TOTAL_LIMIT) {
-                    throw new XmuTrialException("生成{$label} 的答案后，测试数据总计超过 32 MiB。", $rows[$i]['target']);
+                if ($total > self::GENERATED_LIMIT) {
+                    throw new XmuTrialException("生成{$label} 的答案后，新增数据总计超过 60 MiB。", $rows[$i]['target'],
+                        ['batchLimitBytes' => self::GENERATED_LIMIT]);
                 }
+                $largeAnswer = $largeAnswer || strlen($answer) > self::FILE_LIMIT;
                 $case['output'] = $cases[$i]['output'] = $answer;
             } elseif ($checkerTests && $answer !== $case['output'] && !$checker($case['input'], $answer, $case['output'])) {
                 throw self::checkerError("草稿判题器拒绝了{$label} 的已有答案。");
@@ -384,7 +394,7 @@ final class XmuProblemTrial
         if ($correction) {
             $report['target'] = $correction;
         }
-        if (!$reportOnly && $retainedBytes + $total > self::TOTAL_LIMIT) {
+        if (!$reportOnly && ($largeAnswer || $retainedBytes + $total > self::TOTAL_LIMIT)) {
             $reportOnly = $report['incremental'] = true;
         }
         $verified = ['cases' => $reportOnly ? [] : $cases, 'report' => $report];
@@ -566,10 +576,10 @@ final class XmuProblemTrial
         return $plans;
     }
 
-    private static function checkFile(string $text, string $label, array $target): void
+    private static function checkFile(string $text, string $label, array $target, int $limit = self::FILE_LIMIT): void
     {
-        if (strlen($text) > self::FILE_LIMIT) {
-            throw new XmuTrialException("{$label}超过单文件上限 8 MiB。", $target);
+        if (strlen($text) > $limit) {
+            throw new XmuTrialException("{$label}超过单文件上限 " . self::sizeLabel($limit) . '。', $target);
         }
         if (!mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0")) {
             throw new XmuTrialException("{$label}必须是无空字符的 UTF-8 文本。", $target);
@@ -632,7 +642,7 @@ final class XmuProblemTrial
             return strtoupper($result['status']);
         }
         $output = $result['output'];
-        if (strlen($output) > min($outputBytes, self::FILE_LIMIT)) {
+        if (strlen($output) > $outputBytes) {
             return 'OLE';
         }
         if (!mb_check_encoding($output, 'UTF-8') || str_contains($output, "\0")) {
@@ -685,7 +695,16 @@ final class XmuProblemTrial
             $info['caseIndex'] = $row['target']['index'];
         }
         return $info + array_intersect_key($row, ['inputBytes' => true])
-            + array_intersect_key($result, array_flip(['ms', 'kb', 'timeout', 'wallMs', 'exitCode']));
+            + array_intersect_key($result, array_flip(['ms', 'kb', 'timeout', 'wallMs', 'exitCode', 'outputLimitBytes']));
+    }
+
+    public static function sizeLabel(int $bytes): string
+    {
+        return match (true) {
+            $bytes % 1048576 === 0 => intdiv($bytes, 1048576) . ' MiB',
+            $bytes % 1024 === 0 => intdiv($bytes, 1024) . ' KiB',
+            default => $bytes . ' 字节',
+        };
     }
 
     private static function requireSuccess(array $result, string $where, array $target, array $row): void
@@ -693,7 +712,7 @@ final class XmuProblemTrial
         if ($result['status'] !== 'ok') {
             $reason = match ($result['status']) {
                 'tle' => '运行超时',
-                'ole' => '输出超出验题上限 8 MiB',
+                'ole' => '超出输出限制 ' . self::sizeLabel($result['outputLimitBytes'] ?? self::FILE_LIMIT),
                 default => '运行失败',
             };
             $detail = self::brief($result['detail'] ?? '');

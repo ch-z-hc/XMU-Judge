@@ -1045,6 +1045,47 @@ expect($previous() === $initial && !$status()['blockPrevious'], '批次回滚后
 $legacyPoint = static fn(int $index, string $input) => ['path' => 'manual.' . ($index - 1),
     'label' => "新增手填数据 {$index}", 'before' => '', 'after' => "输入\n{$input}\n预期输出\n4",
     'reason' => '独立推导', 'prose' => false];
+
+// 只读题面的旧选项不含候选稿。取消、离线或建议无效后，保留差异和原稿，不能恢复为已选中。
+$question = ['path' => 'description', 'question' => '是否包含端点？',
+    'options' => [['label' => '包含', 'wording' => '包含端点。', 'impact' => '可取边界值。']], 'section' => '题目描述'];
+$pending = ['policy' => 4, 'rounds' => 1, 'statement' => false, 'trialPassed' => true, 'passed' => false, 'canEdit' => false,
+    'questions' => [$question], 'comparison' => ['mode' => 'existing'], 'changes' => [$legacyPoint(2, "5\n")]];
+$lock = $db->fetchOne("SELECT GET_LOCK('xmu_assist_worker', 0)");
+$db->beginTransaction();
+try {
+    $text = XmuAssistJobs::encode(XmuBuildJobs::draft($draftText));
+    $db->update('xmu_problem_assist', ['version' => 24, 'draft' => $text, 'review' => XmuAssistJobs::encode($pending)], $key);
+    $resume = $assist->status(1, 7);
+    $redo = static fn(string $id, string $selection, string $body) => $assist->enqueue(1, 7, 24, $done['fingerprint'], $body,
+        ['id' => $id, 'selection' => $selection, 'note' => '']);
+    foreach (['cancel', 'failed'] as $failure) {
+        expect($resume['review']['canRevise'] && !$resume['review']['canEdit'] && !$resume['review']['approval']
+            && $resume['review']['changes'] === $pending['changes'] && $resume['original'] === XmuBuildJobs::draft($text),
+            '只读题意不能继续或取消后丢失原修改');
+        $redo($resume['id'], '[0]', $text);
+        $queued = $previous();
+        $context = json_decode($queued['review'], true);
+        expect($context['guidance']['draftOnly'] && $context['guidance']['decisions'][0]['answer'] === $question['options'][0]
+            && count($context['resume']['candidate']['draft']['manual']) === 2, '只读续验未保留完整候选与选项');
+        if ($failure === 'cancel') {
+            $assist->discard(1, 7, $queued['request_id']);
+        } else {
+            $db->update('xmu_problem_assist', ['state' => 'failed'], $key);
+        }
+        $resume = $assist->status(1, 7);
+    }
+    expect($resume['review']['canRevise'] && !isset($resume['review']['meaning']) && $status()['version'] === 24
+        && $rows() === $after && $snapshot() === $meta && $history() === $oldHistory, '失败后丢失选项或误写原题');
+    $reject(fn() => $redo($resume['id'], '[]', $text), '选项');
+    $reject(fn() => $redo($resume['id'], '[0]', XmuAssistJobs::encode($plain)), '已变化');
+} finally {
+    $db->rollBack();
+    if ($lock) {
+        $db->fetchOne("SELECT RELEASE_LOCK('xmu_assist_worker')");
+    }
+}
+
 $legacy = ['policy' => 4, 'rounds' => 1, 'statement' => false, 'trialPassed' => false, 'passed' => false,
     'repair' => [], 'questions' => [], 'comparison' => ['mode' => 'existing'], 'pauseReason' => '输入重复',
     'changes' => [$legacyPoint(2, "2\n"), $legacyPoint(3, "1\t\n")]];
@@ -1064,6 +1105,31 @@ foreach (["4\n", "8\n"] as $other) {
     expect(!$assist->status(1, 7)['review']['canRepair'], '未沿用的原点或没有依据的重复提示开放了修复');
 }
 expect($rows() === $after && $status()['version'] === 24 && $history() === $oldHistory, '旧建议检查影响正式题目或历史数据');
+
+// 失败任务再次进入页面时只显示白名单原因，旧输出超限先复验，补材料仍需作者授权新请求。
+$retained = XmuProblemReview::legacyCandidate($legacy, $done['draft']);
+$retained['review'] = ['policy' => 4, 'comparison' => 'existing', 'boundary' => ['source' => 'manual', 'indices' => [2, 3]]];
+$ole = ['kind' => 'OLE', 'source' => 'solution', 'phase' => 'draft', 'caseSource' => 'seeds'];
+$resume = ['candidate' => $retained, 'repair' => $ole, 'canEdit' => false, 'missing' => ''] + $legacy;
+$failedStatus = static function (array $review, string $message) use ($db, $key, $assist): array {
+    $db->update('xmu_problem_assist', ['state' => 'failed', 'message' => $message,
+        'review' => XmuAssistJobs::encode(['policy' => 4, 'resume' => $review])], $key);
+    return $assist->status(1, 7);
+};
+$retry = $failedStatus($resume, '不可展示的原始错误');
+expect(!$retry['stale'] && $retry['review']['canRepair'] && $retry['review']['recheckFirst']
+    && !$retry['review']['approval'] && !str_contains(serialize($retry), '不可展示')
+    && $status()['blockPrevious'] && $jobs->indicators(7, [1]) === [1 => 'review'], '旧输出超限未先复验或绕过审批');
+$incomplete = ['changes' => [], 'trialPassed' => true, 'missing' => '未完成输入校验器。',
+    'candidate' => ['draft' => $done['draft']], 'repair' => ['kind' => 'incomplete', 'source' => 'materials']] + $resume;
+foreach (['missing', 'format', 'scope', 'unchanged'] as $reason) {
+    $message = XmuProblemReview::RETRY_REASONS[$reason];
+    $retry = $failedStatus($incomplete, $message);
+    expect($retry['review']['retryNotice'] === $message . '已保留上次建议。' && !$retry['review']['approval']
+        && $retry['review']['canRepair'] && empty($retry['review']['recheckFirst'])
+        && $jobs->indicators(7, [1]) === [1 => 'review'], '缺材料时误放行或重试未使用安全原因');
+}
+expect($rows() === $after && $status()['version'] === 24 && $history() === $oldHistory, '读取失败状态变更了题目或历史');
 $db->delete('xmu_problem_assist', $key);
 
 // 普通题仍有完整验题包。已发布时只允许管理员取出新增正式点。
@@ -1102,7 +1168,7 @@ expect(count($final) === 5 && array_slice($final, 0, 4) === $after && $final[4][
     && $final[4]['output'] === "10\n" && $history() === $oldHistory && $snapshot() === $meta,
     '从普通验题包追加时覆盖了原题或历史记录');
 
-// 高熵数据压缩后略大于 32 MiB。只有内部增量包走宽列，普通题包仍限 8 MiB。
+// 32 MiB 的高熵输入和 28 MiB 的生成答案只走内部增量包。
 $source = $files->snapshot(1);
 $large = [];
 $report['reportOnly'] = $report['incremental'] = true;
@@ -1115,6 +1181,7 @@ for ($i = 1; $i <= 4; ++$i) {
         'output' => "1\n"] + $row('seeds', $i, $i);
 }
 $reject(fn() => $files->package($source, 'demo', array_slice($large, 0, 2)), '压缩包超过 8 MiB');
+$large[5]['output'] = $large[6]['output'] = str_repeat("7\n", 7 * 1024 * 1024) . "1\n";
 $package = XmuBuildFiles::additionPackage($source, $large, true);
 expect(strlen($package) > 32 * 1024 * 1024, '未覆盖 ZIP 开销大于剩余额度的情形');
 $report['additionDigest'] = hash('sha256', $package);
@@ -1125,10 +1192,25 @@ $pairs = $files->additionPairs($source, $addition, $report, $package);
 foreach (array_values($large) as $i => $case) {
     expect($pairs[$i] === [$case['input'], $case['output']], '大增量包在保存或读取时丢失数据');
 }
-unset($pairs);
+$reject(fn() => $archive->checkAppendCases($load(), $pairs, false), '8 MiB');
+$archive->checkAppendCases($load(), $pairs, false, verified: true);
+$reject(fn() => $archive->checkAppendCases($load(), $pairs, true, verified: true), '8 MiB');
+unset($pairs, $package);
 $reject(fn() => $files->additionPairs($source, $addition, $report, 'broken'), '验题记录不符');
 $report['additionDigest'] = hash('sha256', 'broken');
 $reject(fn() => $files->additionPairs($source, $addition, $report, 'broken'), '已损坏');
 $large[5]['output'] .= '!';
-$reject(fn() => XmuBuildFiles::additionPackage($source, $large, true), '32 MiB');
+$reject(fn() => XmuBuildFiles::additionPackage($source, $large, true), '60 MiB');
+unset($large, $input);
+$bigAnswer = str_repeat("7\n", 7 * 1024 * 1024);
+$db->beginTransaction();
+try {
+    $archive->appendCases($load(), [["999\n", $bigAnswer]], false, verified: true);
+    $bigSnapshot = $files->snapshot(1);
+    $cases = $files->existing($bigSnapshot, 1, ['keep' => 'all'], true);
+    expect($bigSnapshot['reportOnly'] && end($cases)['load']()['output'] === $bigAnswer && $history() === $oldHistory,
+        '增量追加后的大答案未能逐点重读或影响了旧提交');
+} finally {
+    $db->rollBack();
+}
 echo "题面、测试数据保留、验题标识和多题 AI 检查通过。\n";

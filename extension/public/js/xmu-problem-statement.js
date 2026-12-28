@@ -79,15 +79,21 @@ window.xmuPrepareStatement = root => {
     const splitContainer = root.querySelector('[data-xmu-ybtoj-split]');
     const hostRow = splitContainer?.closest('[data-xmu-ybtoj-section-host]');
     if (splitContainer && hostRow && hostRow.parentNode) {
+        const single = splitContainer.dataset.sampleCount === '1'
+            && [...splitContainer.querySelectorAll('thead th')].filter(th => /样例|sample/i.test(th.textContent)).length === 2;
         const convertYbtOjBlocks = root => {
             root.querySelectorAll('table').forEach(table => {
                 const columns = sampleColumns(table);
                 if (columns.some(({heading}) => /样例|sample/i.test(heading.textContent))) {
                     const frag = document.createDocumentFragment();
+                    const unnumbered = single && columns.length === 2
+                        && /^样例输入\s*0?1$/.test(columns[0].heading.textContent.trim())
+                        && /^样例输出\s*0?1$/.test(columns[1].heading.textContent.trim());
                     columns.forEach(({heading, pre}) => {
                         const h3 = document.createElement('h3');
                         h3.className = 'xmu-sample-title';
                         h3.textContent = heading.textContent.trim();
+                        if (unnumbered) h3.textContent = h3.textContent.replace(/\s*0?1$/, '');
                         const seg = document.createElement('div');
                         seg.className = 'ui existing segment';
                         seg.appendChild(pre);

@@ -30,8 +30,8 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @mount @debug @reboot @raw-io @module
 SystemCallErrorNumber=EPERM
-InaccessiblePaths=-/boot -/cdrom -/chroot -/importdata -/qoj-fixture -/snap -/lost+found
-TemporaryFileSystem=/etc:ro /var:ro /opt:ro /srv:ro /mnt:ro /media:ro /run:ro /usr/local:ro /tmp:rw,size=128M,mode=1777,exec,nosuid,nodev
+InaccessiblePaths=-/boot -/cdrom -/chroot -/importdata -/qoj-fixture -/snap -/lost+found -/tmp -/var/tmp -/dev/shm
+TemporaryFileSystem=/etc:ro /var:ro /opt:ro /mnt:ro /media:ro /run:ro /usr/local:ro /srv:rw,size=256M,mode=1777,exec,nosuid,nodev
 BindReadOnlyPaths=/usr/local/libexec/xmu-judge-build-run.py /usr/local/share/xmu-judge-build/testlib.h
 UMask=0077
 LimitCORE=0

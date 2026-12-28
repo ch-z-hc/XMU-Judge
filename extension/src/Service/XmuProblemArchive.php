@@ -428,20 +428,21 @@ final class XmuProblemArchive
     }
 
     /** 核对和写入时分别检查本批文件与整题累计大小。 */
-    public function checkAppendCases(Problem $problem, array $pairs, bool $sample): void
+    public function checkAppendCases(Problem $problem, array $pairs, bool $sample, bool $verified = false): void
     {
         if (!$pairs) {
             throw new DomainException('请选择要追加的测试数据。');
         }
+        $generated = $verified && !$sample;
         $size = 0;
         foreach ($pairs as [$input, $output]) {
-            if (max(strlen($input), strlen($output)) > self::MAX_FILE_BYTES) {
+            if (strlen($input) > self::MAX_FILE_BYTES || (!$generated && strlen($output) > self::MAX_FILE_BYTES)) {
                 throw new DomainException('每个测试文件不能超过 8 MiB。');
             }
             $size += strlen($input) + strlen($output);
         }
-        if ($size > self::MAX_DATA_BYTES) {
-            throw new DomainException('单次追加的测试数据不能超过 32 MiB。');
+        if ($size > ($generated ? XmuProblemTrial::GENERATED_LIMIT : self::MAX_DATA_BYTES)) {
+            throw new DomainException($generated ? '单次追加的验题数据不能超过 60 MiB。' : '单次追加的测试数据不能超过 32 MiB。');
         }
         [$samples, $sampleBytes] = $this->checkCaseLimits($problem, count($pairs), $size);
         if (!$sample) {
@@ -473,9 +474,9 @@ final class XmuProblemArchive
     }
 
     /** 追加、删除均由调用方锁定题目并同步题面，不能重建其余测试点。 */
-    public function appendCases(Problem $problem, array $pairs, bool $sample): void
+    public function appendCases(Problem $problem, array $pairs, bool $sample, bool $verified = false): void
     {
-        $this->checkAppendCases($problem, $pairs, $sample);
+        $this->checkAppendCases($problem, $pairs, $sample, $verified);
         [$count, $rank] = $this->db->fetchNumeric(
             'SELECT COUNT(*), COALESCE(MAX(ranknumber), 0) FROM testcase WHERE probid = ? AND deleted = 0',
             [$problem->getProbid()]

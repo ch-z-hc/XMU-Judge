@@ -270,7 +270,9 @@ REGEX;
             'invalid_failed' => "输入校验器检查{$probe}时运行失败。",
             'validator_rejected' => "{$label} 的输入未通过校验器检查。",
             'TLE' => "{$label} 运行超时。",
-            'OLE' => "{$label} 超出输出限制。",
+            'OLE' => isset($diagnostics['outputLimitBytes'])
+                ? "{$label} 的标程超出输出限制 " . XmuProblemTrial::sizeLabel($diagnostics['outputLimitBytes']) . '。'
+                : "{$label} 超出输出限制。",
             'RE' => "{$label} 运行失败。",
             default => explode("\n", $e->getMessage())[0],
         };
@@ -322,8 +324,16 @@ REGEX;
             || ($draft['manual'][$index - 1]['sample'] ?? true) !== false)) {
             return [];
         }
-        if ($kind === 'generator_invalid' && $case === 'seeds') {
-            $index = $trial['seedIndex'] ?? $target['index'] ?? null;
+        $outputFailure = $kind === 'OLE' && $source === 'solution';
+        $limit = $trial['outputLimitBytes'] ?? null;
+        if ($outputFailure && is_int($limit) && $limit > 0 && $limit <= XmuProblemTrial::OUTPUT_LIMIT) {
+            $result['outputLimitBytes'] = $limit;
+        }
+        if ($kind === 'generator_invalid' && ($trial['batchLimitBytes'] ?? null) === XmuProblemTrial::GENERATED_LIMIT) {
+            $result['batchLimitBytes'] = XmuProblemTrial::GENERATED_LIMIT;
+        }
+        if (($kind === 'generator_invalid' || $outputFailure) && $phase === 'draft' && $case === 'seeds') {
+            $index = $trial['seedIndex'] ?? $trial['caseIndex'] ?? $target['index'] ?? null;
             if (is_int($index) && $index > 0 && trim(preg_split('/\r\n?|\n/', $draft['seeds'])[$index - 1] ?? '') !== '') {
                 $result['seedIndex'] = $index;
             }

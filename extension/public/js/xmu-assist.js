@@ -6,13 +6,14 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const button = root.querySelector('#trial-run');
     const panel = get('panel');
     const confirm = get('confirm');
+    const disclosure = get('disclosure').textContent;
     const changes = get('changes');
     const accept = get('accept');
     const verification = get('verification');
     const confirmed = get('confirmed');
     const restart = get('restart');
     const endpoint = panel.dataset.url;
-    const targets = {answers: '新增测试点的答案', statement: '题面修改', validator: '输入校验器',
+    const targets = {answers: '新增测试点的答案', statement: '题面修改', meaning: '题意选择', validator: '输入校验器',
         generator: '生成器和参数', trials: '对拍程序及预期结果', checker: '判题器和正反例', reference: '原有正解的独立性'};
     let job = {state: 'none'};
     let writing = '', poll, requestNumber = 0, checkTimer, loaded = false;
@@ -21,6 +22,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const stale = () => job.state === 'ready' && (job.stale || job.version !== version() || job.review?.policy !== Number(panel.dataset.policy));
     const canRevise = () => job.state === 'ready' && !stale() && job.review?.canRevise;
     const canRepair = () => canRevise() && job.review.canRepair && !job.review.questions?.length;
+    const draftOnly = () => canRevise() && !job.review.canEdit && !!job.review.questions?.length;
     const needsCheck = () => !!job.review?.confirmations?.length;
     const onlyAI = review => review.evidence === 'self_consistent_only';
     const pauseReason = () => job.state === 'ready' ? (job.review?.pauseReason || job.review?.missing || '').trim() : '';
@@ -109,28 +111,37 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         });
         return item;
     }
+    function selection() {
+        const groups = [...get('result').querySelectorAll('.assist-question')];
+        if (groups.length !== (job.review.questions?.length ?? 0) || groups.some(group => !group.dataset.selected)) return null;
+        return JSON.stringify(groups.map(group => Number(group.dataset.selected)));
+    }
     function question({section, question, options}, index) {
         const group = node('fieldset', '', 'assist-question');
         const choices = node('div', '', 'assist-choices');
         const copy = node('button', '复制改句', 'trial-link');
         const wording = node('p', '', 'assist-wording');
         const impact = node('p', '', 'assist-impact');
+        const manual = draftOnly();
+        wording.hidden = impact.hidden = manual;
         const select = i => {
             group.dataset.selected = String(i);
+            wording.hidden = impact.hidden = false;
             wording.textContent = options[i].wording;
             impact.textContent = options[i].impact;
             copy.textContent = '复制改句';
         };
         group.append(node('legend', question));
-        if (options.length > 1) {
+        if (manual || options.length > 1) {
             options.forEach((option, i) => {
                 const label = node('label');
                 const radio = node('input');
                 radio.type = 'radio';
                 radio.name = 'assist-choice-' + index;
-                radio.checked = i === 0;
-                radio.onchange = () => select(i);
-                label.append(radio, option.label + (i ? '' : '（推荐）'));
+                radio.autocomplete = 'off';
+                radio.checked = !manual && i === 0;
+                radio.onchange = () => { select(i); controls(); };
+                label.append(radio, option.label + (manual || i ? '' : '（推荐）'));
                 choices.append(label);
             });
         }
@@ -144,15 +155,18 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 copy.textContent = '请手动复制';
             }
         };
-        choices.append(node('span', section), copy);
-        select(0);
+        if (!manual) {
+            choices.append(node('span', section), copy);
+            select(0);
+        }
         group.append(choices, wording, impact);
         return group;
     }
     function reviewResult(review) {
         const result = get('result');
         result.replaceChildren();
-        const comparison = canRetry() ? null : review?.comparison;
+        const readOnlyQuestions = !review?.canEdit && !!review?.questions?.length;
+        const comparison = canRetry() || readOnlyQuestions ? null : review?.comparison;
         const decision = {standard: '普通判题', existing: '沿用已有判题规则', custom: '需要特判',
             uncertain: '判题规则待确认', unsupported: '暂不支持此判题方式'}[comparison?.mode];
         const why = comparison?.reason?.trim();
@@ -166,12 +180,22 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         get('verify-label').textContent = review?.confirmations?.length
             ? '我已核对' + review.confirmations.map(key => targets[key]).join('、') : '';
         accept.textContent = review?.statement ? '采纳题面和草稿' : '采纳到草稿';
-        changes.hidden = !review?.changes?.length;
+        changes.hidden = readOnlyQuestions || !review?.changes?.length;
         changes.open = false;
         if (!review) return;
         if (canRetry()) {
             result.append(node('p', pauseReason()));
             return;
+        }
+        if (readOnlyQuestions) {
+            if (canRevise()) review.questions.forEach((item, index) => result.append(question(item, index)));
+            else result.append(node('p', pauseReason() || '请在「编辑原稿」中重新验题。'));
+            return;
+        }
+        for (const {question, answer} of review.meaning ?? []) {
+            const chosen = node('p', '', 'assist-wording');
+            chosen.append(node('strong', question), node('br'), answer);
+            result.append(chosen);
         }
         const list = values => {
             const ul = node('ul');
@@ -181,7 +205,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const reason = pauseReason() || (repair && review.checks?.find(value => /未通过|失败/.test(value)));
         const summary = review.summary?.trim();
         if (!review.questions?.length) {
-            if (reason) result.append(node('p', reason));
+            if (reason && !review.recheckFirst) result.append(node('p', reason));
             if (!compact && summary && summary !== reason && summary !== why && (reason || review.passed || changes.hidden || candidate())) {
                 result.append(node('p', summary));
             }
@@ -189,6 +213,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         review.questions?.forEach((item, index) => result.append(question(item, index)));
         const records = [...(review.checks ?? []), ...(review.lint ?? [])].filter(value =>
             !reason || (!reason.startsWith(value) && !(repair && value.endsWith(reason))));
+        if (review.recheckFirst && reason) records.unshift(reason);
         if (compact) {
             if (review.rounds > 1) records.unshift('共复测 ' + review.rounds + ' 轮');
             if (summary && summary !== reason && summary !== why && !records.includes(summary)) records.push(summary);
@@ -242,9 +267,10 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const retry = canRetry();
         const primary = (revise || retry) && !candidate();
         restart.hidden = !(revise || conflict || (retry && !dirty())) || !get('retry').hidden;
-        restart.disabled = conflict ? !!writing : disabled;
+        restart.disabled = conflict ? !!writing : disabled || (draftOnly() && !selection());
         restart.textContent = conflict ? dirty() || locked() ? '新标签页打开最新版' : '刷新题目'
-            : retry ? '重新验题' : canRepair() ? '让 AI 修复' : '生成改稿';
+            : retry ? '重新验题' : canRepair() ? (job.review.recheckFirst ? '复测并修复' : '让 AI 修复')
+            : draftOnly() ? '生成并复测草稿' : '生成改稿';
         restart.classList.toggle('primary', primary);
         restart.classList.toggle('basic', !primary);
         const recover = hasDraft() && job.original && !matches && !dirty();
@@ -262,7 +288,10 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         } else if (retry && dirty()) note = '有未保存的修改，请在「编辑原稿」中核对后重新验题。';
         else if (recover) note = '可恢复检查时未保存的输入。';
         else if (hasDraft() && !matches) note = '当前输入与检查时不同，请撤销修改或重新验题。';
-        else if (canRepair()) note = job.review.retryNotice;
+        else if (canRevise()) {
+            note = job.review.retryNotice;
+            if (job.review.recheckFirst && note === '本次修改未完成。已保留上次建议。') note = '';
+        }
         else if (candidate() && !changes.open) note = '展开修改清单后可核对并采纳。';
         else if (!accept.hidden) note = job.review.statement ? '采纳后立即保存题面，并用草稿重新验题。'
             : '采纳后自动验题，正式数据不变。';
@@ -325,8 +354,10 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         } else if (review) {
             const {trialPassed, rounds, questions, lint, canEdit} = review;
             if (questions?.length) {
-                progress = canEdit ? '题意待确认' : '题意待核对（题面只读）';
-                if (!canEdit && review.changes?.length) progress += '，暂不能采纳修改';
+                progress = canEdit ? '题意待确认' : canRevise() ? '题意待确认（题面只读）' : '已暂停';
+                state = 'warning';
+            } else if (canRepair() && review.recheckFirst) {
+                progress = '验题上限已调整，可复测原建议。';
                 state = 'warning';
             } else if (canRepair()) {
                 progress = trialPassed ? '待修复' : '复测未通过';
@@ -352,8 +383,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             }
             if (review.styleOnly && lint?.length && candidate()) {
                 progress += '，有排版提醒';
-            } else if (!canEdit && lint?.length) {
-                progress += (questions?.length ? '，另有 ' : '，只读题面有 ') + lint.length + ' 项提醒';
+            } else if (!canEdit && !questions?.length && lint?.length) {
+                progress += '，只读题面有 ' + lint.length + ' 项提醒';
                 if (state === 'review') state = 'warning';
             }
             if (rounds > 1 && !canRepair() && !repaired()) progress += '（共 ' + rounds + ' 轮）';
@@ -460,7 +491,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         }
     }
 
-    async function post(action) {
+    async function post(action, choices) {
         if (writing || (action !== 'discard' && !available())) return;
         const sent = {action, id: job.id, version: version(), cancel: action === 'discard' && running()};
         const body = new FormData();
@@ -480,9 +511,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             body.set('fingerprint', root.dataset.fingerprint);
             if (removeChecker()) body.set('remove_checker', 'yes');
             if (action === 'revise') {
-                if (!canRevise() || stale() || sent.draft !== checkedDraft) return compareDraft();
-                const choices = [...get('result').querySelectorAll('.assist-question')];
-                body.set('selection', JSON.stringify(choices.map(el => Number(el.dataset.selected))));
+                if (!canRevise() || !choices || sent.draft !== checkedDraft) return compareDraft();
+                body.set('selection', choices);
                 body.set('note', get('note').value);
             }
         }
@@ -530,27 +560,35 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const reviewed = job;
         const wasFolded = folded;
         const input = collect();
-        if (revise && (!canRevise() || !matches || input !== checkedDraft)) return compareDraft();
+        const choices = revise && canRevise() && selection();
+        if (revise && (!choices || !matches || input !== checkedDraft)) return compareDraft();
         const retry = canRetry() && !folded;
         if (retry && dirty()) return controls();
         const repair = revise && canRepair();
-        get('confirm-title').textContent = repair ? '让 AI 修复并复测？' : revise ? '按建议生成改稿？' : 'AI 检查并验题？';
+        const recheck = repair && job.review.recheckFirst;
+        const generate = revise && draftOnly();
+        get('confirm-title').textContent = recheck ? '复测并按需修复？' : repair ? '让 AI 修复并复测？' : generate ? '按所选题意生成草稿？'
+            : revise ? '按建议生成改稿？' : 'AI 检查并验题？';
+        get('disclosure').textContent = recheck
+            ? '先在本机复测。仍失败时才将题目和草稿发给 OpenAI，使用本站 Codex 额度，最多一次。' : disclosure;
         get('context').textContent = repair ? '，以及上次建议、失败类型和补充要求' : '，以及上次建议、本次选择和补充要求';
         confirm.querySelector('details').open = false;
         get('context').hidden = get('feedback').hidden = !revise;
-        confirm.querySelector('[value=run]').textContent = repair ? '修复并复测' : revise ? '生成并复测' : '开始验题';
+        confirm.querySelector('[value=run]').textContent = recheck ? '开始复测' : repair ? '修复并复测' : revise ? '生成并复测' : '开始验题';
+        get('replace').textContent = generate ? '将替换上次建议，题面不变。' : '将替换上次建议。';
         get('replace').hidden = repair || !job.review || canRetry();
         confirm.returnValue = '';
         confirm.onclose = () => {
             if (confirm.returnValue !== 'run') return;
-            if (job !== reviewed || folded !== wasFolded || collect() !== input || (retry && (!canRetry() || dirty()))) {
+            if (job !== reviewed || folded !== wasFolded || collect() !== input || (revise && choices !== selection())
+                || (retry && (!canRetry() || dirty()))) {
                 if (canRetry() && !folded) get('fold').click();
                 const error = root.querySelector('#trial-error');
                 text(error, '内容已变化，未发送。请核对后重试。');
                 error.scrollIntoView({block: 'nearest'});
                 return;
             }
-            post(revise ? 'revise' : 'start');
+            post(revise ? 'revise' : 'start', choices);
         };
         confirm.showModal();
     }

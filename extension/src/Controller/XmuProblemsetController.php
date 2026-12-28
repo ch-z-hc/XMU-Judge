@@ -358,7 +358,7 @@ final class XmuProblemsetController extends AbstractController
     public function show(Request $request, int $pid): Response
     {
         $meta = $this->visibleProblems($request, $pid)[$pid] ?? throw $this->createNotFoundException();
-        [$problem, $canEdit, $canDelete, , $lockReason] = $this->checkOwnedEditable($request, $pid);
+        [$problem, $canEdit, $canDelete, $canApply, $lockReason] = $this->checkOwnedEditable($request, $pid);
 
         if ($request->query->getBoolean('raw')) {
             if (!$problem->getProblemstatementType()) {
@@ -425,6 +425,7 @@ final class XmuProblemsetController extends AbstractController
             'publicData' => $isAdmin && $this->dataReleased($pid, $meta['public']),
             'canEdit' => $canEdit,
             'canDelete' => $canDelete,
+            'canAdjustLimits' => $canEdit && ($canApply || !$this->access->impact($pid, false)['locked']),
             'lockReason' => !$canEdit && $meta['mine'] ? $lockReason : null,
             'needsProfile' => !$isAdmin && $team !== null && !empty($state['needsProfile']),
             'loggedIn' => $user instanceof User,

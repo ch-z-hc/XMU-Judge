@@ -53,9 +53,8 @@
         {% elseif not loggedIn and meta.sourceContest %}
           <a class="ui small primary button" href="{{ path('login', {problem: problem.probid}) }}">登录后提交</a>
         {% endif %}
-        {% set records = path('xmu_submissions', {problem_id:problem.probid}) %}
-        {% if not canEdit or canSubmit %}
-          <a class="ui small button" href="{{ records }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
+        {% if canSubmit or meta.public or meta.subCount %}
+          <a class="ui small button" href="{{ path('xmu_submissions', {problem_id:problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
         {% endif %}
         {% if not canEdit and publicData %}
           <a class="ui small button" href="{{ path('xmu_problemset_public_testdata', params) }}"><i class="database icon" aria-hidden="true"></i>测试数据</a>
@@ -82,15 +81,16 @@
         <div class="xmu-author-tools">
           <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑题面</a>
           <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
-          <a class="ui small {{ canSubmit ? 'basic' : 'primary' }} button" href="{{ path('xmu_problemset_trial', params) }}">验题</a>
-          {% if canDelete or not canSubmit %}
+          <a class="ui small basic primary button" href="{{ path('xmu_problemset_trial', params) }}">验题</a>
+          {% if canAdjustLimits or canDelete %}
             <details class="ui dropdown xmu-action-menu">
               <summary class="ui small basic button">更多<i class="dropdown icon" aria-hidden="true"></i></summary>
               <div class="menu">
-                {% if not canSubmit %}<a class="item" href="{{ records }}">提交记录</a>{% endif %}
-                <a class="item" href="{{ path('xmu_problemset_manage', params) }}">调整时限和内存</a>
+                {% if canAdjustLimits %}
+                  <a class="item" href="{{ path('xmu_problemset_manage', params) }}">调整时限和内存</a>
+                {% endif %}
                 {% if canDelete %}
-                  <div class="divider"></div>
+                  {% if canAdjustLimits %}<div class="divider"></div>{% endif %}
                   <button type="submit" class="item xmu-delete-problem" form="delete-problem">删除题目</button>
                 {% endif %}
               </div>
@@ -121,7 +121,7 @@
         <h2 class="ui small top attached block header">题目描述</h2>
         <div class="ui bottom attached segment font-content">
           {% if statement.mode == 'html-inline' %}
-            <div class="xmu-statement-body" data-xmu-ybtoj-split>
+            <div class="xmu-statement-body" data-xmu-ybtoj-split data-sample-count="{{ meta.sampleCount }}">
               {{ statement.html|raw }}
             </div>
           {% elseif statement.mode == 'html-sandbox' %}

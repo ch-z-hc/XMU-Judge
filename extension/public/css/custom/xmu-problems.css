@@ -245,7 +245,7 @@
 .xmu-author-tools .ui.dropdown.xmu-action-menu > .menu > button.xmu-delete-problem { color: #ad3030; }
 .xmu-author-tools .xmu-action-menu > summary > .dropdown.icon { margin-left: .5em; }
 .xmu-problem-actions > div:not(:has(> *)) { display: none; }
-.xmu-problem-actions > div:not(:has(> *)) + .xmu-author-tools { margin-inline: auto; }
+.xmu-problem-actions .xmu-author-tools { margin-inline-start: auto; }
 .xmu-problem-actions .ui.button:focus-visible,
 .xmu-submit-actions .ui.button:focus-visible {
     outline: 2px solid #2185d0;

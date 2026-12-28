@@ -617,8 +617,24 @@ def check(page, root, username=None, password=None):
     assert not page.locator(f'a[href*="login?problem={problem_id}"]').count()
     data_path = f'/p/{problem_id}/testdata'
     page.set_viewport_size({'width': 320, 'height': 844})
+    assert not page.locator('.xmu-author-tools').count()
+    assert page.locator('.xmu-problem-actions a[href*="/submissions"]').count() == 1
     assert not page.get_by_role('link', name='测试数据', exact=True).count()
     assert page.evaluate('document.body.scrollWidth <= innerWidth')
+    # 只统一单组标准样例标题，保留多组编号和原样例字节。
+    for numbers in [['01'], ['01', '02']]:
+        samples = page.evaluate("""numbers => {
+            const root = document.createElement('div');
+            root.innerHTML = '<div data-xmu-ybtoj-section-host><div data-xmu-ybtoj-split data-sample-count="' +
+                numbers.length + '">' + numbers.map(n => '<table><thead><tr><th>样例输入 ' + n + '</th><th>样例输出 ' +
+                n + '</th></tr></thead><tbody><tr><td><pre> x\\n</pre></td><td><pre>y </pre></td></tr></tbody></table>')
+                .join('') + '</div></div>';
+            window.xmuPrepareStatement(root);
+            return [...root.querySelectorAll('.xmu-sample-title')].map(heading => [
+                heading.querySelector('span').textContent, heading.nextElementSibling.textContent]);
+        }""", numbers)
+        assert samples == [[name + (' ' + n if len(numbers) > 1 else ''), text] for n in numbers
+                           for name, text in [('样例输入', ' x\n'), ('样例输出', 'y ')]]
     # 在题库页按实际题面处理流程插入普通宽表，保留各列并限制横向滚动范围。
     page.locator('.xmu-problem-page > .padding').evaluate("""body => {
         const grid = document.createElement('div');

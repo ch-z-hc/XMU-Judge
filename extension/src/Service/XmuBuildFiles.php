@@ -215,13 +215,13 @@ final class XmuBuildFiles
             'SELECT t.testcaseid, c.input, c.output FROM testcase t JOIN testcase_content c USING (testcaseid)
               WHERE t.probid = ? AND t.testcaseid IN (?) AND t.deleted = 0
                 AND OCTET_LENGTH(c.input) <= ? AND OCTET_LENGTH(c.output) <= ?',
-            [$pid, array_keys($selected), 32 * self::MIB, 8 * self::MIB], [1 => ArrayParameterType::INTEGER]
+            [$pid, array_keys($selected), 32 * self::MIB, XmuProblemTrial::OUTPUT_LIMIT], [1 => ArrayParameterType::INTEGER]
         );
         foreach ($selected as $id => $row) {
             $pair = $pairs[$id] ?? null;
             if (!isset($pair['input'], $pair['output']) || md5($pair['input']) !== $row['md5sum_input']
                 || md5($pair['output']) !== $row['md5sum_output']) {
-                throw new DomainException('原测试数据已变化、不完整或超出验题限制（输入 32 MiB，答案 8 MiB）。');
+                throw new DomainException('原测试数据已变化、不完整或超出验题限制（输入 32 MiB，答案 64 MiB）。');
             }
         }
         return $pairs;
@@ -239,7 +239,7 @@ final class XmuBuildFiles
         }
         $existing = [];
         if ($recovery === null) {
-            // 原题逐点核对，只让本轮新增内容占用 32 MiB 的生成额度。
+            // 原题逐点核对，只让本轮新增内容占用生成额度。
             $existing = $this->existing(['reportOnly' => true] + $snapshot, $pid, $draft, $linked);
             XmuProblemTrial::validatePlan($draft, $existing);
         }
@@ -500,21 +500,51 @@ final class XmuBuildFiles
         if ((!$snapshot['reportOnly'] && !$incremental) || !$cases || in_array(true, array_column($cases, 'sample'), true)) {
             throw new DomainException('请核对新增正式点。');
         }
+        foreach ($cases as $case) {
+            if (!self::fitsSqlPacket($case['input'], $case['output'])) {
+                throw new DomainException('单个正式点转义后超出数据库 64 MiB 包限制，请缩小该点的数据。', 413);
+            }
+        }
         return self::archive($snapshot, $cases);
+    }
+
+    /** PDO 模拟预处理和备份还原都要转义整行，64 MiB 包中给 SQL 和固定字段预留 64 KiB。 */
+    public static function fitsSqlPacket(string ...$values): bool
+    {
+        $limit = 64 * self::MIB - 64 * 1024;
+        $bytes = array_sum(array_map('strlen', $values));
+        if ($bytes * 2 <= $limit) {
+            return true;
+        }
+        foreach ($values as $value) {
+            foreach (["\0", "\n", "\r", "\\", "'", '"', "\x1a"] as $char) {
+                $bytes += substr_count($value, $char);
+                if ($bytes > $limit) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static function checkArchiveSize(int $bytes, bool $incremental): void
     {
-        // 内部增量包为 32 MiB 数据另留 ZIP 目录和压缩开销。
-        $limit = $incremental ? 33 : 8;
+        $limit = $incremental ? intdiv(XmuProblemTrial::GENERATED_LIMIT, self::MIB) + 1 : 8;
         if ($bytes > $limit * self::MIB) {
             throw new DomainException("压缩包超过 $limit MiB，请减少本次新增数据。", 413);
         }
     }
 
-    private static function countFile(int $size, int &$bytes): void
+    private static function countFile(string $name, int $size, int &$bytes, bool $incremental): void
     {
         $bytes += $size;
+        if ($incremental) {
+            if ($size < 0 || (!str_ends_with($name, '.ans') && $size > 8 * self::MIB)
+                || $bytes > XmuProblemTrial::GENERATED_LIMIT) {
+                throw new DomainException('新增输入单文件限 8 MiB，新增数据合计限 60 MiB。', 413);
+            }
+            return;
+        }
         if ($size < 0 || $size > 8 * self::MIB || $bytes > 32 * self::MIB) {
             throw new DomainException('单文件限 8 MiB，单次打包合计限 32 MiB。', 413);
         }
@@ -529,8 +559,8 @@ final class XmuBuildFiles
                 throw new DomainException('无法生成题包。');
             }
             $bytes = 0;
-            $put = static function (string $name, string $content) use ($zip, &$bytes): void {
-                self::countFile(strlen($content), $bytes);
+            $put = static function (string $name, string $content) use ($zip, &$bytes, $metadata): void {
+                self::countFile($name, strlen($content), $bytes, $metadata === null);
                 if (!$zip->addFromString($name, $content)) {
                     throw new DomainException('无法写入题包。');
                 }
@@ -612,11 +642,11 @@ final class XmuBuildFiles
                 throw new DomainException('题包已损坏，请重新验题。');
             }
             $bytes = 0;
-            $read = static function (string $name) use ($zip, &$bytes): string {
+            $read = static function (string $name) use ($zip, &$bytes, $incremental): string {
                 if (!($info = $zip->statName($name))) {
                     throw new DomainException('题包缺少测试数据，请重新验题。');
                 }
-                self::countFile($info['size'], $bytes);
+                self::countFile($name, $info['size'], $bytes, $incremental);
                 $data = $zip->getFromName($name, $info['size'] + 1);
                 if (!is_string($data) || strlen($data) !== $info['size'] || crc32($data) !== $info['crc']) {
                     throw new DomainException('题包已损坏，请重新验题。');

@@ -15,10 +15,17 @@ import time
 MIB = 1024 * 1024
 LIMIT = 8 * MIB
 INPUT_LIMIT = 32 * MIB
+OUTPUT_LIMIT = 64 * MIB
 
 
 def reply(**data):
+    payload = data.pop('payload', None)
+    if payload is not None:
+        data['outputSize'] = len(payload)
     print(json.dumps(data, ensure_ascii=False), flush=True)
+    if payload is not None:
+        sys.stdout.buffer.write(payload)
+        sys.stdout.buffer.flush()
 
 
 def checker_reason(feedback, err):
@@ -58,11 +65,18 @@ def checker_reason(feedback, err):
     return None
 
 
-def run(args, data, seconds, memory, compiling=False, checker_files=None):
+def run(args, data, seconds, memory, compiling=False, checker_files=None, output_limit=LIMIT):
+    if type(output_limit) is not int or not 0 < output_limit <= OUTPUT_LIMIT:
+        raise ValueError('Invalid output limit')
+    file_limit = 32 * MIB if compiling else output_limit + 1
+    if checker_files is not None:
+        # 比较器的反馈可能包含两份完整答案，标准输出仍单独按 output_limit 检查。
+        file_limit = min(OUTPUT_LIMIT, max(file_limit, len(checker_files[1]) + len(data) + 4096))
+
     def restrict():
         for kind, bound in ((resource.RLIMIT_CPU, math.ceil(seconds) + 1),
                             (resource.RLIMIT_AS, memory * MIB),
-                            (resource.RLIMIT_FSIZE, 32 * MIB if compiling else LIMIT + 1)):
+                            (resource.RLIMIT_FSIZE, file_limit)):
             resource.setrlimit(kind, (bound, bound))
         if not compiling:
             resource.setrlimit(resource.RLIMIT_NPROC, (1, 1))
@@ -79,7 +93,7 @@ def run(args, data, seconds, memory, compiling=False, checker_files=None):
         src.write(data)
         src.seek(0)
         proc = subprocess.Popen(args, stdin=src, stdout=out, stderr=err, cwd=cwd,
-                                env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'HOME': cwd},
+                                env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'HOME': cwd, 'TMPDIR': cwd},
                                 start_new_session=True, preexec_fn=restrict)
         start = time.monotonic()
         end = start + 2 * seconds + 1
@@ -103,7 +117,7 @@ def run(args, data, seconds, memory, compiling=False, checker_files=None):
         if wall_timeout or cpu > seconds or proc.returncode == -signal.SIGXCPU:
             result.update(status='tle', timeout='wall' if wall_timeout else 'cpu',
                           wallMs=round((time.monotonic() - start) * 1000))
-        elif not compiling and (os.fstat(out.fileno()).st_size > LIMIT or proc.returncode == -signal.SIGXFSZ):
+        elif not compiling and (os.fstat(out.fileno()).st_size > output_limit or proc.returncode == -signal.SIGXFSZ):
             result['status'] = 'ole'
         elif checker_files is not None:
             result['exitCode'] = proc.returncode
@@ -122,7 +136,11 @@ def run(args, data, seconds, memory, compiling=False, checker_files=None):
                 result['detail'] = err.read(1500).decode(errors='replace').strip()
         elif not compiling:
             out.seek(0)
-            result['output'] = base64.b64encode(out.read(LIMIT)).decode('ascii')
+            if output_limit > LIMIT:
+                # 大答案紧跟响应头传输，避免多份 Base64 和 JSON 同时驻留内存。
+                result['payload'] = out.read(output_limit)
+            else:
+                result['output'] = base64.b64encode(out.read(output_limit)).decode('ascii')
         return result
 
 
@@ -143,8 +161,8 @@ def execute(program, checker, msg):
     # 大输入和比较器的文件按声明长度紧跟在 JSON 行后面，逐点释放，不复制成 Base64。
     if checker:
         input_size, answer_size, output_size = msg['sizes']
-        files = read_file(input_size, INPUT_LIMIT), read_file(answer_size, LIMIT)
-        return run(program + args, read_file(output_size, LIMIT), 30, 2048, checker_files=files)
+        files = read_file(input_size, INPUT_LIMIT), read_file(answer_size, OUTPUT_LIMIT)
+        return run(program + args, read_file(output_size, OUTPUT_LIMIT), 30, 2048, checker_files=files)
     if 'sizes' in msg:
         size, = msg['sizes']
         data = read_file(size, INPUT_LIMIT)
@@ -153,7 +171,7 @@ def execute(program, checker, msg):
         if len(data) > LIMIT:
             raise ValueError('Invalid file size')
     return run(program + args, data, max(.01, min(float(msg['seconds']), 60)),
-               max(1, min(int(msg['memory']), 2048)))
+               max(1, min(int(msg['memory']), 2048)), output_limit=msg.get('outputLimit', LIMIT))
 
 
 def compile_program(compiler, checker):
@@ -172,23 +190,30 @@ def compile_program(compiler, checker):
 
 
 def main():
-    os.chdir('/tmp')
+    # DynamicUser 的 PrivateTmp 会覆盖 /tmp 挂载，编译和运行共用独立的内存盘。
+    work = Path('/srv')
+    if not work.is_mount():
+        return reply(status='error')
+    os.chdir(work)
+    tempfile.tempdir = str(work)
     spec = json.loads(sys.stdin.buffer.readline(1024 * 1024))
     lang = spec['lang']
     code = spec['code'].encode()
     if not 0 < len(code) <= 128 * 1024 or lang not in ('cpp', 'cpp23', 'py3', 'checker'):
         return reply(status='re')
     if lang == 'py3':
-        Path('main.py').write_bytes(code)
-        program = ['/usr/bin/python3', '-IB', '/tmp/main.py']
-        compiler = ['/usr/bin/python3', '-IB', '-m', 'py_compile', '/tmp/main.py']
+        source = work / 'main.py'
+        source.write_bytes(code)
+        program = ['/usr/bin/python3', '-IB', str(source)]
+        compiler = ['/usr/bin/python3', '-IB', '-m', 'py_compile', str(source)]
     else:
-        Path('main.cpp').write_bytes(code)
-        program = ['/tmp/solution']
+        source = work / 'main.cpp'
+        source.write_bytes(code)
+        program = [str(work / 'solution')]
         compiler = ['/usr/bin/g++', '-O2', '-pipe', '-std=gnu++23' if lang == 'cpp23' else '-std=gnu++17']
         if lang != 'checker':
             compiler.append('-DONLINE_JUDGE')
-        compiler.extend(['-I/usr/local/share/xmu-judge-build', '/tmp/main.cpp', '-o', program[0]])
+        compiler.extend(['-I/usr/local/share/xmu-judge-build', str(source), '-o', program[0]])
     built = compile_program(compiler, lang == 'checker')
     reply(**built)
     if built['status'] != 'ok':

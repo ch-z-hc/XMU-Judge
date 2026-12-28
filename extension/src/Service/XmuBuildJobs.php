@@ -379,7 +379,7 @@ final class XmuBuildJobs
             throw new DomainException('可追加的正式点数与确认时不一致。');
         }
         $draft = self::rebase($draft, $snapshot, XmuProblemArchive::linkedSamples($problem));
-        $this->archive->appendCases($problem, $pairs, false);
+        $this->archive->appendCases($problem, $pairs, false, verified: true);
         $report['currentData'] = true;
         $report['appended'] = count($pairs);
         unset($report['additionDigest']);

@@ -88,7 +88,13 @@ final class XmuAssistJobs
     public static function canRevise(array $review): bool
     {
         return ($review['policy'] ?? null) === XmuProblemReview::POLICY
-            && ((!empty($review['questions']) && !empty($review['canEdit'])) || self::canRepair($review));
+            && ((!empty($review['questions']) && !empty($review['canEdit'])) || self::canResume($review));
+    }
+
+    public static function canResume(array $review): bool
+    {
+        return self::canRepair($review) || (XmuProblemReview::draftQuestions($review)
+            && (!$review['changes'] || isset($review['candidate']['draft'], $review['candidate']['reasons'])));
     }
 
     public static function canRepair(array $review): bool
@@ -97,6 +103,27 @@ final class XmuAssistJobs
             && (($review['trialPassed'] ?? null) === false || !empty($review['missing']))
             && (!empty($review['repair']) || !empty($review['legacy']))
             && (isset($review['candidate']['draft']) || !empty($review['fromBuild']));
+    }
+
+    public static function recheckFirst(array $review): bool
+    {
+        $repair = $review['repair'] ?? [];
+        if (!self::canRepair($review) || empty($review['candidate']['draft']) || !empty($review['legacy'])
+            || ($review['trialPassed'] ?? null) !== false || ($repair['phase'] ?? null) !== 'draft'
+            || ($repair['caseSource'] ?? null) !== 'seeds') {
+            return false;
+        }
+        if (($repair['kind'] ?? null) === 'OLE' && ($repair['source'] ?? null) === 'solution') {
+            return !isset($repair['seedIndex']) && !isset($repair['outputLimitBytes']);
+        }
+        // 旧版批次超限与普通生成器故障共用诊断码，只认本机复测写入的固定检查项。
+        $index = $repair['seedIndex'] ?? null;
+        $seeds = $review['candidate']['draft']['seeds'] ?? null;
+        $check = $review['checks'][1] ?? null;
+        return ($repair['kind'] ?? null) === 'generator_invalid' && ($repair['source'] ?? null) === 'generator'
+            && !isset($repair['batchLimitBytes']) && is_int($index) && $index > 0 && is_string($seeds)
+            && trim(preg_split('/\r\n?|\n/', $seeds)[$index - 1] ?? '') !== '' && is_string($check)
+            && preg_match('/\A复测未通过，生成正式点 (?:[1-9][0-9]?|100) 的答案后，测试数据总计超过 32 MiB。\z/', $check) === 1;
     }
 
     /** 已交给本机验题的原稿，只接续同一请求、版本和快照的失败报告。 */
@@ -125,10 +152,20 @@ final class XmuAssistJobs
         }
         $review = json_decode($row['review'] ?? 'null', true, flags: JSON_THROW_ON_ERROR);
         if ($row['state'] === 'failed') {
-            if (!self::canRepair($review['resume'] ?? [])) {
+            if (!self::canResume($review['resume'] ?? [])) {
                 return null;
             }
-            return ['retryNotice' => '本次修改未完成，已保留上次建议。'] + $review['resume'];
+            $message = $row['message'] ?? '';
+            $notice = in_array($message, XmuProblemReview::RETRY_REASONS, true) ? $message : '本次修改未完成。';
+            return ['retryNotice' => $notice . '已保留上次建议。'] + $review['resume'];
+        }
+        if (!isset($review['candidate']) && !empty($review['changes']) && XmuProblemReview::draftQuestions($review)) {
+            try {
+                $review['candidate'] = XmuProblemReview::legacyCandidate($review, XmuBuildJobs::draft($row['draft']));
+            } catch (DomainException) {
+                $review['pauseReason'] = '旧建议无法完整恢复，请保留原稿并重新验题。';
+            }
+            return $review;
         }
         if ($review && (!array_key_exists('repair', $review)
                 || ($review['repair'] === [] && isset($review['rounds']) && ($review['passed'] ?? null) === false))
@@ -183,7 +220,12 @@ final class XmuAssistJobs
             }
             $decisions[] = ['path' => $item['path'], 'question' => $item['question'], 'answer' => $item['options'][$choice]];
         }
-        return ['decisions' => $decisions, 'note' => trim($note)];
+        $guidance = ['decisions' => $decisions ?: ($review['candidate']['decisions'] ?? []), 'note' => trim($note)];
+        if (empty($review['canEdit']) && $guidance['decisions']) {
+            $guidance['draftOnly'] = true;
+            $guidance['comparison'] = $review['comparison']['mode'];
+        }
+        return $guidance;
     }
 
     public function enqueue(int $pid, int $uid, int $version, string $fingerprint, string $text, ?array $revision = null,
@@ -230,7 +272,7 @@ final class XmuAssistJobs
                 $review = $this->previous($pid, $uid, $previous) ?? throw new DomainException('未找到可继续的建议。', 409);
                 self::checkPolicy($review);
                 $context['guidance'] = self::guidance($review, $revision['selection'], $revision['note']);
-                if (self::canRepair($review)) {
+                if (self::canResume($review)) {
                     $context['resume'] = $review;
                 } elseif (isset($review['candidate']['reasons'])) {
                     $context['base'] = ['policy' => XmuProblemReview::POLICY] + $review['candidate'];
@@ -252,7 +294,7 @@ final class XmuAssistJobs
             $values = [
                 'request_id' => $requestId, 'version' => $version,
                 'state' => 'queued', 'fingerprint' => $fingerprint, 'impact' => $impact,
-                'draft' => $draft, 'message' => isset($context['resume']) ? '等待修复' : ($revision ? '等待改稿' : '等待检查'),
+                'draft' => $draft, 'message' => isset($context['resume']['repair']['source']) ? '等待修复' : ($revision ? '等待改稿' : '等待检查'),
                 'review' => $revision ? self::encode($context) : null,
             ];
             if ($last) {
@@ -301,9 +343,13 @@ final class XmuAssistJobs
             return null;
         }
         foreach ($confirmations as $key) {
-            if (!in_array($key, ['answers', 'statement', 'validator', 'generator', 'trials', 'reference', 'checker'], true)) {
+            if (!in_array($key, ['answers', 'statement', 'validator', 'generator', 'trials', 'reference', 'checker', 'meaning'], true)) {
                 return null;
             }
+        }
+        if (in_array('meaning', $confirmations, true) !== !empty($candidate['decisions'])
+            || (!empty($candidate['decisions']) && ($review['canEdit'] || $review['statement']))) {
+            return null;
         }
         foreach ($review['changes'] as $change) {
             $path = $change['path'] ?? '';
@@ -348,7 +394,7 @@ final class XmuAssistJobs
     public static function independentlyVerified(string $evidence, array $confirmations): bool
     {
         return in_array($evidence, ['original', 'manual'], true)
-            && !array_intersect($confirmations, ['validator', 'generator', 'trials', 'checker']);
+            && !array_intersect($confirmations, ['validator', 'generator', 'trials', 'checker', 'meaning']);
     }
 
     private static function approvedCandidate(array $review, string $id, string $approval, bool $confirmed): array
@@ -420,7 +466,7 @@ final class XmuAssistJobs
             $row['review'] = $this->previous($pid, $uid, $row);
         }
         if ($row['review']) {
-            unset($row['review']['canRetry']);
+            unset($row['review']['canRetry'], $row['review']['recheckFirst']);
             if ($row['state'] !== 'ready') {
                 $row['state'] = 'ready';
                 $row['message'] = '仍需检查';
@@ -432,6 +478,13 @@ final class XmuAssistJobs
                 $row['review']['approval'] = self::approval($row['review'], $row['id']);
                 $row['review']['canRepair'] = self::canRepair($row['review']);
                 $row['review']['canRevise'] = self::canRevise($row['review']);
+                if (self::recheckFirst($row['review'])) {
+                    $row['review']['recheckFirst'] = true;
+                }
+                if (!empty($row['review']['candidate']['decisions'])) {
+                    $row['review']['meaning'] = array_map(static fn(array $item) =>
+                        ['question' => $item['question'], 'answer' => $item['answer']['wording']], $row['review']['candidate']['decisions']);
+                }
                 if (self::privacyRejected($row['review'])) {
                     $row['review']['canRetry'] = true;
                 }
@@ -469,8 +522,8 @@ final class XmuAssistJobs
             $key = ['probid' => $pid, 'userid' => $uid, 'request_id' => $id];
             if (in_array($row['state'], ['queued', 'running'], true)) {
                 $resume = json_decode($row['review'] ?? 'null', true, flags: JSON_THROW_ON_ERROR)['resume'] ?? [];
-                if (self::canRepair($resume)) {
-                    $resume['retryNotice'] = '已取消修复，保留上次建议。';
+                if (self::canResume($resume)) {
+                    $resume['retryNotice'] = '已取消，保留上次建议。';
                     $this->db->update('xmu_problem_assist', ['state' => 'ready', 'request_id' => bin2hex(random_bytes(16)),
                         'review' => self::encode($resume), 'message' => '仍需检查'], $key);
                     return;
