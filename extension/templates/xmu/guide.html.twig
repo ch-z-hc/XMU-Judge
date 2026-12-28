@@ -4,11 +4,10 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <meta name="description" content="XMU Judge 命令行提交安装与站内造题、验题流程说明。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=8">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=9">
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
-{% set signedIn = is_granted('IS_AUTHENTICATED_FULLY') %}
 <main class="ui main container xmu-guide">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
@@ -45,12 +44,7 @@
 
     <section class="guide-section" aria-labelledby="guide-build-title">
       <header class="guide-head">
-        <div class="guide-head-row">
-          <h2 id="guide-build-title" class="guide-title">造题流程</h2>
-          {% if signedIn %}
-            <a class="guide-entry" href="{{ path('xmu_problemset') }}">前往题库<i class="angle right icon" aria-hidden="true"></i></a>
-          {% endif %}
-        </div>
+        <h2 id="guide-build-title" class="guide-title">造题流程</h2>
         <p class="guide-subtitle">使用个人账号在「题库 → 添加题目」中开始，新题默认私有</p>
       </header>
 
@@ -84,17 +78,6 @@
           </div>
         </li>
       </ol>
-
-      <div class="guide-alts">
-        <div class="guide-alt">
-          <h3>从 QOJ 导入</h3>
-          <p>填题号或已结束比赛链接，自动抓取题面、造数并验题；需登录的题先点「QOJ 登录」。</p>
-        </div>
-        <div class="guide-alt">
-          <h3>导入题包与数据</h3>
-          <p>上传 DOMjudge ZIP（最大 8 MiB），或在「测试数据」批量传成对 <code>.in</code> / <code>.out</code>。</p>
-        </div>
-      </div>
     </section>
   </div>
 </main>
