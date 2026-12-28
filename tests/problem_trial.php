@@ -530,7 +530,7 @@ rejects(fn() => trial(['manual' => [point($large)]]), '8 MiB');
 rejects(fn() => trial($two, [], ['echo' => fn() => $large . 'x']), '8 MiB');
 check(!trial($two + ['trials' => [program('big', 'wa')]], [], ['big' => fn() => $large . 'x'])['report']['passed'],
     '输出过大的对拍程序不能视作 WA');
-rejects(fn() => trial($two, $full), '32 MiB');
+check(trial(['manual' => [point('3')]], $full) === $crossing, '立即读取和逐点加载原数据的增量结果不一致');
 $overFull = trial(['manual' => [point('1'), point('2')]], [$full[0]], ['echo' => fn() => $large]);
 check($overFull['report']['incremental'] && count($overFull['additions']) === 2, '补齐答案后超过普通包上限应走增量');
 
@@ -554,7 +554,7 @@ foreach ([['status' => 'ole'], $answer] as $failure) {
 unset($testOutput, $overFull, $failure, $answer);
 $seeds = ['seeds' => "1\n2\n\n3"] + $oneSeed;
 $answer = str_repeat('x', 20 * $mib - 2);
-$largeBatch = trial($seeds, [], ['echo' => fn() => $answer], limit: 32 * $mib);
+$largeBatch = trial($seeds, $full, ['echo' => fn($s) => strlen($s) > 2 ? $s : $answer], limit: 32 * $mib);
 check(count($largeBatch['additions']) === 3 && $largeBatch['report']['passed'], '应能完整保存 60 MiB 的新增数据');
 $error = rejects(fn() => trial($seeds, [], ['echo' => fn($s) => $s === "3\n" ? $answer . 'x' : $answer], limit: 32 * $mib),
     '60 MiB', ['source' => 'seeds', 'index' => 4]);
@@ -572,8 +572,32 @@ unset($block, $escapes);
 rejects(static fn() => XmuBuildFiles::additionPackage(['reportOnly' => true],
     [point("1\n", false, str_repeat("0\n", 22 * $mib))]), '单个正式点');
 
-// 大题按点读取，HTTP 预检和报告均不得持有完整原数据。
 unset($full, $large);
+
+// 第 15 组新输入跨过普通题包的 32 MiB，原题与字节相同的重建点都不占新增额度。
+$old = array_map(static function (int $n) {
+    $input = "old-$n\n";
+    return ['sample' => $n === 0, 'load' => fn() => point($input, false, 'ok'), 'inputDigest' => md5($input)];
+}, range(0, 49));
+$batch = ['seeds' => "old-1\n" . implode("\n", range(1, 15)), 'verifyMaterials' => true,
+    'manual' => [point('x'), point('y'), point('z')]] + $oneSeed;
+$generated = trial($batch, $old, ['echo' => fn() => 'ok', 'generate' =>
+    fn($s) => $s === "old-1\n" ? $s : str_pad($s, 2304 * 1024, 'g')], reportOnly: true);
+check($generated['report']['passed'] && $generated['report']['reusedSeeds'] === [1]
+    && $generated['report']['rows'][67]['label'] === '正式点 67' && count($generated['additions']) === 18
+    && strlen($generated['additions'][67]['input']) === 2304 * 1024, '超过 32 MiB 的生成输入未完整验题');
+check(XmuBuildFiles::additionPackage(['reportOnly' => true, 'testBytes' => 88 * $mib, 'problem' => ['outputlimit' => 8192]],
+    $generated['additions']) !== '', '超过普通题包上限的新增输入未能单独打包');
+unset($generated);
+$oversized = ['seeds' => implode("\n", range(1, 8))] + $oneSeed;
+$error = rejects(fn() => trial($oversized, [], ['generate' =>
+    fn($s) => str_pad($s, $s === "8\n" ? 4 * $mib + 1 : 8 * $mib, 'g')]), '60 MiB', ['source' => 'seeds', 'index' => 8]);
+$diagnosis = XmuReviewEvidence::diagnostic(XmuReviewEvidence::failure($error, 0), $oversized);
+check($diagnosis['kind'] === 'generator_invalid' && $diagnosis['seedIndex'] === 8
+    && $diagnosis['batchLimitBytes'] === 60 * $mib, '输入超限应与生成答案超限一样定位到参数行');
+unset($error);
+
+// 大题按点读取，HTTP 预检和报告均不得持有完整原数据。
 $loads = 0;
 $history = [];
 foreach ([true, false, false, false] as $index => $sample) {

@@ -6,7 +6,7 @@ namespace App\Service;
 final class XmuProblemTrial
 {
     private const FILE_LIMIT = 8 * 1024 * 1024;
-    private const TOTAL_LIMIT = 32 * 1024 * 1024;
+    private const PACKAGE_LIMIT = 32 * 1024 * 1024;
     public const OUTPUT_LIMIT = 64 * 1024 * 1024;
     // 增量包和验题报告在同一条 SQL 中保存，给 64 MiB 的数据库包预留空间。
     public const GENERATED_LIMIT = 60 * 1024 * 1024;
@@ -176,7 +176,7 @@ final class XmuProblemTrial
         // 每个阶段只保留一个作者程序，题目比较器始终在另一个独立隔离槽运行。
         $plans = $recovery ?? self::plans($draft, $existing);
         $rows = $cases = $seen = $retained = $reused = $generatorHashes = $reusedSeeds = [];
-        $sampleNo = $secretNo = $total = $retainedBytes = 0;
+        $sampleNo = $secretNo = $addedBytes = $retainedBytes = 0;
         foreach ($plans as $plan) {
             $i = count($rows);
             $target = $plan['target'];
@@ -237,9 +237,12 @@ final class XmuProblemTrial
             if ($output !== null) {
                 self::checkFile($output, "{$label} 的答案", ['field' => 'output'] + $target);
             }
-            $total += strlen($input) + strlen($output ?? '');
-            if ($total > self::TOTAL_LIMIT) {
-                throw new XmuTrialException("加入{$label} 后，测试数据总计超过 32 MiB。", $target);
+            $bytes = strlen($input) + strlen($output ?? '');
+            if (in_array($target['source'], ['keep', 'sample'], true)) {
+                $retainedBytes += $bytes;
+            } else {
+                $addedBytes += $bytes;
+                self::checkBatchSize($addedBytes, "加入{$label} 后", $target);
             }
             $cases[] = compact('input', 'output', 'sample');
         }
@@ -342,11 +345,8 @@ final class XmuProblemTrial
             $answer = $result['output'];
             self::checkFile($answer, "{$label} 的标程输出", ['source' => 'solution'], self::OUTPUT_LIMIT);
             if ($case['output'] === null) {
-                $total += strlen($answer);
-                if ($total > self::GENERATED_LIMIT) {
-                    throw new XmuTrialException("生成{$label} 的答案后，新增数据总计超过 60 MiB。", $rows[$i]['target'],
-                        ['batchLimitBytes' => self::GENERATED_LIMIT]);
-                }
+                $addedBytes += strlen($answer);
+                self::checkBatchSize($addedBytes, "生成{$label} 的答案后", $rows[$i]['target']);
                 $largeAnswer = $largeAnswer || strlen($answer) > self::FILE_LIMIT;
                 $case['output'] = $cases[$i]['output'] = $answer;
             } elseif ($checkerTests && $answer !== $case['output'] && !$checker($case['input'], $answer, $case['output'])) {
@@ -431,7 +431,7 @@ final class XmuProblemTrial
         if ($correction) {
             $report['target'] = $correction;
         }
-        if (!$reportOnly && ($largeAnswer || $retainedBytes + $total > self::TOTAL_LIMIT)) {
+        if (!$reportOnly && ($largeAnswer || $retainedBytes + $addedBytes > self::PACKAGE_LIMIT)) {
             $reportOnly = $report['incremental'] = true;
         }
         $verified = ['cases' => $reportOnly ? [] : $cases, 'report' => $report];
@@ -611,6 +611,14 @@ final class XmuProblemTrial
         }
         usort($plans, static fn(array $a, array $b) => $b['sample'] <=> $a['sample']);
         return $plans;
+    }
+
+    private static function checkBatchSize(int $bytes, string $stage, array $target): void
+    {
+        if ($bytes > self::GENERATED_LIMIT) {
+            throw new XmuTrialException("{$stage}，新增数据总计超过 " . self::sizeLabel(self::GENERATED_LIMIT) . '。', $target,
+                ['batchLimitBytes' => self::GENERATED_LIMIT]);
+        }
     }
 
     private static function checkFile(string $text, string $label, array $target, int $limit = self::FILE_LIMIT): void

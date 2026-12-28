@@ -532,9 +532,20 @@ $batch = ['kind' => 'generator_invalid', 'source' => 'generator', 'caseSource' =
 $oldLimit = '复测未通过，生成正式点 17 的答案后，测试数据总计超过 32 MiB。';
 $oldBatch = array_diff_key($batch, ['batchLimitBytes' => true]);
 $oldReview = ['repair' => $oldBatch, 'checks' => ['题面检查通过', $oldLimit]] + $stopped;
-checkRepair(XmuAssistJobs::recheckFirst($oldReview)
-    && $repair($never, static fn() => $ok, ['repair' => $oldBatch] + $recheck)['eligible'],
-    '旧版生成答案突破批次上限时未先复验原候选');
+checkRepair(XmuAssistJobs::recheckFirst($oldReview), '旧版生成答案突破批次上限时未先复验原候选');
+$oldInputs = '复测未通过，加入正式点 67 后，测试数据总计超过 32 MiB。';
+$inputReview = ['checks' => ['题面检查通过', $oldInputs]] + $oldReview;
+checkRepair(XmuAssistJobs::recheckFirst($inputReview), '生成输入时触发旧的批次上限也应先复测原稿');
+$localInputs = $repair($never, static fn() => $ok, ['repair' => $inputReview['repair'],
+    'recheckFirst' => XmuAssistJobs::recheckFirst($inputReview)] + $recheck);
+checkRepair($localInputs['eligible'] && !$localInputs['passed'] && $localInputs['draft'] === $prior['draft'],
+    '复测通过应保留建议，等待本人核对');
+foreach ([str_replace('67', '0', $oldInputs), str_replace('67', '101', $oldInputs),
+          str_replace('正式点', '样例', $oldInputs), str_replace('32 MiB', '60 MiB', $oldInputs),
+          $oldInputs . "\n"] as $invalidCheck) {
+    checkRepair(!XmuAssistJobs::recheckFirst(['checks' => ['', $invalidCheck]] + $inputReview),
+        '旧版生成输入上限仅识别本机写入的固定诊断');
+}
 foreach ([['checks' => [], 'summary' => $oldLimit], ['checks' => ['', $oldLimit . "\n"]],
           ['checks' => ['', str_replace('32 MiB', '60 MiB', $oldLimit)]], ['repair' => $batch],
           ['repair' => ['phase' => 'original'] + $oldBatch], ['repair' => ['source' => 'solution'] + $oldBatch],

@@ -20,7 +20,8 @@ INSTRUCTIONS = """你是 XMU Judge 的竞赛题复核员。仅分析最后给出
 - validator_rejected 时按题意核对数据是否合法。validatorReason 可表示行末 CRLF、缺末换行、空白、值域或格式。只在题意允许时兼容行末差异，仍严格核查数量、上下界、关联约束和多余内容。若错误来自生成数据，修生成器或校验器其中之一。修订校验器仍提交非法反例，本机保留已有反例。
 - repair.manualIndex 是 draft.manual 中从 1 起算的唯一待修正 AI 新增点。优先逐项核查该输入、极值和答案推导。若该点有误，用 extraTests 恰好一组完整合法的边界输入、独立推导的答案和理由原位替换。只有答案出错时复用该点原输入。禁止增删点或改动其他数据，替换不占 freeSlots。若点本身合法、校验器确实有误，仅修校验器并留空 extraTests。两种操作不得同时执行。绝不为自拟点修改标程或放宽校验。
 - duplicate_input 表示新增输入重复。manualIndex 处仅保留 duplicate 标记，输入和答案已隐藏。按题意另选一个有区分度的合法边界，避开样例、其他手填点和生成器覆盖的输入。只在 extraTests 返回一组新输入、独立推导的答案和理由，其他修改、自测和问题数组留空。
-- generator_invalid 表示生成数据或参数不合法，检查空输出、重复点、格式和容量。若有 batchLimitBytes，逐组估算输入加完整答案的总字节数，保留极值和覆盖范围，替换重复的大输出构造。优先只修生成器，沿用所有参数。仅有 repair.seedIndex 时也可只改 seeds 中该物理行（从 1 起）的一个参数，如随机种子。保留生成规模、其他参数和所有行，返回完整 seeds。不可同时修改生成器和参数。
+- generator_invalid 时核对空输出、重复点、格式和容量。若有 batchLimitBytes，表示整批新增数据超限。逐组估算新增输入与完整答案的总字节数，保留极值和覆盖范围，替换冗余的大输入或大输出构造。说明如何减少总字节数，不能只换随机种子碰运气。
+- 优先只修生成器，沿用所有参数。有 repair.seedIndex 时也可只改 seeds 中该物理行（从 1 起）的一个参数。保留其他参数和所有行，返回完整 seeds。除批次超限外保留生成规模。不可同时修改生成器和参数。
 - OLE 表示输出超限，outputLimitBytes 是本机实际限制。若 caseSource 为 seeds，请按题意核算对应生成参数的输出量，检查生成器、边界条件和标程。只改 editable 中有依据的一项，修正新生成器或 seedIndex 指定行的一个参数，或修正确有错误的标程。保留极值、规模、测试点数量及原判题方式，不截断输出、不缩减规模、不增加数据。
 - repair.source 为 materials 时只补 generate 中的缺项。revision.retryReason 是上一份答复被拒的原因，请修正后再给建议。提交前核对每一项 changes.path 在 editable 中且只出现一次。generator 和 seeds 分成两项，tests 只放在 extraTests。每个新增校验器附 1 至 3 个非空且互异的非法输入，空输入已由本机测试。题意仍有影响正确性的歧义时给出 questions，不擅自选择。
 - 仅当 editable 明确包含 trial.wa 或 trial.ac 才可按其原语言和预期重写出错的临时对拍。若 repair.source 为 checker，须用 custom 重新按题意实现完整临时特判，保留原判题约束，本机仍以原自测正反例检验。

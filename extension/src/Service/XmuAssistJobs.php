@@ -120,10 +120,11 @@ final class XmuAssistJobs
         $index = $repair['seedIndex'] ?? null;
         $seeds = $review['candidate']['draft']['seeds'] ?? null;
         $check = $review['checks'][1] ?? null;
+        $point = '正式点 (?:[1-9][0-9]?|100)';
         return ($repair['kind'] ?? null) === 'generator_invalid' && ($repair['source'] ?? null) === 'generator'
             && !isset($repair['batchLimitBytes']) && is_int($index) && $index > 0 && is_string($seeds)
             && trim(preg_split('/\r\n?|\n/', $seeds)[$index - 1] ?? '') !== '' && is_string($check)
-            && preg_match('/\A复测未通过，生成正式点 (?:[1-9][0-9]?|100) 的答案后，测试数据总计超过 32 MiB。\z/', $check) === 1;
+            && preg_match("/\A复测未通过，(?:加入{$point} 后|生成{$point} 的答案后)，测试数据总计超过 32 MiB。\z/", $check) === 1;
     }
 
     /** 已交给本机验题的原稿，只接续同一请求、版本和快照的失败报告。 */

@@ -1190,22 +1190,22 @@ expect(count($final) === 5 && array_slice($final, 0, 4) === $after && $final[4][
     && $final[4]['output'] === "10\n" && $history() === $oldHistory && $snapshot() === $meta,
     '从普通验题包追加时覆盖了原题或历史记录');
 
-// 32 MiB 的高熵输入和 28 MiB 的生成答案只走内部增量包。
+// 生成输入本身超过 32 MiB，补齐答案后恰好 60 MiB，只走内部增量包。
 $source = $files->snapshot(1);
 $large = [];
 $report['reportOnly'] = $report['incremental'] = true;
 unset($report['digest']);
 $report['rows'][4] = $row('keep', 4, 5);
-for ($i = 1; $i <= 4; ++$i) {
+for ($i = 1; $i <= 5; ++$i) {
     $input = random_bytes(8 * 1024 * 1024 - 2);
     $large[$i + 4] = ['sample' => false, 'input' => $input, 'output' => "1\n"];
     $report['rows'][] = ['inputBytes' => strlen($input), 'inputHash' => hash('sha256', $input),
         'output' => "1\n"] + $row('seeds', $i, $i);
 }
 $reject(fn() => $files->package($source, 'demo', array_slice($large, 0, 2)), '压缩包超过 8 MiB');
-$large[5]['output'] = $large[6]['output'] = str_repeat("7\n", 7 * 1024 * 1024) . "1\n";
+$large[5]['output'] = $large[6]['output'] = str_repeat("7\n", 5 * 1024 * 1024) . "1\n";
 $package = XmuBuildFiles::additionPackage($source, $large, true);
-expect(strlen($package) > 32 * 1024 * 1024, '未覆盖 ZIP 开销大于剩余额度的情形');
+expect(strlen($package) > 40 * 1024 * 1024, '未覆盖 ZIP 开销大于剩余额度的情形');
 $report['additionDigest'] = hash('sha256', $package);
 $db->update('xmu_problem_build', ['package' => $package, 'report' => XmuAssistJobs::encode($report)], $key);
 unset($package);
