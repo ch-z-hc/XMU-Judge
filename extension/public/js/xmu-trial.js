@@ -271,6 +271,7 @@
         try {
             result = await request(root.dataset.url, {method: 'POST', body});
             if (result.error) {
+                await checkVersion();
                 sampleError(result.error);
                 const number = /样例 (\d+)/.exec(result.error);
                 if (number) {
@@ -800,6 +801,17 @@
             clearTimeout(timeout);
         }
     }
+    // 表单校验失败和版本冲突都返回 422。只核对版本，保留本页输入和原错误。
+    async function checkVersion() {
+        try {
+            const status = await request(url('status', 1));
+            if (!status.error && status.version === job.version &&
+                (!job.fingerprint || busy() || status.stale === !!job.stale)) return;
+        } catch {
+            // 无法核实时也不能继续使用旧结果。
+        }
+        conflict = true;
+    }
     function accept(result, sent) {
         verify = null;
         error('');
@@ -895,19 +907,7 @@
         } catch {
             // 连接中断也可能发生在数据库已写入之后。
         }
-        if (result?.error && action === 'apply') {
-            try {
-                const status = await request(url('status', 1));
-                if (status.error || status.version !== job.version) conflict = true;
-                else job.stale = status.stale;
-            } catch {
-                verify = sent;
-                pending = false;
-                controls();
-                refresh();
-                return;
-            }
-        }
+        if (result?.error) await checkVersion();
         pending = false;
         if (result?.error) {
             error(result.error);

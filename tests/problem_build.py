@@ -57,12 +57,25 @@ def check_replacement(page, root, pid, official):
         '_token': token, 'time_limit': '777', 'memory_limit': '64', 'testdata': upload('3 4\n'),
     }, max_redirects=0)
     assert old.ok and '设置未保存' in old.text() and download() == original
+    trial = page.context.new_page()
+    trial.goto(target + '/trial')
+    expect(trial.locator('#trial-state')).to_have_text('验题通过')
+    trial.click('#trial-change')
     page.fill('#time_limit', '1501')
     form.locator('button[type=submit]').click()
     expect(page.locator('#time_limit')).to_have_value('1501')
     assert download() == original
     expect(page.locator('.xmu-page-heading .xmu-build-state')).to_have_text('需重新验题')
     check_list_mark(page, root, pid, 'stale', hidden=True)
+    with trial.expect_response(target + '/trial') as rejected:
+        trial.click('#trial-run')
+    assert rejected.value.status == 422
+    expect(trial.locator('#trial-error')).to_contain_text('已更改')
+    expect(trial.locator('#trial-state')).to_have_text('需重新验题')
+    expect(trial.locator('#trial-run')).to_be_disabled()
+    expect(trial.locator('#trial-release')).to_be_hidden()
+    assert not trial.locator('#trial-download').get_attribute('href')
+    trial.close()
     expect(page.locator('.xmu-page-heading a')).to_have_count(1)
     page.get_by_role('link', name='返回题目', exact=True).click()
     page.get_by_role('link', name='测试数据', exact=True).click()
@@ -337,14 +350,26 @@ def check(page, root, user, password, work=None):
         assert route.fetch().ok
         route.abort()
 
+    other = page.context.new_page()
+    other.route('**/vs/loader.js*', lambda route: route.abort())
+    other.goto(url)
+    local = other.locator('[data-source=solution] .trial-fallback')
+    local.fill('print(42)')
     page.route(url, drop_success, times=1)
     page.click('#trial-save')
     expect(page.locator('#trial-message')).to_contain_text('已保存')
     expect(page.locator('#trial-program-files, #trial a[href*="programs=1"]')).to_have_count(0)
     assert 'id="trial-fields"' in page.request.get(url + '?programs=1').text()
     assert page.request.get(url + '?status=1').json()['version'] == 1
-    previous = page.request.post(url, form={'action': 'save', '_token': token, 'version': '0'})
-    assert previous.status == 422 and '另一页' in previous.json()['error']
+    with other.expect_response(url) as previous:
+        other.click('#trial-save')
+    assert previous.value.status == 422 and '另一页' in previous.value.json()['error']
+    expect(other.locator('#trial-error')).to_contain_text('另一页')
+    expect(other.locator('#trial-state')).to_be_hidden()
+    expect(other.locator('#trial-save')).to_be_disabled()
+    expect(other.locator('#trial-run')).to_be_disabled()
+    expect(local).to_have_value('print(42)')
+    other.close()
     # 仅保存过草稿时，版本冲突仍要阻止写入，但没有验题结果可标为失效。
     page.route(url, lambda route: route.abort(), times=1)
     page.route(url + '?status=1', lambda route: route.fulfill(json={'version': 2}), times=1)
@@ -467,6 +492,19 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial-message')).to_have_attribute('data-state', 'applied')
     expect(page.locator('#trial-message')).to_have_text('数据已应用')
     expect(page.locator('#trial-state')).to_have_text('验题通过')
+    # 普通校验错误保留结果，无法核实版本时则暂停旧页操作。
+    page.click('#trial-change')
+    page.route(url, lambda route: route.fulfill(status=422, json={'error': '暂时无法验题。'}), times=2)
+    page.click('#trial-run')
+    expect(page.locator('#trial-error')).to_have_text('暂时无法验题。')
+    expect(page.locator('#trial-state')).to_have_text('验题通过')
+    expect(page.locator('#trial-release')).to_be_visible()
+    expect(page.locator('#trial-run')).to_be_enabled()
+    page.route(url + '?status=1', lambda route: route.abort(), times=1)
+    page.click('#trial-run')
+    expect(page.locator('#trial-message')).to_contain_text('刷新')
+    expect(page.locator('#trial-run')).to_be_disabled()
+    expect(page.locator('#trial-release')).to_be_hidden()
     states = page.request.get(f'{root}/team/p/build-states?ids={pid}')
     assert states.ok and 'no-store' in states.headers['cache-control']
     assert states.json()[str(pid)][:2] == ['applied', '验题通过']
