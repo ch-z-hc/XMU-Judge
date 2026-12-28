@@ -29,19 +29,19 @@ aside { flex: 0 0 clamp(275px, 23vw, 340px); background: var(--soft); border-rig
 .new span { font-size: 1.22em; }
 .new:hover { text-decoration: underline; }
 #threads { flex: 1; overflow-y: auto; scrollbar-width: thin; padding: 4px; }
-.entry { display: block; padding: 12px; margin-bottom: 4px; border-radius: 9px; }
+.entry { display: block; padding: 12px; margin-bottom: 4px; border-radius: 9px; transition: background-color .14s ease; }
 .entry:hover { background: #eaf1f7; }
 .entry[aria-current] { background: #dfeefb; }
 .entry strong, .row-meta .author, .bar h2 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .entry strong { font-size: .96rem; font-weight: 500; }
-.row-meta { margin-top: 7px; gap: 9px; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.row-meta { margin-top: 7px; gap: 9px; color: var(--muted); font-size: .8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row-meta > :last-child { margin-left: auto; }
 .accent { color: var(--blue); font-weight: 600; }
 .pages { justify-content: space-around; color: var(--blue); margin-top: .8rem; }
 main { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .bar { min-height: 56px; padding: 0 var(--pad); gap: 10px; border-bottom: 1px solid #edf1f6; }
 .bar h2 { font-size: 1.05rem; font-weight: 600; }
-.bar > span { font-size: .91rem; color: var(--muted); }
+.bar > span { font-size: .91rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .column { width: min(760px, 100% - var(--pad) * 2); margin-inline: auto; }
 #stream { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 #stream:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
@@ -49,7 +49,7 @@ main { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 article { display: flex; flex-direction: column; align-items: flex-start; gap: .55rem; }
 article + article { margin-top: 1.7rem; }
 article header { gap: 12px; max-width: 100%; font-size: .86rem; overflow-wrap: anywhere; }
-article time { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+article time { font-size: .8rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 article.theirs strong { color: var(--blue); }
 .mine { align-items: flex-end; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; max-width: 95%; }
@@ -72,11 +72,11 @@ form.dragging { outline: 2px dashed var(--blue); background: #f3f9ff; }
 textarea { display: block; width: 100%; resize: none; padding: 0 5px; font-size: 1.02rem; line-height: 1.65; color: var(--ink); background: none; border: none; max-height: min(27dvh, 16rem); }
 textarea::placeholder { color: var(--muted); opacity: 1; }
 .tools { gap: 12px; margin-top: 12px; }
-.tools label { position: relative; display: inline-flex; align-items: center; gap: 7px; color: #50677c; font-size: .9rem; padding: 8px 6px; border-radius: 8px; }
+.tools label { position: relative; display: inline-flex; align-items: center; gap: 7px; color: #50677c; font-size: .9rem; padding: 8px 6px; border-radius: 8px; transition: background-color .14s ease, color .14s ease; }
 .tools label:hover { color: var(--blue); background: var(--soft); }
 .tools input { width: 1px; height: 1px; position: absolute; clip-path: inset(50%); }
 .keys { margin-left: auto; font-size: .78rem; color: var(--muted); }
-.send { background: var(--blue); color: #fff; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; }
+.send { background: var(--blue); color: #fff; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; transition: background-color .14s ease, color .14s ease; }
 .send svg { stroke-width: 2.3; }
 .send:disabled { background: #dfe8ef; color: #70869b; cursor: default; }
 .send:enabled:hover { background: #0c578e; }
@@ -133,7 +133,10 @@ form[aria-busy] .send::after { content: ""; width: 15px; height: 15px; border: 2
     @view-transition { navigation: auto; }
     ::view-transition-group(root) { animation-duration: .14s; }
 }
-@media (prefers-reduced-motion: reduce) { form[aria-busy] .send::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .entry, .tools label, .send { transition: none; }
+    form[aria-busy] .send::after { animation: none; }
+}
 @media (forced-colors: active) {
     .entry[aria-current] { border-inline-start: 3px solid Highlight; }
     :focus-visible, label:has(:focus-visible), #stream:focus-visible { outline-color: Highlight; }

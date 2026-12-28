@@ -816,7 +816,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
 }
 .xmu-rating table { font-variant-numeric: tabular-nums; font-size: .9375rem; --bs-table-border-color: var(--xmu-line); }
 .xmu-ranking { table-layout: fixed; }
-.xmu-ranking > thead th { padding: .625rem .75rem; color: var(--xmu-muted); background: var(--xmu-head); font-size: .875rem; font-weight: 600; }
+.xmu-ranking > thead th { padding: .625rem .75rem; color: #475a6d; background: var(--xmu-head); font-size: .875rem; font-weight: 600; }
 .xmu-ranking > thead th:first-child { width: 4rem; }
 .xmu-ranking > thead th:nth-child(3) { width: 6.5rem; }
 .xmu-ranking > thead th:nth-child(n+4) { width: 14%; }

@@ -103,8 +103,8 @@
 .xmu-statement-body img { max-width: 100%; height: auto; }
 .xmu-statement-body table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: .75rem 0 1rem; }
 .xmu-statement-body th,
-.xmu-statement-body td { border: 1px solid #dee2e6; padding: .5rem .75rem; vertical-align: top; text-align: left; }
-.xmu-statement-body th { background: #f8f9fa; }
+.xmu-statement-body td { border: 1px solid #dde5ec; padding: .5rem .75rem; vertical-align: top; text-align: left; }
+.xmu-statement-body th { background: #f4f7fa; color: #475a6d; font-weight: 600; }
 .xmu-statement-body pre { margin: 0; white-space: pre; overflow-x: auto; line-height: 1.5; }
 .xmu-sample-th-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .xmu-sample-copy-btn {
@@ -139,7 +139,7 @@
     outline-offset: 2px;
 }
 .xmu-sample-copy-btn.is-copied {
-    color: #1e7e34;
+    color: #167449;
     background: #edf8f0;
     border-color: #a3d9b1;
 }
@@ -283,7 +283,7 @@
 #submit_code #xmu-submit-code {
     padding: .75rem;
     overflow: auto;
-    font: 14px/1.55 'XMU Maple Mono', monospace;
+    font: 14px/1.55 var(--xmu-font);
     white-space: pre;
 }
 #submit_code #xmu-submit-code:focus,
