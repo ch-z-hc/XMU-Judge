@@ -103,7 +103,13 @@
                 </td>
               {% endif %}
               <td data-label="状态">
-                {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
+                {% if canView %}
+                  <a tabindex="-1" href="{{ detailUrl }}">
+                    {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
+                  </a>
+                {% else %}
+                  {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
+                {% endif %}
                 {% if personal and item.stale %}<span class="ui tiny label">旧版</span>{% endif %}
               </td>
               {% if not personal %}

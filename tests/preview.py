@@ -730,7 +730,7 @@ def check(page, root, username=None, password=None):
                     boxes[a].right <= boxes[b].left + 1 && boxes[a].top < boxes[b].bottom && boxes[b].top < boxes[a].bottom);
                 return document.documentElement.scrollWidth <= innerWidth
                     && (innerWidth >= 768 || paired)
-                    && !result && (!id || row.querySelectorAll('a[href="' + id.getAttribute('href') + '"]').length === 1);
+                    && (id ? result?.href === id.href && result.tabIndex < 0 : !result);
             }'''), width
         detail = records.locator('td:first-child a').first
         if detail.count():
