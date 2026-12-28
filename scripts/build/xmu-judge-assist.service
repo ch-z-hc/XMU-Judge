@@ -1,5 +1,5 @@
 [Unit]
-Description=XMU Judge 管理员单题审查和隔离复测
+Description=XMU Judge 管理员 AI 检查和隔离复测
 After=xmu-judge-db.service xmu-judge-build-run.socket xmu-judge-assist-model.socket
 Requires=xmu-judge-db.service xmu-judge-build-run.socket xmu-judge-assist-model.socket
 PartOf=xmu-judge.target
@@ -23,7 +23,7 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 UMask=0077
 Nice=15
-MemoryMax=768M
+MemoryMax=1280M
 CPUQuota=100%
 TasksMax=64
 

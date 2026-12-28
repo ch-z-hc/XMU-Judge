@@ -24,7 +24,7 @@ $db = DriverManager::getConnection([
     'driver' => 'pdo_mysql', 'dbname' => 'domjudge', 'charset' => 'utf8mb4',
     'unix_socket' => $socket, 'user' => $user,
 ]);
-foreach (['problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
+foreach (['user', 'userrole', 'role', 'team', 'problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
           'executable', 'executable_file', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
           'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
@@ -618,4 +618,39 @@ foreach (['draft', 'queued', 'running', 'failed'] as $state) {
     $db->update('xmu_problem_build', ['state' => $state, 'fingerprint' => $files->snapshot(2)['fingerprint']], $jobKey);
     expect($jobs->indicators(7, [2]) === ($state === 'draft' ? [] : [2 => $state]), '未完成的任务显示了旧结果');
 }
-echo "题面、测试数据保留和验题标识检查通过。\n";
+
+// 只在当前连接的临时表中入队，不把测试题交给实际的模型服务。
+$db->insert('user', ['userid' => 7, 'username' => 'reviewer', 'name' => 'Reviewer', 'enabled' => 1]);
+$db->insert('role', ['roleid' => 1, 'role' => 'admin', 'description' => 'Admin']);
+$db->insert('userrole', ['userid' => 7, 'roleid' => 1]);
+$draft = $db->fetchOne('SELECT draft FROM xmu_problem_assist WHERE probid = 2');
+$versions = $files->fingerprints([1, 2]);
+$lock = $db->fetchOne("SELECT GET_LOCK('xmu_assist_worker', 0)");
+try {
+    $assist->enqueue(1, 7, 1, $versions[1], $draft);
+    $first = $assist->status(1, 7);
+    expect($first['state'] === 'queued', '首题未正常排队');
+    expect($assist->claim(1, 7, $first['id'])['state'] === 'running' && $assist->claim(1, 7, $first['id']) === null,
+        '同一检查请求只能领取一次');
+    $assist->enqueue(2, 7, 1, $versions[2], $draft);
+    $second = $assist->status(2, 7);
+    expect($second['state'] === 'queued' && $first['id'] !== $second['id'], '不同题目未独立排队');
+    foreach ([1 => $first, 2 => $second] as $pid => $job) {
+        try {
+            $assist->enqueue($pid, 7, 1, $versions[$pid], $draft);
+            throw new RuntimeException('重复请求覆盖了进行中的检查');
+        } catch (DomainException) {
+            expect($assist->status($pid, 7)['id'] === $job['id'], '重复提交后检查编号变化');
+        }
+    }
+    $assist->discard(1, 7, $first['id']);
+    expect($assist->status(1, 7)['state'] === 'none' && $assist->status(2, 7) === $second, '取消检查影响其他题目');
+    $assist->enqueue(1, 7, 1, $versions[1], $draft);
+    expect($assist->claim(1, 7, $first['id']) === null && $assist->status(1, 7)['state'] === 'queued',
+        '旧请求领取了取消后新发起的检查');
+} finally {
+    if ($lock) {
+        $db->fetchOne("SELECT RELEASE_LOCK('xmu_assist_worker')");
+    }
+}
+echo "题面、测试数据保留、验题标识和多题 AI 检查通过。\n";

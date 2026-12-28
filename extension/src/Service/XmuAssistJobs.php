@@ -123,9 +123,9 @@ final class XmuAssistJobs
                 throw new DomainException('检查服务暂时离线，请稍后重新发起。');
             }
             $this->verifyVersion($pid, $uid, $version);
-            if ($this->db->fetchOne("SELECT 1 FROM xmu_problem_assist WHERE userid = ?
-                    AND state IN ('queued', 'running') FOR UPDATE", [$uid])) {
-                throw new DomainException('已有题目正在检查，请等它完成或先取消。');
+            if ($this->db->fetchOne("SELECT 1 FROM xmu_problem_assist WHERE probid = ? AND userid = ?
+                    AND state IN ('queued', 'running') FOR UPDATE", [$pid, $uid])) {
+                throw new DomainException('本题已在检查中。');
             }
             $this->verifySnapshot($pid, $fingerprint);
             $impact = $this->access->impact($pid, false)['token'];
@@ -154,6 +154,18 @@ final class XmuAssistJobs
                 'review' => $context ? self::encode($context) : null,
             ]);
         });
+    }
+
+    /** 由执行检查的进程领取，取消、重复或已被替换的请求不能再次发给模型。 */
+    public function claim(int $pid, int $uid, string $id): ?array
+    {
+        $key = ['probid' => $pid, 'userid' => $uid, 'request_id' => $id];
+        if (!$this->db->update('xmu_problem_assist', ['state' => 'running', 'message' => '核对题面和数据'],
+            $key + ['state' => 'queued'])) {
+            return null;
+        }
+        return $this->db->fetchAssociative("SELECT * FROM xmu_problem_assist
+            WHERE probid = ? AND userid = ? AND request_id = ? AND state = 'running'", [$pid, $uid, $id]) ?: null;
     }
 
     private static function checkPolicy(array $review): void
