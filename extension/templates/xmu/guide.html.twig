@@ -3,37 +3,96 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <meta name="description" content="XMU Judge 命令行提交（submit）一行安装命令。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=7">
+    <meta name="description" content="XMU Judge 命令行提交安装与站内造题、验题流程说明。">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=8">
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
+{% set signedIn = is_granted('IS_AUTHENTICATED_FULLY') %}
 <main class="ui main container xmu-guide">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
-    <header class="guide-head">
-      <h1 class="guide-title">命令行提交</h1>
-      <p class="guide-subtitle">使用 submit 在终端直接提交代码</p>
-    </header>
+    <h1 class="visually-hidden">指南</h1>
 
-    <section class="guide-box" aria-label="安装命令">
-      <div class="guide-box-head">
-        <div class="guide-tabs" role="tablist" aria-label="选择操作系统" data-guide-os-tabs>
-          <button type="button" role="tab" id="guide-tab-win" aria-controls="guide-panel-win" aria-selected="true" data-guide-os="win">Windows</button>
-          <button type="button" role="tab" id="guide-tab-unix" aria-controls="guide-panel-unix" aria-selected="false" tabindex="-1" data-guide-os="unix">macOS / Linux</button>
+    <section class="guide-section" aria-labelledby="guide-cli-title">
+      <header class="guide-head">
+        <h2 id="guide-cli-title" class="guide-title">命令行提交</h2>
+        <p class="guide-subtitle">使用 submit 在终端直接提交代码</p>
+      </header>
+
+      <div class="guide-box" role="region" aria-label="安装命令">
+        <div class="guide-box-head">
+          <div class="guide-tabs" role="tablist" aria-label="选择操作系统" data-guide-os-tabs>
+            <button type="button" role="tab" id="guide-tab-win" aria-controls="guide-panel-win" aria-selected="true" data-guide-os="win">Windows</button>
+            <button type="button" role="tab" id="guide-tab-unix" aria-controls="guide-panel-unix" aria-selected="false" tabindex="-1" data-guide-os="unix">macOS / Linux</button>
+          </div>
+          <button type="button" class="guide-copy" data-guide-copy aria-label="复制安装命令">
+            <i class="copy outline icon" aria-hidden="true"></i>
+            <span aria-live="polite">复制</span>
+          </button>
         </div>
-        <button type="button" class="guide-copy" data-guide-copy aria-label="复制安装命令">
-          <i class="copy outline icon" aria-hidden="true"></i>
-          <span aria-live="polite">复制</span>
-        </button>
+
+        <div class="guide-box-body">
+          <div id="guide-panel-win" class="guide-panel" role="tabpanel" aria-labelledby="guide-tab-win" data-guide-os-panel="win">
+            <code id="guide-cli-win">irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex</code>
+          </div>
+          <div id="guide-panel-unix" class="guide-panel" role="tabpanel" aria-labelledby="guide-tab-unix" data-guide-os-panel="unix" hidden>
+            <code id="guide-cli-unix">curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh</code>
+          </div>
+        </div>
       </div>
+    </section>
 
-      <div class="guide-box-body">
-        <div id="guide-panel-win" class="guide-panel" role="tabpanel" aria-labelledby="guide-tab-win" data-guide-os-panel="win">
-          <code id="guide-cli-win">irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex</code>
+    <section class="guide-section" aria-labelledby="guide-build-title">
+      <header class="guide-head">
+        <div class="guide-head-row">
+          <h2 id="guide-build-title" class="guide-title">造题流程</h2>
+          {% if signedIn %}
+            <a class="guide-entry" href="{{ path('xmu_problemset') }}">前往题库<i class="angle right icon" aria-hidden="true"></i></a>
+          {% endif %}
         </div>
-        <div id="guide-panel-unix" class="guide-panel" role="tabpanel" aria-labelledby="guide-tab-unix" data-guide-os-panel="unix" hidden>
-          <code id="guide-cli-unix">curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh</code>
+        <p class="guide-subtitle">使用个人账号在「题库 → 添加题目」中开始，新题默认私有</p>
+      </header>
+
+      <ol class="guide-steps">
+        <li>
+          <span class="guide-step-num" aria-hidden="true">1</span>
+          <div>
+            <h3>新建题目</h3>
+            <p>填写题面、时空限制和公开样例，点击「保存并进入验题」。</p>
+          </div>
+        </li>
+        <li>
+          <span class="guide-step-num" aria-hidden="true">2</span>
+          <div>
+            <h3>准备标程与数据</h3>
+            <p>在验题页粘贴标程，按需补充校验器、对拍、手填点或生成器；留空标程可由 AI 补全。</p>
+          </div>
+        </li>
+        <li>
+          <span class="guide-step-num" aria-hidden="true">3</span>
+          <div>
+            <h3>验题与采纳</h3>
+            <p>点击「开始验题」或「AI 补全并验题」，按提示确认题意与改稿，复测通过后核对采纳。</p>
+          </div>
+        </li>
+        <li>
+          <span class="guide-step-num" aria-hidden="true">4</span>
+          <div>
+            <h3>应用数据并自测</h3>
+            <p>验题通过（绿勾）后点「应用到题目」写入正式数据，回题目页即可「提交」自测。</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="guide-alts">
+        <div class="guide-alt">
+          <h3>从 QOJ 导入</h3>
+          <p>填题号或已结束比赛链接，自动抓取题面、造数并验题；需登录的题先点「QOJ 登录」。</p>
+        </div>
+        <div class="guide-alt">
+          <h3>导入题包与数据</h3>
+          <p>上传 DOMjudge ZIP（最大 8 MiB），或在「测试数据」批量传成对 <code>.in</code> / <code>.out</code>。</p>
         </div>
       </div>
     </section>
