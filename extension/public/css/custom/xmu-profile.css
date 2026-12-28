@@ -1,4 +1,5 @@
 .xmu-profile > .padding { max-width: 46rem; margin-inline: auto; }
+.xmu-profile > .padding > .ui.segment { border-color: #dde5ec; box-shadow: none; }
 .xmu-profile-table th { width: 8rem; }
 .xmu-profile-table tr:last-child > * { border-bottom: 0; }
 .xmu-profile-table :is(th, td) { padding-block: .65rem; overflow-wrap: anywhere; }

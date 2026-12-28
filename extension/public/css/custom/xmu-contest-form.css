@@ -357,6 +357,8 @@ div.xmu-row-order { display: flex; }
 .ui.form .xmu-author-hint { font-size: .94rem; line-height: 1.6; color: #536578; margin-top: .55rem; }
 .xmu-author-hint a { white-space: nowrap; }
 .xmu-author-data { margin-top: 1.5rem; }
+.xmu-author-edit .ui.attached { border-color: #dde5ec; box-shadow: none; }
+.xmu-author-edit .ui.attached.block.header { color: #243d55; background: #f4f7fa; }
 .xmu-author-data .ui.table { table-layout: fixed; }
 .xmu-author-data .ui.table th:nth-child(2),
 .xmu-author-data .ui.table th:nth-child(3) { width: 8rem; }

@@ -91,6 +91,12 @@
     box-shadow: none;
 }
 .xmu-statement-body .ui.existing.segment:last-child { margin-bottom: 0; }
+.xmu-statement-body .ui.message {
+    background: #f4f7fa;
+    color: #3e5164;
+    border-left: 3px solid #85b7d9;
+    box-shadow: none;
+}
 .xmu-statement-body img { max-width: 100%; height: auto; }
 .xmu-statement-body table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: .75rem 0 1rem; }
 .xmu-statement-body th,
@@ -158,6 +164,11 @@
 .xmu-testdata-page .xmu-data-info h2.ui.header { margin: 0; }
 .xmu-data-info > span, .xmu-current-format { color: #526477; font-size: .93rem; font-weight: 400; }
 .xmu-current-format { display: inline-block; }
+.xmu-data-upload.ui.segment {
+    background: #fafbfc;
+    border-color: #dde5ec;
+    box-shadow: none;
+}
 .xmu-data-upload summary {
     display: inline-flex;
     align-items: center;
