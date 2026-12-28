@@ -1,10 +1,10 @@
 <?php declare(strict_types=1);
 
 use App\Service\{XmuAssistJobs, XmuAssistModel, XmuBuildJobs, XmuProblemReview, XmuProblemTrial, XmuReviewEvidence,
-    XmuReviewPrivacy, XmuTrialException};
+    XmuReviewPrivacy, XmuStatementLint, XmuTrialException};
 
 foreach (['XmuAssistJobs', 'XmuAssistModel', 'XmuBuildJobs', 'XmuProblemReview', 'XmuProblemTrial',
-          'XmuReviewEvidence', 'XmuReviewPrivacy', 'XmuReviewStatement', 'XmuTrialException'] as $name) {
+          'XmuReviewEvidence', 'XmuReviewPrivacy', 'XmuReviewStatement', 'XmuStatementLint', 'XmuTrialException'] as $name) {
     require_once __DIR__ . "/../extension/src/Service/$name.php";
 }
 
@@ -388,6 +388,31 @@ $reject = static function (callable $call): void {
     }
     throw new RuntimeException('应拒绝无依据或越权的修复');
 };
+
+// 新题的可渲染公式只有格式提醒。空标程补齐后仍须逐项核对并明确同意。
+$html = '<p>求两倍。</p><h2>输入格式</h2><p>一个整数。</p><h2>输出格式</h2><p>输出结果。</p>'
+    . '<h2>数据范围</h2><p><math><semantics><annotation encoding="application/x-tex">1 \le n \le 100</annotation></semantics></math>。</p>';
+$lint = (new XmuStatementLint())->lint('html', $html, $styleOnly);
+$start = $unfilled + compact('text', 'lint', 'styleOnly') + ['manualLimit' => 10, 'reasons' => []];
+$proposed = ['invalidInputs' => $invalid] + $reply(['solution' => 'print(2*int(input()))'] + $code, array_slice($extra, 0, 2));
+$review = XmuProblemReview::repair($start, true, static fn() => $proposed, $never,
+    static fn() => ['passed' => true, 'evidence' => 'self_consistent_only'], static fn($d) => XmuProblemTrial::validatePlan($d, []));
+$review += ['policy' => XmuProblemReview::POLICY, 'trialPassed' => $review['trial']['passed'],
+    'evidence' => $review['trial']['evidence'], 'canEdit' => true, 'statement' => false,
+    'changes' => $diff($text, $text, $start['draft'], $review['draft'], $review['reasons'], $review['invalidInputs']),
+    'candidate' => ['statement' => $text, 'draft' => $review['draft'], 'review' => $review['review']]];
+$issue = (new ReflectionMethod(XmuAssistJobs::class, 'approval'))->getClosure(null);
+$accept = (new ReflectionMethod(XmuAssistJobs::class, 'approvedCandidate'))->getClosure(null);
+$requestId = str_repeat('b', 32);
+$approval = $issue($review, $requestId);
+checkRepair($styleOnly && count($review['changes']) === 9 && $review['eligible'] && !$review['passed'] && $approval
+    && $review['confirmations'] === ['answers', 'validator', 'generator', 'trials'], '简写公式阻断完整草稿或跳过核对');
+$reject(static fn() => $accept($review, $requestId, $approval, false));
+foreach ([['styleOnly' => false], ['lint' => ['另一项提醒']], ['missing' => '未完成边界数据。'], ['trialPassed' => false],
+          ['candidate' => null], ['confirmations' => []], ['pauseReason' => '待核对']] as $bad) {
+    $reject(static fn() => $accept($bad + $review, $requestId, $approval, true));
+}
+checkRepair($accept($review, $requestId, $approval, true) === $review['candidate'], '确认后无法采纳复测通过的完整草稿');
 $bad = $entries;
 $bad[8]['after'] .= "\n预期输出\n0";
 foreach ([['policy' => 3], ['changes' => $bad], ['statement' => true], ['trialPassed' => true]] as $blocked) {

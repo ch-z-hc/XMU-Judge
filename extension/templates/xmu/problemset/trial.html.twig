@@ -6,9 +6,9 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=16">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=17">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=10">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=11">
     {% endif %}
 {% endblock %}
 
@@ -225,14 +225,17 @@
         <span id="trial-comparison"></span>
         <button type="button" class="trial-link" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
         <button type="button" class="trial-link" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
-        {% if not reportOnly %}
-          <div id="trial-release" hidden>
-            <a class="ui small {{ canApply ? 'basic' : 'primary' }} button" id="trial-download" download>下载验题包</a>
-            {% if canApply %}
-              <button class="ui small primary button" type="button" id="trial-apply" aria-haspopup="dialog">应用到题目</button>
-            {% endif %}
-          </div>
-        {% endif %}
+        <div id="trial-publish" hidden>
+          {% if not reportOnly %}
+            <div id="trial-release" hidden>
+              <a class="ui small {{ canApply ? 'basic' : 'primary' }} button" id="trial-download" download>下载验题包</a>
+              {% if canApply %}
+                <button class="ui small primary button" type="button" id="trial-apply" aria-haspopup="dialog">应用到题目</button>
+              {% endif %}
+            </div>
+          {% endif %}
+          <button class="ui small primary button" type="button" id="trial-append" aria-haspopup="dialog" hidden></button>
+        </div>
       </header>
       <p id="trial-missing" hidden></p>
       <div id="trial-verdict"></div>
@@ -253,7 +256,6 @@
                 {% if agentEnabled|default(false) %}aria-haspopup="dialog"
                 {% elseif localTrial|default(false) %}data-local="1"
                 {% else %}data-reason="{{ agentDisabledReason|default('暂时无法验题。') }}"{% endif %}>开始验题</button>
-        <button class="ui small primary button" type="button" id="trial-append" aria-haspopup="dialog" hidden></button>
       </div>
     </div>
     <dialog id="trial-append-confirm" class="xmu-data-confirm" aria-labelledby="trial-append-title">
@@ -267,12 +269,14 @@
       </form>
     </dialog>
     {% if canApply and not reportOnly %}
+      {% set firstApply = not tests and (not samples or linkedSamples) %}
       {% include 'xmu/partials/data_confirm.html.twig' with {
         dialogId: 'trial-confirm', originalSamples: samples, originalTests: tests,
-        impact: impact,
+        impact: impact, firstApply: firstApply,
         backupUrl: path('xmu_problemset_testdata_download_zip', {pid:problem.probid}),
-        confirmNote: (linkedSamples ? '同步题面中的公开样例。' : '只替换数据文件，原题面保持不变。')
-          ~ (is_granted('ROLE_JURY') ? '程序仍保存在个人草稿中。' : '比赛发布或产生提交后，个人作者不能再改题，可在赛外取回自己的程序。')
+        confirmNote: firstApply ? (is_granted('ROLE_JURY') ? '' : '比赛发布或产生提交后，个人作者不能再改题。')
+          : (linkedSamples ? '同步题面中的公开样例。' : '只替换数据文件，原题面保持不变。')
+            ~ (is_granted('ROLE_JURY') ? '程序仍保存在个人草稿中。' : '比赛发布或产生提交后，个人作者不能再改题，可在赛外取回自己的程序。')
       } only %}
     {% endif %}
   </div>
@@ -292,6 +296,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=18" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=19" defer></script>
 {% endif %}
 {% endblock %}

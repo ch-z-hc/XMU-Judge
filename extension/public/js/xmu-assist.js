@@ -24,7 +24,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const needsCheck = () => !!job.review?.confirmations?.length;
     const onlyAI = review => review.evidence === 'self_consistent_only';
     const pauseReason = () => job.state === 'ready' ? (job.review?.pauseReason || job.review?.missing || '').trim() : '';
-    const candidate = () => job.state === 'ready' && !stale() && !!job.review?.approval && job.review.trialPassed
+    const reviewing = () => job.state === 'ready' && !stale() && !!job.review;
+    const candidate = () => reviewing() && !!job.review.changes?.length && !!job.review.approval && job.review.trialPassed
         && !pauseReason() && !job.review.questions?.length
         && (onlyAI(job.review) ? job.review.confirmations?.includes('answers') : job.review.passed || needsCheck());
     const repaired = () => candidate() && job.review.changes?.some(change => change.repaired);
@@ -44,7 +45,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     function setFolded(value) {
         folded = value;
         get('body').hidden = folded;
-        get('fold').textContent = folded ? '展开' : '收起';
+        get('fold').textContent = reviewing() ? folded ? '查看建议' : '编辑原稿' : folded ? '展开' : '收起';
         get('fold').setAttribute('aria-expanded', String(!folded));
         if (folded) confirmed.checked = false;
     }
@@ -55,13 +56,18 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         panel.scrollIntoView({block: 'start'});
     }
 
-    function difference({label, before, after, reason, prose, repaired, previous}) {
+    function difference({label, before, after, reason, prose, repaired, previous}, open) {
         const prior = repaired && !before && previous;
         const item = node('article');
         const pair = node('div', '', prose ? 'assist-pair assist-prose' : 'assist-pair');
-        item.append(node('h3', label));
-        if (repaired && !prior) item.append(node('strong', '本轮修复'));
-        item.append(node('p', reason), pair);
+        const details = node('details');
+        const title = node('summary');
+        title.append(node('h3', label));
+        if (repaired && !prior) title.append(node('strong', '本轮修复'));
+        details.open = open;
+        details.append(title, node('p', reason), pair);
+        details.ontoggle = () => { if (details.open) locateChanges(details); };
+        item.append(details);
         if (!before && !prior) {
             const added = node('pre', after);
             added.setAttribute('aria-label', label + ' 新增内容');
@@ -150,8 +156,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const why = comparison?.reason?.trim();
         const comparisonText = decision && (why && why !== pauseReason() ? decision + '。' + why : decision);
         const repair = canRepair();
-        const compact = repair || repaired();
-        const foldComparison = compact && comparison?.mode === 'standard';
+        const compact = repair || candidate();
+        const foldComparison = (compact || pauseReason()) && ['standard', 'existing'].includes(comparison?.mode);
         text(get('comparison'), !foldComparison && comparisonText);
         get('diffs').replaceChildren();
         confirmed.checked = false;
@@ -175,18 +181,18 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             }
         }
         review.questions?.forEach((item, index) => result.append(question(item, index)));
-        const records = [...(review.checks ?? []), ...(review.lint ?? [])].filter(value => value !== reason
-            && !(repair && reason && value.endsWith(reason)));
+        const records = [...(review.checks ?? []), ...(review.lint ?? [])].filter(value =>
+            !reason || (!reason.startsWith(value) && !(repair && value.endsWith(reason))));
         if (compact) {
             if (review.rounds > 1) records.unshift('共复测 ' + review.rounds + ' 轮');
             if (summary && summary !== reason && summary !== why && !records.includes(summary)) records.push(summary);
-            if (foldComparison && comparisonText) records.push(comparisonText);
         }
+        if (foldComparison && comparisonText) records.push(comparisonText);
         const evidence = {original: '核对依据为原题正式点', manual: '核对依据为已有手填答案', reference: '已与原有正解对拍'};
         if (review.trialPassed && evidence[review.evidence]) records.push(evidence[review.evidence]);
         if (records.length) {
             const checks = node('details');
-            checks.open = !compact && (!!review.lint?.length || !!reason);
+            checks.open = !compact && !reason && !!review.lint?.length;
             checks.append(node('summary', '复测记录'), list(records));
             result.append(checks);
         }
@@ -211,12 +217,12 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 accept.textContent = '采纳全部 ' + ordered.length + ' 处修改';
             }
             for (const change of ordered) {
-                const item = difference(change);
+                const item = difference(change, ordered.length === 1 || !!change.repaired);
                 if (priority(change)) item.classList.add('assist-priority');
                 (other && !change.repaired ? other : get('diffs')).append(item);
             }
             if (other) get('diffs').append(other);
-            changes.open = !repair && (candidate() || needsCheck() || (review.statement && review.changes.every(change => change.prose)));
+            changes.open = !repair && !reason && (candidate() || needsCheck() || (review.statement && review.changes.every(change => change.prose)));
         }
     }
 
@@ -248,7 +254,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         } else if (recover) note = '可恢复检查时未保存的输入。';
         else if (hasDraft() && !matches) note = '当前输入与检查时不同，请撤销修改或重新验题。';
         else if (canRepair()) note = job.review.retryNotice;
-        else if (!accept.hidden && job.review.statement) note = '采纳后立即保存题面，并用草稿重新验题。';
+        else if (candidate() && !changes.open) note = '展开修改清单后可核对并采纳。';
+        else if (!accept.hidden) note = job.review.statement ? '采纳后立即保存题面，并用草稿重新验题。'
+            : '采纳后自动验题，正式数据不变。';
         if (!accept.hidden && matches && job.review?.confirmations?.includes('checker')) {
             note += '判题器仅在草稿生效，正式启用需管理员审核。';
         }
@@ -304,7 +312,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         let progress = job.message;
         let state = job.state === 'conflict' ? 'warning' : job.state;
         if (review) {
-            const {passed, trialPassed, rounds, questions, lint, canEdit} = review;
+            const {trialPassed, rounds, questions, lint, canEdit} = review;
             if (questions?.length) {
                 progress = canEdit ? '题意待确认' : '题意待核对（题面只读）';
                 if (!canEdit && review.changes?.length) progress += '，暂不能采纳修改';
@@ -315,6 +323,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 progress = '已暂停';
             } else if (!trialPassed) {
                 progress = '程序复测未通过';
+            } else if (!candidate()) {
+                progress = '暂不能采纳，请修改原稿后重新验题';
+                state = 'warning';
             } else if (onlyAI(review)) {
                 progress = '程序复测通过，AI 生成的答案待核对';
                 state = 'warning';
@@ -324,13 +335,13 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             } else if (repaired()) {
                 progress = '复测通过，待确认';
                 state = 'warning';
-            } else if (passed || candidate()) {
-                progress = needsCheck() ? '改稿复测通过，修改待核对' : candidate() ? '改稿复测通过，待采纳' : '程序复测通过';
-                state = needsCheck() ? 'warning' : 'review';
             } else {
-                progress = '题面检查未通过';
+                progress = needsCheck() ? '改稿复测通过，修改待核对' : '改稿复测通过，待采纳';
+                state = needsCheck() ? 'warning' : 'review';
             }
-            if (!canEdit && lint?.length) {
+            if (review.styleOnly && lint?.length && candidate()) {
+                progress += '，有排版提醒';
+            } else if (!canEdit && lint?.length) {
                 progress += (questions?.length ? '，另有 ' : '，只读题面有 ') + lint.length + ' 项提醒';
                 if (state === 'review') state = 'warning';
             }
@@ -413,7 +424,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         }
         show(result);
         if (started && sent?.cancel && result.id === sent.id) return cancelStarted(result);
-        if (sent?.action === 'discard' && panel.hidden) button.focus();
+        if (sent?.action === 'discard' && panel.hidden) {
+            (button.hidden ? root.querySelector('#trial-report') : button).focus();
+        }
     }
 
     // 回包丢失时只查询状态，绝不重发模型请求。
@@ -516,7 +529,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     }
     get('fold').onclick = () => {
         setFolded(!folded);
-        controls();
+        compareDraft();
+        updated(undefined, folded && reviewing());
     };
     panel.addEventListener('keydown', event => {
         if (event.key === 'Escape' && !event.defaultPrevented && !folded) {
@@ -549,6 +563,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     refresh();
     return {
         available, running, writing: () => !!writing, start: () => ask(),
+        hasReview: reviewing, reviewing: () => reviewing() && !folded,
         blocksPrevious: () => loaded ? !!job.blockPrevious && job.version === version() : undefined,
         async checkFailure() {
             if (!writing && job.state === 'none') await refresh();

@@ -160,6 +160,12 @@ def check_reports(page, root, user, password, calls, requests):
                 offer = status['append']
                 assert offer['count'] == 1 and offer['prepared'] and offer['approval'] and not offer['reason']
                 expect(append).to_have_text('追加 1 个正式点')
+                for width, height in [(1366, 800), (390, 844)]:
+                    page.set_viewport_size({'width': width, 'height': height})
+                    page.evaluate('window.scrollTo(0, 0)')
+                    expect(append).to_be_in_viewport(ratio=1)
+                    expect(page.locator('#trial-message')).to_be_in_viewport(ratio=1)
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 append.click()
                 dialog = page.locator('#trial-append-confirm')
                 expect(dialog).to_be_visible()
@@ -203,8 +209,28 @@ def check_reports(page, root, user, password, calls, requests):
         assert run(large, 'import sys; print(len(sys.stdin.buffer.read()))', "print('invalid')", 'print(len(input())+1)',
                    large=True, cross=cross)['state'] == 'ready'
         count = len(calls)
-        page.goto(f'{root}/team/p/{large}/trial')
+        url = f'{root}/team/p/{large}/trial'
+        if cross:
+            # 恢复旧版只剩报告和生成输入摘要的情形。复核只走本机，确认前不改题。
+            sql(f"""UPDATE xmu_problem_build SET package=NULL,
+                    report=JSON_SET(JSON_REMOVE(report,'$.additionDigest'),'$.prepareError',
+                        '压缩包超过 8 MiB，请减少本次新增数据。')
+                    WHERE probid={large} AND state='ready'""")
+        page.goto(url)
+        if cross:
+            pending = page.request.get(url + '?status=1').json()
+            assert not pending['append']['prepared'] and 'prepareError' not in pending['report']
         page.click('#trial-append')
+        if cross:
+            dialog = page.locator('#trial-append-confirm')
+            expect(dialog).to_be_visible(timeout=30000)
+            reviewed = page.request.get(url + '?status=1').json()
+            assert reviewed['append']['prepared'] and reviewed['version'] == pending['version'] + 1
+            assert reviewed['append']['approval'] != pending['append']['approval'] and len(calls) == count
+            dialog.get_by_role('button', name='取消').click()
+            assert snapshot(large).splitlines() == before
+            page.reload()
+            page.click('#trial-append')
         with page.expect_navigation():
             page.click('#trial-append-confirm [value=append]')
         expect(page.locator('#trial-state')).to_have_text('验题通过')

@@ -58,9 +58,9 @@ def check_review_states(page, url, job):
     expect(confirmed).not_to_be_checked()
     expect(accept).to_be_disabled()
     confirmed.check()
-    page.locator('#assist-changes summary').click()
+    page.locator('#assist-changes > summary').click()
     expect(accept).to_be_hidden()
-    page.locator('#assist-changes summary').click()
+    page.locator('#assist-changes > summary').click()
     expect(confirmed).not_to_be_checked()
     confirmed.check()
     accept.click()
@@ -78,7 +78,7 @@ def check_review_states(page, url, job):
     expect(page.locator('#assist-diffs article')).to_be_visible()
     page.click('#assist-restore')
     expect(accept).to_be_enabled()
-    page.locator('#assist-changes summary').press('Enter')
+    page.locator('#assist-changes > summary').press('Enter')
     expect(accept).to_be_hidden()
 
     def update(**fields):
@@ -90,7 +90,7 @@ def check_review_states(page, url, job):
     expect(page.locator('#assist-diffs article')).to_be_visible()
     expect(confirmed).to_be_hidden()
     expect(accept).to_be_enabled()
-    expect(page.locator('#assist-notice')).to_be_hidden()
+    expect(page.locator('#assist-notice')).to_contain_text('采纳后自动验题')
 
     statement = dict(change, path='description', label='题目描述', before='求两倍。', after='求这个数的两倍。', prose=True)
     update(statement=True, changes=[statement, change], confirmations=['statement'])
@@ -111,10 +111,11 @@ def check_review_states(page, url, job):
     expect(accept).to_be_disabled()
     confirmed.check()
     expect(accept).to_be_enabled()
-    expect(page.locator('#assist-notice')).to_be_hidden()
+    expect(page.locator('#assist-notice')).to_contain_text('正式数据不变')
 
     update(changes=[], approval=None, confirmations=['reference'])
-    expect(progress).to_contain_text('独立性待核对')
+    expect(progress).to_contain_text('请修改原稿后重新验题')
+    expect(page.locator('#assist-fold')).to_have_text('编辑原稿')
     expect(accept).to_be_hidden()
 
     question = {'section': '题目描述', 'question': '是否允许负数？',
@@ -140,7 +141,7 @@ def check_review_states(page, url, job):
     expect(progress).to_contain_text('暂停')
     messages = page.locator('#assist-result > p')
     expect(messages).to_have_text([reason, explanation])
-    page.locator('#assist-changes summary').click()
+    page.locator('#assist-changes > summary').click()
     expect(accept).to_be_hidden()
     update(summary=' ' + reason + ' ')
     expect(messages).to_have_text([reason])
@@ -162,7 +163,11 @@ def check(page, root, user, password):
             return checker_reply(len(checks)) if request['checkerMode'] == 'auto' else {}
         if not request['draft']['solution']['code']:
             selected.append(request['generate'])
-            return {} if len(selected) == 1 else tools_reply(len(selected) == 2)
+            if len(selected) == 1:
+                return {}
+            reply = tools_reply(len(selected) == 2)
+            reply['extraTests'].append({'input': '99\n', 'output': '198\n', 'reason': '最大奇数的两倍。'})
+            return reply
         return tools_reply(False)
 
     with mock_worker(root, reply) as calls:
@@ -173,7 +178,7 @@ def check(page, root, user, password):
     check_repair(page, root, user, duplicate=True)
 
 
-def create_example(page, root, user, sql, split=False):
+def create_example(page, root, user, sql, split=False, hint=None):
     page.goto(root + '/team/p/new')
     expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
     title = ('正整数拆分 ' if split else '整数的两倍 ') + token_hex(8)
@@ -183,7 +188,7 @@ def create_example(page, root, user, sql, split=False):
         '输出任意两个正整数 $x,y$，满足 $x+y=n$。', r'对于所有输入，$4 \leq n \leq 100$。',
     ] if split else [
         '给定一个整数 $n$，求它的两倍。', '一行一个整数 $n$。',
-        '输出一个整数，表示 $2n$。', r'对于所有输入，$1 \leq n \leq 100$。',
+        '输出一个整数，表示 $2n$。', hint or r'对于所有输入，$1 \leq n \leq 100$。',
     ]
     page.evaluate('fields => monaco.editor.getModels().forEach((m, i) => m.setValue(fields[i]))', fields)
     answer = '1 3' if split else '8'
@@ -236,7 +241,7 @@ def check_candidate(page, root, user, password, calls):
     button = page.locator('#trial-run')
     panel = page.locator('#assist-panel')
     dialog = page.locator('#assist-confirm')
-    expect(button).to_have_text('开始验题')
+    expect(button).to_have_text('AI 补全并验题')
     expect(page.locator('#trial-save, #trial-assist')).to_have_count(0)
     expect(panel).to_be_hidden()
     expect(panel).to_have_attribute('data-url', f'/team/p/{pid}/trial/assist')
@@ -322,12 +327,16 @@ def check_candidate(page, root, user, password, calls):
             confirmed.check()
         expect(accept).to_be_enabled()
 
-    expect(button).to_be_visible()
+    expect(button).to_be_hidden()
+    expect(page.locator('#trial-fields')).to_be_hidden()
     page.click('#assist-fold')
     expect(panel).to_be_visible()
     expect(page.locator('#assist-body')).to_be_hidden()
+    expect(page.locator('#trial-fields')).to_be_visible()
+    expect(button).to_have_text('重新验题')
     button.click()
     expect(dialog).to_be_visible()
+    expect(dialog.locator('#assist-replace')).to_be_visible()
     dialog.locator('[value=cancel]').click()
     expect(dialog).to_be_hidden()
     page.click('#assist-fold')
@@ -342,14 +351,18 @@ def check_candidate(page, root, user, password, calls):
                fields[0].textContent !== fields[1].textContent
     })""")
     verify()
+    page.click('#assist-fold')
     pair.first.fill('10')
+    page.click('#assist-fold')
     expect(page.locator('#assist-notice')).to_contain_text('当前输入')
     expect(accept).to_be_disabled()
     assert snapshot() == before and original and sql(statement) == original
     saved = status(url + '?status=1')
     assert sql(count) == '1' and saved['state'] == 'draft' and saved['lastRequest'] == task
     assert saved['version'] == job['version'] == 1
+    page.click('#assist-fold')
     pair.first.fill('9')
+    page.click('#assist-fold')
     verify()
     preview = page.context.new_page()
     try:
@@ -413,7 +426,8 @@ int main(int argc, char **argv) {
 
 
 def check_tools(page, root, user, calls, selected):
-    pid, title = create_example(page, root, user, preview_database(root))
+    sql = preview_database(root)
+    pid, title = create_example(page, root, user, sql, hint=r'对于所有输入，$1 \le n \le 100$。')
     url = f'{root}/team/p/{pid}/trial'
     page.goto(url)
     page.set_viewport_size({'width': 320, 'height': 650})
@@ -422,6 +436,8 @@ def check_tools(page, root, user, calls, selected):
     expect(page.locator('#trial-toolkit, a[href*="/trial/toolkit"]')).to_have_count(0)
 
     def submit():
+        if page.locator('#assist-body').is_visible():
+            page.click('#assist-fold')
         page.click('#trial-run')
         expect(dialog).to_be_visible()
         expect(dialog.locator('#assist-generate, select, input[type=checkbox]')).to_have_count(0)
@@ -453,30 +469,73 @@ def check_tools(page, root, user, calls, selected):
     assert rejected.status == 422 and calls.count(title) == 2
     task = submit()
     expect(progress).to_have_attribute('data-state', 'warning', timeout=120000)
+    expect(progress).to_contain_text('有排版提醒')
     assert len(selected) == 3 and selected[0] == selected[1] == selected[2]
     assert set(selected[2]) == {'validator', 'generator', 'tests', 'trial.ac', 'trial.wa'}
     review = page.request.get(url + '/assist').json()['review']
     assert review['trialPassed'] and review['evidence'] == 'self_consistent_only'
+    assert review['styleOnly'] and review['lint'] and review['approval']
     assert set(review['confirmations']) == {'answers', 'validator', 'generator', 'trials'}
     assert {c['path'] for c in review['changes']} == {
-        'solution', 'validator', 'validator.invalid', 'generator', 'seeds', 'manual.0', 'trial.ac', 'trial.wa'}
+        'solution', 'validator', 'validator.invalid', 'generator', 'seeds', 'manual.0', 'manual.1', 'trial.ac', 'trial.wa'}
     assert any('2 组非法输入' in check for check in review['checks'])
-    expect(page.locator('#assist-accept')).to_be_disabled()
+    accept = page.locator('#assist-accept')
+    expect(accept).to_be_disabled()
+    expect(page.locator('#trial-run')).to_be_hidden()
+    expect(page.locator('#trial-fields')).to_be_hidden()
+    expect(page.locator('#assist-diffs article summary:visible')).to_have_count(9)
+    expect(page.locator('#assist-diffs pre:visible')).to_have_count(0)
+    for width, height in [(1366, 800), (768, 1024), (390, 844), (320, 650)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.evaluate('window.scrollTo(0, 0)')
+        expect(accept).to_be_in_viewport(ratio=1)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    first = page.locator('#assist-diffs article').first
+    first.locator('summary').press('Enter')
+    expect(first.locator('pre')).to_be_visible()
+    first.locator('summary').press('Space')
+    expect(first.locator('pre')).to_be_hidden()
+    expect(accept).to_be_disabled()
+    page.click('#assist-dismiss')
+    expect(page.locator('#assist-panel')).to_be_hidden()
+    expect(page.locator('#trial-fields')).to_be_visible()
+    assert page.request.get(url + '/assist').json()['state'] == 'none'
+    assert sql(f'SELECT COUNT(*) FROM testcase WHERE probid={pid}') == '1'
+    assert calls.count(title) == 3
+    task = submit()
+    expect(accept).to_be_visible(timeout=30000)
+    expect(accept).to_be_disabled()
     page.check('#assist-confirmed')
     with page.expect_navigation(url=url):
         page.click('#assist-accept')
     result = wait_for_build(page, url, task['id'])
-    assert result['state'] == 'ready' and calls.count(title) == 3
+    assert result['state'] == 'ready' and calls.count(title) == 4
     assert result['report']['expected'] == ['AC', 'AC', 'WA']
     assert result['report']['bounds'] == {'variables': 1, 'min': 1, 'max': 1}
-    assert len(result['report']['rows']) == 4
+    assert len(result['report']['rows']) == 5
     expect(page.locator('#trial-bounds')).to_contain_text('下界 1/1')
     expect(page.locator('#trial-release a')).to_have_text('下载验题包')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     public = page.request.get(root + page.locator('#trial-download').get_attribute('href'))
     with ZipFile(BytesIO(public.body())) as archive:
         assert not any(name.endswith(('.py', '.cpp')) or name.startswith('manual/') for name in archive.namelist())
-        assert len([name for name in archive.namelist() if name.endswith('.in')]) == 4
+        assert len([name for name in archive.namelist() if name.endswith('.in')]) == 5
+    assert sql(f'SELECT COUNT(*) FROM testcase WHERE probid={pid}') == '1'
+    for width, height in [(1366, 800), (768, 1024), (390, 844), (320, 650)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.evaluate('window.scrollTo(0, 0)')
+        expect(page.locator('#trial-apply')).to_be_in_viewport(ratio=1)
+
+    pid, title = create_example(page, root, user, sql, hint=r'$1 \le n \le 100$。子任务 1 占 30% 分数。')
+    url = f'{root}/team/p/{pid}/trial'
+    page.goto(url)
+    page.locator('[data-source=solution] [data-language]').select_option('py3')
+    submit()
+    expect(page.locator('#assist-result')).to_contain_text('编辑题面', timeout=30000)
+    expect(page.locator('#assist-result')).to_contain_text('ICPC')
+    expect(accept).to_be_hidden()
+    expect(page.get_by_role('link', name='编辑题面')).to_be_visible()
+    assert not page.request.get(url + '/assist').json()['review']['approval'] and calls.count(title) == 1
 
 
 def check_repair(page, root, user, *, duplicate=False):
@@ -524,7 +583,7 @@ def check_repair(page, root, user, *, duplicate=False):
         restart = page.locator('#assist-restart')
         expect(restart).to_have_text('让 AI 修复', timeout=60000)
         expect(page.locator('#assist-result')).to_contain_text('重复' if duplicate else '正式点 12')
-        expect(page.locator('#assist-changes summary')).to_have_text('查看 9 处修改')
+        expect(page.locator('#assist-changes > summary')).to_have_text('查看 9 处修改')
         expect(page.locator('#assist-diffs')).to_be_hidden()
         accept = page.locator('#assist-accept')
         expect(accept).to_be_hidden()
@@ -643,6 +702,8 @@ def check_checker(page, root, user, calls, checks):
     fields.nth(2).fill('8')
 
     def submit():
+        if page.locator('#assist-body').is_visible():
+            page.click('#assist-fold')
         page.click('#trial-run')
         dialog = page.locator('#assist-confirm')
         expect(dialog.locator('#assist-generate, select, input[type=checkbox]')).to_have_count(0)

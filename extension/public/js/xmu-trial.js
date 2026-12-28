@@ -20,6 +20,7 @@
         get('error').textContent = message;
     };
     const fields = get('fields');
+    const actions = root.querySelector('.trial-actions');
     const run = get('run');
     const append = get('append');
     const localTrial = run.dataset.local === '1';
@@ -330,7 +331,7 @@
         get('release')?.remove();
         get('confirm')?.remove();
         const release = fresh.querySelector('#trial-release');
-        if (release) get('report').querySelector('header').append(release);
+        if (release) append.before(release);
         const dialog = fresh.querySelector('#trial-confirm');
         if (dialog) root.append(dialog);
         setupApply();
@@ -753,6 +754,9 @@
 
     function controls() {
         const locked = pending || busy() || !!checking();
+        const reviewing = !!assist?.reviewing();
+        root.classList.toggle('trial-reviewing', reviewing);
+        root.classList.toggle('trial-checking', !!assist?.running());
         const active = current();
         const ready = valid();
         const offer = canAppend();
@@ -777,11 +781,13 @@
         if (get('save-samples')) get('save-samples').disabled = locked || !!verify || conflict;
         run.disabled = disabled || busy() || (officialChecker && !!checker) || (!localTrial && !assist?.available());
         run.title = !localTrial && !assist ? run.dataset.reason || 'AI 检查暂不可用。' : '';
-        run.hidden = busy() || !!assist?.running()
+        run.hidden = busy() || !!assist?.running() || reviewing
             || (fields.hidden && !unverified && (release || offer || (ready && job.state === 'applied')));
         run.classList.toggle('basic', !!offer);
         run.classList.toggle('primary', !offer);
-        run.textContent = offer || unverified ? '重新验题' : '开始验题';
+        run.textContent = offer || unverified || assist?.hasReview() ? '重新验题'
+            : assist && !code(src('solution')).trim() ? 'AI 补全并验题' : '开始验题';
+        get('publish').hidden = !offer && (disabled || !release);
         append.hidden = !offer;
         append.disabled = disabled;
         if (offer) append.textContent = '追加 ' + job.append.count + ' 个正式点';
@@ -807,6 +813,11 @@
         }
 
         if (last) {
+            const report = get('report');
+            const inReport = fields.hidden && !reviewing && !assist?.running();
+            if (inReport !== (actions.parentElement === report)) {
+                (inReport ? report.querySelector('header') : report).after(actions);
+            }
             const target = active && last.state === 'failed' ? correction() : null;
             const fix = target?.source;
             get('report').classList.toggle('trial-stale', !active || unverified);
@@ -1175,7 +1186,14 @@
             locked: () => pending || sampleDirty || !!verify || conflict || busy() || (officialChecker && !!checker),
             removeChecker: () => !!removedChecker,
             requestId, rejected, clearError: () => error(''),
-            updated: (warning = reviewWarning) => { reviewWarning = warning; controls(); },
+            updated: (warning = reviewWarning, edit = false) => {
+                reviewWarning = warning;
+                if (edit) showFields(true);
+                else if (root.classList.contains('trial-reviewing') && valid() && !assist.hasReview() && !checker) {
+                    showFields(false);
+                }
+                controls();
+            },
             synced: (status, content) => accept(status ?? job, {content}),
             adopted: () => { dirty = false; location.reload(); },
             cancelStarted: result => {

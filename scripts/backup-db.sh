@@ -37,6 +37,7 @@ trap 'rm -f -- "$tmp"' EXIT
 /etc/xmu-judge/cli mariadb-dump \
     --no-defaults \
     --socket="$SOCKET" \
+    --max-allowed-packet=64M \
     --single-transaction \
     --quick \
     --routines \

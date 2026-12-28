@@ -24,14 +24,15 @@ final class XmuStatementLint
         . '|\b(?:sub[\s-]?tasks?|partial (?:credit|scores?|scoring)|test groups?)\b/imu';
 
     /** @return list<string> */
-    public function lintProblem(Problem $problem): array
+    public function lintProblem(Problem $problem, ?bool &$styleOnly = null): array
     {
+        $styleOnly = false;
         $type = (string)($problem->getProblemstatementType() ?? '');
         $content = (string)($problem->getProblemstatement() ?? '');
         if ($type === '' || trim($content) === '') {
             return ['缺少题面'];
         }
-        return $this->lint($type, $content);
+        return $this->lint($type, $content, $styleOnly);
     }
 
     /** 行号从各分栏的第 1 行开始，仅定位已在整份题面中确认的提醒。 */
@@ -70,8 +71,9 @@ final class XmuStatementLint
     }
 
     /** @return list<string> */
-    public function lint(string $type, string $content): array
+    public function lint(string $type, string $content, ?bool &$styleOnly = null): array
     {
+        $styleOnly = false;
         $type = strtolower(trim($type));
         if ($content === '' || trim($content) === '') {
             return ['题面内容为空'];
@@ -86,7 +88,7 @@ final class XmuStatementLint
             return ['题面不是有效的 UTF-8 文本'];
         }
 
-        $issues = [];
+        $issues = $style = [];
         if (preg_match('/[\x{200B}\x{200C}\x{200D}\x{FEFF}]/u', $content)) {
             $issues[] = '题面包含不可见零宽字符';
         }
@@ -100,20 +102,28 @@ final class XmuStatementLint
         $isChinese = preg_match('/[' . self::CJK . ']/u', $parsed['plainText'] . ' ' . implode(' ', $parsed['headings'])) === 1;
 
         if ($isChinese) {
+            if (in_array('问题描述', $parsed['headings'], true)) {
+                $style[] = '章节标题请使用「题目描述」而非「问题描述」';
+            }
             $this->checkHeadings($parsed['headings'], $parsed['hasIntro'], $issues);
         }
         if ($parsed['unclosedMath']) {
             $issues[] = '题面存在未闭合的 $ 数学公式';
         }
 
-        $this->checkMathFormulas($parsed['formulas'], $issues);
-        $this->checkProse($parsed['proseLines'], $parsed['blocks'], $isChinese, $issues);
+        $this->checkMathFormulas($parsed['formulas'], $style, $issues);
+        $this->checkProse($parsed['proseLines'], $parsed['blocks'], $isChinese, $style);
+        if ($style && !$parsed['formulas'] && preg_match('/^[\d\s]+$/uD', $parsed['plainText'])) {
+            $issues[] = '题面正文只有数字，请补充题意和输入输出要求';
+        }
 
         if (preg_match(self::GRADING_RE, $parsed['plainText'])) {
             $issues[] = '本站采用 ICPC 通过制，题面不得包含部分分、子任务或数据占比';
         }
 
-        return array_values(array_unique($issues));
+        // 仅区分验题草稿的采纳条件。赛前检查仍核对全部规范。
+        $styleOnly = !$issues && $style;
+        return array_values(array_unique([...$issues, ...$style]));
     }
 
     /**
@@ -350,9 +360,6 @@ final class XmuStatementLint
      */
     private function checkHeadings(array $headings, bool $hasIntro, array &$issues): void
     {
-        if (in_array('问题描述', $headings, true)) {
-            $issues[] = '章节标题请使用「题目描述」而非「问题描述」';
-        }
         $missing = [];
         if (!$hasIntro && !array_intersect($headings, ['题目描述', '描述', '问题描述'])) {
             $missing[] = '题目描述';
@@ -375,9 +382,10 @@ final class XmuStatementLint
      * @param list<string> $formulas
      * @param list<string> $issues
      */
-    private function checkMathFormulas(array $formulas, array &$issues): void
+    private function checkMathFormulas(array $formulas, array &$issues, array &$blocking): void
     {
         $badOp = $shortCmd = $starMul = $progSci = $unbraced = $angleSpace = $cnPunct = $bigBound = null;
+        $ambiguousScript = false;
 
         foreach ($formulas as $tex) {
             if ($badOp === null && preg_match('/(!=|<=|>=|==)/', $tex, $m)) {
@@ -394,6 +402,10 @@ final class XmuStatementLint
             }
             if ($unbraced === null && preg_match('/([_^](?![{\\\\])[^\s{},()\[\]^_])/', $tex, $m)) {
                 $unbraced = $m[1];
+            }
+            // 10^12 只把 1 排入指数，和 10^5 缺少分组的影响不同。
+            if (preg_match('/[_^](?:\d{2}|[+-]\d|\d\.\d)/', $tex)) {
+                $ambiguousScript = true;
             }
             if ($angleSpace === null && preg_match('/(?<!\s)[<>]|[<>](?!\s)/', $tex)) {
                 $angleSpace = $tex;
@@ -423,7 +435,9 @@ final class XmuStatementLint
         if ($progSci !== null) {
             $issues[] = "公式中请用 10 的幂替代程序写法（含 {$progSci}）";
         }
-        if ($unbraced !== null) {
+        if ($ambiguousScript) {
+            $blocking[] = self::UNBRACED_SCRIPT;
+        } elseif ($unbraced !== null) {
             $issues[] = self::UNBRACED_SCRIPT;
         }
         if ($angleSpace !== null) {

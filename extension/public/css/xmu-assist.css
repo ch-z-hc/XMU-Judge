@@ -32,7 +32,8 @@
 }
 .xmu-assist #assist-fold:hover { text-decoration: none; background: var(--blue-soft); border-color: #8cc0e6; }
 .xmu-assist:has(#assist-body[hidden]) { padding-block: .65rem; }
-.xmu-assist:has(#assist-body:not([hidden])) ~ .trial-actions { position: static; box-shadow: none; }
+.xmu-trial:is(.trial-checking, .trial-reviewing) :is(#trial-fields, #trial-report, #trial-review-warning),
+.xmu-trial.trial-reviewing .trial-actions:has(#trial-error[hidden]) { display: none; }
 .xmu-trial #trial-review-warning {
     margin: 0 0 1rem;
     padding: .55rem .8rem;
@@ -142,30 +143,40 @@
     font-weight: 600;
 }
 .xmu-assist summary:hover { text-decoration: underline; }
+.xmu-assist #assist-changes {
+    border-top: 1px solid #dde9f5;
+    margin-top: 1rem;
+    padding-top: .45rem;
+}
 .xmu-assist #assist-diffs {
-    display: flex;
-    flex-direction: column;
-    gap: .85rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45rem .7rem;
     margin-top: .55rem;
 }
+.xmu-assist #assist-other, .xmu-assist article:has(details[open]) { grid-column: 1 / -1; }
 .xmu-assist #assist-other { margin: 0; }
-.xmu-assist #assist-other article { margin-top: .6rem; }
+.xmu-assist #assist-other article + article { margin-top: .45rem; }
 .xmu-assist article {
-    padding: .85rem 1rem;
+    min-width: 0;
+    padding-inline: .85rem;
     background: #fff;
     border: 1px solid var(--line);
     border-radius: .4rem;
 }
+.xmu-assist article details { margin: 0; }
+.xmu-assist article details[open] { padding-bottom: .85rem; }
+.xmu-assist article summary { width: 100%; padding: .5rem 0; }
 .xmu-assist article.assist-priority {
     border-color: var(--warn-line);
     border-left: 3px solid #d18a1d;
     background: #fffdf8;
 }
-.xmu-assist h3 { font-size: .98rem; font-weight: 650; margin: 0; }
+.xmu-assist h3 { display: inline; font-size: .98rem; font-weight: 650; margin: 0; }
 .xmu-assist article p { color: var(--subtle); font-size: .92rem; margin: .3rem 0 .6rem; }
-.xmu-assist article > strong {
+.xmu-assist article summary strong {
     display: inline-block;
-    margin-top: .35rem;
+    margin-left: .5rem;
     font-size: .86rem;
     color: var(--warn);
     background: var(--warn-soft);
@@ -203,9 +214,7 @@
 .xmu-assist .assist-buttons {
     justify-content: flex-end;
     gap: .6rem;
-    margin-top: 1rem;
-    padding-top: .85rem;
-    border-top: 1px solid #dde9f5;
+    margin-top: .8rem;
 }
 .xmu-assist #assist-verification {
     display: flex;
@@ -233,7 +242,8 @@
 @media (max-width: 600px) {
     .xmu-assist { padding: .85rem .8rem; }
     .xmu-assist #assist-progress { order: 1; }
-    .xmu-assist article { padding: .7rem .75rem; }
+    .xmu-assist #assist-diffs { grid-template-columns: minmax(0, 1fr); }
+    .xmu-assist article { padding-inline: .7rem; }
     .xmu-assist .assist-choices label { flex-basis: 100%; padding: .2rem 0; }
     .xmu-assist .assist-choices span { margin-left: 0; }
     .xmu-assist .assist-choices button { margin-left: auto; }

@@ -31,7 +31,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial h1.ui.header { font-size: 1.35rem; margin: 0; }
 .xmu-trial h1 a { margin-left: .45em; font-weight: 500; color: inherit; }
 .xmu-trial .xmu-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.15rem; font-size: .95rem; }
-.xmu-trial :where(.trial-actions, .trial-actions > div, #trial-release,
+.xmu-trial :where(.trial-actions, .trial-actions > div, #trial-publish, #trial-release,
     .trial-tools, .trial-source-tools, .trial-pair > header, .trial-section-head, .trial-sample-head, #trial-report > header) {
     display: flex;
     flex-wrap: wrap;
@@ -555,12 +555,19 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     padding: .85rem .2rem calc(.85rem + env(safe-area-inset-bottom));
     justify-content: space-between;
 }
-.xmu-trial #trial-fields:is([hidden], :has(#trial-sample-actions:not([hidden]))) ~ .trial-actions:not(:has(#trial-append:not([hidden]))) {
+.xmu-trial #trial-fields:has(#trial-sample-actions:not([hidden])) ~ .trial-actions,
+.xmu-trial #trial-report .trial-actions {
     position: static;
     box-shadow: none;
 }
+.xmu-trial #trial-report .trial-actions {
+    padding: 0 0 .5rem;
+    border: 0;
+    background: none;
+}
+.xmu-trial .trial-actions > div:not(:has(button:not([hidden]))) { display: none; }
 .xmu-trial .trial-actions > div, .xmu-trial #trial-release { gap: .6rem; }
-.xmu-trial :is(.trial-actions, #trial-release) .ui.button {
+.xmu-trial :is(.trial-actions, #trial-publish) .ui.button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -598,8 +605,9 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     .xmu-trial #trial-table :is(td, th) { font-size: .9rem; }
     .xmu-trial #trial-table small { margin-left: .3rem; font-size: .85rem; }
     .xmu-trial .trial-actions { padding-block: .65rem calc(.65rem + env(safe-area-inset-bottom)); }
-    .xmu-trial .trial-actions > div, .xmu-trial #trial-release { width: 100%; gap: .5rem; }
-    .xmu-trial :is(.trial-actions, #trial-release) .ui.button { flex: 1; padding-inline: .6rem; }
+    .xmu-trial .trial-actions > div, .xmu-trial #trial-publish { width: 100%; gap: .5rem; }
+    .xmu-trial #trial-release { display: contents; }
+    .xmu-trial :is(.trial-actions, #trial-publish) .ui.button { flex: 1; padding-inline: .6rem; }
 }
 @media (max-width: 480px) {
     .xmu-trial .trial-scroll { scroll-padding-block-start: 4rem; }
@@ -619,7 +627,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     .xmu-trial :is(.trial-fold, .trial-samples) { padding: 0 .5rem; }
     .xmu-trial #trial-verdict { font-size: .92rem; }
     .xmu-trial :is(.trial-pair, #trial-preview) textarea { padding-inline: .45rem; font-size: .9rem; }
-    .xmu-trial :is(.trial-actions, #trial-release) .ui.button { padding-inline: .45rem; font-size: .9rem; }
+    .xmu-trial :is(.trial-actions, #trial-publish) .ui.button { padding-inline: .45rem; font-size: .9rem; }
     .xmu-trial .trial-actions > div { gap: .4rem; }
     .xmu-trial .trial-section-head { gap: .45rem; }
     .xmu-trial .trial-solution [data-code-state] { display: none; }

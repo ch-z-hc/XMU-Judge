@@ -267,7 +267,7 @@ final class XmuBuildFiles
             $progress('正在编译题目比较器');
             $checker = $sandbox->checker($code, $args);
         }
-        $reportOnly = $private || $snapshot['reportOnly'];
+        $reportOnly = $private || $snapshot['reportOnly'] || $recovery !== null;
         $result = $trial->run($draft, $existing, (float)$p['timelimit'], (int)ceil($p['memlimit'] / 1024),
             $sandbox->compile(...), $progress, (int)$p['outputlimit'] * 1024, $checker, $reportOnly, $recovery);
         $progress('正在核对评测结果');
@@ -386,7 +386,7 @@ final class XmuBuildFiles
     public function recoverAdditions(array $snapshot, array $draft, array $report, XmuBuildSandbox $sandbox,
                                      XmuProblemTrial $trial, callable $progress): array
     {
-        if (!$snapshot['reportOnly'] || !self::additions($snapshot, $draft, $report)) {
+        if (empty($report['reportOnly']) || !self::additions($snapshot, $draft, $report)) {
             throw new DomainException('原验题报告不完整，请重新验题。');
         }
         $rows = self::extraRows($report);
@@ -503,6 +503,23 @@ final class XmuBuildFiles
         return self::archive($snapshot, $cases);
     }
 
+    private static function checkArchiveSize(int $bytes, bool $incremental): void
+    {
+        // 内部增量包为 32 MiB 数据另留 ZIP 目录和压缩开销。
+        $limit = $incremental ? 33 : 8;
+        if ($bytes > $limit * self::MIB) {
+            throw new DomainException("压缩包超过 $limit MiB，请减少本次新增数据。", 413);
+        }
+    }
+
+    private static function countFile(int $size, int &$bytes): void
+    {
+        $bytes += $size;
+        if ($size < 0 || $size > 8 * self::MIB || $bytes > 32 * self::MIB) {
+            throw new DomainException('单文件限 8 MiB，单次打包合计限 32 MiB。', 413);
+        }
+    }
+
     private static function archive(array $snapshot, array $cases, ?callable $metadata = null): string
     {
         $path = tempnam(sys_get_temp_dir(), 'xmu-build-');
@@ -513,10 +530,7 @@ final class XmuBuildFiles
             }
             $bytes = 0;
             $put = static function (string $name, string $content) use ($zip, &$bytes): void {
-                $bytes += strlen($content);
-                if (strlen($content) > 8 * self::MIB || $bytes > 32 * self::MIB) {
-                    throw new DomainException('单文件限 8 MiB，单次打包合计限 32 MiB。', 413);
-                }
+                self::countFile(strlen($content), $bytes);
                 if (!$zip->addFromString($name, $content)) {
                     throw new DomainException('无法写入题包。');
                 }
@@ -541,9 +555,7 @@ final class XmuBuildFiles
             if (!$zip->close()) {
                 throw new DomainException('题包压缩失败。');
             }
-            if (filesize($path) > 8 * self::MIB) {
-                throw new DomainException('压缩包超过 8 MiB，请减少本次新增数据。', 413);
-            }
+            self::checkArchiveSize(filesize($path), $metadata === null);
             if (!($content = file_get_contents($path))) {
                 throw new DomainException('无法读取题包。');
             }
@@ -567,7 +579,7 @@ final class XmuBuildFiles
             throw new DomainException('新增正式点与验题记录不符，请重新验题。');
         }
         $rows = self::extraRows($report);
-        $pairs = self::packagePairs($package, $rows)['secret'];
+        $pairs = self::packagePairs($package, $rows, $report['reportOnly'])['secret'];
         if (count($pairs) !== $count) {
             throw new DomainException('新增正式点数量不符，请重新验题。');
         }
@@ -588,25 +600,34 @@ final class XmuBuildFiles
         return $pairs;
     }
 
-    private static function packagePairs(string $content, array $rows): array
+    private static function packagePairs(string $content, array $rows, bool $incremental = false): array
     {
+        self::checkArchiveSize(strlen($content), $incremental);
         $path = tempnam(sys_get_temp_dir(), 'xmu-apply-');
         $zip = new ZipArchive();
         try {
             if (!$path || file_put_contents($path, $content) !== strlen($content)
-                || $zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
+                || $zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true
+                || ($incremental && $zip->numFiles !== 2 * count($rows))) {
                 throw new DomainException('题包已损坏，请重新验题。');
             }
+            $bytes = 0;
+            $read = static function (string $name) use ($zip, &$bytes): string {
+                if (!($info = $zip->statName($name))) {
+                    throw new DomainException('题包缺少测试数据，请重新验题。');
+                }
+                self::countFile($info['size'], $bytes);
+                $data = $zip->getFromName($name, $info['size'] + 1);
+                if (!is_string($data) || strlen($data) !== $info['size'] || crc32($data) !== $info['crc']) {
+                    throw new DomainException('题包已损坏，请重新验题。');
+                }
+                return $data;
+            };
             $groups = ['sample' => [], 'secret' => []];
             foreach ($rows as $i => $row) {
                 $group = $row['sample'] ? 'sample' : 'secret';
                 $name = sprintf('data/%s/%04d', $group, $i + 1);
-                $input = $zip->getFromName($name . '.in');
-                $answer = $zip->getFromName($name . '.ans');
-                if (!is_string($input) || !is_string($answer)) {
-                    throw new DomainException('题包缺少测试数据，请重新验题。');
-                }
-                $groups[$group][] = [$input, $answer];
+                $groups[$group][] = [$read($name . '.in'), $read($name . '.ans')];
             }
             return $groups;
         } finally {

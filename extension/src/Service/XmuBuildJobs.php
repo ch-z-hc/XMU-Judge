@@ -187,6 +187,7 @@ final class XmuBuildJobs
             if ($row['state'] === 'ready' && $principal !== null && !$row['stale']) {
                 $plan = $this->appendPlan($pid, $uid, $principal, $snapshot, $row);
                 if ($plan) {
+                    unset($row['report']['prepareError']);
                     $row['append'] = $plan;
                 } elseif (!$row['private_checker'] && !empty($row['report']['reportOnly'])
                     && $row['verification']['state'] !== 'verified') {
@@ -215,6 +216,12 @@ final class XmuBuildJobs
     private function appendPlan(int $pid, int $uid, string $principal, array $snapshot, array $row): ?array
     {
         $report = $row['report'];
+        // 仅旧版增量包的 8 MiB 限制已解除，实际复核仍须本人发起。
+        if (!$row['packed'] && ($report['reportOnly'] ?? false) === true
+            && !isset($report['additionDigest']) && !isset($report['digest'])
+            && ($report['prepareError'] ?? '') === '压缩包超过 8 MiB，请减少本次新增数据。') {
+            unset($report['prepareError']);
+        }
         if (empty($report['passed']) || !empty($report['preparing']) || !empty($report['privateChecker'])
             || !empty($report['prepareError']) || !is_bool($report['reportOnly'] ?? null)
             || (!$report['reportOnly'] && $this->access->permissions($pid, $uid, true)[2])) {
@@ -226,10 +233,10 @@ final class XmuBuildJobs
         }
         $prepared = (bool)$row['packed'];
         $digest = $report[$report['reportOnly'] ? 'additionDigest' : 'digest'] ?? null;
-        if ($prepared !== is_string($digest) || (!$prepared && !$snapshot['reportOnly'])) {
+        if ($prepared !== is_string($digest) || (!$prepared && !$report['reportOnly'])) {
             return null;
         }
-        $binding = hash('sha256', serialize([(int)$row['version'], $row['fingerprint'], $row['draft'], $report, $count]));
+        $binding = hash('sha256', serialize([(int)$row['version'], $row['fingerprint'], $row['draft'], $row['report'], $count]));
         return compact('count', 'prepared') + $this->access->appendPolicy($pid, $uid, $principal, $binding);
     }
 
@@ -356,6 +363,7 @@ final class XmuBuildJobs
         }
         $draft = self::draft($row['draft']);
         if ($action === 'prepare') {
+            unset($report['prepareError']);
             $report['preparing'] = true;
             $this->db->update('xmu_problem_build', ['state' => 'queued', 'version' => $version + 1,
                 'draft' => self::encode($draft, $requestId), 'report' => XmuAssistJobs::encode($report),

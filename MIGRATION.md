@@ -59,7 +59,11 @@ mariadb -u xmu_admin -p domjudge < scripts/display.sql
 
 `authors.sql` 建立 `xmu_contest_author` 和 `xmu_problem_author`，记录比赛的创建者、首次发布时间和私有题归属。个人账号在「题库 → 添加题目」中导入私有题目。管理员或评委在「比赛 → 新建比赛」选题。上传限制为 8 MB。反向代理和 PHP 的请求体限制应为 multipart 表单预留空间。
 
-`build.sql` 建立私有验题草稿与题包表 `xmu_problem_build`。升级前使用受限权限备份数据库和 DOMserver。先建表再部署扩展，按[题库验题](docs/problem-building.md)安装校验过的 testlib、独立运行套接字和后台进程。备份中的代码和测试数据只允许维护人员访问。 `assist.sql` 创建 AI 检查任务表，须在部署前一并执行。
+`build.sql` 建立私有验题表 `xmu_problem_build`。**旧库的 `package` 仍为 `MEDIUMBLOB` 时，即使以前执行过脚本也要重跑。** 先限制备份访问权限并验证数据库和 DOMserver 备份。待无比赛、验题或 AI 任务时，用具备 ALTER 权限的账号执行。脚本只将该列扩为 `LONGBLOB`，可重复执行。核对升级前后的记录数和草稿、报告、包的 SHA-256，再部署扩展。回退应用时保留宽列，避免截断新包。
+
+MariaDB 的 `max_allowed_packet` 至少设为 64 MiB。校内机同步用 `scripts/backup-db.sh` 更新 `/usr/local/sbin/xmu-judge-backup`，保留原属主和执行权限。导出与恢复客户端均加 `--max-allowed-packet=64M`，为增量包、同一行的草稿和报告及 SQL 转义留足空间。核对压缩包校验和后，在独立库试恢复，例如 `gzip -dc backup.sql.gz | mariadb --max-allowed-packet=64M -u xmu_admin -p domjudge_restore`。再次核对表结构、行数和摘要。备份中的代码与测试数据仅限维护人员访问。
+
+`assist.sql` 创建 AI 检查任务表，须在部署前一并执行。按[题库验题](docs/problem-building.md)安装校验过的 testlib、独立运行套接字和后台进程。
 
 `qoj.sql` 建立自动造题队列和服务心跳表。部署扩展后，按 [QOJ 自动造题](docs/qoj.md) 安装本机沙箱和后台服务，核对 Codex 登录状态。未启动后台服务时，排队任务保留在数据库中。
 

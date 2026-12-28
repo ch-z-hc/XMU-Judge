@@ -906,11 +906,31 @@ $change = static function (int $version, string $action, array $offer, string $i
             append: ['principal' => 'admin', 'count' => $offer['count'], 'approval' => $offer['approval'], 'confirmed' => $confirm]);
     });
 };
+$legacyLimit = ['prepareError' => '压缩包超过 8 MiB，请减少本次新增数据。'] + $report;
+foreach ([['prepareError' => '新增正式点的判定已变化。'], ['prepareError' => '压缩包超过 33 MiB，请减少本次新增数据。'],
+          ['additionDigest' => str_repeat('a', 64)], ['digest' => str_repeat('b', 64)], ['privateChecker' => true],
+          ['expected' => ['AC', 'WA']], ['reportOnly' => false]] as $invalid) {
+    $db->update('xmu_problem_build', ['report' => XmuAssistJobs::encode($invalid + $legacyLimit)], $key);
+    expect(!isset($status()['append']), '旧增量包放宽时放行了不匹配的报告或其他错误');
+}
+$db->update('xmu_problem_build', ['report' => XmuAssistJobs::encode($legacyLimit), 'package' => 'bad'], $key);
+expect(!isset($status()['append']), '旧报告仍有残包时允许重新准备');
+$db->update('xmu_problem_build', ['package' => null, 'fingerprint' => str_repeat('0', 64)], $key);
+expect(!isset($status()['append']), '原题变化后允许恢复旧增量包');
+$db->update('xmu_problem_build', ['fingerprint' => $fingerprint], $key);
+$retry = $status();
+expect($retry['append']['count'] === 2 && !$retry['append']['prepared'] && !isset($retry['report']['prepareError'])
+    && !$jobs->status(1, 7, false, '')['append']['approval']
+    && $db->fetchOne('SELECT report FROM xmu_problem_build WHERE probid = 1 AND userid = 7') === XmuAssistJobs::encode($legacyLimit),
+    '旧增量包无法从原报告继续、绕过权限或查看时改写了记录');
+$reject(fn() => $change(20, 'prepare', $offer, 'q'), '确认范围');
+$offer = $retry['append'];
 $reject(fn() => $change(20, 'append', $offer, 'q', true), '确认范围');
 $reject(fn() => $change(20, 'prepare', ['count' => 1] + $offer, 'q'), '确认范围');
 $change(20, 'prepare', $offer, 'a');
 $change(20, 'prepare', $offer, 'a');
-expect($status()['preparing'] && $status()['version'] === 21 && $rows() === $before, '准备阶段改写原题或重复入队');
+expect($status()['preparing'] && !isset($status()['report']['prepareError']) && $status()['version'] === 21
+    && $rows() === $before, '准备阶段仍保留旧上限错误、改写原题或重复入队');
 $change(21, 'cancel', $offer, 'b');
 expect($status()['state'] === 'ready' && $status()['report'] === $report && !$status()['append']['prepared'],
     '取消准备后丢失原验题报告');
@@ -1059,4 +1079,34 @@ expect($jobs->indicators(7, [1]) === [1 => 'applied'] && $status()['verification
 expect(count($final) === 5 && array_slice($final, 0, 4) === $after && $final[4]['input'] === "5\n"
     && $final[4]['output'] === "10\n" && $history() === $oldHistory && $snapshot() === $meta,
     '从普通验题包追加时覆盖了原题或历史记录');
+
+// 高熵数据压缩后略大于 32 MiB。只有内部增量包走宽列，普通题包仍限 8 MiB。
+$source = $files->snapshot(1);
+$large = [];
+$report['reportOnly'] = $report['incremental'] = true;
+unset($report['digest']);
+$report['rows'][4] = $row('keep', 4, 5);
+for ($i = 1; $i <= 4; ++$i) {
+    $input = random_bytes(8 * 1024 * 1024 - 2);
+    $large[$i + 4] = ['sample' => false, 'input' => $input, 'output' => "1\n"];
+    $report['rows'][] = ['inputBytes' => strlen($input), 'inputHash' => hash('sha256', $input),
+        'output' => "1\n"] + $row('seeds', $i, $i);
+}
+$reject(fn() => $files->package($source, 'demo', array_slice($large, 0, 2)), '压缩包超过 8 MiB');
+$package = XmuBuildFiles::additionPackage($source, $large, true);
+expect(strlen($package) > 32 * 1024 * 1024, '未覆盖 ZIP 开销大于剩余额度的情形');
+$report['additionDigest'] = hash('sha256', $package);
+$db->update('xmu_problem_build', ['package' => $package, 'report' => XmuAssistJobs::encode($report)], $key);
+unset($package);
+$package = $db->fetchOne('SELECT package FROM xmu_problem_build WHERE probid = 1 AND userid = 7');
+$pairs = $files->additionPairs($source, $addition, $report, $package);
+foreach (array_values($large) as $i => $case) {
+    expect($pairs[$i] === [$case['input'], $case['output']], '大增量包在保存或读取时丢失数据');
+}
+unset($pairs);
+$reject(fn() => $files->additionPairs($source, $addition, $report, 'broken'), '验题记录不符');
+$report['additionDigest'] = hash('sha256', 'broken');
+$reject(fn() => $files->additionPairs($source, $addition, $report, 'broken'), '已损坏');
+$large[5]['output'] .= '!';
+$reject(fn() => XmuBuildFiles::additionPackage($source, $large, true), '32 MiB');
 echo "题面、测试数据保留、验题标识和多题 AI 检查通过。\n";

@@ -167,7 +167,16 @@ $stopped = $run(static fn() => ['questions' => [$question]] + $answer('部分修
 ensure(!$stopped['passed'] && $stopped['questions'] && $stopped['draft']['solution']['code'] === '部分修复',
     '需要确认题意时应保留临时稿并暂停');
 $linted = $run(static fn() => $answer('新程序'), static fn() => $solved, ['lint' => ['公式未闭合']]);
-ensure(!$linted['eligible'], '可编辑的题面未通过时不能采纳');
+ensure(!$linted['eligible'] && str_contains($linted['pauseReason'], '公式未闭合')
+    && str_contains($linted['pauseReason'], '编辑题面'), '题面风险未阻断采纳或没有引导修正');
+$styled = $run(static fn() => $answer('新程序'), static fn() => $solved,
+    ['lint' => [XmuStatementLint::UNBRACED_SCRIPT], 'styleOnly' => true]);
+ensure($styled['eligible'] && $styled['passed'] && !$styled['pauseReason'], '排版提醒阻止了已验证的程序采纳');
+$changed = XmuProblemReview::repair(['lint' => [XmuStatementLint::UNBRACED_SCRIPT], 'styleOnly' => true] + $state, true,
+    static fn() => ['changes' => [$edit('description', '原文。')]] + $reply,
+    static fn() => ['lint' => ['评分方式冲突'], 'styleOnly' => false],
+    static fn() => $solved, $never);
+ensure(!$changed['eligible'] && str_contains($changed['pauseReason'], '评分方式冲突'), '题面已改仍沿用原稿的排版提醒分类');
 
 $duplicate = $run(static fn() => ['extraTests' => [['input' => '2'] + $point]] + $answer('新标程'), $never);
 ensure(!$duplicate['eligible'] && !$duplicate['passed'] && $duplicate['trial']['kind'] === 'duplicate_input'

@@ -32,7 +32,7 @@ FILES = (
     'scripts/members.sql', 'scripts/awards.sql', 'scripts/practice.sql', 'scripts/virtual_participation.sql', 'tests/virtual_participation.php', 'scripts/authors.sql', 'scripts/divisions.sql',
     'tests/rating.php', 'tests/awards.php', 'tests/images.php', 'tests/preview.py', 'tests/preflight.php', 'tests/problems.py', 'tests/jury.py',
     'tests/registration.py', 'tests/author.py', 'tests/archived_clarification.py',
-    'docs/problem-building.md', 'scripts/build.sql', 'scripts/build/sandbox.py',
+    'docs/problem-building.md', 'scripts/build.sql', 'scripts/backup-db.sh', 'scripts/build/sandbox.py',
     'scripts/build/xmu-judge-build.service', 'scripts/build/xmu-judge-build-run.socket',
     'scripts/build/xmu-judge-build-run@.service', 'tests/problem_trial.php', 'tests/problem_build.py', 'tests/statement_lint.php',
     'scripts/assist.sql', 'scripts/build/assist.py', 'scripts/build/xmu-judge-assist.service',

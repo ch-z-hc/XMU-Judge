@@ -141,7 +141,7 @@
             <button type="submit" class="ui basic button">只保存</button>
           {% endif %}
           <button type="submit" id="submit_button" class="ui primary button"{% if isNew %} name="next" value="trial"{% endif %}>
-            {{ isNew ? '保存并验题' : (fromTrial ? '保存并返回验题' : '保存修改') }}
+            {{ isNew ? '保存并进入验题' : (fromTrial ? '保存并返回验题' : '保存修改') }}
           </button>
         </div>
       </div>

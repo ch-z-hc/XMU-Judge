@@ -1,5 +1,10 @@
-{% set replacing = originalSamples + originalTests > 0 %}
+{% set firstApply = firstApply|default(false) %}
+{% set replacing = not firstApply and originalSamples + originalTests > 0 %}
 <dialog id="{{ dialogId }}" class="xmu-data-confirm" aria-labelledby="{{ dialogId }}-title">
+  {% if firstApply %}
+  <h2 id="{{ dialogId }}-title">应用到题目？</h2>
+  <p>新增 <strong data-new-tests></strong> 个正式点，公开样例共 <strong data-new-samples></strong> 组。</p>
+  {% else %}
   <h2 id="{{ dialogId }}-title">{{ replacing ? '替换测试数据' : '应用测试数据' }}</h2>
   <table>
     <thead>
@@ -10,6 +15,7 @@
       <tr><th scope="row">正式点</th><td>{{ originalTests }}</td><td data-new-tests></td></tr>
     </tbody>
   </table>
+  {% endif %}
   {% if allowAppend|default(false) %}<p class="xmu-case-list" data-appended-files hidden></p>{% endif %}
   {% include 'xmu/partials/problem_impact.html.twig' with {impact:impact} only %}
   {% if replacing %}

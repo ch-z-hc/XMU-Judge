@@ -155,7 +155,7 @@ def check_build(page, root, user, password, work, calls):
                    '每个整数不超过 100。'])
     page.fill('[name="sample_input[]"]', '1 2')
     # 提交失败后不再打字，离开时也应保留刚才的输入。
-    page.get_by_role('button', name='保存并验题').click()
+    page.get_by_role('button', name='保存并进入验题').click()
     expect(page.locator('#problem_edit_form[data-unsaved]')).to_be_visible()
     expect(page.locator('[name="sample_output[]"]')).to_be_focused()
     prompts = []
@@ -174,7 +174,7 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('[data-preview-body]')).to_contain_text('样例输出')
     assert page.locator('[data-preview-body] pre').all_text_contents() == ['1 2\n', '3\n']
     assert not page.locator('#pv-lint, [data-lint-url]').count()
-    page.get_by_role('button', name='保存并验题').click()
+    page.get_by_role('button', name='保存并进入验题').click()
     page.wait_for_url(re.compile('/team/p/[0-9]+/trial$'))
     url = page.url
     pid = int(url.split('/')[-2])
@@ -278,6 +278,12 @@ def check_build(page, root, user, password, work, calls):
             work()
         assert wait_for_build(page, url, task['id'])['state'] == state
         expect(page.locator('#trial-message')).to_have_attribute('data-state', state, timeout=12000)
+        if state == 'failed' and page.request.get(url + '/assist').json()['state'] == 'ready':
+            editor = page.get_by_role('button', name='编辑原稿')
+            expect(editor).to_be_visible()
+            expect(page.locator('#trial-run')).to_be_hidden()
+            editor.click()
+            expect(page.locator('#trial-fields')).to_be_visible()
         assert len(calls) == count + 1
 
     def layout():
@@ -325,13 +331,14 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('#trial-program-files')).to_have_count(0)
     expect(page.locator('#trial-save, #trial-assist')).to_have_count(0)
     expect(page.locator('#trial-toolkit, a[href*="/trial/toolkit"]')).to_have_count(0)
-    expect(page.locator('#trial-run')).to_have_text('开始验题')
+    expect(page.locator('#trial-run')).to_have_text('AI 补全并验题')
     page.click('#trial-run')
     expect(page.locator('#assist-confirm [value=cancel]')).to_be_focused()
     page.keyboard.press('Escape')
     expect(page.locator('#trial-run')).to_be_focused()
     assert not calls and page.request.get(url + '?status=1').json()['state'] == 'new'
     code('solution', 'print(sum(map(int, input().split())))')
+    expect(page.locator('#trial-run')).to_have_text('开始验题')
     expect(page.locator('#trial-error')).to_be_hidden()
     fold('[data-source=generator]', True)
     expect(page.locator('#trial-manual')).to_be_visible()
@@ -544,7 +551,8 @@ def check_build(page, root, user, password, work, calls):
     old = str(status.json()['version'])
     assert page.request.post(url, form={'action': 'apply', '_token': token, 'version': old}).status == 422
     page.click('#trial-apply')
-    assert page.locator('#trial-confirm tbody td').all_text_contents() == ['1', '1', '0', '3']
+    expect(page.locator('#trial-confirm')).to_contain_text('新增 3 个正式点，公开样例共 1 组')
+    expect(page.locator('#trial-confirm')).not_to_contain_text('替换')
     expect(page.locator('#trial-confirm button[value=cancel]')).to_be_focused()
     page.keyboard.press('Escape')
     assert page.request.get(url + '?status=1').json()['state'] == 'ready'
@@ -755,7 +763,7 @@ def check_build(page, root, user, password, work, calls):
     page.reload()
     assert json.loads(page.locator('#trial-job').text_content())['draft']['manual'] == cases
     page.click('#trial-apply')
-    assert page.locator('#trial-confirm tbody td').all_text_contents() == ['8', '9', '0', '4']
+    expect(page.locator('#trial-confirm')).to_contain_text('新增 4 个正式点，公开样例共 9 组')
     with page.expect_navigation():
         page.click('#trial-confirm button[value=apply]')
     expect(page.locator('#trial-message')).to_have_attribute('data-state', 'applied')
@@ -766,6 +774,22 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('#trial-toggle-samples')).to_contain_text('9 组')
     run('ready')
     expect(page.locator('#trial-message')).to_contain_text('样例 9 组，正式点 4 个')
+    # 已有正式点时仍需说明替换范围并可备份，取消不改变原数据。
+    page.click('#trial-change')
+    fold('#trial-inputs', True)
+    page.click('[data-add=manual]')
+    page.locator('#trial-manual .trial-pair').last.locator('textarea').first.fill('21 2')
+    run('ready')
+    page.click('#trial-apply')
+    modal = page.locator('#trial-confirm')
+    expect(modal).to_contain_text('将替换全部旧数据')
+    expect(modal.get_by_role('link', name='下载原数据')).to_be_visible()
+    assert modal.locator('tbody td').all_text_contents() == ['9', '9', '4', '5']
+    expect(modal.locator('[value=cancel]')).to_be_focused()
+    page.keyboard.press('Escape')
+    page.reload()
+    expect(page.locator('#trial')).to_have_attribute('data-tests', '4')
+    expect(page.locator('#trial-apply')).to_be_visible()
     return pid
 
 

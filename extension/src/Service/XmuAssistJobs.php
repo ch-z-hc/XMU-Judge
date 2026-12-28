@@ -286,7 +286,7 @@ final class XmuAssistJobs
     {
         if (($review['policy'] ?? null) !== XmuProblemReview::POLICY || ($review['trialPassed'] ?? null) !== true
             || ($review['questions'] ?? null) !== [] || !empty($review['pauseReason']) || ($review['missing'] ?? null) !== ''
-            || !is_bool($review['canEdit'] ?? null) || ($review['canEdit'] && ($review['lint'] ?? null) !== [])) {
+            || !is_bool($review['canEdit'] ?? null) || ($review['canEdit'] && XmuProblemReview::needsStatementEdit($review))) {
             return null;
         }
         $candidate = $review['candidate'] ?? null;
@@ -338,8 +338,11 @@ final class XmuAssistJobs
             || ($review['passed'] ?? null) !== self::independentlyVerified($evidence, $confirmations)) {
             return null;
         }
-        return hash('sha256', self::encode([$id, $review['policy'], $evidence, $confirmations, $review['comparison'],
-            $review['changes'], $candidate]));
+        $approval = [$id, $review['policy'], $evidence, $confirmations, $review['comparison'], $review['changes'], $candidate];
+        if ($review['canEdit'] && $review['lint']) {
+            $approval[] = $review['lint'];
+        }
+        return hash('sha256', self::encode($approval));
     }
 
     public static function independentlyVerified(string $evidence, array $confirmations): bool
@@ -413,6 +416,10 @@ final class XmuAssistJobs
                 $row['review']['approval'] = self::approval($row['review'], $row['id']);
                 $row['review']['canRepair'] = self::canRepair($row['review']);
                 $row['review']['canRevise'] = self::canRevise($row['review']);
+                if (!empty($row['review']['trialPassed']) && !empty($row['review']['canEdit']) && !empty($row['review']['lint'])
+                    && empty($row['review']['pauseReason']) && !$row['review']['canRevise'] && !isset($row['review']['candidate'])) {
+                    $row['review']['pauseReason'] = '旧建议未保存完整草稿。请核对题面后重新验题。';
+                }
                 if ($row['review']['canRevise'] || isset($row['review']['candidate'])) {
                     // 刷新后可恢复本次检查时的原始输入，候选稿只供服务端采纳。
                     $row['original'] = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);

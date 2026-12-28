@@ -18,6 +18,7 @@ fi
 build_schema="SELECT 'xmu_build_ready' AS status FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'xmu_problem_build'
       AND column_name IN ('probid','userid','version','state','fingerprint','draft','message','report','package','updated_at')
+      AND (column_name <> 'package' OR data_type = 'longblob')
     HAVING COUNT(*) = 10"
 if ! php bin/console doctrine:query:sql "$build_schema" | grep -q 'xmu_build_ready'; then
     echo '请先按 MIGRATION.md 执行 scripts/build.sql。' >&2

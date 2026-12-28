@@ -70,7 +70,12 @@ $res = $lint->lint('html', $goodEditorHtml);
 assertLint($res === [], '在线编辑器格式规范题面应通过：' . implode('；', $res));
 $stubHtml = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head><body><main>'
     . '<p>11</p><h2>输入格式</h2><p>111</p><h2>输出格式</h2><p>11</p><h2>样例</h2><p>11</p><h2>数据范围与提示</h2><p>1</p></main></body></html>';
-assertLint($lint->lint('html', $stubHtml) !== [], '占位数字草稿题面应被拦截');
+assertLint($lint->lint('html', $stubHtml, $styleOnly) !== [] && !$styleOnly, '占位数字草稿题面应被拦截');
+foreach (['10^12', '10^-3', 'a_12'] as $unsafe) {
+    $issues = $lint->lint('html', str_replace('10^{5}', $unsafe, $goodEditorHtml), $styleOnly);
+    assertLint(!$styleOnly && in_array(XmuStatementLint::UNBRACED_SCRIPT, $issues, true),
+        '多字符上下标缺少花括号时可能改变含义');
+}
 
 // 4. 逐项验证各类违规均会被精准拦截。
 $cases = [
@@ -96,9 +101,20 @@ $cases = [
 ];
 
 foreach ($cases as $name => [$bad, $needle]) {
-    $errs = $lint->lint('txt', $bad);
+    $errs = $lint->lint('txt', $bad, $styleOnly);
     $joined = implode('；', $errs);
     assertLint($errs !== [] && str_contains($joined, $needle), "未拦截「{$name}」：实际输出 [{$joined}]");
+    $risk = in_array($name, ['零宽字符', '缺少数据范围', '未闭合公式', '残留子任务部分分'], true);
+    assertLint($styleOnly === !$risk, "错误归类为排版提醒或需要先修改的问题「{$name}」");
+}
+$warnings = $lint->lint('html', str_replace('\leq', '\le', $goodHtml), $styleOnly);
+assertLint($styleOnly && count($warnings) === 1 && str_contains($warnings[0], '\le'), '可渲染的简写应保留排版提醒');
+$mixed = $lint->lint('txt', str_replace('\leq', '\le', $cases['残留子任务部分分'][0]), $styleOnly);
+assertLint(!$styleOnly && str_contains($mixed[0], 'ICPC 通过制') && count($mixed) > 1, '格式提醒掩盖了与判题规则冲突的题面');
+foreach ([['txt', $goodMd], ['txt', ''], ['pdf', 'bad'], ['html', "\xff"]] as [$type, $body]) {
+    $styleOnly = true;
+    $lint->lint($type, $body, $styleOnly);
+    assertLint(!$styleOnly, '无格式提醒或文件损坏时保留了上次的状态');
 }
 
 echo "题面规范 Lint 单元测试全部通过（" . count($cases) . " 项拦截 + 5 项放行）。\n";

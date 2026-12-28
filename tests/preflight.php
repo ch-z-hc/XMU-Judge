@@ -206,6 +206,9 @@ $db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE pr
 $badStmt = $check();
 expect($badStmt['rows'][0]['pid'] === 1 && $badStmt['rows'][0]['lintFailed'] && $badStmt['rows'][0]['repair'] === 'lint', '赛前检查应指向对应题目的验题');
 expect($badStmt['errors'] && str_contains($badStmt['errors'][0], '题面规范') && !$badStmt['token'], '不合规范的题面必须拦截发布');
+$db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1", [str_replace('\leq', '\le', $goodStmt)]);
+$style = $check();
+expect($style['rows'][0]['lintFailed'] && $style['errors'] && !$style['token'], '验题可采纳排版提醒时，赛前仍须核对全文规范');
 $db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1", [$goodStmt]);
 expect(!$check()['errors'], '修复题面后赛前检查应恢复通过');
 echo "赛前检查和版本显示测试通过。\n";

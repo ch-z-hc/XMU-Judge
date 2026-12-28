@@ -548,6 +548,12 @@ final class XmuProblemReview
         return $plan;
     }
 
+    public static function needsStatementEdit(array $review): bool
+    {
+        $lint = $review['lint'] ?? null;
+        return !is_array($lint) || !array_is_list($lint) || ($lint && ($review['styleOnly'] ?? false) !== true);
+    }
+
     /** 每次用户确认只发送一次。原稿直接交普通验题，有差异或待确认问题才在临时稿上验证。 */
     public static function repair(array $current, bool $canEdit, callable $ask, callable $inspect,
                                   callable $verify, callable $validateExtra): array
@@ -674,7 +680,7 @@ final class XmuProblemReview
                 throw new DomainException('建议超出可修改范围或测试点上限。');
             }
             if ($proposal['text'] !== $current['text']) {
-                $proposal += $inspect($proposal['text']);
+                $proposal += $inspect($proposal['text']) + ['styleOnly' => false];
             }
             if ($reply['extraTests']) {
                 try {
@@ -738,7 +744,11 @@ final class XmuProblemReview
         $pauseReason = $questions ? '需要先确定题意。' : XmuReviewEvidence::pause($trial,
             max(0, $capacity - self::newPoints($proposal['draft'])));
         $pauseReason = $pauseReason ?: $missing;
-        $eligible = $trial['passed'] && !$pauseReason && (!$canEdit || !($proposal['lint'] ?? $current['lint']));
+        if ($canEdit && $trial['passed'] && !$pauseReason && self::needsStatementEdit($proposal + $current)) {
+            $issue = $proposal['lint'][0] ?? $current['lint'][0] ?? '题面检查未通过';
+            $pauseReason = $issue . '。请在「编辑题面」中修正后重新验题。';
+        }
+        $eligible = $trial['passed'] && !$pauseReason;
         $evidence = $trial['evidence'] ?? 'none';
         $confirmations = self::draftChecks($before, $proposal['draft'], $evidence);
         $passed = $eligible && XmuAssistJobs::independentlyVerified($evidence, $confirmations);
@@ -932,7 +942,7 @@ final class XmuProblemReview
         $canEdit = $statementFields !== null;
         $original = $text = array_intersect_key($statementFields ?? $fields, self::SECTIONS);
         $before = $draft = XmuBuildJobs::draft($task['draft']);
-        $lint = $this->lint->lintProblem($problem);
+        $lint = $this->lint->lintProblem($problem, $styleOnly);
         $bodyHash = null;
         $reasons = [];
         $revision = json_decode($task['review'] ?? 'null', true, flags: JSON_THROW_ON_ERROR);
@@ -952,7 +962,7 @@ final class XmuProblemReview
                 }
                 $text = $base['statement'];
                 $body = XmuReviewStatement::render($problem, $statementFields, $text);
-                $lint = $this->lint->lint('html', $body);
+                $lint = $this->lint->lint('html', $body, $styleOnly);
                 $bodyHash = hash('sha256', $body);
             }
         }
@@ -981,7 +991,7 @@ final class XmuProblemReview
         $capacity = max(0, 100 - count($existing));
         $manualLimit = min(100, count($before['manual']) + self::MAX_EXTRA_TESTS);
         $privacy = new XmuReviewPrivacy($private);
-        $state = compact('text', 'original', 'draft', 'before', 'lint', 'reasons', 'bodyHash', 'manualLimit', 'capacity', 'decisions');
+        $state = compact('text', 'original', 'draft', 'before', 'lint', 'styleOnly', 'reasons', 'bodyHash', 'manualLimit', 'capacity', 'decisions');
         $state['originalTests'] = $secretCount;
         $state['checkerSource'] = $snapshot['checker'] === null ? 'standard' : 'problem';
         $state['invalidInputs'] = $base['invalidInputs'] ?? [];
@@ -1026,7 +1036,8 @@ final class XmuProblemReview
             },
             function (array $next) use ($problem, $statementFields): array {
                 $body = XmuReviewStatement::render($problem, $statementFields, $next);
-                return ['lint' => $this->lint->lint('html', $body), 'bodyHash' => hash('sha256', $body)];
+                $lint = $this->lint->lint('html', $body, $styleOnly);
+                return compact('lint', 'styleOnly') + ['bodyHash' => hash('sha256', $body)];
             },
             function (array $next, bool $legacy = false) use ($pid, $snapshot, $linked, $before, $progress): array {
                 $progress($legacy ? '正在复现上次验题问题' : '正在验题', true);
@@ -1035,7 +1046,7 @@ final class XmuProblemReview
         if ($result['runOriginal'] ?? false) {
             return $result;
         }
-        ['text' => $text, 'draft' => $draft, 'trial' => $trial, 'lint' => $lint, 'reasons' => $reasons, 'comparison' => $comparison,
+        ['text' => $text, 'draft' => $draft, 'trial' => $trial, 'lint' => $lint, 'styleOnly' => $styleOnly, 'reasons' => $reasons, 'comparison' => $comparison,
             'passed' => $passed, 'rounds' => $rounds, 'summary' => $summary, 'questions' => $questions,
             'pauseReason' => $pauseReason, 'invalidInputs' => $invalidInputs] = $result;
         $statement = $original !== $text;
@@ -1079,14 +1090,14 @@ final class XmuProblemReview
             $checks[] = $missing;
         }
         $changes = self::changes($original, $text, $before, $draft, $reasons, $invalidInputs, $resume['changes'] ?? null);
-        if (!$statement && $lint && $passed) {
+        if (!$statement && $lint && !$styleOnly && $passed) {
             $checks[] = '程序复测通过，原题面仍需处理。';
         }
         $bodyHash = $result['bodyHash'];
         $eligible = $result['eligible'];
         $review = $result['review'] ?? null;
         $result = compact('policy', 'passed', 'trialPassed', 'statement', 'rounds', 'summary', 'questions', 'canEdit',
-            'lint', 'checks', 'changes', 'pauseReason', 'evidence', 'confirmations', 'comparison', 'missing');
+            'lint', 'styleOnly', 'checks', 'changes', 'pauseReason', 'evidence', 'confirmations', 'comparison', 'missing');
         if (isset($trial['checkerTests'])) {
             $result['checkerTests'] = $trial['checkerTests'];
         }

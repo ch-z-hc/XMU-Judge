@@ -10,10 +10,6 @@
   <div id="assist-body">
     <p id="assist-comparison" hidden></p>
     <div id="assist-result"></div>
-    <details id="assist-changes" hidden>
-      <summary></summary>
-      <div id="assist-diffs"></div>
-    </details>
     <p id="assist-notice" hidden></p>
     <div id="assist-error" role="alert" hidden></div>
     <div class="assist-buttons">
@@ -27,6 +23,10 @@
       <button id="assist-restart" type="button" class="ui small basic button" hidden>生成改稿</button>
       <button id="assist-accept" type="button" class="ui small primary button" aria-describedby="assist-notice" hidden disabled>采纳到草稿</button>
     </div>
+    <details id="assist-changes" hidden>
+      <summary></summary>
+      <div id="assist-diffs"></div>
+    </details>
   </div>
 </section>
 <p id="trial-review-warning" role="status" hidden></p>
@@ -43,4 +43,4 @@
     <button type="submit" value="run" class="ui small primary button">开始验题</button>
   </form>
 </dialog>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=13"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=14"></script>
