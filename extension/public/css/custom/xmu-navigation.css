@@ -435,9 +435,16 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     font-size: 1rem;
     line-height: 1.55;
 }
-.xmu-submission-detail .ui.segment.xmu-source { margin-top: 0; }
-.xmu-submission-detail .xmu-source pre {
+.xmu-submission-detail .ui.segment.xmu-source {
+    margin-top: 0;
     padding: 0;
+    border-color: #dde5ec;
+    box-shadow: none;
+    overflow: hidden;
+}
+.xmu-submission-detail .ui.segment.xmu-source + .ui.segment.xmu-source { margin-top: 1rem; }
+.xmu-submission-detail .xmu-source pre {
+    padding: .95rem 1.15rem;
     background: transparent;
     border: 0;
     border-radius: 0;
@@ -445,6 +452,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     max-height: none;
 }
 .xmu-submission-detail pre:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; border-radius: 2px; }
+.xmu-submission-detail .xmu-source pre:focus-visible { outline-offset: -2px; }
 .xmu-submission-detail .hl-code .hl-comment { color: #6a737d; font-style: italic; }
 .xmu-submission-detail .hl-code .hl-constant.hl-numeric,
 .xmu-submission-detail .hl-code .hl-constant.hl-language,
@@ -459,14 +467,61 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-error-page .xmu-error-actions .ui.button { margin: 0; }
 .xmu-submission-detail .xmu-source-tools {
     display: flex;
-    justify-content: flex-end;
-    margin-bottom: .6rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    min-height: 40px;
+    padding: .3rem .55rem .3rem 1.05rem;
+    background: #f4f7fa;
+    border-bottom: 1px solid #dde5ec;
 }
-.xmu-submission-detail .xmu-source .ui.button {
-    margin: 0;
+.xmu-submission-detail .xmu-source-name {
+    min-width: 0;
+    color: #475a6d;
+    font-size: .9rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.xmu-submission-detail .xmu-source-copy {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: .32rem;
+    min-height: 30px;
+    padding: 0 .65rem;
+    border: 0;
+    border-radius: .25rem;
+    background: transparent;
+    color: #526477;
+    font: 500 .88rem/1.2 var(--xmu-font);
+    white-space: nowrap;
+    cursor: pointer;
     transition: background-color .15s ease, color .15s ease;
 }
-.xmu-submission-detail .xmu-source .ui.button.is-copied { background-color: #167449; color: #fff; }
+.xmu-submission-detail .xmu-source-copy i.icon {
+    margin: 0;
+    width: auto;
+    font-size: .92em;
+    line-height: 1;
+}
+.xmu-submission-detail .xmu-source-copy:hover {
+    color: #156da8;
+    background: #eaf1f8;
+}
+.xmu-submission-detail .xmu-source-copy:focus-visible {
+    outline: 2px solid #2185d0;
+    outline-offset: 2px;
+}
+.xmu-submission-detail .xmu-source-copy.is-copied {
+    color: #167449;
+    background: #e8f5ee;
+}
+@media (pointer: coarse) {
+    .xmu-submission-detail .xmu-source-copy { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .xmu-submission-detail .xmu-source-copy { transition: none; }
+}
 .xmu-case-grid {
     box-sizing: border-box;
     display: grid;

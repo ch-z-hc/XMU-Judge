@@ -87,10 +87,13 @@
     </table>
 
     {% for f in files %}
-      {% if files|length > 1 %}<strong class="text-break">{{ f.filename }}</strong>{% endif %}
       <section class="ui existing segment xmu-source" aria-label="{{ f.filename }}">
         <div class="xmu-source-tools">
-          <button class="ui primary button" type="button" data-copy-source><span aria-live="polite">复制代码</span></button>
+          <span class="xmu-source-name">{{ f.filename }}</span>
+          <button class="xmu-source-copy" type="button" data-copy-source>
+            <i class="copy outline icon" aria-hidden="true"></i>
+            <span aria-live="polite">复制代码</span>
+          </button>
         </div>
         <pre tabindex="0" aria-label="{{ f.filename }}"><code class="hl-code" data-highlight="{{ submission.langid }}">{{ f.sourcecode }}</code></pre>
       </section>
