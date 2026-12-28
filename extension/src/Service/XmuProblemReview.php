@@ -117,8 +117,10 @@ final class XmuProblemReview
             if ($missed && $key === 'validator') {
                 continue;
             }
-            if (in_array($key, ['generator', 'validator'], true) && trim($before[$key]['code']) === '') {
-                $keys[] = $key;
+            if (in_array($key, ['generator', 'validator'], true)) {
+                if (trim($before[$key]['code']) === '') {
+                    $keys[] = $key;
+                }
                 if ($key === 'generator' && trim($before['seeds']) === '') {
                     $keys[] = 'seeds';
                 }
@@ -138,7 +140,13 @@ final class XmuProblemReview
                 return $i;
             }
         }
-        return count($trials) < 5 && !in_array($expected, array_column($trials, 'expected'), true) ? count($trials) : null;
+        foreach ($trials as $program) {
+            if ($program['expected'] === $expected && ($expected !== 'ac' || trim($draft['solution']['code']) === ''
+                || XmuReviewEvidence::different($program, $draft['solution']))) {
+                return null;
+            }
+        }
+        return count($trials) < 5 ? count($trials) : null;
     }
 
     private static function seedCount(string $seeds): int
@@ -189,7 +197,7 @@ final class XmuProblemReview
                                    array $trial = [], array $decisions = [], ?array $generate = null, bool $custom = false,
                                    array $repair = []): array
     {
-        $generate ??= array_keys(self::GENERATE);
+        $generate ??= array_diff(array_keys(self::GENERATE), trim($draft['generator']['code']) !== '' ? ['generator'] : []);
         $editable = self::editable($draft, $canEdit, $trial, $decisions, $generate);
         if ($custom && !isset($draft['checker'])) {
             $editable[] = 'checker';
@@ -340,6 +348,9 @@ final class XmuProblemReview
                 }
             } elseif (in_array($key, ['validator', 'generator'], true)) {
                 if (trim($draft[$key]['code']) !== '') {
+                    if ($key === 'generator' && trim($draft['seeds']) === '') {
+                        $allowed[] = $key;
+                    }
                     continue;
                 }
                 if ($key === 'generator') {
@@ -655,9 +666,20 @@ final class XmuProblemReview
             return self::pauseComparison($current, '请先确定题意，再生成特判。', $comparison, $questions);
         }
         $proposal['reasons'] += $current['reasons'];
-        $covered = count($proposal['draft']['manual']) > count($before['manual'])
-            || !empty($reply['reused']) || (!$input['needAnswer'] && self::covered($reply, $draft));
-        $absent = array_diff($generate, array_keys($proposal['reasons']), $covered ? ['tests'] : []);
+        $boundary = null;
+        $originalCount = count($before['manual']);
+        $manualCount = count($proposal['draft']['manual']);
+        if ($manualCount > $originalCount) {
+            $boundary = ['source' => 'manual', 'indices' => range($originalCount + 1, $manualCount)];
+        } elseif (!empty($reply['reused'])) {
+            $boundary = ['source' => 'keep'];
+        } elseif (!$input['needAnswer'] && self::covered($reply, $draft)) {
+            $boundary = ['source' => $reply['boundary']['source'] === 'manual' ? 'manual' : 'seeds',
+                'indices' => [$reply['boundary']['index']]];
+        }
+        $review = $warning ? null : ['policy' => self::POLICY, 'comparison' => $comparison['mode'], 'boundary' => $boundary];
+        $absent = array_diff($generate, array_keys($proposal['reasons']), $boundary ? ['tests'] : [],
+            isset($proposal['reasons']['seeds']) ? ['generator'] : []);
         $labels = array_map(static fn($key) => self::GENERATE[$key], $absent);
         if (trim($proposal['draft']['solution']['code']) === '') {
             array_unshift($labels, '标程');
@@ -665,7 +687,7 @@ final class XmuProblemReview
         $missing = $labels ? '未完成' . implode('、', $labels) . '。' : '';
         if (!$plan && !$missing && !$questions && $proposal['draft'] === $before
             && $proposal['text'] === ($current['original'] ?? $current['text'])) {
-            return self::original($before, $warning . $notice);
+            return compact('review') + self::original($before, $warning . $notice);
         }
         $proposal['invalidInputs'] = $proposal['invalidInputs'] ?: ($current['invalidInputs'] ?? []);
         $trial = trim($proposal['draft']['solution']['code']) === ''
@@ -679,7 +701,7 @@ final class XmuProblemReview
         $evidence = $trial['evidence'] ?? 'none';
         $confirmations = self::draftChecks($before, $proposal['draft'], $evidence);
         $passed = $eligible && XmuAssistJobs::independentlyVerified($evidence, $confirmations);
-        return compact('trial', 'passed', 'eligible', 'summary', 'pauseReason', 'confirmations', 'missing', 'comparison', 'notice')
+        return compact('trial', 'passed', 'eligible', 'summary', 'pauseReason', 'confirmations', 'missing', 'comparison', 'notice', 'review')
             + ['rounds' => ($current['rounds'] ?? 0) + 1] + $proposal + $current;
     }
 
@@ -1000,6 +1022,7 @@ final class XmuProblemReview
         }
         $bodyHash = $result['bodyHash'];
         $eligible = $result['eligible'];
+        $review = $result['review'] ?? null;
         $result = compact('policy', 'passed', 'trialPassed', 'statement', 'rounds', 'summary', 'questions', 'canEdit',
             'lint', 'checks', 'changes', 'pauseReason', 'evidence', 'confirmations', 'comparison', 'missing');
         if (isset($trial['checkerTests'])) {
@@ -1014,7 +1037,7 @@ final class XmuProblemReview
         }
         if (!empty($result['repair']) || ($changes && ($eligible || ($canEdit && $questions)))) {
             $result['candidate'] = ['statement' => $text, 'draft' => $draft, 'reasons' => $reasons, 'invalidInputs' => $invalidInputs,
-                'bodyHash' => $statement ? $bodyHash : null];
+                'bodyHash' => $statement ? $bodyHash : null, 'review' => $review];
         }
         return $result;
     }

@@ -37,8 +37,8 @@ checkerTests 给 1 至 3 组小型合法输入 input、参考答案 answer、同
 
 结合 draft、lint 和公开样例推演，核对边界、复杂度和多解等情况。lintLocations 中 rule 是 lint 的数组下标，line 从对应栏第 1 行开始。题意明确时，在这一次答复中补全 generate 列出的全部缺项。未列出的程序和参数保持不变，特判及指定修复按对应规则处理。不可编造无法确定的限制或题意，无法生成的项目省略并在 summary 中简述原因。
 
-- validator 按 draft.validator.lang 写输入校验器，严格读取整组输入到 EOF，检验值域、数量、关联和总量限制。合法退出 0，非法以正数正常退出，不崩溃。C++ 使用 #include "testlib.h"，registerValidation(argc, argv) 后调用 validator.setTestOverviewLogFileName("stdout")，inf.readInt 等末参数传仅含英文字母或下划线的稳定变量名，按格式读取空格、换行和 EOF。Python 捕获解析异常，以 sys.exit(1) 拒绝。另在 invalidInputs 放 1 到 3 个非空、互异、每份至多 8192 字节且以换行结束的非法输入 input 和违反的明确约束 reason，优先刚越界或不满足关联关系的数据。仅新校验器使用，其他情况 invalidInputs 为空。不要将非法输入放进 extraTests。
-- generator 按 draft.generator.lang 写确定性生成器，按命令行参数生成一整组合法输入到标准输出。同参结果字节完全一致，不依赖时间、系统随机或环境。已有 draft.seeds 时按原参数实现且不得改动。否则另给 changes 中的 seeds，使用非空参数行，每行按空白拆分为命令行参数，原行同时作为标准输入。覆盖最小规模、极值、退化结构及接近上界的构造，优先少量有代表性的点，单文件小于 8 MiB，整套数据小于 32 MiB。不与样例、手填点或其他构造重复。
+- validator 按 draft.validator.lang 写输入校验器，严格读取整组输入到 EOF，检验值域、数量、关联和总量限制。题面未限制行末格式时，兼容 LF、CRLF、混合行末及最后一行不带换行，仍检查分隔、行数、范围和多余内容。合法退出 0，非法以正数正常退出，不崩溃。C++ 使用 #include "testlib.h"，registerValidation(argc, argv) 后调用 validator.setTestOverviewLogFileName("stdout")，inf.readInt 等末参数传仅含英文字母或下划线的稳定变量名，按格式读取空格、换行和 EOF。Python 捕获解析异常，以 sys.exit(1) 拒绝。另在 invalidInputs 放 1 到 3 个非空、互异、每份至多 8192 字节且以换行结束的非法输入 input 和违反的明确约束 reason，优先刚越界或不满足关联关系的数据。仅新校验器使用，其他情况 invalidInputs 为空。不要将非法输入放进 extraTests。
+- generator 按 draft.generator.lang 写确定性生成器，按命令行参数生成一整组合法输入到标准输出。同参结果字节完全一致，不依赖时间、系统随机或环境。已有生成器且只缺参数时只给 seeds，按原接口提供一组有效参数，保留生成器源码。已有 draft.seeds 时按原参数实现且不得改动。否则另给 changes 中的 seeds，使用非空参数行，每行按空白拆分为命令行参数，原行同时作为标准输入。覆盖最小规模、极值、退化结构及接近上界的构造，优先少量有代表性的点，单文件小于 8 MiB，整套数据小于 32 MiB。不与样例、手填点或其他构造重复。
 - trial.wa 和 trial.ac 按 trialLanguages 中的语言写指定的完整对拍程序。trial.wa 模拟有代表性的算法或边界错误，写明失误和能得到 WA 的正式点，尽可能通过公开样例，不写常量错解、故意崩溃或死循环。trial.ac 采用不同于标程的算法或推导，满足全量数据时空限制，写明区别，不能只换变量名。不要生成慢解。
 
 只直接修复排版、空格、标点和数值等价的公式格式，保留样例、说明、代码块和分栏，不加标题。涉及合法输入、边界或答案定义的歧义，必须在 questions 中交由出题人选择，不得仅凭标程、已有答案或自己推导的数据确定题意。至多 4 个问题，逐项给出题面字段 path、具体问题 question 和 2 至 3 个合理选项 options。label 是简短的规则名，wording 是可直接写入该栏且符合格式检查的完整句子，impact 说明对答案或程序的影响。题面不可写时仅对影响正确性的分歧给出一条可复制改句。若有 revision，在对应分栏的句子之间或段末原样补入 decisions 中选定的 answer.wording，保留原句。note 仅用于指导代码实现或插入位置，不得据此改写所选句子或添加其他内容。仅需澄清题意时不改程序或数据。
@@ -47,7 +47,7 @@ checkerTests 给 1 至 3 组小型合法输入 input、参考答案 answer、同
 
 tests 写在 extraTests 中，禁止用 changes 改手填点。allowExtraTests 为 false 时 extraTests 必须为空。有 repair.manualIndex 时只按上文替换，不增补。仅 generate 包含 tests 且确需新增时，补 1 到 3 个可用原始定义直接枚举或手算的小型边界输入 input、答案 output，并在 reason 中写清推导和覆盖的边界。新增数不超过 extraTestLimit，与新生成器的参数行数之和不超过 freeSlots。优先区分错解，避免与其他点重复，不得追踪标程输出或为了自拟点改标程。自定义比较器的答案格式不明确时禁止猜测。自拟答案需出题人核对。
 
-boundary 核对实际可见的最小、最大、退化和极限数据。需要 tests 且 needAnswer 为 true 时必补可独立推导的手填点。否则如原稿已有充分覆盖，禁止重复补点，source 选 manual 或 generator，index 对应已有 draft.manual 非样例完整输入的下标或已有生成器的非空参数行号（均从 1 起，保留空行序号），reason 说明该点及相关数据覆盖的边界。不能凭隐藏点数量、公开样例或本次新生成的参数声称已有覆盖。需要 tests 又无可核对依据时务必实际补齐。新增手填点用 added，禁止补点、只读或无解时用 none，均给 index 0 和简短理由。summary 只用一两句话说明发现和改动，不描述复测状态，不要求用户等待。无改动或问题时对应数组为空。
+boundary 核对实际可见的最小、最大、退化和极限数据。需要 tests 且 needAnswer 为 true 时必补可独立推导的手填点。否则如原稿已有充分覆盖，禁止重复补点，source 选 manual 或 generator，index 对应已有 draft.manual 非样例完整输入的下标或已有生成器的非空参数行号（均从 1 起，保留空行序号），reason 说明该点及相关数据覆盖的边界。不能凭隐藏点数量、公开样例或本次新生成的参数声称已有覆盖。需要 tests 又无可核对依据时务必实际补齐。新增手填点用 added。不允许补点时仍须核对已有覆盖，如有依据仍用 manual 或 generator。没有依据或只读时用 none。added 和 none 均给 index 0 和简短理由。summary 只用一两句话说明发现和改动，不描述复测状态，不要求用户等待。无改动或问题时对应数组为空。
 """
 
 

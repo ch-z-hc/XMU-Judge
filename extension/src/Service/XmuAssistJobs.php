@@ -11,13 +11,7 @@ use DomainException;
 /** 确认检查时保存本人的原稿。候选稿只有在明确采纳后才能替换原稿。 */
 final class XmuAssistJobs
 {
-    private const BLOCK_PREVIOUS = "(state IN ('queued', 'running')
-        OR (state = 'failed' AND JSON_CONTAINS_PATH(review, 'one', '$.resume'))
-        OR (state = 'ready' AND (
-        JSON_VALUE(review, '$.comparison.mode') IN ('custom', 'uncertain', 'unsupported')
-        OR JSON_VALUE(review, '$.trialPassed') = 0
-        OR JSON_VALUE(review, '$.rounds') > 1
-        OR JSON_VALUE(review, '$.missing') <> '')))";
+    private const BLOCK_PREVIOUS = "state IN ('queued', 'running', 'ready', 'failed')";
 
     public function __construct(
         private readonly Connection $db,
@@ -222,19 +216,27 @@ final class XmuAssistJobs
             $saved = json_decode($this->db->fetchOne('SELECT draft FROM xmu_problem_build WHERE probid = ? AND userid = ?',
                 [$pid, $uid]) ?: '{}', true, flags: JSON_THROW_ON_ERROR);
             unset($saved['lastRequest']);
-            if (self::encode($saved) !== $draft) {
+            // 追加或应用后 base 会排到草稿末尾，键顺序变化不应清空已保存的报告。
+            ksort($saved);
+            ksort($input);
+            if ($saved !== $input) {
                 $problem = $this->em->find(Problem::class, $pid) ?? throw new DomainException('题目已不存在。');
                 $this->build->change($problem, $uid, $version, 'save', $draft, $fingerprint, $requestId,
                     removeChecker: $removeChecker);
                 ++$version;
             }
-            $this->db->delete('xmu_problem_assist', ['probid' => $pid, 'userid' => $uid]);
-            $this->db->insert('xmu_problem_assist', [
-                'probid' => $pid, 'userid' => $uid, 'request_id' => $requestId, 'version' => $version,
+            $key = ['probid' => $pid, 'userid' => $uid];
+            $values = [
+                'request_id' => $requestId, 'version' => $version,
                 'state' => 'queued', 'fingerprint' => $fingerprint, 'impact' => $impact,
                 'draft' => $draft, 'message' => isset($context['resume']) ? '等待修复' : ($revision ? '等待改稿' : '等待检查'),
                 'review' => $revision ? self::encode($context) : null,
-            ]);
+            ];
+            if ($last) {
+                $this->db->update('xmu_problem_assist', $values, $key);
+            } else {
+                $this->db->insert('xmu_problem_assist', $key + $values);
+            }
         });
     }
 
@@ -344,7 +346,11 @@ final class XmuAssistJobs
         }
         try {
             $jobs = $db->fetchAllAssociativeIndexed(
-                'SELECT probid, version, state FROM xmu_problem_assist WHERE userid = ? AND probid IN (?) AND ' . self::BLOCK_PREVIOUS,
+                "SELECT probid, version, CASE WHEN state = 'ready'
+                         OR (state = 'failed' AND JSON_CONTAINS_PATH(review, 'one', '$.resume')) THEN 'review'
+                         ELSE state END AS state
+                   FROM xmu_problem_assist WHERE userid = ? AND probid IN (?)
+                    AND " . self::BLOCK_PREVIOUS,
                 [$uid, $pids], [ParameterType::INTEGER, ArrayParameterType::INTEGER]
             );
             foreach ($jobs as $pid => $job) {
@@ -426,12 +432,12 @@ final class XmuAssistJobs
     }
 
     /** 在同一事务里核对取消、版本和权限，原稿只入本地验题队列一次。 */
-    public function runOriginal(array $task, string $message = '', bool $readOnly = false): void
+    public function runOriginal(array $task, string $message = '', bool $readOnly = false, ?array $review = null): void
     {
         $pid = (int)$task['probid'];
         $uid = (int)$task['userid'];
         $id = $task['request_id'];
-        $this->db->transactional(function () use ($pid, $uid, $id, $task, $message, $readOnly): void {
+        $this->db->transactional(function () use ($pid, $uid, $id, $task, $message, $readOnly, $review): void {
             $this->access->lockForApply($pid, $this->access->contests($pid), $task['impact']);
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
             if (!$this->db->fetchOne("SELECT 1 FROM xmu_problem_assist
@@ -442,7 +448,8 @@ final class XmuAssistJobs
             $this->checkSource($task);
             $version = (int)$task['version'];
             $problem = $this->em->find(Problem::class, $pid) ?? throw new DomainException('题目已不存在。');
-            $this->build->change($problem, $uid, $version, 'run', $task['draft'], $task['fingerprint'], $id, true);
+            $this->build->change($problem, $uid, $version, 'run', $task['draft'], $task['fingerprint'], $id, true,
+                review: $readOnly ? null : $review);
             $this->db->update('xmu_problem_assist', ['state' => 'started', 'version' => $version + 1,
                 'review' => $readOnly ? self::encode(['readOnly' => true]) : null,
                 'message' => $message ? $message . '已按原稿提交验题。' : ''],
@@ -501,7 +508,7 @@ final class XmuAssistJobs
             }
             // 使用服务端保留的候选稿启动常规验题，客户端不能替换其中的程序或扩大写入范围。
             $this->build->change($problem, $uid, $version, 'run', self::encode($candidate['draft']),
-                $this->files->snapshot($pid)['fingerprint'], $id, true);
+                $this->files->snapshot($pid)['fingerprint'], $id, true, review: $candidate['review'] ?? null);
             $this->discard($pid, $uid, $id);
         });
     }

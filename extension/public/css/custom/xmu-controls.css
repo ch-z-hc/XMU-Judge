@@ -290,7 +290,7 @@
     white-space: nowrap;
 }
 .xmu-build-state:is([data-state="applied"], [data-state="verified"]) { background: #e5f5ed; color: #176440; }
-.xmu-build-state:is([data-state="ready"], [data-state="applied"], [data-state="verified"])::before {
+.xmu-build-state:is([data-state="applied"], [data-state="verified"])::before {
     content: "";
     width: .45em;
     height: .8em;
@@ -298,6 +298,6 @@
     border-width: 0 .15em .15em 0;
     transform: translateY(-.08em) rotate(45deg);
 }
-.xmu-build-state[data-state="stale"] { background: #fff3dc; color: #875000; }
+.xmu-build-state:is([data-state="stale"], [data-state="unverified"]) { background: #fff3dc; color: #875000; }
 .xmu-build-state[data-state="failed"] { background: #fcecec; color: #a12727; }
 .xmu-slot-name .xmu-build-state { margin: 0; }

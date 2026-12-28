@@ -5,6 +5,91 @@ namespace App\Service;
 /** 模型只能看到复测结论和定位信息，原题正式点和程序运行日志留在本机。 */
 final class XmuReviewEvidence
 {
+    public const RULE = 1;
+
+    /** 仅在正式验题结束时核对本次 AI 依据和实际判定。新增点在确认写入前不能替原题满足要求。 */
+    public static function qualification(array $snapshot, array $draft, array $report, array $review): array
+    {
+        $missing = [];
+        $private = isset($draft['checker']) || !empty($report['privateChecker']);
+        $mode = $review['comparison'] ?? '';
+        if (($review['policy'] ?? null) !== XmuProblemReview::POLICY
+            || ($private ? !in_array($mode, ['custom', 'existing'], true)
+                : $mode !== ($snapshot['checker'] === null ? 'standard' : 'existing'))) {
+            $missing[] = '本轮 AI 检查';
+        }
+        if (empty($report['rejectsEmpty']) || self::emptyValidator($draft['validator'])) {
+            $missing[] = '输入校验器';
+        }
+        $ac = false;
+        foreach ($draft['trials'] as $trial) {
+            if ($trial['expected'] === 'ac' && self::different($trial, $draft['solution'])) {
+                $ac = true;
+                break;
+            }
+        }
+        if (!$ac) {
+            $missing[] = '对拍正解';
+        }
+        $expected = array_merge(['AC'], array_map('strtoupper', array_column($draft['trials'], 'expected')));
+        $needed = $official = array_diff($expected, ['AC']);
+        $valid = ($report['passed'] ?? null) === true && ($report['expected'] ?? null) === $expected;
+        $retained = $samples = $tests = 0;
+        $points = ['seeds' => array_fill_keys($report['reusedSeeds'] ?? [], true)];
+        foreach ($report['rows'] as $row) {
+            $source = $row['target']['source'];
+            $current = !$row['sample'] && ($source === 'keep' || !empty($row['previous']));
+            $retained += (int)$current;
+            $samples += (int)$row['sample'];
+            $tests += (int)!$row['sample'];
+            if (!$row['sample'] && isset($row['target']['index'])
+                && ($source === 'manual' || ($source === 'seeds' && isset($row['inputHash'])))) {
+                $points[$source][$row['target']['index']] = $current;
+            }
+            foreach ($expected as $i => $want) {
+                $actual = $row['results'][$i]['verdict'] ?? null;
+                if (!$actual || ($want === 'AC' && $actual !== 'AC')) {
+                    $valid = false;
+                }
+                if (!$row['sample'] && $want === $actual) {
+                    unset($needed[$i]);
+                    if ($current) {
+                        unset($official[$i]);
+                    }
+                }
+            }
+        }
+        if (!$valid || !$tests || trim($draft['solution']['code']) === '') {
+            $missing[] = '标程与完整验题结果';
+        }
+        if (!in_array('WA', $expected, true) || in_array('WA', $needed, true)) {
+            $missing[] = '典型错解';
+        }
+        if (in_array('TLE', $needed, true)) {
+            $missing[] = '慢解命中';
+        }
+        $seeds = [];
+        foreach (preg_split('/\r\n?|\n/', $draft['seeds']) as $i => $line) {
+            if (preg_match('/\S/u', $line)) {
+                $seeds[] = $i + 1;
+            }
+        }
+        if (!$seeds || trim($draft['generator']['code']) === '' || array_diff($seeds, array_keys($points['seeds']))) {
+            $missing[] = '生成器和参数';
+        }
+        $boundary = $review['boundary'] ?? [];
+        $source = $boundary['source'] ?? '';
+        $indices = $boundary['indices'] ?? [];
+        $covered = $source === 'keep' ? $retained > 0 : $indices && !array_diff($indices, array_keys($points[$source] ?? []));
+        if (!$covered) {
+            $missing[] = '边界数据';
+        }
+        $current = !$missing && !$private && !$official && $retained > 0
+            && $samples === $snapshot['samples'] && $retained + $samples === count($snapshot['cases'])
+            && !array_diff($indices, array_keys(array_filter($points[$source] ?? [])));
+        return ['rule' => self::RULE, 'comparison' => $mode] + compact('missing', 'current');
+    }
+
     private static function comparableCode(array $program): string
     {
         $source = $program['code'];

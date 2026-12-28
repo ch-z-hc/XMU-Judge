@@ -5,7 +5,7 @@ use App\Command\XmuAssistCommand;
 use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
 use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuAssistJobs, XmuBuildFiles, XmuBuildJobs,
-    XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuReviewStatement, XmuStatementLint};
+    XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuReviewEvidence, XmuReviewStatement, XmuStatementLint};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Symfony\Component\Dotenv\Dotenv;
@@ -601,16 +601,28 @@ $oldDraft = ['keep' => 'all', 'manual' => [], 'generator' => ['code' => '']];
 $db->insert('xmu_problem_build', $jobKey + ['state' => 'ready', 'version' => 1, 'fingerprint' => $versions[2],
     'draft' => json_encode($oldDraft), 'report' => '{"passed":true}', 'message' => '']);
 $states = $jobs->indicators(7, [1, 2]);
-expect($states[1] === 'applied' && $states[2] === 'verified' && $jobs->status(2, 7)['report']['currentData'],
-    '全量沿用的旧报告或已应用的结果未识别');
+expect($states[1] === 'unverified' && $states[2] === 'unverified'
+    && $jobs->status(1, 7)['state'] === 'applied' && $jobs->status(1, 7)['verification']['state'] === 'unverified'
+    && $jobs->status(2, 7)['verification']['missing'] === ['本轮 AI 检查'], '旧通过标识未复位或已应用记录丢失');
 expect($jobs->indicators(7, []) === [] && $jobs->indicators(8, [1, 2]) === [1 => 'stale']
     && $jobs->indicators(9, [1, 2]) === [], '验题标识跨账号或跨题目泄漏');
 foreach ([['keep' => 'samples'], ['manual' => [['sample' => false]]], ['generator' => ['code' => 'generator']], ['generator' => []]] as $edit) {
     $db->update('xmu_problem_build', ['draft' => json_encode($edit + $oldDraft)], $jobKey);
-    expect($jobs->indicators(7, [2]) === [2 => 'ready'] && !$jobs->status(2, 7)['report']['currentData'],
+    expect($jobs->indicators(7, [2]) === [2 => 'unverified'] && !$jobs->status(2, 7)['report']['currentData'],
         '部分沿用或新增的数据不能标记当前题目已通过');
 }
-$db->update('xmu_problem_build', ['report' => '{"currentData":true}'], $jobKey);
+$proof = ['rule' => XmuReviewEvidence::RULE, 'missing' => [], 'current' => true, 'comparison' => 'standard'];
+$verified = ['currentData' => true, 'passed' => true, 'qualification' => $proof, 'digest' => hash('sha256', 'old')];
+foreach ([[], ['rule' => 0] + $proof, ['missing' => ['输入校验器']] + $proof, ['current' => null] + $proof] as $incomplete) {
+    $db->update('xmu_problem_build', ['report' => json_encode(['qualification' => $incomplete] + $verified)], $jobKey);
+    expect($jobs->indicators(7, [2]) === [2 => 'unverified'] && $jobs->status(2, 7)['verification']['state'] === 'unverified',
+        '原数据通过但缺少本版完整核验，仍然显示绿勾');
+}
+$planned = ['qualification' => ['current' => false] + $proof] + $verified;
+$db->update('xmu_problem_build', ['report' => json_encode($planned)], $jobKey);
+expect($jobs->indicators(7, [2]) === [2 => 'ready'] && $jobs->status(2, 7)['verification']['state'] === 'ready',
+    '仅草稿含边界数据时提前显示原题通过');
+$db->update('xmu_problem_build', ['report' => json_encode($verified)], $jobKey);
 $db->update('executable_file', ['file_content' => 'v2'], ['immutable_execid' => 2]);
 $states = $jobs->indicators(7, [1, 2]);
 expect($states[1] === 'stale' && $states[2] === 'verified', '比较器更新应只使使用它的题目过期');
@@ -738,7 +750,7 @@ expect(XmuBuildJobs::draft(XmuAssistJobs::encode($private)) === $private, '草�
 $fingerprint = $files->snapshot(2)['fingerprint'];
 $problem = $em->find(Problem::class, 2);
 $db->update('xmu_problem_build', ['draft' => json_encode($private), 'state' => 'ready', 'version' => 10,
-    'fingerprint' => $fingerprint, 'report' => json_encode(['currentData' => true, 'digest' => hash('sha256', 'old')]),
+    'fingerprint' => $fingerprint, 'report' => json_encode($verified),
     'package' => 'old'], $key);
 $status = $jobs->status(2, 7);
 expect(!$status['report']['currentData'] && $status['report']['reportOnly'] && $status['report']['privateChecker']
@@ -764,13 +776,12 @@ $reject(fn() => $jobs->change($problem, 7, 11, 'save', json_encode($private), $f
 $db->update('xmu_problem_assist', ['version' => 10, 'state' => 'queued'], $key);
 expect($jobs->indicators(7, [2]) === [], '过期任务给未验题的草稿新增了标识');
 $db->update('xmu_problem_assist', ['version' => 11, 'state' => 'failed', 'review' => '{"resume":{}}'], $key);
-expect($jobs->indicators(7, [2]) === [], '修复中断时未验过的草稿显示了失效标识');
+expect($jobs->indicators(7, [2]) === [2 => 'review'], '修复中断后未提示核对已保存的建议');
 foreach (['queued', 'running'] as $state) {
     $db->update('xmu_problem_assist', ['version' => 11, 'state' => $state], $key);
     expect($jobs->indicators(7, [2]) === [2 => $state], '首次检查未进入列表轮询');
 }
-$db->update('xmu_problem_build', ['state' => 'ready', 'package' => 'old',
-    'report' => json_encode(['currentData' => true, 'digest' => hash('sha256', 'old')])], $key);
+$db->update('xmu_problem_build', ['state' => 'ready', 'package' => 'old', 'report' => json_encode($verified)], $key);
 expect($jobs->indicators(7, [2]) === [2 => 'running'] && $jobs->status(2, 7)['blockPrevious'],
     '同版本重新检查时仍展示旧结果');
 $reject(fn() => $jobs->download(2, 7, 11), '核对');
@@ -799,7 +810,8 @@ $reject(fn() => $jobs->download(2, 7, 11), '核对');
 $reject(fn() => $jobs->change($problem, 7, 11, 'apply', '', $fingerprint), '核对');
 foreach (['applied', 'failed'] as $state) {
     $db->update('xmu_problem_build', ['state' => $state], $key);
-    expect($jobs->indicators(7, [2]) === [2 => $state], '复测建议覆盖了已应用或未通过的真实状态');
+    expect($jobs->indicators(7, [2]) === [2 => 'review'] && $jobs->status(2, 7)['state'] === $state,
+        '同版复测待核对时仍显示旧结论或损坏原记录');
 }
 $db->update('xmu_problem_build', ['state' => 'ready'], $key);
 $db->update('xmu_problem_assist', ['version' => 10], $key);
@@ -913,7 +925,7 @@ $change(23, 'append', $new, 'd', true);
 $done = $jobs->status(1, 7, true, 'admin');
 $after = $rows();
 expect($done['state'] === 'applied' && $done['version'] === 24 && $done['report']['appended'] === 2
-    && $jobs->indicators(7, [1]) === [1 => 'applied'] && !isset($done['append']), '追加结果或幂等性错误');
+    && $jobs->indicators(7, [1]) === [1 => 'unverified'] && !isset($done['append']), '旧报告追加后重复写入或恢复旧绿勾');
 expect($done['draft']['keep'] === 'previous' && $done['draft']['manual'] === $addition['manual']
     && $done['draft']['generator'] === $addition['generator'] && $done['draft']['seeds'] === $addition['seeds']
     && count($files->existing($files->snapshot(1), 1, $done['draft'], XmuProblemArchive::linkedSamples($problem))) === 2,
@@ -921,6 +933,33 @@ expect($done['draft']['keep'] === 'previous' && $done['draft']['manual'] === $ad
 expect(count($after) === 4 && array_slice($after, 0, 2) === $before && $after[2]['input'] === "3\n"
     && $after[3]['output'] === "8\n" && $history() === $oldHistory && $snapshot() === $meta,
     '未使用完整补点内容或改动了原点、题面、判题配置、附件或历史赛果');
+
+// 重新检查相同草稿时，base 的键顺序不能覆盖已应用的报告；撤销批次后旧建议原样保留。
+$draftText = XmuAssistJobs::encode($done['draft']);
+$db->insert('xmu_problem_assist', $key + ['request_id' => str_repeat('a', 32), 'version' => 23,
+    'fingerprint' => $done['fingerprint'], 'impact' => $access->impact(1, false)['token'], 'draft' => $draftText,
+    'state' => 'ready', 'message' => '原建议', 'review' => '{"previous":true}']);
+$previous = static fn() => $db->fetchAssociative('SELECT * FROM xmu_problem_assist WHERE probid = 1 AND userid = 7');
+$initial = $previous();
+$lock = $db->fetchOne("SELECT GET_LOCK('xmu_assist_worker', 0)");
+$db->beginTransaction();
+try {
+    $assist->enqueue(1, 7, 24, $done['fingerprint'], $draftText, requestId: str_repeat('c', 32));
+    expect($previous()['review'] === null && $previous()['state'] === 'queued'
+        && $status()['version'] === 24 && $status()['state'] === 'applied' && $status()['report'] === $done['report'],
+        '重检误清空原报告或沿用旧建议');
+    foreach (['queued' => 'queued', 'running' => 'running', 'failed' => 'failed', 'ready' => 'review'] as $state => $label) {
+        $db->update('xmu_problem_assist', ['state' => $state], $key);
+        expect($status()['blockPrevious'] && $jobs->indicators(7, [1]) === [1 => $label], '重检期间仍展示已应用记录的旧状态');
+    }
+} finally {
+    $db->rollBack();
+    if ($lock) {
+        $db->fetchOne("SELECT RELEASE_LOCK('xmu_assist_worker')");
+    }
+}
+expect($previous() === $initial && !$status()['blockPrevious'], '批次回滚后原建议丢失或仍在排队');
+$db->delete('xmu_problem_assist', $key);
 
 // 普通题仍有完整验题包。已发布时只允许管理员取出新增正式点。
 $db->update('problem', ['special_compare' => null, 'special_compare_args' => null], ['probid' => 1]);
@@ -934,7 +973,7 @@ $cases[] = $addition['manual'][0];
 $package = $files->package($source, $files->statement(1, $source['problem']), $cases);
 $report = ['reportOnly' => false, 'passed' => true, 'currentData' => false, 'expected' => ['AC'],
     'rows' => [$row('sample', 1, 1), $row('keep', 1, 2), $row('keep', 2, 3), $row('keep', 3, 4), $row('manual', 1, 5)],
-    'digest' => hash('sha256', $package)];
+    'digest' => hash('sha256', $package), 'qualification' => $planned['qualification']];
 $saved = ['state' => 'ready', 'version' => 25, 'fingerprint' => $fingerprint, 'package' => $package,
     'draft' => XmuAssistJobs::encode($addition), 'report' => XmuAssistJobs::encode($report)];
 $db->update('xmu_problem_build', $saved, ['probid' => 1]);
@@ -952,6 +991,8 @@ expect($access->permissions(1, 7, true)[2] && !isset($status()['append']), '可�
 $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (1, 1, 'K', 0)");
 $change(25, 'append', $offer, 'f', true);
 $final = $rows();
+expect($jobs->indicators(7, [1]) === [1 => 'applied'] && $status()['verification']['state'] === 'applied',
+    '新版通过稿确认追加后未标出通过');
 expect(count($final) === 5 && array_slice($final, 0, 4) === $after && $final[4]['input'] === "5\n"
     && $final[4]['output'] === "10\n" && $history() === $oldHistory && $snapshot() === $meta,
     '从普通验题包追加时覆盖了原题或历史记录');

@@ -19,6 +19,9 @@
         if (document.hidden) return;
         const badges = [...document.querySelectorAll(selector)];
         if (!badges.length) return;
+        for (const el of badges) {
+            if (el.dataset.state === 'verified' || el.dataset.state === 'applied') el.hidden = true;
+        }
         const url = new URL(badges[0].dataset.buildUrl, location.href);
         if (url.origin !== location.origin) return;
         buildRequest = new AbortController();
@@ -30,6 +33,7 @@
                 const response = await fetch(url, {signal, cache: 'no-store', redirect: 'error'});
                 if (!response.ok) throw new Error();
                 const states = await response.json();
+                if (signal.aborted) return;
                 for (const el of group) {
                     const [state, label, title] = states[el.dataset.buildPid] ?? ['', '', ''];
                     el.dataset.state = state;

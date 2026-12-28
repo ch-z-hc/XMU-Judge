@@ -13,6 +13,7 @@ final class XmuBuildJobs
         'verified' => ['验题通过', '已用当前题目的全部测试数据验题通过'],
         'applied' => ['验题通过', '已将通过验题的数据应用到当前题目'],
         'ready' => ['草稿通过', '仅本人的验题草稿通过，当前题目数据未更改'],
+        'unverified' => ['待复检', '请按当前要求补齐验题材料并重新验题'],
         'review' => ['待核对', '本次验题未完成'],
         'stale' => ['需重新验题', '当前版本与上次验题时不同'],
         'failed' => ['验题未通过', '打开验题报告查看原因'],
@@ -23,12 +24,6 @@ final class XmuBuildJobs
     private const MAX_DRAFT = 4 * 1024 * 1024;
     // 锁定的旧点摘要最多 100 项，另留请求编号的空间。内部字段不占用作者的草稿额度。
     private const MAX_METADATA = 4096;
-    // 旧报告未记录是否全量沿用。仅在保留全部测试点且没有手填点或生成器时认可原题。
-    private const CURRENT_DATA = "CASE WHEN state = 'ready' THEN COALESCE(
-        JSON_VALUE(report, '$.currentData'),
-        JSON_VALUE(draft, '$.keep') = 'all' AND JSON_LENGTH(draft, '$.manual') = 0
-            AND JSON_UNQUOTE(JSON_EXTRACT(draft, '$.generator.code')) = ''
-    ) END";
     private const PRIVATE_CHECKER = "(JSON_CONTAINS_PATH(draft, 'one', '$.checker')
         OR COALESCE(JSON_VALUE(report, '$.privateChecker'), 0))";
 
@@ -99,25 +94,44 @@ final class XmuBuildJobs
         return $draft;
     }
 
-    /** 列表只显示本人的最新验题状态，不加载草稿、报告内容或题包。 */
+    /** 旧报告仍可查看、下载和补点，只有新版实测记录才能确认当前题目通过。 */
+    private static function verification(string $state, array $report, bool $private): array
+    {
+        $proof = $report['qualification'] ?? null;
+        $missing = !empty($report['passed']) && ($proof['rule'] ?? null) === XmuReviewEvidence::RULE
+            && is_bool($proof['current'] ?? null) && is_array($proof['missing'] ?? null) && array_is_list($proof['missing'])
+            && in_array($proof['comparison'] ?? '', ['standard', 'existing', 'custom'], true)
+            ? $proof['missing'] : ['本轮 AI 检查'];
+        $state = match (true) {
+            (bool)$missing => 'unverified',
+            $private => 'ready',
+            $state === 'applied' => 'applied',
+            !empty($report['currentData']) && !empty($proof['current']) => 'verified',
+            default => 'ready',
+        };
+        return compact('state', 'missing');
+    }
+
+    /** 列表只读取本人的验题状态和少量证据，不加载草稿、结果矩阵或题包。 */
     public function indicators(int $uid, array $pids): array
     {
         if (!$pids) {
             return [];
         }
         $jobs = $this->db->fetchAllAssociativeIndexed(
-            "SELECT probid, version, state, fingerprint, " . self::CURRENT_DATA . " AS current_data,
+            "SELECT probid, version, state, fingerprint, JSON_VALUE(report, '$.passed') AS passed,
+                    JSON_VALUE(report, '$.currentData') AS currentData, JSON_EXTRACT(report, '$.qualification') AS qualification,
                     CASE WHEN state IN ('ready', 'applied') THEN " . self::PRIVATE_CHECKER . " END AS private_checker
                FROM xmu_problem_build WHERE userid = ? AND probid IN (?)
                 AND state IN ('ready', 'applied', 'failed', 'queued', 'running', 'draft')",
             [$uid, $pids], [ParameterType::INTEGER, ArrayParameterType::INTEGER]
         );
         $states = [];
-        $pending = array_filter($jobs, static fn(array $job) => in_array($job['state'], ['draft', 'ready', 'failed'], true));
+        $pending = array_filter($jobs, static fn(array $job) => !in_array($job['state'], ['queued', 'running'], true));
         $blocked = XmuAssistJobs::blockedVersions($this->db, $uid, array_keys($pending));
         foreach ($jobs as $pid => $job) {
             $state = ($blocked[$pid]['version'] ?? null) === (int)$job['version'] ? $blocked[$pid]['state'] : $job['state'];
-            if (in_array($state, ['queued', 'running'], true)) {
+            if (in_array($state, ['queued', 'running'], true) || ($job['state'] === 'draft' && $state !== 'draft')) {
                 $states[$pid] = $state;
                 unset($jobs[$pid]);
             } elseif ($job['state'] === 'draft') {
@@ -126,11 +140,12 @@ final class XmuBuildJobs
         }
         $versions = $this->files->fingerprints(array_keys($jobs));
         foreach ($jobs as $pid => $job) {
+            $job['qualification'] = json_decode($job['qualification'] ?? 'null', true);
             $states[$pid] = match (true) {
                 $job['fingerprint'] !== ($versions[$pid] ?? null) => 'stale',
-                $job['private_checker'] && in_array($job['state'], ['ready', 'applied'], true) => 'ready',
-                $job['state'] === 'ready' && ($blocked[$pid]['version'] ?? null) === (int)$job['version'] => 'review',
-                (bool)$job['current_data'] => 'verified',
+                ($blocked[$pid]['version'] ?? null) === (int)$job['version'] => $blocked[$pid]['state'],
+                in_array($job['state'], ['ready', 'applied'], true) =>
+                    self::verification($job['state'], $job, (bool)$job['private_checker'])['state'],
                 default => $job['state'],
             };
         }
@@ -146,7 +161,7 @@ final class XmuBuildJobs
     {
         $row = $this->db->fetchAssociative("SELECT version, state, message, report, fingerprint,
                    package IS NOT NULL AS packed, JSON_VALUE(draft, '$.lastRequest') AS lastRequest, "
-            . self::CURRENT_DATA . ' AS current_data, ' . self::PRIVATE_CHECKER . ' AS private_checker'
+            . self::PRIVATE_CHECKER . ' AS private_checker'
             . ($withDraft ? ', draft' : ($principal !== null ? ", IF(state = 'ready', draft, NULL) AS draft" : ''))
             . ' FROM xmu_problem_build WHERE probid = ? AND userid = ?', [$pid, $uid]);
         if (!$row) {
@@ -165,17 +180,29 @@ final class XmuBuildJobs
             $row['state'] = 'ready';
             $row['report']['privateChecker'] = $row['report']['reportOnly'] = true;
             $row['report']['currentData'] = false;
-        } elseif ($row['state'] === 'ready') {
+        }
+        if (in_array($row['state'], ['ready', 'applied'], true)) {
+            $row['verification'] = self::verification($row['state'], $row['report'] ?? [], (bool)$row['private_checker']);
             $row['blockPrevious'] = $this->blocked($pid, $uid, $row['version']);
-            if ($principal !== null && !$row['stale']) {
+            if ($row['state'] === 'ready' && $principal !== null && !$row['stale']) {
                 $plan = $this->appendPlan($pid, $uid, $principal, $snapshot, $row);
                 if ($plan) {
                     $row['append'] = $plan;
+                } elseif (!$row['private_checker'] && !empty($row['report']['reportOnly'])
+                    && $row['verification']['state'] !== 'verified') {
+                    $reason = match (true) {
+                        $snapshot['testBytes'] >= XmuProblemArchive::MAX_TOTAL_BYTES => '原题数据已达 256 MiB，无法追加正式点。',
+                        count($snapshot['cases']) >= 100 => '原题已有至少 100 个测试点，验题页无法追加。',
+                        default => $row['report']['packageError'] ?? '',
+                    };
+                    if ($reason !== '') {
+                        $row['verification']['reason'] = $reason;
+                    }
                 }
             }
-            $row['report']['currentData'] = (bool)$row['current_data'];
+            $row['report']['currentData'] = !empty($row['report']['currentData']);
         }
-        unset($row['current_data'], $row['private_checker'], $row['packed']);
+        unset($row['private_checker'], $row['packed'], $row['report']['qualification'], $row['report']['review']);
         if ($withDraft) {
             $row['draft'] = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
             unset($row['draft']['lastRequest']);
@@ -189,8 +216,8 @@ final class XmuBuildJobs
     {
         $report = $row['report'];
         if (empty($report['passed']) || !empty($report['preparing']) || !empty($report['privateChecker'])
-            || !empty($report['prepareError']) || $snapshot['reportOnly'] !== ($report['reportOnly'] ?? null)
-            || (!$snapshot['reportOnly'] && $this->access->permissions($pid, $uid, true)[2])) {
+            || !empty($report['prepareError']) || !is_bool($report['reportOnly'] ?? null)
+            || (!$report['reportOnly'] && $this->access->permissions($pid, $uid, true)[2])) {
             return null;
         }
         $draft = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
@@ -198,7 +225,7 @@ final class XmuBuildJobs
             return null;
         }
         $prepared = (bool)$row['packed'];
-        $digest = $report[$snapshot['reportOnly'] ? 'additionDigest' : 'digest'] ?? null;
+        $digest = $report[$report['reportOnly'] ? 'additionDigest' : 'digest'] ?? null;
         if ($prepared !== is_string($digest) || (!$prepared && !$snapshot['reportOnly'])) {
             return null;
         }
@@ -351,12 +378,13 @@ final class XmuBuildJobs
         $this->db->update('xmu_problem_build', ['state' => 'applied', 'version' => $version + 1,
             'draft' => self::encode($draft, $requestId), 'report' => XmuAssistJobs::encode($report),
             'fingerprint' => $this->files->snapshot($pid)['fingerprint'], 'message' => '已追加 ' . count($pairs) . ' 个正式点。']
-            + ($snapshot['reportOnly'] ? ['package' => null] : []), $key);
+            + ($report['reportOnly'] ? ['package' => null] : []), $key);
     }
 
     /** 调用方已在同一事务中锁定题目并复核编辑权限。 */
     public function change(Problem $problem, int $uid, int $version, string $action, string $text, string $fingerprint,
-                           string $requestId = '', bool $reviewed = false, bool $removeChecker = false, ?array $append = null): void
+                           string $requestId = '', bool $reviewed = false, bool $removeChecker = false, ?array $append = null,
+                           ?array $review = null): void
     {
         if ($requestId !== '' && !preg_match('/\A[a-zA-Z0-9_-]{16,64}\z/', $requestId)) {
             throw new DomainException('请求标识无效，请刷新页面。');
@@ -434,7 +462,8 @@ final class XmuBuildJobs
         }
         $values = ['version' => $version + 1, 'state' => $run ? 'queued' : 'draft',
             'fingerprint' => $snapshot['fingerprint'], 'draft' => self::encode($draft, $requestId),
-            'message' => $run ? '等待验题' : '草稿已保存。', 'report' => null, 'package' => null];
+            'message' => $run ? '等待验题' : '草稿已保存。', 'package' => null,
+            'report' => $run && $reviewed && $review ? XmuAssistJobs::encode(['review' => $review]) : null];
         if ($row) {
             $this->db->update('xmu_problem_build', $values, $key);
         } else {

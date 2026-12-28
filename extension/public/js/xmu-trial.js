@@ -43,10 +43,10 @@
     let conflict = false;
     const busy = () => ['running', 'queued'].includes(job.state);
     const checking = () => assist?.running() || assist?.writing();
-    const blocked = () => job.state === 'ready' && !job.report?.privateChecker
-        && (checking() || (assist?.blocksPrevious() ?? !!job.blockPrevious));
+    const completed = () => ['ready', 'applied'].includes(job.state);
+    const blocked = () => completed() && (checking() || (assist?.blocksPrevious() ?? !!job.blockPrevious));
     const current = () => last && !dirty && !sampleDirty && !conflict && !job.stale && !blocked() && last.version === job.version;
-    const valid = () => current() && ['ready', 'applied'].includes(job.state);
+    const valid = () => current() && completed();
     const canAppend = () => current() && job.state === 'ready' && !checker
         && job.append?.count > 0 && !!job.append.approval && !job.append.reason;
 
@@ -759,7 +759,9 @@
         const release = ready && !checker && !job.report?.reportOnly && !!get('release');
         const state = last && (conflict || job.stale || dirty || sampleDirty) ? 'stale'
             : blocked() ? 'review'
-            : job.state === 'ready' && job.report?.currentData ? 'verified' : job.state;
+            : completed() ? job.verification?.state ?? 'unverified' : job.state;
+        const unverified = state === 'unverified';
+        const needsApply = state === 'ready' || (unverified && job.state === 'ready' && !job.report?.currentData);
         if (badge.dataset.state !== state) {
             badge.dataset.state = state;
             badge.hidden = !labels[state];
@@ -774,11 +776,12 @@
         counts();
         if (get('save-samples')) get('save-samples').disabled = locked || !!verify || conflict;
         run.disabled = disabled || busy() || (officialChecker && !!checker) || (!localTrial && !assist?.available());
+        run.title = !localTrial && !assist ? run.dataset.reason || 'AI 检查暂不可用。' : '';
         run.hidden = busy() || !!assist?.running()
-            || (fields.hidden && (release || offer || (ready && job.state === 'applied')));
+            || (fields.hidden && !unverified && (release || offer || (ready && job.state === 'applied')));
         run.classList.toggle('basic', !!offer);
         run.classList.toggle('primary', !offer);
-        run.textContent = offer ? '重新验题' : '开始验题';
+        run.textContent = offer || unverified ? '重新验题' : '开始验题';
         append.hidden = !offer;
         append.disabled = disabled;
         if (offer) append.textContent = '追加 ' + job.append.count + ' 个正式点';
@@ -788,7 +791,7 @@
         if (get('release')) {
             get('release').hidden = disabled || !release;
             if (get('apply')) {
-                get('apply').hidden = state !== 'ready';
+                get('apply').hidden = !needsApply;
             } else {
                 get('download').classList.toggle('primary', !offer);
                 get('download').classList.toggle('basic', !!offer);
@@ -806,9 +809,13 @@
         if (last) {
             const target = active && last.state === 'failed' ? correction() : null;
             const fix = target?.source;
-            get('report').classList.toggle('trial-stale', !active);
-            get('report').dataset.state = !active ? 'stale' : last.state;
-            get('report-title').textContent = active ? '验题结果' : state === 'review' || job.preparing ? '上次验题' : '上次验题（已失效）';
+            get('report').classList.toggle('trial-stale', !active || unverified);
+            get('report').dataset.state = !active ? 'stale' : unverified ? 'unverified' : last.state;
+            get('report-title').textContent = unverified || state === 'review' || job.preparing ? '上次验题'
+                : active ? '验题结果' : '上次验题（已失效）';
+            const missing = job.verification?.missing;
+            get('missing').hidden = !unverified;
+            get('missing').textContent = !unverified ? '' : missing?.length ? '缺少' + missing.join('、') : '请重新验题。';
             get('comparison').textContent = !active ? '' : job.report?.privateChecker ? '草稿特判'
                 : officialChecker ? '题目判题规则' : '普通判题';
             get('edit-sample').hidden = fix !== 'sample';
@@ -823,8 +830,8 @@
                 checker: '查看判题器', solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '收起程序和数据';
         }
         const msg = get('message');
-        msg.dataset.state = dirty || sampleDirty || conflict || job.stale || blocked()
-            || (ready && (checker || job.report?.prepareError || job.append?.reason)) ? 'draft' : job.state;
+        msg.dataset.state = unverified || dirty || sampleDirty || conflict || job.stale || blocked()
+            || (ready && (checker || job.report?.prepareError || job.append?.reason || job.verification?.reason)) ? 'draft' : job.state;
         if (verify) msg.textContent = '正在核对操作结果…';
         else if (pending || assist?.writing()) msg.textContent = '正在提交…';
         else if (busy()) msg.textContent = job.preparing && job.state === 'running' ? '复核新增点，' + job.message : job.message;
@@ -834,10 +841,10 @@
         else if (officialChecker && checker) msg.textContent = '本题已启用正式判题规则，请先移除草稿判题器。';
         else if (ready && job.report?.prepareError) msg.textContent = job.report.prepareError;
         else if (ready && job.append?.reason) msg.textContent = job.append.reason;
+        else if (ready && job.verification?.reason) msg.textContent = job.verification.reason;
         else if (offer) msg.textContent = '当前 ' + tests + ' 个正式点，追加后 ' + (tests + job.append.count) + ' 个。';
         else if (job.state === 'applied' && ready) msg.textContent = job.report.appended
             ? '已追加 ' + job.report.appended + ' 个正式点，现有 ' + tests + ' 个。' : '数据已应用';
-        else if (!localTrial && !assist) msg.textContent = run.dataset.reason || 'AI 检查暂不可用。';
         else if (job.stale) msg.textContent = last ? '题目已更改，请重新验题。' : '题目已更改，请核对草稿。';
         else if (dirty) msg.textContent = last ? '内容已变更，请重新验题。' : '有未保存的修改';
         else if (blocked()) msg.textContent = '本次验题未完成';
@@ -845,8 +852,9 @@
         else if (ready && job.report?.reportOnly && !job.report.currentData && tests && get('keep')?.value !== 'all') {
             msg.textContent = '追加正式点需沿用全部原数据，请调整沿用范围后重新验题。';
         } else if (ready) msg.textContent = '样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
-            + (state === 'verified' ? '已覆盖当前全部数据。'
+            + (!needsApply ? '已覆盖当前全部数据。'
                 : release && get('apply') ? '尚未应用到题目。' : '当前题目数据未更改。');
+        else if (!localTrial && !assist) msg.textContent = run.title;
         else if (job.state === 'failed') msg.textContent = '验题未通过，请根据结果修改后重试。';
         else msg.textContent = job.message;
     }
@@ -1138,6 +1146,24 @@
         conflict = true;
         controls();
         location.reload();
+    });
+    // 其他标签页可发起同一版本的检查。仅在输入未变且没有操作进行时更新旧结果。
+    document.addEventListener('visibilitychange', async () => {
+        const before = job;
+        const idle = () => !document.hidden && job === before && valid() && !pending && !verify && !root.querySelector('dialog[open]');
+        if (!idle()) return;
+        try {
+            const status = await request(url('status', 1));
+            if (!idle()) return;
+            if (status.error) throw new Error();
+            if (status.version !== before.version || status.stale || status.blockPrevious
+                || status.verification?.state !== before.verification?.state) location.reload();
+        } catch {
+            if (!idle()) return;
+            conflict = true;
+            controls();
+            error('暂时无法核对验题结果，请刷新后重试。');
+        }
     });
     renderLint(job.initialLint ?? job.report?.lint ?? []);
     display();

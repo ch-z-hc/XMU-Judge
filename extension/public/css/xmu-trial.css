@@ -410,6 +410,8 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial #trial-report[data-state="ready"],
 .xmu-trial #trial-report[data-state="applied"] { border-left-color: var(--ok); }
 .xmu-trial #trial-report[data-state="failed"] { border-left-color: var(--error); }
+.xmu-trial #trial-report[data-state="unverified"] { border-left-color: var(--warn-line); }
+.xmu-trial #trial-missing { margin: 0 0 .35rem; color: var(--warn); font-weight: 500; }
 .xmu-trial #trial-report > header {
     padding-bottom: .65rem;
     margin-bottom: .65rem;

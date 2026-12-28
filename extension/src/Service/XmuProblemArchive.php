@@ -20,6 +20,7 @@ final class XmuProblemArchive
     private const MAX_DATA_FILES = 512;
     private const MAX_FILE_BYTES = 8 * 1024 * 1024;
     private const MAX_DATA_BYTES = 32 * 1024 * 1024;
+    public const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
 
     public function __construct(
         private readonly ImportProblemService $importer,
@@ -404,7 +405,7 @@ final class XmuProblemArchive
         $this->em->persist($case);
     }
 
-    /** 核对和写入时均检查追加后的总量，分批上传也须满足同一份数据包的上限。 */
+    /** 核对和写入时分别检查本批文件与整题累计大小。 */
     public function checkAppendCases(Problem $problem, array $pairs, bool $sample): void
     {
         if (!$pairs) {
@@ -423,8 +424,11 @@ final class XmuProblemArchive
                        FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
                       WHERE t.probid = ? AND t.deleted = 0) AS sizes', [$problem->getProbid()]
         );
-        if (($count + count($pairs)) * 2 > self::MAX_DATA_FILES || $bytes + $size > self::MAX_DATA_BYTES) {
-            throw new DomainException('追加后测试数据不能超过 256 组或 32 MiB。');
+        if ($size > self::MAX_DATA_BYTES) {
+            throw new DomainException('单次追加的测试数据不能超过 32 MiB。');
+        }
+        if (($count + count($pairs)) * 2 > self::MAX_DATA_FILES || $bytes + $size > self::MAX_TOTAL_BYTES) {
+            throw new DomainException('追加后测试数据不能超过 256 组或 256 MiB。');
         }
         if (!$sample) {
             return;

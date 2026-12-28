@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
-from trial_fixture import mock_worker, wait_for_build
+from trial_fixture import mock_worker, preview_database, wait_for_build
 
 
 def isolated(root):
@@ -264,7 +264,7 @@ def check_build(page, root, user, password, work, calls):
 
     def sum_tools(seed):
         page.click('[data-add=validator]')
-        code('validator', 'assert len(input().split()) == 2')
+        code('validator', 'import sys\nsys.exit(0 if len(sys.stdin.read().split()) == 2 else 1)')
         code('generator', 'import sys\nprint(*sys.argv[1:])')
         page.fill('#trial-seeds', seed)
         for i, expected in enumerate(['wa', 'ac']):
@@ -344,7 +344,7 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('[data-source=generator] [data-code-state]')).to_have_text('3 个正式点')
     expect(page.locator('#trial-data-summary')).to_contain_text('1 组样例、3 个正式点')
     page.click('[data-add=validator]')
-    code('validator', 'assert max(map(int, input().split())) <= 100')
+    code('validator', 'import sys\na=list(map(int,sys.stdin.read().split()))\nsys.exit(0 if len(a)==2 and max(a)<=100 else 1)')
     page.click('[data-add=trial]')
     code('trial', 'print(sum(map(int, input().split())))')
     page.click('[data-add=trial]')
@@ -603,6 +603,39 @@ def check_build(page, root, user, password, work, calls):
     expect(badge.locator('.checkmark.icon')).to_be_visible()
     expect(badge).to_have_attribute('data-state', 'applied')
     expect(page.locator('.xmu-problem-tools input[type=search]')).to_have_value(f'#{pid}')
+    # 仅对本次合成题移除新版证据，复现已应用的旧报告和浏览器缓存中的绿勾。
+    saved = page.request.get(url + '?status=1').json()
+    assert saved['verification'] == {'state': 'applied', 'missing': []}
+    request = saved['lastRequest']
+    assert re.fullmatch('[0-9a-f]{32}', request)
+    cached = page.context.new_page()
+    cached.goto(url)
+    expect(cached.locator('#trial-state')).to_have_text('验题通过')
+    sql = preview_database(root)
+    assert sql(f"""UPDATE xmu_problem_build SET report=JSON_REMOVE(report, '$.qualification')
+                   WHERE probid={pid} AND state='applied' AND JSON_VALUE(draft, '$.lastRequest')='{request}';
+                   SELECT ROW_COUNT()""") == '1'
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    expect(badge).to_have_attribute('data-state', 'unverified')
+    expect(badge).to_be_hidden()
+    check_list_mark(page, root, pid, 'unverified', hidden=True)
+    cached.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(cached.locator('#trial-state')).to_have_text('待复检')
+    cached.close()
+    page.goto(f'{root}/p/{pid}')
+    expect(page.locator('.xmu-build-state')).to_have_text('待复检')
+    legacy = page.goto(url)
+    assert page.evaluate("""html => new DOMParser().parseFromString(html, 'text/html')
+        .querySelector('#trial-state').dataset.state""", legacy.text()) == 'unverified'
+    expect(page.locator('#trial-state')).to_have_text('待复检')
+    expect(page.locator('#trial-missing')).to_contain_text('本轮 AI 检查')
+    expect(page.locator('#trial-run')).to_be_visible()
+    expect(page.locator('#trial-apply')).to_be_hidden()
+    expect(page.locator('#trial-download')).to_be_visible()
+    count = len(calls)
+    page.click('#trial-run')
+    page.keyboard.press('Escape')
+    assert len(calls) == count and page.request.get(url + '?status=1').json()['version'] == saved['version']
     page.goto(root + '/team/p/new?mode=zip')
     page.locator('.ui.form input[type=file]').set_input_files({
         'name': 'problem.zip', 'mimeType': 'application/zip', 'buffer': result.body(),

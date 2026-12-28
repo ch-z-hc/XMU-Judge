@@ -148,8 +148,21 @@ ensure($steps === ['检查', '验题'] && $repair['passed'] && $repair['rounds']
 
 $original = $run(static fn() => $reply, $never);
 ensure($original['runOriginal'] && !$original['message'], '无改动应只交本地验题一次');
+ensure($original['review']['boundary'] === ['source' => 'manual', 'indices' => [1]]
+    && $original['review']['comparison'] === 'standard', '原稿交接时丢失 AI 判题与边界依据');
+$incomplete = ['seeds' => ''] + $ready;
+$incomplete['trials'][1]['code'] = '# 同一份标程' . "\n" . $incomplete['solution']['code'];
+$supplement = $run(static function ($input) use ($reply, $edit) {
+    ensure(in_array('seeds', $input['editable'], true) && !in_array('generator', $input['editable'], true)
+        && in_array('trial.ac', $input['editable'], true), '缺参数与标程副本未分别请求补全');
+    return ['changes' => [$edit('seeds', '9'), $edit('trial.ac', 'print(int(input())+1)')]] + $reply;
+}, static fn() => $solved, ['draft' => $incomplete, 'originalTests' => 2]);
+ensure($supplement['eligible'] && $supplement['draft']['seeds'] === '9'
+    && $supplement['draft']['generator'] === $incomplete['generator']
+    && array_slice($supplement['draft']['trials'], 0, 2) === $incomplete['trials']
+    && isset($supplement['draft']['trials'][2]), '补全参数和新对拍不应覆盖已有程序');
 $invalid = $run(static fn() => ['changes' => [$edit('manual.0.output', '改答案')]] + $reply, $never);
-ensure($invalid['runOriginal'] && $invalid['message'], '无效建议不能覆盖原稿或静默丢弃');
+ensure($invalid['runOriginal'] && $invalid['message'] && empty($invalid['review']), '无效建议不能覆盖原稿或获得验题资格');
 $stopped = $run(static fn() => ['questions' => [$question]] + $answer('部分修复'), static fn() => $review);
 ensure(!$stopped['passed'] && $stopped['questions'] && $stopped['draft']['solution']['code'] === '部分修复',
     '需要确认题意时应保留临时稿并暂停');
@@ -159,6 +172,7 @@ ensure(!$linted['eligible'], '可编辑的题面未通过时不能采纳');
 $duplicate = $run(static fn() => ['extraTests' => [['input' => '2'] + $point]] + $answer('新标程'), $never);
 ensure($duplicate['runOriginal'] && $duplicate['message'], '重复数据不能随提案提交');
 $fixed = $run(static fn() => ['extraTests' => [$point]] + $answer('修正标程'), static fn() => $solved);
+ensure($fixed['review']['boundary'] === ['source' => 'manual', 'indices' => [2]], '新补边界不得引用原有手填点');
 ensure($fixed['passed'] && $fixed['rounds'] === 1 && $fixed['draft']['manual'][1]['input'] === '3'
     && !$fixed['draft']['manual'][1]['sample'] && $fixed['confirmations'] === ['answers'], '新增正式点未按要求核对');
 $limited = $run(static fn() => ['extraTests' => [$point, ['input' => '4'] + $point]] + $reply, $never);

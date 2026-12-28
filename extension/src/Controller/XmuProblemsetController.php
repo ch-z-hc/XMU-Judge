@@ -869,40 +869,63 @@ final class XmuProblemsetController extends AbstractController
         return self::testcaseZip($pid, $rows, true);
     }
 
-    private static function testcaseZip(int $pid, array $rows, bool $samplesOnly): Response
+    private static function testcaseZip(int $pid, iterable $rows, bool $samplesOnly, bool $stream = false): Response
     {
         $tmp = tempnam(sys_get_temp_dir(), $samplesOnly ? 'xmu-smp-' : 'xmu-td-');
         if ($tmp === false) {
             throw new \RuntimeException('无法创建临时数据包。');
         }
+        $suffix = $samplesOnly ? 'samples' : 'testdata';
+        $headers = [
+            'Content-Type' => 'application/zip',
+            'Content-Disposition' => "attachment; filename=\"problem-$pid-$suffix.zip\"",
+            'Cache-Control' => 'private, no-store',
+        ];
         try {
             $zip = new ZipArchive();
-            if ($zip->open($tmp, ZipArchive::OVERWRITE) !== true) {
+            $source = $stream ? tmpfile() : null;
+            if ($source === false || $zip->open($tmp, ZipArchive::OVERWRITE) !== true) {
                 throw new \RuntimeException('无法打开临时数据包。');
             }
+            // addFromString 会将全部内容保留到关包。大题将各文件写入同一私有临时文件，按区间压缩。
+            $put = static function (string $name, string $bytes) use ($zip, $source): bool {
+                if (!$source || $bytes === '') {
+                    return $zip->addFromString($name, $bytes);
+                }
+                $offset = ftell($source);
+                return $offset !== false && fwrite($source, $bytes) === strlen($bytes) && fflush($source)
+                    && $zip->addFile(stream_get_meta_data($source)['uri'], $name, $offset, strlen($bytes));
+            };
             $sample = $test = 0;
             foreach ($rows as $row) {
                 $base = !$samplesOnly && $row['sample'] ? 'sample' . (++$sample) : (string)(++$test);
-                if (!$zip->addFromString("$base.in", (string)$row['input'])
-                    || !$zip->addFromString("$base.ans", (string)$row['output'])) {
+                if (!$put("$base.in", (string)$row['input']) || !$put("$base.ans", (string)$row['output'])) {
                     throw new \RuntimeException('无法写入测试数据。');
                 }
             }
-            if (!$zip->close() || ($bytes = file_get_contents($tmp)) === false) {
+            if (!$zip->close() || ($content = $stream ? fopen($tmp, 'rb') : file_get_contents($tmp)) === false) {
                 throw new \RuntimeException('无法生成测试数据包。');
             }
+            if (!$stream) {
+                return new Response($content, 200, $headers);
+            }
+            $size = fstat($content)['size'] ?? throw new \RuntimeException('无法读取测试数据包大小。');
+            $headers['Content-Length'] = (string)$size;
+            return new StreamedResponse(static function () use ($content, $size): void {
+                try {
+                    if (fpassthru($content) !== $size) {
+                        throw new \RuntimeException('测试数据包传输中断。');
+                    }
+                } finally {
+                    fclose($content);
+                }
+            }, 200, $headers);
         } finally {
-            unset($zip);
+            unset($put, $zip, $source);
             if (is_file($tmp)) {
                 unlink($tmp);
             }
         }
-        $suffix = $samplesOnly ? 'samples' : 'testdata';
-        return new Response($bytes, 200, [
-            'Content-Type' => 'application/zip',
-            'Content-Disposition' => "attachment; filename=\"problem-$pid-$suffix.zip\"",
-            'Cache-Control' => 'private, no-store',
-        ]);
     }
 
     #[Route('/public/p/{pid<\d+>}/attachment/{attachmentId<\d+>}', name: 'xmu_problemset_attachment', methods: ['GET'])]
@@ -1746,16 +1769,38 @@ final class XmuProblemsetController extends AbstractController
     {
         $this->requireFullDataDownload($request, $pid);
 
-        $rows = $this->db->fetchAllAssociative(
-            'SELECT t.ranknumber, t.sample, tc.input, tc.output
-               FROM testcase t JOIN testcase_content tc ON tc.testcaseid = t.testcaseid
-              WHERE t.probid = ? AND t.deleted = 0 ORDER BY t.ranknumber ASC',
-            [$pid]
+        return $this->db->transactional(function () use ($pid): Response {
+            $size = $this->db->fetchOne(
+                'SELECT SUM(OCTET_LENGTH(tc.input) + OCTET_LENGTH(tc.output))
+                   FROM testcase t JOIN testcase_content tc USING (testcaseid)
+                  WHERE t.probid = ? AND t.deleted = 0', [$pid]
+            );
+            if ($size === null) {
+                throw $this->createNotFoundException();
+            }
+            $stream = $size > 32 * 1024 * 1024;
+            $rows = $stream ? $this->largeTestcases($pid) : $this->db->fetchAllAssociative(
+                'SELECT t.sample, tc.input, tc.output
+                   FROM testcase t JOIN testcase_content tc USING (testcaseid)
+                  WHERE t.probid = ? AND t.deleted = 0 ORDER BY t.ranknumber', [$pid]
+            );
+            return self::testcaseZip($pid, $rows, false, $stream);
+        });
+    }
+
+    private function largeTestcases(int $pid): \Generator
+    {
+        $index = $this->db->fetchAllAssociative(
+            'SELECT testcaseid, sample FROM testcase WHERE probid = ? AND deleted = 0 ORDER BY ranknumber', [$pid]
         );
-        if (!$rows) {
-            throw $this->createNotFoundException();
+        foreach ($index as $item) {
+            $data = $this->db->fetchAssociative('SELECT input, output FROM testcase_content WHERE testcaseid = ?',
+                [$item['testcaseid']]);
+            if (!$data) {
+                throw new \RuntimeException('测试数据不完整。');
+            }
+            yield $item + $data;
         }
-        return self::testcaseZip($pid, $rows, false);
     }
 
     #[Route('/team/p/{pid<\d+>}/testdata/download/{rank<\d+>}/{part<in|out>}', name: 'xmu_problemset_testdata_download_file_legacy', methods: ['GET'])]

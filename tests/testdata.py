@@ -66,6 +66,18 @@ def check(page, root, username, password):
 
     before = files()
     assert before == {'sample1.in': b'1\n', 'sample1.ans': b'2\n'}
+    expect(page.locator('#data-format')).to_contain_text('每批最多 32 MiB，每题累计最多 256 MiB')
+    page.locator('#upload_file').evaluate("""picker => {
+        const files = new DataTransfer();
+        const block = new Blob([new Uint8Array(8 * 1024 * 1024)]);
+        for (let i = 0; i < 4; ++i) files.items.add(new File([block], i + '.in'));
+        files.items.add(new File(['1'], '0.ans'));
+        picker.files = files.files;
+        picker.dispatchEvent(new Event('change'));
+    }""")
+    expect(page.locator('#upload-error')).to_contain_text('一次上传不能超过 32 MiB')
+    page.locator('#upload_file').set_input_files(upload('files.zip', b''))
+    expect(page.locator('#data-format')).to_contain_text('替换全部数据，解压后最多 32 MiB')
     secret = [upload('10.out', b'20\r\n'), upload('2.in', b'2'), upload('2.ans', b'4'), upload('10.in', b'10\r\n')]
     original = fields()
     preview([secret[1]])

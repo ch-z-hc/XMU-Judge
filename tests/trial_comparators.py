@@ -95,7 +95,7 @@ def check_reports(page, root, user, password, calls, requests):
                        WHERE t.probid={pid} ORDER BY t.ranknumber;
                        SELECT COUNT(*) FROM submission WHERE probid={pid}""")
 
-    def run(pid, code, wrong="print('invalid')", correct=None, *, original=True, large=False, capacity=True):
+    def run(pid, code, wrong, correct, *, original=True, large=False, cross=False, reuse=False, weak=False):
         url = f'{root}/team/p/{pid}/trial'
         before = snapshot(pid)
         assert page.goto(url).ok
@@ -107,10 +107,11 @@ def check_reports(page, root, user, password, calls, requests):
         def program(source):
             return {'lang': 'py3', 'code': source}
 
-        draft = {'keep': 'all', 'manual': [], 'seeds': '3', 'solution': program(code),
-                 'generator': program('import sys; print(sys.argv[1])'),
-                 'validator': program('import sys; sys.exit(0 if sys.stdin.buffer.read(1) else 1)'),
-                 'trials': [dict(program(correct or code), expected='ac'), dict(program(wrong), expected='wa')]}
+        generator = 'import sys; print("y"*(int(sys.argv[1])-1))' if cross else 'import sys; print(sys.argv[1])'
+        seed = str(5 * MIB) if cross else '2' if reuse else '3'
+        draft = {'keep': 'all', 'manual': [], 'seeds': seed, 'solution': program(code), 'generator': program(generator),
+                 'validator': program('pass' if weak else 'import sys; sys.exit(0 if sys.stdin.buffer.read(1) else 1)'),
+                 'trials': [dict(program(correct), expected='ac'), dict(program(wrong), expected='wa')]}
         old_count = len(calls)
         request_id = token_hex(16)
         data = {**fields, 'version': str(version), 'request_id': request_id, 'draft': json.dumps(draft)}
@@ -130,17 +131,28 @@ def check_reports(page, root, user, password, calls, requests):
         version = status['version']
         report = status['report']
         assert report['reportOnly'] and 'digest' not in report
-        prepared = status['state'] == 'ready' and capacity
+        prepared = status['state'] == 'ready' and not reuse
+        if cross:
+            assert report['incremental']
         assert bool(report.get('additionDigest')) == prepared
         assert sql(f'SELECT package IS NOT NULL FROM xmu_problem_build WHERE probid={pid}') == str(int(prepared))
+        label = '验题未通过'
         if status['state'] == 'ready':
-            assert report['passed'] and len(report['rows']) == int(panel.get_attribute('data-tests')) + 2
+            assert report['passed'] and len(report['rows']) == int(panel.get_attribute('data-tests')) + (1 if reuse else 2)
             assert report['currentData'] is original and not report.get('privateChecker')
             for row in report['rows']:
                 wrong_verdict = 'WA' if original or row['target']['source'] == 'seeds' else 'AC'
                 assert [cell['verdict'] for cell in row['results']] == ['AC', 'AC', wrong_verdict]
             page.reload()
-            expect(page.locator('#trial-state')).to_have_text('验题通过' if original else '草稿通过')
+            # 即使原点已满足错解判定，缺少有效校验器或边界点尚未写入时也不能打勾。
+            expected = 'unverified' if weak else 'verified' if reuse else 'ready'
+            label = {'unverified': '待复检', 'verified': '验题通过', 'ready': '草稿通过'}[expected]
+            assert status['verification']['state'] == expected
+            expect(page.locator('#trial-state')).to_have_text(label)
+            if weak:
+                expect(page.locator('#trial-missing')).to_contain_text('输入校验器')
+            else:
+                expect(page.locator('#trial-missing')).to_be_hidden()
             expect(page.locator('#trial-download')).to_be_hidden()
             expect(page.locator('#trial-apply')).to_be_hidden()
             append = page.locator('#trial-append')
@@ -166,27 +178,45 @@ def check_reports(page, root, user, password, calls, requests):
             assert page.request.get(url + f'?download={version}', max_redirects=0).status == 302
         assert snapshot(pid) == before
         page.goto(f'{root}/jury/problems/{pid}')
-        label = '验题通过' if original else '草稿通过'
-        expect(page.locator('.xmu-build-state')).to_have_text(label if status['state'] == 'ready' else '验题未通过')
+        expect(page.locator('.xmu-build-state')).to_have_text(label)
         return status
 
     case = create('Alpha', 'case_sensitive')
-    assert run(case, "print('Alpha')", "print('alpha')")['state'] == 'ready'
-    assert run(case, "print('Alpha')", "print('alpha' if input()=='3' else 'Alpha')", original=False)['state'] == 'ready'
-    failed = run(case, "print('alpha')")
+    reference = "import sys; sys.stdout.write('Alpha\\n')"
+    assert run(case, "print('Alpha')", "print('alpha')", reference, weak=True)['state'] == 'ready'
+    assert run(case, "print('Alpha')", "print('alpha')", reference, reuse=True)['state'] == 'ready'
+    assert run(case, "print('Alpha')", "print('alpha' if input()=='3' else 'Alpha')", reference, original=False)['state'] == 'ready'
+    failed = run(case, "print('alpha')", "print('invalid')", reference)
     assert failed['state'] == 'failed' and failed['report']['rows'][0]['results'][0]['verdict'] == 'WA'
     floating = create('1.0', 'float_tolerance 1e-9')
-    assert run(floating, "print('1.0000000005')", "print('1.0001')")['state'] == 'ready'
+    assert run(floating, "print('1.0000000005')", "print('1.0001')", "print(1.0)")['state'] == 'ready'
     custom = create('2', 'sign', custom=True)
     # 后台编辑表单需要所有比较器都有可显示的名称。
     assert page.request.get(f'{root}/jury/problems/{custom}/edit').ok
     assert run(custom, 'print(2*int(input()))', 'print(3*int(input()))', 'print(-2*int(input()))')['state'] == 'ready'
-    failed = run(custom, 'print(0)')
+    failed = run(custom, 'print(0)', 'print(3*int(input()))', 'print(-2*int(input()))')
     assert failed['state'] == 'failed' and '比较器' in failed['message'] and not failed['report'].get('passed')
-    for sizes in ([9 * MIB], [7 * MIB] * 5):
+    # 原单文件超限、累计已超 32 MiB、新增后刚跨过整包上限，均只能逐点追加。
+    for sizes, cross in [([9 * MIB], False), ([7 * MIB] * 5, False), ([7 * MIB] * 4, True)]:
         large = create('2', sizes=sizes)
-        assert run(large, 'import sys; print(len(sys.stdin.buffer.read()))', correct='print(len(input())+1)',
-                   large=True, capacity=sum(sizes) < 32 * MIB)['state'] == 'ready'
+        before = snapshot(large).splitlines()
+        assert run(large, 'import sys; print(len(sys.stdin.buffer.read()))', "print('invalid')", 'print(len(input())+1)',
+                   large=True, cross=cross)['state'] == 'ready'
+        count = len(calls)
+        page.goto(f'{root}/team/p/{large}/trial')
+        page.click('#trial-append')
+        with page.expect_navigation():
+            page.click('#trial-append-confirm [value=append]')
+        expect(page.locator('#trial-state')).to_have_text('验题通过')
+        expect(page.locator('#trial-append')).to_be_hidden()
+        expect(page.locator('#trial-apply')).to_be_hidden()
+        assert len(calls) == count
+        after = snapshot(large).splitlines()
+        assert after[:-2] == before[:-1] and after[-1] == before[-1] == '0'
+        size = 5 * MIB if cross else 2
+        assert sql(f"""SELECT LENGTH(c.input),HEX(c.output) FROM testcase t JOIN testcase_content c USING(testcaseid)
+                       WHERE t.probid={large} AND t.sample=0 AND t.ranknumber={len(sizes) + 2}""").split() == [
+            str(size), f'{size}\n'.encode().hex().upper()]
 
 
 if __name__ == '__main__':

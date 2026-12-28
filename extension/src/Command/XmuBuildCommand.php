@@ -103,6 +103,7 @@ final class XmuBuildCommand extends Command
                 return;
             }
             $old = json_decode($saved['report'] ?? 'null', true);
+            $review = $old['review'] ?? null;
             if (!empty($old['preparing'])) {
                 unset($old['preparing']);
                 $previous = $old;
@@ -144,25 +145,41 @@ final class XmuBuildCommand extends Command
                 $report = $previous;
                 $result['additions'] = $this->files->recoverAdditions($snapshot, $draft, $report, $this->sandbox, $this->trial, $progress);
             } else {
+                $draft['verifyMaterials'] = $review !== null;
                 $statement = $this->files->statement($pid, $problem);
                 $report['lint'] = $this->lint->lint($problem['problemstatement_type'], $statement);
                 $linked = $problem['problemstatement_type'] === 'html' && XmuProblemArchive::hasSampleSlot($statement);
                 $result = $this->files->trial($snapshot, $pid, $draft, $linked, $this->sandbox, $this->trial, $progress);
                 $report = $result['report'] + $report;
+                if ($report['passed'] && $review !== null) {
+                    $report['qualification'] = XmuReviewEvidence::qualification($snapshot, $draft, $report, $review);
+                }
+                unset($report['rejectsEmpty'], $report['reusedSeeds']);
             }
             if ($report['passed']) {
                 $this->files->snapshot($pid, $job['fingerprint']);
                 if (!$report['reportOnly']) {
                     $progress('正在打包');
-                    $package = $this->files->package($snapshot, $statement, $result['cases']);
-                    $report['digest'] = hash('sha256', $package);
-                } elseif (XmuBuildFiles::additions($snapshot, $draft, $report)) {
+                    try {
+                        $package = $this->files->package($snapshot, $statement, $result['cases']);
+                        $report['digest'] = hash('sha256', $package);
+                    } catch (DomainException $e) {
+                        if ($e->getCode() !== 413) {
+                            throw $e;
+                        }
+                        $report['reportOnly'] = $report['incremental'] = true;
+                        $report['packageError'] = $e->getMessage();
+                        $result['additions'] = array_intersect_key($result['cases'], XmuBuildFiles::extraRows($report));
+                    }
+                }
+                if ($report['reportOnly'] && XmuBuildFiles::additions($snapshot, $draft, $report)) {
                     $progress('正在保存新增正式点');
                     try {
-                        $package = XmuBuildFiles::additionPackage($snapshot, $result['additions']);
+                        $package = XmuBuildFiles::additionPackage($snapshot, $result['additions'], !empty($report['incremental']));
                         $report['additionDigest'] = hash('sha256', $package);
-                    } catch (DomainException) {
-                        $report['prepareError'] = '新增正式点无法保存，请核对数据大小后重新验题。';
+                    } catch (DomainException $e) {
+                        $report['prepareError'] = $e->getCode() === 413 ? $e->getMessage()
+                            : '新增正式点无法保存，请核对数据大小后重新验题。';
                     }
                 }
                 $state = 'ready';

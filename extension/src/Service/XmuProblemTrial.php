@@ -133,8 +133,8 @@ final class XmuProblemTrial
         };
         // 每个阶段只保留一个作者程序，题目比较器始终在另一个独立隔离槽运行。
         $plans = $recovery ?? self::plans($draft, $existing);
-        $rows = $cases = $seen = $retained = $reused = $generatorHashes = [];
-        $sampleNo = $secretNo = $total = 0;
+        $rows = $cases = $seen = $retained = $reused = $generatorHashes = $reusedSeeds = [];
+        $sampleNo = $secretNo = $total = $retainedBytes = 0;
         foreach ($plans as $plan) {
             $i = count($rows);
             $target = $plan['target'];
@@ -178,6 +178,9 @@ final class XmuProblemTrial
                         throw new XmuTrialException("{$where}，输入与另一组生成参数重复。", $target);
                     }
                     $reused[$key] = true;
+                    if (isset($target['index'])) {
+                        $reusedSeeds[] = $target['index'];
+                    }
                     array_pop($rows);
                     --$secretNo;
                     continue;
@@ -209,13 +212,19 @@ final class XmuProblemTrial
         if (trim($draft['validator']['code'] ?? '') !== '') {
             $spec = $draft['validator'];
             $validator = $build($spec, '校验器', ['source' => 'validator']);
-            if (!empty($draft['aiReview']) && !empty($draft['invalidInputs'])) {
+            $probe = !empty($draft['verifyMaterials']) && !$recovery;
+            if ($probe || (!empty($draft['aiReview']) && !empty($draft['invalidInputs']))) {
                 // 在接触原题数据之前单独自测。非法输入不进入测试点或判题结果。
-                foreach (['', ...array_column($draft['invalidInputs'], 'input')] as $index => $input) {
+                foreach (['', ...array_column($draft['invalidInputs'] ?? [], 'input')] as $index => $input) {
                     $label = $index ? "非法样例 {$index}" : '空输入';
                     $result = $execute($validator, "正在检查校验器能否拒绝{$label}", $input);
-                    if ($result['status'] === 're' && ($result['exitCode'] ?? 0) > 0
-                        && !($spec['lang'] === 'py3' && str_contains($result['detail'] ?? '', 'Traceback (most recent call last):'))) {
+                    $rejected = $result['status'] === 're' && ($result['exitCode'] ?? 0) > 0
+                        && !($spec['lang'] === 'py3' && str_contains($result['detail'] ?? '', 'Traceback (most recent call last):'));
+                    if ($probe) {
+                        $rejectsEmpty = $rejected;
+                        break;
+                    }
+                    if ($rejected) {
                         continue;
                     }
                     $accepted = $result['status'] === 'ok';
@@ -269,6 +278,9 @@ final class XmuProblemTrial
         foreach (self::readCases($cases, $order) as $i => $case) {
             $label = $rows[$i]['label'];
             $rows[$i]['inputBytes'] = strlen($case['input']);
+            if (isset($cases[$i]['load'])) {
+                $retainedBytes += strlen($case['input']) + strlen($case['output']);
+            }
             if ($seen && isset($cases[$i]['load'])) {
                 $duplicate = $seen[self::inputKey($case['input'])] ?? null;
                 if ($duplicate !== null) {
@@ -357,6 +369,10 @@ final class XmuProblemTrial
         $issues = array_merge($issues, $misses);
         $correction ??= $missedTarget;
         $report = ['passed' => !$issues, 'issues' => $issues, 'programs' => $programs, 'expected' => $expectations, 'rows' => $rows];
+        if (!empty($draft['verifyMaterials'])) {
+            $report['rejectsEmpty'] = $rejectsEmpty ?? false;
+            $report['reusedSeeds'] = $reusedSeeds;
+        }
         if ($generatorHashes && ($draft['aiReview'] ?? false)) {
             $report['generatorHashes'] = $generatorHashes;
         }
@@ -366,6 +382,9 @@ final class XmuProblemTrial
         }
         if ($correction) {
             $report['target'] = $correction;
+        }
+        if (!$reportOnly && $retainedBytes + $total > self::TOTAL_LIMIT) {
+            $reportOnly = $report['incremental'] = true;
         }
         $verified = ['cases' => $reportOnly ? [] : $cases, 'report' => $report];
         if ($reportOnly && !$issues && !$checkerTests && empty($draft['aiReview'])) {

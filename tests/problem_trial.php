@@ -1,8 +1,11 @@
 <?php declare(strict_types=1);
 
-use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuProblemTrial, XmuTrialException};
+use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuProblemReview, XmuProblemTrial, XmuReviewEvidence, XmuTrialException};
 
 require_once __DIR__ . '/../extension/src/Service/XmuBuildJobs.php';
+require_once __DIR__ . '/../extension/src/Service/XmuProblemArchive.php';
+require_once __DIR__ . '/../extension/src/Service/XmuProblemReview.php';
+require_once __DIR__ . '/../extension/src/Service/XmuReviewEvidence.php';
 require_once __DIR__ . '/../extension/src/Service/XmuBuildFiles.php';
 require_once __DIR__ . '/../extension/src/Service/XmuTrialException.php';
 require_once __DIR__ . '/../extension/src/Service/XmuProblemTrial.php';
@@ -365,6 +368,42 @@ check($recheck['report']['passed'] && count($recheck['report']['rows']) === 2
     && $recheck['report']['generatorHashes'] === [hash('sha256', "10\n"), hash('sha256', "20\n")],
     '逐点加载时也须复用边界点，复测时按参数顺序核对所有生成结果');
 check(empty($recheck['additions']), 'AI 临时复测不得保留待追加数据');
+$complete = ['solution' => program('echo'), 'validator' => program('validate'), 'generator' => program('generate'),
+    'seeds' => "\n10", 'trials' => [program('correct'), program('wrong', 'wa')], 'verifyMaterials' => true];
+$runs = ['validate' => fn($s) => $s === '' ? ['status' => 're', 'exitCode' => 1] : '', 'wrong' => fn() => '0'];
+$report = trial($complete, [$lazy], $runs, reportOnly: true)['report'];
+$source = ['checker' => null, 'samples' => 0, 'cases' => [$previous]];
+$review = ['policy' => XmuProblemReview::POLICY, 'comparison' => 'standard', 'boundary' => ['source' => 'seeds', 'indices' => [2]]];
+$proof = static fn(array $data = [], array $result = [], array $evidence = [], array $snapshot = []) =>
+    XmuReviewEvidence::qualification($snapshot + $source, $data + $complete, $result + $report, $evidence + $review);
+check($report['passed'] && $report['rejectsEmpty'] && $report['reusedSeeds'] === [2] && $proof()['current'],
+    '生成参数的边界点精确复刻原数据时未通过');
+foreach ([
+    [['validator' => program('pass')]], [[], ['rejectsEmpty' => false]],
+    [['trials' => [program('echo'), program('wrong', 'wa')]]],
+    [['seeds' => '']], [[], ['reusedSeeds' => []]], [[], [], ['boundary' => null]],
+    [[], [], ['policy' => 0]], [[], [], [], ['checker' => []]],
+    [[], ['expected' => ['AC']]], [[], ['rows' => []]],
+] as $failure) {
+    $evidence = $proof(...$failure);
+    check(!$evidence['current'] && $evidence['missing'], '缺少有效材料或判题依据时仍给出通过');
+}
+check(!$proof(['checker' => []], [], ['comparison' => 'custom'])['current']
+    && $proof([], [], ['comparison' => 'existing'], ['checker' => []])['current'],
+    '正式和私有判题器的通过条件混淆');
+$extra = ['manual' => [point('12')]] + $complete;
+$boundary = ['boundary' => ['source' => 'manual', 'indices' => [1]]];
+$extended = trial($extra, [$lazy], $runs, reportOnly: true)['report'];
+$pending = $proof($extra, $extended, $boundary);
+check(!$pending['missing'] && !$pending['current'], '原题错解命中却把尚未追加的边界点算作正式点');
+$extended['rows'][1]['previous'] = true;
+check($proof($extra, $extended, $boundary, ['cases' => [$previous, point('12')]])['current'],
+    '已追加的手填边界重建后未通过');
+unset($extended['rows'][1]['previous']);
+$extended['rows'][0]['results'][2]['verdict'] = 'AC';
+check(!$proof($extra, $extended)['current'], '错解只在新增点命中却标记原题通过');
+$extended['rows'][1]['results'][2]['verdict'] = 'TLE';
+check(in_array('典型错解', $proof($extra, $extended)['missing'], true), '超时被当作典型错解命中');
 $long = str_repeat('3', 2048) . "\n";
 $appendDraft = $reuse + ['manual' => [point($long)], 'keep' => 'all'];
 $append = trial($appendDraft, [$lazy], reportOnly: true);
@@ -373,6 +412,9 @@ $pass = $append['report'] + ['reportOnly' => true];
 check(!$append['cases'] && ($append['additions'] ?? null) === [1 => point($long, false, $long), 2 => point("20\n", false, "20\n")],
     '仅保存新增正式点的完整输入和答案，不能复用预览、遗漏长文本或重复生成沿用点');
 check(XmuBuildFiles::additions($view, $appendDraft, $pass) === 2, '未找到旧报告中可追加的正式点');
+check(XmuBuildFiles::additions(['testBytes' => 192 * 1024 * 1024] + $view, $appendDraft, $pass) === 2
+    && !XmuBuildFiles::additions(['testBytes' => 256 * 1024 * 1024] + $view, $appendDraft, $pass),
+    '原题累计限额与单次新增限额混淆');
 foreach ([['passed' => false], ['privateChecker' => true], ['reportOnly' => false],
           ['prepareError' => '复测失败'], ['rows' => array_slice($pass['rows'], 1)]] as $override) {
     check(!XmuBuildFiles::additions($view, $appendDraft, $override + $pass), '不完整、失效或使用草稿判题器的报告不得追加');
@@ -433,6 +475,10 @@ rejects(fn() => trial($gen + ['manual' => $hundred]), '100');
 $large = str_repeat('x', 8 * 1024 * 1024);
 $full = [point($large, true, $large), point(str_repeat('y', strlen($large)), false, str_repeat('y', strlen($large)))];
 check(trial([], $full)['report']['passed'], '恰好 8 MiB 单文件及 32 MiB 合计应通过');
+$crossing = trial(['manual' => [point('3')]],
+    array_map(static fn($p) => ['sample' => $p['sample'], 'load' => fn() => $p], $full));
+check($crossing['report']['incremental'] && $crossing['report']['passed'] && !$crossing['cases']
+    && $crossing['additions'] === [2 => point("3\n", false, "3\n")], '跨过整包上限时未切换到增量模式');
 rejects(fn() => trial(['manual' => [point($large)]]), '8 MiB');
 rejects(fn() => trial($two, [], ['echo' => fn() => $large . 'x']), '8 MiB');
 check(!trial($two + ['trials' => [program('big', 'wa')]], [], ['big' => fn() => $large . 'x'])['report']['passed'],

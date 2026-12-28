@@ -193,7 +193,8 @@ final class XmuBuildFiles
         }
         $existing = [];
         if ($recovery === null) {
-            $existing = $this->existing($snapshot, $pid, $draft, $linked);
+            // 原题逐点核对，只让本轮新增内容占用 32 MiB 的生成额度。
+            $existing = $this->existing(['reportOnly' => true] + $snapshot, $pid, $draft, $linked);
             XmuProblemTrial::validatePlan($draft, $existing);
         }
         $checker = null;
@@ -227,7 +228,7 @@ final class XmuBuildFiles
         if ($recovery !== null) {
             return $result;
         }
-        $result['report']['reportOnly'] = $reportOnly;
+        $result['report']['reportOnly'] = $reportOnly = $reportOnly || !empty($result['report']['incremental']);
         if ($private) {
             $result['report']['privateChecker'] = true;
             $result['report']['checkerTests'] = count($draft['checker']['tests']);
@@ -290,7 +291,7 @@ final class XmuBuildFiles
         return false;
     }
 
-    private static function extraRows(array $report): array
+    public static function extraRows(array $report): array
     {
         return array_filter($report['rows'], static fn(array $row) => !$row['sample'] && empty($row['previous'])
             && in_array($row['target']['source'], ['manual', 'seeds', 'generator'], true));
@@ -302,9 +303,9 @@ final class XmuBuildFiles
         $expected = array_merge(['AC'], array_map('strtoupper', array_column($draft['trials'] ?? [], 'expected')));
         if (($report['passed'] ?? false) !== true || ($report['expected'] ?? null) !== $expected
             || !empty($report['prepareError']) || !empty($report['privateChecker'])
-            || isset($draft['checker']) || ($report['reportOnly'] ?? false) !== $snapshot['reportOnly']
+            || isset($draft['checker']) || ($report['reportOnly'] ?? false) !== ($snapshot['reportOnly'] || !empty($report['incremental']))
             || count($rows) > 100 || count($rows) <= count($snapshot['cases'])
-            || ($snapshot['testBytes'] ?? 0) >= 32 * self::MIB) {
+            || ($snapshot['testBytes'] ?? 0) >= XmuProblemArchive::MAX_TOTAL_BYTES) {
             return 0;
         }
         $samples = $original = 0;
@@ -421,6 +422,7 @@ final class XmuBuildFiles
                 $samples = [];
                 foreach ($cases as $case) {
                     if ($case['sample']) {
+                        $case = isset($case['load']) ? $case['load']() : $case;
                         $samples[] = [$case['input'], $case['output']];
                     }
                 }
@@ -446,10 +448,10 @@ final class XmuBuildFiles
         });
     }
 
-    /** 对原题绑定了比较器的场景只存增量，不生成可下载或替换题目的题包。 */
-    public static function additionPackage(array $snapshot, array $cases): string
+    /** 大题和特殊比较题只存增量，不生成可下载或替换题目的题包。 */
+    public static function additionPackage(array $snapshot, array $cases, bool $incremental = false): string
     {
-        if (!$snapshot['reportOnly'] || !$cases || in_array(true, array_column($cases, 'sample'), true)) {
+        if ((!$snapshot['reportOnly'] && !$incremental) || !$cases || in_array(true, array_column($cases, 'sample'), true)) {
             throw new DomainException('请核对新增正式点。');
         }
         return self::archive($snapshot, $cases);
@@ -463,17 +465,23 @@ final class XmuBuildFiles
             if (!$path || $zip->open($path, ZipArchive::OVERWRITE) !== true) {
                 throw new DomainException('无法生成题包。');
             }
-            $bytes = $metadata ? 0 : $snapshot['testBytes'];
+            $bytes = 0;
             $put = static function (string $name, string $content) use ($zip, &$bytes): void {
                 $bytes += strlen($content);
-                if (strlen($content) > 8 * self::MIB || $bytes > 32 * self::MIB || !$zip->addFromString($name, $content)) {
-                    throw new DomainException('无法写入题包。单文件限 8 MiB，解压后合计限 32 MiB。');
+                if (strlen($content) > 8 * self::MIB || $bytes > 32 * self::MIB) {
+                    throw new DomainException('单文件限 8 MiB，单次打包合计限 32 MiB。', 413);
+                }
+                if (!$zip->addFromString($name, $content)) {
+                    throw new DomainException('无法写入题包。');
                 }
             };
             if ($metadata) {
                 $metadata($put, $zip);
             }
             foreach ($cases as $i => $case) {
+                if (isset($case['load'])) {
+                    $case = ['sample' => $case['sample']] + $case['load']();
+                }
                 if (strlen($case['output']) > $snapshot['problem']['outputlimit'] * 1024) {
                     throw new DomainException('第 ' . ($i + 1) . ' 个测试点的答案超出题目输出限制。');
                 }
@@ -481,8 +489,17 @@ final class XmuBuildFiles
                 $put($name . '.in', $case['input']);
                 $put($name . '.ans', $case['output']);
             }
-            if (!$zip->close() || filesize($path) > 8 * self::MIB || !($content = file_get_contents($path))) {
-                throw new DomainException('题包压缩失败或超过 8 MiB，请减少测试数据。');
+            if (!$metadata && $snapshot['testBytes'] + $bytes > XmuProblemArchive::MAX_TOTAL_BYTES) {
+                throw new DomainException('追加后测试数据不能超过 256 MiB。', 413);
+            }
+            if (!$zip->close()) {
+                throw new DomainException('题包压缩失败。');
+            }
+            if (filesize($path) > 8 * self::MIB) {
+                throw new DomainException('压缩包超过 8 MiB，请减少本次新增数据。', 413);
+            }
+            if (!($content = file_get_contents($path))) {
+                throw new DomainException('无法读取题包。');
             }
             return $content;
         } finally {
@@ -499,7 +516,7 @@ final class XmuBuildFiles
     public function additionPairs(array $snapshot, array $draft, array $report, string $package): array
     {
         $count = self::additions($snapshot, $draft, $report);
-        $digest = $report[$snapshot['reportOnly'] ? 'additionDigest' : 'digest'] ?? null;
+        $digest = $report[!empty($report['reportOnly']) ? 'additionDigest' : 'digest'] ?? null;
         if (!$count || !$package || hash('sha256', $package) !== $digest) {
             throw new DomainException('新增正式点与验题记录不符，请重新验题。');
         }
@@ -509,11 +526,11 @@ final class XmuBuildFiles
             throw new DomainException('新增正式点数量不符，请重新验题。');
         }
         $seen = [];
-        $current = array_column($snapshot['cases'], null, 'testcaseid');
-        if ($current) {
-            foreach ($this->readPairs($snapshot['probid'], $current) as $pair) {
-                $seen[XmuProblemTrial::inputKey($pair['input'])] = true;
-            }
+        foreach ($snapshot['cases'] as $case) {
+            $id = $case['testcaseid'];
+            $pair = $this->readPairs($snapshot['probid'], [$id => $case])[$id];
+            $seen[XmuProblemTrial::inputKey($pair['input'])] = true;
+            unset($pair);
         }
         foreach ($pairs as [$input, $answer]) {
             $key = XmuProblemTrial::inputKey($input);

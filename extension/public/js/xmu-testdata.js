@@ -21,7 +21,7 @@
         const files = [...file.files];
         const zip = files.some(f => /\.zip$/i.test(f.name));
         kind.hidden = !files.length || zip;
-        hint.textContent = zip ? 'ZIP 将替换全部数据。样例放入 sample，正式点放入 secret。' : defaultHint;
+        hint.textContent = zip ? 'ZIP 将替换全部数据，解压后最多 32 MiB。样例放入 sample，正式点放入 secret。' : defaultHint;
         form.elements.file_count.value = files.length;
         const limit = Number(file.dataset.limit);
         let message = '';

@@ -6,7 +6,7 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     {% if canEdit and not impact.locked %}
       <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=2">
-      <script defer src="{{ asset('js/xmu-testdata.js') }}{{ '?' in asset('js/xmu-testdata.js') ? '&amp;' : '?' }}data=2"></script>
+      <script defer src="{{ asset('js/xmu-testdata.js') }}{{ '?' in asset('js/xmu-testdata.js') ? '&amp;' : '?' }}data=3"></script>
     {% endif %}
 {% endblock %}
 {% block content %}
@@ -36,7 +36,7 @@
             <label for="upload_file">测试文件（单个不超过 8 MiB）</label>
             <input type="file" name="testdata_files[]" accept=".in,.out,.ans,.zip,application/zip" id="upload_file"
                    required multiple data-limit="{{ fileLimit }}" aria-describedby="data-format">
-            <p id="data-format" class="xmu-author-hint">同名 .in 与 .out 或 .ans 成对追加，ZIP 替换全部数据。</p>
+            <p id="data-format" class="xmu-author-hint">同名 .in 和 .out 或 .ans 成对追加，每批最多 32 MiB，每题累计最多 {{ constant('App\\Service\\XmuProblemArchive::MAX_TOTAL_BYTES') // 1048576 }} MiB。ZIP 替换全部数据。</p>
           </div>
           <div class="ui negative message" id="upload-error" role="alert" hidden></div>
           <div class="xmu-data-actions">
