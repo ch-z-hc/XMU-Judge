@@ -1,6 +1,6 @@
 'use strict';
 
-window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, locked,
+window.xmuTrialAssist = (root, {collect, serialize, restore, counts, version, dirty, locked,
     requestId, updated, rejected, clearError, synced, adopted, cancelStarted}) => {
     const get = id => root.querySelector('#assist-' + id);
     const button = root.querySelector('#trial-run');
@@ -13,7 +13,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const restart = get('restart');
     const endpoint = panel.dataset.url;
     const targets = {answers: '新增测试点的答案', statement: '题面修改', validator: '输入校验器',
-        generator: '生成器和参数', reference: '原有正解的独立性'};
+        generator: '生成器和参数', trials: '对拍程序及预期结果', reference: '原有正解的独立性'};
     let job = {state: 'none'};
     let writing = '', poll, requestNumber = 0, checkTimer, loaded = false;
     let checkedDraft = null, matches = false, recovery = null, folded = false;
@@ -171,6 +171,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             changes.querySelector('summary').textContent = '查看 ' + review.changes.length + ' 处修改';
             const priority = change => {
                 const key = change.prose ? 'statement' : change.path?.startsWith('manual.') ? 'answers'
+                    : change.path?.startsWith('trial.') ? 'trials' : change.path === 'validator.invalid' ? 'validator'
                     : change.path === 'seeds' ? 'generator' : change.path;
                 if (!review.confirmations?.includes(key)) return 0;
                 return key === 'answers' ? 2 : 1;
@@ -408,6 +409,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             body.set('request_id', sent.requestId);
             body.set('version', sent.version);
             body.set('fingerprint', root.dataset.fingerprint);
+            const selected = [...confirm.querySelectorAll('[name=generate]:checked')];
+            body.set('generate', JSON.stringify(selected.map(input => input.value)));
             if (action === 'revise') {
                 if (!canRevise() || stale() || sent.draft !== checkedDraft) return compareDraft();
                 const choices = [...get('result').querySelectorAll('.assist-question')];
@@ -454,11 +457,67 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         }
     }
 
+    function generationOptions() {
+        const group = get('generate');
+        if (!group) return;
+        const options = get('options');
+        const {testCount, remaining, seeds} = counts();
+        const {solution, generator, validator, trials, manual} = JSON.parse(collect());
+        const needsAnswer = testCount && !Number(root.dataset.tests)
+            && !manual.some(item => !item.sample && item.output.trim())
+            && !trials.some(item => item.expected === 'ac' && item.code.trim());
+        const choices = [];
+        const add = (key, name, checked = false) => {
+            const label = node('label');
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.name = 'generate';
+            input.value = key;
+            input.checked = checked;
+            label.append(input, name);
+            options.append(label);
+            choices.push({input, name});
+            return input;
+        };
+        options.replaceChildren();
+        group.open = false;
+        if (!validator.code.trim()) add('validator', targets.validator, true);
+        const cost = Math.max(1, seeds);
+        const gen = !generator.code.trim() && remaining >= cost
+            ? add('generator', seeds ? '生成器（沿用参数）' : targets.generator, seeds > 0 || (!testCount && remaining > cost)) : null;
+        const tests = remaining > 0 ? add('tests', '边界数据', !testCount && (!gen?.checked || remaining > cost)) : null;
+        const extra = [];
+        for (const [type, name] of [['ac', '对拍正解'], ['wa', '典型错解']]) {
+            const matching = trials.filter(trial => trial.expected === type);
+            if (matching.some(trial => !trial.code.trim())) add('trial.' + type, name);
+            else if (!matching.length && trials.length < 5) extra.push(add('trial.' + type, name));
+        }
+        group.hidden = !choices.length;
+        function update() {
+            if (gen && tests && remaining === cost) {
+                gen.disabled = tests.checked;
+                tests.disabled = gen.checked;
+            }
+            const full = trials.length + extra.filter(input => input.checked).length >= 5;
+            for (const input of extra) input.disabled = full && !input.checked;
+            get('answer-hint').hidden = !needsAnswer || !tests || tests.checked || tests.disabled;
+            const selected = choices.filter(item => item.input.checked);
+            const needsSolution = !solution.code.trim();
+            const summary = selected.length > (needsSolution ? 1 : 2) ? '已选 ' + selected.length + ' 项'
+                : selected.map(item => item.name).join('、');
+            get('selection').textContent = needsSolution ? (summary ? summary + '，另' : '') + '尝试补标程'
+                : summary || '可选';
+        }
+        options.onchange = update;
+        update();
+    }
+
     function ask(revise = false) {
         if (!available() || running() || confirm.open) return;
         if (revise && (!canRevise() || !matches || collect() !== checkedDraft)) return compareDraft();
         get('confirm-title').textContent = revise ? '按建议生成改稿？' : 'AI 检查并验题？';
         confirm.querySelector('details').open = false;
+        generationOptions();
         get('context').hidden = get('feedback').hidden = !revise;
         confirm.querySelector('[value=run]').textContent = revise ? '生成并复测' : '开始验题';
         get('replace').hidden = !job.review;

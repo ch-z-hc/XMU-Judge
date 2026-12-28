@@ -6,9 +6,9 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=11">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=12">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=7">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=8">
     {% endif %}
 {% endblock %}
 
@@ -215,7 +215,10 @@
         <button type="button" class="trial-link" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
         {% if not reportOnly %}
           <div id="trial-release" hidden>
-            <a class="ui small {{ canApply ? 'basic' : 'primary' }} button" id="trial-download" download>下载验题包</a>
+            <div id="trial-downloads" role="group" aria-label="下载">
+              <span>下载</span>
+              <a id="trial-download" aria-label="下载验题包" download>验题包</a>
+            </div>
             {% if canApply %}
               <button class="ui small primary button" type="button" id="trial-apply" aria-haspopup="dialog">应用到题目</button>
             {% endif %}
@@ -235,6 +238,10 @@
       <span id="trial-error" role="alert" hidden></span>
       <span id="trial-message" role="status"></span>
       <div>
+        {% if canDownloadToolkit %}
+          <a id="trial-toolkit" aria-label="下载出题文件" data-url="{{ path('xmu_problemset_toolkit', {pid:problem.probid}) }}"
+             title="仅含本人已保存的程序、参数和手填数据。未填答案的点只含输入。" hidden download>下载出题文件</a>
+        {% endif %}
         <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消验题</button>
         <button class="ui small primary button" type="button" id="trial-run" disabled
                 {% if agentEnabled|default(false) %}aria-haspopup="dialog"
@@ -268,6 +275,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=13" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=14" defer></script>
 {% endif %}
 {% endblock %}

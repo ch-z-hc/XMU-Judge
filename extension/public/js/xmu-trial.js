@@ -461,6 +461,7 @@
         const testCount = oldTests + manual.length - addedSamples + generated;
         const added = manual.length + generated;
         const limit = Math.max(100, oldSamples + oldTests);
+        const remaining = kept?.tests === '' ? 0 : Math.max(0, 100 - testCount - sampleCount);
         get('manual-count').textContent = manual.length ? manual.length + ' 组' : '';
         src('generator').querySelector('[data-code-state]').textContent = generated
             ? generated + ' 个正式点' : seeds ? '待补代码' : '';
@@ -470,11 +471,13 @@
         const warning = get('data-warning');
         warning.textContent = kept?.tests === '' ? '上次沿用的数据已变化，请重新选择范围。'
             : sampleCount + testCount > limit ? '样例和正式点合计不能超过 ' + limit + ' 组。'
-            : seeds && !generator ? '已填写生成参数，请补充生成器代码。'
+            : !generator && seeds > remaining ? '生成参数有 ' + seeds + ' 组，只能再加 ' + remaining + ' 个测试点。'
+            : seeds && !generator && !document.getElementById('assist-generate') ? '已填写生成参数，请补充生成器代码。'
             : localTrial && !testCount ? '请至少提供一个正式点。'
             : get('keep')?.value === 'all' && added && (job.state === 'applied' || draft.base)
                 ? '若原有数据已包含本次手填或生成的测试点，请调整沿用范围，避免重复。' : '';
         warning.hidden = !warning.textContent;
+        return {testCount, seeds, remaining, hasManual: manual.length > addedSamples};
     }
 
     function renderLint(items) {
@@ -608,6 +611,12 @@
             const label = role + (ids.length ? ' ' + ids.join('、') + ' ' : '') + (ids.length > 1 ? '均' : '');
             verdict.append(node('p', label + reason, passed ? 'trial-pass' : 'trial-fail'));
         }
+        if (report.bounds?.variables > 0) {
+            const {variables, min, max} = report.bounds;
+            const bounds = node('p', '校验器报告的正式点边界　下界 ' + min + '/' + variables + '　上界 ' + max + '/' + variables);
+            bounds.id = 'trial-bounds';
+            verdict.append(bounds);
+        }
         for (const cell of header.cells) cell.scope = 'col';
         let failures = 0;
         for (const row of report.rows) {
@@ -711,7 +720,22 @@
             for (const editor of editors.values()) editor.updateOptions({readOnly: locked});
         }
         const disabled = pending || !!verify || conflict || sampleDirty || !!checking();
-        counts();
+        const {seeds, hasManual} = counts();
+        const toolkit = get('toolkit');
+        if (toolkit) {
+            toolkit.hidden = !job.version || disabled || busy() || dirty || job.stale
+                || (!!document.getElementById('assist-panel') && !assist?.available())
+                || (!seeds && !hasManual && !all('[data-source]').some(block => code(block)));
+            if (toolkit.hidden) toolkit.removeAttribute('href');
+            else {
+                toolkit.href = toolkit.dataset.url + '?version=' + job.version;
+                const group = release ? get('downloads') : run.parentElement;
+                if (toolkit.parentElement !== group) {
+                    toolkit.textContent = release ? '出题文件' : '下载出题文件';
+                    group.insertBefore(toolkit, release ? null : run);
+                }
+            }
+        }
         if (get('save-samples')) get('save-samples').disabled = locked || !!verify || conflict;
         run.disabled = disabled || busy() || (!localTrial && !assist?.available());
         run.hidden = busy() || !!assist?.running() || (release && fields.hidden);
@@ -1019,7 +1043,7 @@
     if (location.hash === '#trial-issues') get('issues').scrollIntoView({block: 'center'});
     if (root.querySelector('#assist-panel') && window.xmuTrialAssist) {
         assist = window.xmuTrialAssist(root, {
-            collect, serialize, restore, version: () => job.version, dirty: () => dirty || sampleDirty,
+            collect, serialize, restore, counts, version: () => job.version, dirty: () => dirty || sampleDirty,
             locked: () => pending || sampleDirty || !!verify || conflict || busy(),
             requestId, rejected, clearError: () => error(''),
             updated: (warning = reviewWarning) => { reviewWarning = warning; controls(); },

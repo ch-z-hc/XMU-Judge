@@ -414,6 +414,21 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial #trial-verdict { padding-block: .25rem .65rem; }
 .xmu-trial #trial-verdict p { margin: 0 0 .3rem; font-weight: 500; }
+.xmu-trial #trial-bounds { color: var(--subtle); font-size: .92rem; }
+.xmu-trial #trial-downloads {
+    display: inline-flex;
+    align-items: center;
+    gap: .65rem;
+    color: var(--subtle);
+    white-space: nowrap;
+}
+.xmu-trial #trial-downloads a + a { padding-left: .65rem; border-left: 1px solid var(--line-strong); }
+.xmu-trial :is(#trial-toolkit, #trial-download) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--xmu-control-height, 38px);
+    white-space: nowrap;
+}
 .xmu-trial #trial-report pre {
     max-height: 30vh;
     overflow: auto;

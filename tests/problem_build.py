@@ -35,7 +35,7 @@ def confirm_run(page, expected=200):
     page.click('#trial-run')
     dialog = page.locator('#assist-confirm')
     expect(dialog).to_be_visible()
-    expect(dialog.locator('summary')).to_contain_text('OpenAI')
+    expect(dialog.locator('#assist-disclosure')).to_contain_text('OpenAI')
     with page.expect_response(lambda r: r.request.method == 'POST' and r.url == endpoint) as response:
         dialog.locator('[value=run]').click()
     assert response.value.status == expected and 'no-store' in response.value.headers['cache-control']
@@ -301,6 +301,7 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('#trial-seeds')).to_be_hidden()
     expect(page.locator('#trial-program-files')).to_have_count(0)
     expect(page.locator('#trial-save, #trial-assist')).to_have_count(0)
+    expect(page.locator('#trial-toolkit')).to_be_hidden()
     expect(page.locator('#trial-run')).to_have_text('开始验题')
     page.click('#trial-run')
     expect(page.locator('#assist-confirm [value=cancel]')).to_be_focused()
@@ -416,6 +417,8 @@ def check_build(page, root, user, password, work, calls):
     assert page.evaluate("""html => new DOMParser().parseFromString(html, 'text/html')
         .querySelector('#trial-state').hidden""", response.text())
     expect(page.locator('#trial-message')).to_have_text('题目已更改，请核对草稿。')
+    expect(page.locator('#trial-toolkit')).to_be_hidden()
+    assert page.request.get(url + '/toolkit?version=1', max_redirects=0).status == 409
     expect(page.locator('#trial-state')).to_be_hidden()
     expect(page.locator('#trial-run')).to_be_enabled()
     expect(page.locator('#trial [data-source]')).to_have_count(4)
@@ -483,6 +486,7 @@ def check_build(page, root, user, password, work, calls):
     samples.click()
     sample_in.fill('3 4')
     expect(page.locator('#trial-state')).to_have_text('需重新验题')
+    expect(page.locator('#trial-toolkit')).to_be_hidden()
     expect(page.locator('#trial-report-title')).to_contain_text('已失效')
     expect(page.locator('#trial-release')).to_be_hidden()
     assert not page.locator('#trial-download').get_attribute('href')
@@ -501,6 +505,17 @@ def check_build(page, root, user, password, work, calls):
     layout()
     status = page.request.get(url + '?status=1')
     assert 'draft' not in status.json() and 'no-store' in status.headers['cache-control']
+    toolkit = page.locator('#trial-toolkit')
+    expect(toolkit).to_be_visible()
+    assert toolkit.get_attribute('href') == f"/team/p/{pid}/trial/toolkit?version={status.json()['version']}"
+    private = page.request.get(root + toolkit.get_attribute('href'))
+    assert private.ok and 'no-store' in private.headers['cache-control']
+    with ZipFile(BytesIO(private.body())) as archive:
+        assert set(archive.namelist()) == {'README.txt', 'solution.py', 'generator.py', 'validator.py',
+                                           'generator-args.txt', 'trial-1.py'}
+        assert archive.read('generator-args.txt').decode() == page.input_value('#trial-seeds')
+        assert '预期 WA' in archive.read('README.txt').decode()
+        assert b'testlib.h' not in archive.read('README.txt')
     result = page.request.get(root + page.locator('#trial-download').get_attribute('href'))
     assert result.ok and 'no-store' in result.headers['cache-control']
     with ZipFile(BytesIO(result.body())) as package:
@@ -522,6 +537,7 @@ def check_build(page, root, user, password, work, calls):
     with page.expect_navigation():
         page.click('#trial-confirm button[value=apply]')
     expect(page.locator('#trial-message')).to_have_attribute('data-state', 'applied')
+    assert page.request.get(root + f'/team/p/{pid}/trial/toolkit?version={old}', max_redirects=0).status == 409
     expect(page.locator('#trial-message')).to_have_text('数据已应用')
     expect(page.locator('#trial-state')).to_have_text('验题通过')
     # 普通校验错误保留结果，无法核实版本时则暂停旧页操作。
@@ -582,6 +598,10 @@ def check_build(page, root, user, password, work, calls):
     assert page.url != root + f'/p/{pid}'
     page.locator('a[href$="/trial"]').click()
     expect(page.locator('#trial-keep option:checked')).to_contain_text('3 个正式点')
+    page.click('#trial-run')
+    expect(page.locator('[name=generate]:checked')).to_have_count(1)
+    expect(page.locator('[name=generate]:checked')).to_have_value('validator')
+    page.keyboard.press('Escape')
     expect(page.locator('.trial-samples')).to_contain_text('1 2')
     # 有正式点时只展开标程。单纯查看辅助项不应产生未保存的草稿。
     expect(page.locator('#trial-fields details[open]')).to_have_count(0)

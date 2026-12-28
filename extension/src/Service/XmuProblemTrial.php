@@ -95,8 +95,29 @@ final class XmuProblemTrial
             usort($order, static fn(int $a, int $b) =>
                 ($rows[$a]['target']['source'] === 'keep') <=> ($rows[$b]['target']['source'] === 'keep'));
         }
+        $bounds = null;
         if (trim($draft['validator']['code'] ?? '') !== '') {
-            $validator = $build($draft['validator'], '校验器', ['source' => 'validator']);
+            $spec = $draft['validator'];
+            $validator = $build($spec, '校验器', ['source' => 'validator']);
+            if (!empty($draft['aiReview']) && !empty($draft['invalidInputs'])) {
+                // 在接触原题数据之前单独自测。非法输入不进入测试点或判题结果。
+                foreach (['', ...array_column($draft['invalidInputs'], 'input')] as $index => $input) {
+                    $label = $index ? "非法样例 {$index}" : '空输入';
+                    $result = $execute($validator, "正在检查校验器能否拒绝{$label}", $input);
+                    if ($result['status'] === 're' && ($result['exitCode'] ?? 0) > 0
+                        && !($spec['lang'] === 'py3' && str_contains($result['detail'] ?? '', 'Traceback (most recent call last):'))) {
+                        continue;
+                    }
+                    $accepted = $result['status'] === 'ok';
+                    throw new XmuTrialException($accepted ? "校验器未拒绝{$label}。" : "校验器检查{$label}时运行失败。",
+                        ['source' => 'validator'], ['kind' => $accepted ? 'invalid_accepted' : 'invalid_failed', 'invalidIndex' => $index]);
+                }
+            }
+            if (in_array($spec['lang'], ['cpp', 'cpp23'], true)
+                && preg_match('/^\h*#\h*include\h*(?:"testlib\.h"|<testlib\.h>)/m', $spec['code'])
+                && preg_match('/\bvalidator\s*\.\s*setTestOverviewLogFileName\s*\(\s*"stdout"\s*\)/', $spec['code'])) {
+                $bounds = [];
+            }
             foreach (self::readCases($cases, $order) as $i => $case) {
                 $label = $rows[$i]['label'];
                 $rows[$i]['inputBytes'] = strlen($case['input']);
@@ -113,6 +134,9 @@ final class XmuProblemTrial
                         . ($detail === '' ? '' : "\n{$detail}"), $target, self::diagnostics('validator_rejected', $result, $rows[$i]));
                 }
                 self::requireSuccess($result, "{$label} 的校验器", ['source' => 'validator'], $rows[$i]);
+                if ($bounds !== null && !$case['sample']) {
+                    $bounds = self::mergeBounds($bounds, $result['output'], $spec['code']);
+                }
             }
             unset($validator, $result, $case);
         }
@@ -208,10 +232,38 @@ final class XmuProblemTrial
         $issues = array_merge($issues, $misses);
         $correction ??= $missedTarget;
         $report = ['passed' => !$issues, 'issues' => $issues, 'programs' => $programs, 'expected' => $expectations, 'rows' => $rows];
+        if ($bounds) {
+            $report['bounds'] = ['variables' => count($bounds), 'min' => array_sum(array_column($bounds, 'min')),
+                'max' => array_sum(array_column($bounds, 'max'))];
+        }
         if ($correction) {
             $report['target'] = $correction;
         }
         return ['cases' => $reportOnly ? [] : $cases, 'report' => $report];
+    }
+
+    /** 仅汇总 testlib 具名范围。任一正式点缺失或混入其他输出时，整题不显示统计。 */
+    private static function mergeBounds(array $bounds, string $log, string $code): ?array
+    {
+        if ($log === '' || strlen($log) > 4096 || !str_ends_with($log, "\n")) {
+            return null;
+        }
+        $seen = [];
+        foreach (explode("\n", substr($log, 0, -1)) as $line) {
+            if (!preg_match('/^"([A-Za-z_]{1,32})":( min-value-hit)?( max-value-hit)?$/D', $line, $match, PREG_UNMATCHED_AS_NULL)) {
+                return null;
+            }
+            $name = $match[1];
+            if (isset($seen[$name]) || (!isset($bounds[$name]) && (count($bounds) >= 64 || !str_contains($code, '"' . $name . '"')))) {
+                return null;
+            }
+            $seen[$name] = true;
+            $bounds[$name] = [
+                'min' => !empty($bounds[$name]['min']) || $match[2] !== null,
+                'max' => !empty($bounds[$name]['max']) || $match[3] !== null,
+            ];
+        }
+        return $bounds;
     }
 
     /** 大题沿用的数据每次只读一组，内存占用不随整题文件大小增长。 */

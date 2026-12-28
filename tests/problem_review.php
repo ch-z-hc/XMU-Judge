@@ -230,6 +230,7 @@ foreach (['RE', 'validator_rejected', 'TLE'] as $kind) {
     ensure(!str_contains(serialize($info), $marker) && $info['ms'] === 1005 && $info['kb'] === 4096, '运行报错脱敏或统计异常');
 }
 foreach ([['summary' => "请核实 $marker"], ['changes' => [$edit('solution', "print('$marker')")]],
+          ['invalidInputs' => [['input' => $marker]]], ['changes' => [$edit('trial.ac', "print('$marker')")]],
     ['questions' => [['options' => [['impact' => $marker]]]]], ['extraTests' => [['reason' => $marker]]]] as $leak) {
     rejected(fn() => XmuReviewPrivacy::check($leak, [], [$secret]), '未拦截隐藏测试点片段');
 }

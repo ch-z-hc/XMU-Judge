@@ -109,15 +109,32 @@ final class XmuAssistJobs
         return ['decisions' => $decisions, 'note' => trim($note)];
     }
 
+    public static function generation(string $selection): array
+    {
+        $items = strlen($selection) <= 256 ? json_decode($selection, false, 3) : null;
+        if (!is_array($items) || count($items) > count(XmuProblemReview::GENERATE)) {
+            throw new DomainException('请重新选择生成内容。');
+        }
+        $selected = [];
+        foreach ($items as $key) {
+            if (!is_string($key) || !isset(XmuProblemReview::GENERATE[$key]) || isset($selected[$key])) {
+                throw new DomainException('请重新选择生成内容。');
+            }
+            $selected[$key] = true;
+        }
+        return array_keys($selected);
+    }
+
     public function enqueue(int $pid, int $uid, int $version, string $fingerprint, string $text, ?array $revision = null,
-                            ?string $requestId = null): void
+                            ?string $requestId = null, ?string $selection = null): void
     {
         $requestId ??= bin2hex(random_bytes(16));
         if (!preg_match('/^[a-f0-9]{32}$/D', $requestId)) {
             throw new DomainException('检查请求编号无效，请刷新后重试。');
         }
+        $generate = $selection === null ? null : self::generation($selection);
         $draft = self::encode(XmuBuildJobs::draft($text));
-        $this->db->transactional(function () use ($pid, $uid, $version, $fingerprint, $draft, $revision, $requestId): void {
+        $this->db->transactional(function () use ($pid, $uid, $version, $fingerprint, $draft, $revision, $requestId, $generate): void {
             $this->db->fetchOne('SELECT probid FROM problem WHERE probid = ? FOR UPDATE', [$pid]);
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
             $this->checkPermission($pid, $uid);
@@ -135,7 +152,7 @@ final class XmuAssistJobs
             }
             $this->verifySnapshot($pid, $fingerprint);
             $impact = $this->access->impact($pid, false)['token'];
-            $context = null;
+            $context = ['policy' => XmuProblemReview::POLICY, 'generate' => $generate];
             if ($revision !== null) {
                 $previous = $this->db->fetchAssociative("SELECT version, fingerprint, impact, draft, review FROM xmu_problem_assist
                     WHERE probid = ? AND userid = ? AND request_id = ? AND state = 'ready' FOR UPDATE",
@@ -146,8 +163,7 @@ final class XmuAssistJobs
                 }
                 $review = json_decode($previous['review'], true, flags: JSON_THROW_ON_ERROR);
                 self::checkPolicy($review);
-                $context = ['policy' => XmuProblemReview::POLICY,
-                    'guidance' => self::guidance($review, $revision['selection'], $revision['note'])];
+                $context['guidance'] = self::guidance($review, $revision['selection'], $revision['note']);
                 if (isset($review['candidate']['reasons'])) {
                     $context['base'] = ['policy' => XmuProblemReview::POLICY] + $review['candidate'];
                 }
@@ -164,8 +180,8 @@ final class XmuAssistJobs
             $this->db->insert('xmu_problem_assist', [
                 'probid' => $pid, 'userid' => $uid, 'request_id' => $requestId, 'version' => $version,
                 'state' => 'queued', 'fingerprint' => $fingerprint, 'impact' => $impact,
-                'draft' => $draft, 'message' => $context ? '等待改稿' : '等待检查',
-                'review' => $context ? self::encode($context) : null,
+                'draft' => $draft, 'message' => $revision ? '等待改稿' : '等待检查',
+                'review' => $revision || $generate !== null ? self::encode($context) : null,
             ]);
         });
     }
@@ -208,15 +224,16 @@ final class XmuAssistJobs
             return null;
         }
         foreach ($confirmations as $key) {
-            if (!in_array($key, ['answers', 'statement', 'validator', 'generator', 'reference'], true)) {
+            if (!in_array($key, ['answers', 'statement', 'validator', 'generator', 'trials', 'reference'], true)) {
                 return null;
             }
         }
         foreach ($review['changes'] as $change) {
             $path = $change['path'] ?? '';
             $required = str_starts_with($path, 'manual.') ? 'answers' : match ($path) {
-                'validator' => 'validator',
+                'validator', 'validator.invalid' => 'validator',
                 'generator', 'seeds' => 'generator',
+                'trial.wa', 'trial.ac' => 'trials',
                 default => null,
             };
             if ($required && !in_array($required, $confirmations, true)) {
@@ -236,7 +253,7 @@ final class XmuAssistJobs
     public static function independentlyVerified(string $evidence, array $confirmations): bool
     {
         return in_array($evidence, ['original', 'manual'], true)
-            && !array_intersect($confirmations, ['validator', 'generator']);
+            && !array_intersect($confirmations, ['validator', 'generator', 'trials']);
     }
 
     private static function approvedCandidate(array $review, string $id, string $approval, bool $confirmed): array

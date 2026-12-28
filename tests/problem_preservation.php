@@ -724,4 +724,51 @@ try {
         $db->fetchOne("SELECT RELEASE_LOCK('xmu_assist_worker')");
     }
 }
-echo "题面、测试数据保留、验题标识和多题 AI 检查通过。\n";
+
+// 私有文件只来自本人的已保存草稿。原题、其他用户及尚未采纳的改稿不参与打包。
+$key = ['probid' => 1, 'userid' => 7];
+$toolkitDraft = ['keep' => 'all', 'seeds' => "100 1\n", 'solution' => ['lang' => 'cpp23', 'code' => 'solution-7'],
+    'validator' => ['lang' => 'cpp', 'code' => '#include "testlib.h"'], 'generator' => ['lang' => 'py3', 'code' => 'generator-7'],
+    'trials' => [['lang' => 'py3', 'code' => 'trial-7', 'expected' => 'wa']],
+    'manual' => [['sample' => true, 'input' => 'sample', 'output' => 'omit'],
+        ['sample' => false, 'input' => "2\n", 'output' => "4\n"], ['sample' => false, 'input' => "3\n", 'output' => '']]];
+$db->update('xmu_problem_build', ['draft' => json_encode($toolkitDraft), 'version' => 9, 'state' => 'draft',
+    'fingerprint' => $files->snapshot(1)['fingerprint'], 'report' => '{"hidden":"private-report"}'], $key);
+$db->update('xmu_problem_assist', ['state' => 'ready', 'review' => '{"invalidInputs":["private-invalid"]}'], $key);
+$path = tempnam(sys_get_temp_dir(), 'xmu-private-');
+$zip = new ZipArchive();
+try {
+    file_put_contents($path, $jobs->toolkit(1, 7, 9, true));
+    expect($zip->open($path, ZipArchive::RDONLY) === true, '私有出题文件无法打开');
+    $sources = ['solution.cpp' => 'solution-7', 'validator.cpp' => '#include "testlib.h"', 'generator.py' => 'generator-7',
+        'trial-1.py' => 'trial-7', 'generator-args.txt' => "100 1\n", 'manual/0001.in' => "2\n",
+        'manual/0001.ans' => "4\n", 'manual/0002.in' => "3\n"];
+    foreach ($sources as $file => $bytes) {
+        expect($zip->getFromName($file) === $bytes, "私有文件 $file 不符");
+    }
+    $readme = $zip->getFromName('README.txt');
+    expect($zip->numFiles === count($sources) + 1 && str_contains($readme, 'C++23') && str_contains($readme, '预期 WA')
+        && str_contains($readme, '/68f9f300b6abebec82d2a68d8ca04394f2664fb6/testlib.h')
+        && !str_contains($readme, 'private-'), '出题文件清单、语言或预期不符');
+} finally {
+    if ($zip->filename !== '') {
+        $zip->close();
+    }
+    unlink($path);
+}
+$rejectToolkit = static function (int $version) use ($jobs): void {
+    try {
+        $jobs->toolkit(1, 7, $version, true);
+        throw new RuntimeException('过期或运行中的草稿仍能下载');
+    } catch (DomainException) {
+    }
+};
+$rejectToolkit(8);
+$db->update('xmu_problem_assist', ['state' => 'queued'], $key);
+$rejectToolkit(9);
+$db->update('xmu_problem_assist', ['state' => 'failed'], $key);
+$db->update('xmu_problem_build', ['state' => 'running'], $key);
+$rejectToolkit(9);
+$db->update('xmu_problem_build', ['state' => 'ready', 'fingerprint' => str_repeat('0', 64)], $key);
+$rejectToolkit(9);
+echo "题面、测试数据保留、验题标识、多题 AI 检查和私有出题文件通过。\n";

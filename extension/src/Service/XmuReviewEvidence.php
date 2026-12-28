@@ -42,6 +42,13 @@ REGEX;
             : (bool)preg_match('/^(?:#include[<"][^>"]+[>"])*(?:usingnamespacestd;)?(?:int|signed)main\((?:void)?\)\{(?:return0;)?\}$/D', $code));
     }
 
+    public static function different(array $trial, array $solution): bool
+    {
+        $a = self::comparableCode($trial);
+        $b = self::comparableCode($solution);
+        return $a !== '' && $b !== '' && $a !== $b;
+    }
+
     public static function source(array $before, array $draft, int $originalTests): string
     {
         if ($originalTests) {
@@ -53,12 +60,9 @@ REGEX;
             }
         }
         foreach ($before['trials'] as $i => $trial) {
-            if ($trial['expected'] === 'ac' && $trial === ($draft['trials'][$i] ?? null)) {
-                $code = self::comparableCode($trial);
-                $solution = self::comparableCode($draft['solution']);
-                if ($code !== '' && $solution !== '' && $code !== $solution) {
-                    return 'reference';
-                }
+            if ($trial['expected'] === 'ac' && $trial === ($draft['trials'][$i] ?? null)
+                && self::different($trial, $draft['solution'])) {
+                return 'reference';
             }
         }
         return count($draft['manual']) > count($before['manual']) ? 'self_consistent_only' : 'none';
@@ -94,11 +98,14 @@ REGEX;
         $result = ['passed' => $report['passed'], 'samples' => $samples, 'tests' => count($report['rows']) - $samples,
             'trials' => count($draft['trials'])];
         if ($report['passed']) {
+            if (isset($report['bounds'])) {
+                $result['bounds'] = $report['bounds'];
+            }
             $result['evidence'] = self::source($before, $draft, $originalTests);
             if ($result['evidence'] === 'none') {
                 $result['passed'] = false;
                 $result['kind'] = 'missing_reference';
-                $result['error'] = '没有可核对的正式点答案。请按题目定义推导小型反例。';
+                $result['error'] = '缺少可核对的答案。请填写正式点答案、提供另一份正解或选择生成边界数据。';
                 $result['target'] = ['source' => 'data'];
             }
             return $result;
@@ -155,7 +162,10 @@ REGEX;
         $source = self::caseSource(['source' => $diagnostics['caseSource'] ?? $e->target['source'],
             'index' => $diagnostics['caseIndex'] ?? $e->target['index'] ?? null], $manualCount);
         $label = $diagnostics['label'] ?? '';
+        $probe = !empty($diagnostics['invalidIndex']) ? "非法样例 {$diagnostics['invalidIndex']}" : '空输入';
         $message = match ($kind) {
+            'invalid_accepted' => "输入校验器未拒绝{$probe}。",
+            'invalid_failed' => "输入校验器检查{$probe}时运行失败。",
             'validator_rejected' => "{$label} 的输入未通过校验器检查。",
             'TLE' => "{$label} 运行超时。",
             'OLE' => "{$label} 超出输出限制。",
@@ -186,7 +196,7 @@ REGEX;
     {
         $kind = $trial['kind'] ?? '';
         $source = $trial['target']['source'] ?? '';
-        if ($kind === 'unstable') {
+        if (in_array($kind, ['unstable', 'invalid_accepted', 'invalid_failed'], true)) {
             return $trial['error'];
         }
         if ($kind === 'validator_rejected') {
@@ -205,13 +215,13 @@ REGEX;
             }
         }
         if ($source === 'trial' && in_array($kind, ['CE', 'plan'], true)) {
-            return '请先修正只读的对拍程序。';
+            return '请核对对拍程序。';
         }
         if ($kind === 'missed_verdict' && !$remaining && !$canGenerate) {
             return '错解未命中预期，已没有可追加的测试点。';
         }
-        if ($kind === 'missing_reference' && !$remaining) {
-            return '请补充一份正解或已有正式点的预期答案。';
+        if ($kind === 'missing_reference') {
+            return $trial['error'];
         }
         return '';
     }

@@ -1,14 +1,16 @@
 """在专用预览站验证检查、采纳和验题。默认使用本地模拟模型，仅 XMU_ASSIST_TEST_MODEL=1 使用外部模型。"""
 import argparse
 from getpass import getpass
+from io import BytesIO
 import json
 import os
 import re
 from secrets import token_hex
+from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
-from trial_fixture import mock_worker, preview_database
+from trial_fixture import mock_worker, preview_database, wait_for_build
 
 
 def check_review_states(page, url, job):
@@ -151,20 +153,20 @@ def check(page, root, user, password):
     if os.environ.get('XMU_ASSIST_TEST_MODEL') == '1':
         return check_candidate(page, root, user, password, None)
 
+    selected = []
+
     def reply(request):
+        if not request['draft']['solution']['code']:
+            selected.append(request['generate'])
+            return tools_reply(len(selected) == 2) if request['generate'] else {}
         return {'changes': [{'path': 'solution', 'value': 'print(2 * int(input()))', 'reason': '按定义计算。'}]}
 
     with mock_worker(root, reply) as calls:
         check_candidate(page, root, user, password, calls)
+        check_tools(page, root, user, calls, selected)
 
 
-def check_candidate(page, root, user, password, calls):
-    sql = preview_database(root)
-    page.set_default_timeout(12000)
-    page.goto(root + '/login')
-    page.fill('#username', user)
-    page.fill('#inputPassword', password)
-    page.click('#login')
+def create_example(page, root, user, sql):
     page.goto(root + '/team/p/new')
     expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
     title = '整数的两倍 ' + token_hex(8)
@@ -178,8 +180,6 @@ def check_candidate(page, root, user, password, calls):
     page.get_by_role('button', name='只保存').click()
     page.wait_for_url(re.compile(re.escape(root) + r'/p/\d+$'))
     pid = int(page.url.rsplit('/', 1)[1])
-    url = f'{root}/team/p/{pid}/trial'
-    endpoint = url + '/assist'
     if sql(f"""SELECT COUNT(*) FROM problem p JOIN xmu_problem_author a USING (probid) JOIN user u USING (userid)
                WHERE p.probid={pid} AND HEX(p.name)='{title.encode().hex().upper()}'
                  AND HEX(u.username)='{user.encode().hex().upper()}';
@@ -190,6 +190,19 @@ def check_candidate(page, root, user, password, calls):
                SELECT COUNT(*) FROM xmu_problem_assist WHERE probid={pid};
                SELECT COUNT(*) FROM submission WHERE probid={pid}""").split() != ['1', '1', '1', '0', '0', '0']:
         raise RuntimeError('仅允许检查本轮登录账号新建的合成题。')
+    return pid, title
+
+
+def check_candidate(page, root, user, password, calls):
+    sql = preview_database(root)
+    page.set_default_timeout(12000)
+    page.goto(root + '/login')
+    page.fill('#username', user)
+    page.fill('#inputPassword', password)
+    page.click('#login')
+    pid, title = create_example(page, root, user, sql)
+    url = f'{root}/team/p/{pid}/trial'
+    endpoint = url + '/assist'
 
     def snapshot():
         return sql(f"""SELECT t.testcaseid,t.ranknumber,t.sample,t.deleted,MD5(c.input),MD5(c.output)
@@ -244,11 +257,12 @@ def check_candidate(page, root, user, password, calls):
     try:
         button.click()
         expect(dialog).to_be_visible()
-        expect(dialog.locator('summary')).to_contain_text('OpenAI')
-        expect(dialog.locator('summary')).to_contain_text('Codex 额度')
+        disclosure = dialog.locator('#assist-disclosure')
+        expect(disclosure).to_contain_text('OpenAI')
+        expect(disclosure).to_contain_text('Codex 额度')
         details = dialog.locator('details p')
         expect(details).to_be_hidden()
-        dialog.locator('summary').press('Enter')
+        disclosure.press('Enter')
         expect(details).to_be_visible()
         expect(details).to_contain_text('测试点统计')
         expect(dialog.locator('#assist-context')).to_be_hidden()
@@ -357,6 +371,117 @@ def check_candidate(page, root, user, password, calls):
     assert snapshot() == before
     if calls is not None:
         assert calls == [title]
+
+
+def tools_reply(miss_upper_bound):
+    changes = {
+        'solution': 'print(2 * int(input()))',
+        'validator': '''#include "testlib.h"
+int main(int argc, char **argv) {
+    registerValidation(argc, argv);
+    validator.setTestOverviewLogFileName("stdout");
+    inf.readInt(1, 100, "n");
+    inf.readEoln();
+    inf.readEof();
+}''',
+        'generator': '#include <iostream>\nint main() { int n; std::cin >> n; std::cout << n << std::endl; }',
+        'seeds': '2\n100',
+        'trial.ac': 'n = int(input())\nprint(n + n)',
+        'trial.wa': 'print(int(input()) // 2 * 4)',
+    }
+    if miss_upper_bound:
+        changes['validator'] = '#include <iostream>\nint main(){ int n; return !(std::cin >> n) || n < 1; }'
+    return {
+        'changes': [{'path': key, 'value': code, 'reason': '核对奇数及上下界。'} for key, code in changes.items()],
+        'invalidInputs': [{'input': '0', 'reason': '低于下界。'}, {'input': '101', 'reason': '超过上界。'}],
+        'extraTests': [{'input': '1\n', 'output': '2\n', 'reason': '最小正整数的两倍为二。'}],
+    }
+
+
+def check_tools(page, root, user, calls, selected):
+    pid, title = create_example(page, root, user, preview_database(root))
+    url = f'{root}/team/p/{pid}/trial'
+    page.goto(url)
+    page.set_viewport_size({'width': 320, 'height': 650})
+    page.locator('[data-source=solution] [data-language]').select_option('py3')
+    dialog = page.locator('#assist-confirm')
+    options = dialog.locator('input[name=generate]')
+    toolkit = page.locator('#trial-toolkit')
+    expect(toolkit).to_be_hidden()
+
+    def submit(all_tools):
+        page.click('#trial-run')
+        expect(dialog).to_be_visible()
+        dialog.locator('#assist-generate summary').press('Enter')
+        expect(options).to_have_count(5)
+        assert set(options.evaluate_all('els => els.filter(e => e.checked).map(e => e.value)')) == {
+            'generator', 'validator', 'tests'}
+        for option in options.all():
+            option.set_checked(all_tools)
+        assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
+        with page.expect_response(lambda r: r.url == url + '/assist' and r.request.method == 'POST') as sent:
+            dialog.locator('[value=run]').click()
+        assert sent.value.ok
+        return sent.value.json()
+
+    submit(False)
+    progress = page.locator('#assist-progress')
+    expect(progress).to_have_attribute('data-state', 'failed', timeout=15000)
+    assert selected == [[]] and calls.count(title) == 1
+    # 放过上界外输入的校验器不可采纳，也不能用伪造的确认绕过复测。
+    bad = submit(True)
+    expect(page.locator('#assist-result')).to_contain_text('非法样例 2', timeout=30000)
+    failed = page.request.get(url + '/assist').json()['review']
+    assert not failed['trialPassed'] and not failed['approval']
+    expect(page.locator('#assist-accept')).to_be_hidden()
+    page.reload()
+    draft = json.loads(page.locator('#trial-job').text_content())['draft']
+    assert not draft['validator']['code'] and not draft['manual'] and not draft['trials']
+    rejected = page.request.post(url + '/assist', form={
+        '_token': page.locator('#assist-panel').get_attribute('data-token'), 'action': 'accept', 'id': bad['id'],
+        'draft': json.dumps(draft), 'approval': '0' * 64, 'confirm': 'yes', 'confirmed': 'yes',
+    })
+    assert rejected.status == 422 and calls.count(title) == 2
+    task = submit(True)
+    private = url + '/toolkit?version=' + str(task['version'])
+    assert page.request.get(private, max_redirects=0).status == 409
+    expect(progress).to_have_attribute('data-state', 'warning', timeout=120000)
+    assert len(selected) == 3 and selected[1] == selected[2]
+    assert set(selected[2]) == {'validator', 'generator', 'tests', 'trial.ac', 'trial.wa'}
+    review = page.request.get(url + '/assist').json()['review']
+    assert review['trialPassed'] and review['evidence'] == 'self_consistent_only'
+    assert set(review['confirmations']) == {'answers', 'validator', 'generator', 'trials'}
+    assert {c['path'] for c in review['changes']} == {
+        'solution', 'validator', 'validator.invalid', 'generator', 'seeds', 'manual.0', 'trial.ac', 'trial.wa'}
+    assert any('2 组非法输入' in check for check in review['checks'])
+    expect(toolkit).to_be_hidden()
+    assert page.request.get(private, max_redirects=0).status == 409
+    expect(page.locator('#assist-accept')).to_be_disabled()
+    page.check('#assist-confirmed')
+    with page.expect_navigation(url=url):
+        page.click('#assist-accept')
+    result = wait_for_build(page, url, task['id'])
+    assert result['state'] == 'ready' and calls.count(title) == 3
+    assert result['report']['expected'] == ['AC', 'AC', 'WA']
+    assert result['report']['bounds'] == {'variables': 1, 'min': 1, 'max': 1}
+    assert len(result['report']['rows']) == 4
+    expect(page.locator('#trial-bounds')).to_contain_text('下界 1/1')
+    expect(toolkit).to_be_visible()
+    expect(page.locator('#trial-download')).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    response = page.request.get(root + toolkit.get_attribute('href'))
+    assert response.ok and 'no-store' in response.headers['cache-control']
+    with ZipFile(BytesIO(response.body())) as archive:
+        assert set(archive.namelist()) == {'README.txt', 'solution.py', 'validator.cpp', 'generator.cpp',
+                                          'generator-args.txt', 'trial-1.py', 'trial-2.py', 'manual/0001.in',
+                                          'manual/0001.ans'}
+        assert archive.read('manual/0001.in') == b'1\n' and archive.read('manual/0001.ans') == b'2\n'
+        assert archive.read('generator-args.txt') == b'2\n100'
+        assert b'/68f9f300b6abebec82d2a68d8ca04394f2664fb6/testlib.h' in archive.read('README.txt')
+    public = page.request.get(root + page.locator('#trial-download').get_attribute('href'))
+    with ZipFile(BytesIO(public.body())) as archive:
+        assert not any(name.endswith(('.py', '.cpp')) or name.startswith('manual/') for name in archive.namelist())
+        assert len([name for name in archive.namelist() if name.endswith('.in')]) == 4
 
 
 if __name__ == '__main__':

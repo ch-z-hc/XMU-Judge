@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Entity\Problem;
 use Doctrine\DBAL\{ArrayParameterType, Connection, ParameterType};
 use DomainException;
+use ZipArchive;
 
 /** 每名作者对每道题保存一份草稿。版本号用于拒绝旧标签页的写入和已取消的任务结果。 */
 final class XmuBuildJobs
@@ -152,7 +153,11 @@ final class XmuBuildJobs
         if ($text === false) {
             return [];
         }
-        $draft = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
+        return self::programFiles(json_decode($text, true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    private static function programFiles(array $draft): array
+    {
         $names = ['solution' => '标程', 'generator' => '生成器', 'validator' => '输入校验器'];
         foreach ($draft['trials'] as $i => $trial) {
             $key = 'trial-' . ($i + 1);
@@ -170,9 +175,88 @@ final class XmuBuildJobs
                 'language' => ['cpp' => 'C++17', 'cpp23' => 'C++23', 'py3' => 'Python 3'][$source['lang']],
                 'filename' => $key . ($source['lang'] === 'py3' ? '.py' : '.cpp'),
                 'code' => $source['code'],
+                'expected' => $source['expected'] ?? null,
             ];
         }
         return $files;
+    }
+
+    /** 本人草稿单独导出，不读取候选稿、原题数据或比赛题包。 */
+    public function toolkit(int $pid, int $uid, int $version, bool $hasAssist): string
+    {
+        $row = $this->db->fetchAssociative("SELECT draft, fingerprint FROM xmu_problem_build b
+            WHERE probid = ? AND userid = ? AND version = ? AND state IN ('draft', 'ready', 'applied', 'failed')"
+            . ($hasAssist ? " AND NOT EXISTS (SELECT 1 FROM xmu_problem_assist a WHERE a.probid = b.probid
+                AND a.userid = b.userid AND a.state IN ('queued', 'running'))" : ''), [$pid, $uid, $version]);
+        if (!$row) {
+            throw new DomainException('草稿已变化或正在验题，请刷新后再下载。');
+        }
+        $this->files->snapshot($pid, $row['fingerprint']);
+        $draft = self::draft($row['draft']);
+        $files = self::programFiles($draft);
+        $entries = [];
+        $readme = ["XMU Judge 个人出题文件 #$pid  草稿版本 $version", '仅供本人复用，请勿作为比赛题包分发。', ''];
+        $usesTestlib = false;
+        foreach ($files as $file) {
+            $entries[$file['filename']] = $file['code'];
+            $expected = $file['expected'] ? '  预期 ' . strtoupper($file['expected']) : '';
+            $readme[] = $file['filename'] . '  ' . $file['name'] . '  ' . $file['language'] . $expected;
+            if (str_ends_with($file['filename'], '.cpp') && preg_match('/^\h*#\h*include\h*[<"]testlib\.h[>"]/m', $file['code'])) {
+                $usesTestlib = true;
+            }
+        }
+        if ($usesTestlib) {
+            $readme[] = '编译时请使用本站同版 testlib.h 并加入头文件搜索路径。';
+            $readme[] = 'https://raw.githubusercontent.com/MikeMirzayanov/testlib/68f9f300b6abebec82d2a68d8ca04394f2664fb6/testlib.h';
+        }
+        if (isset($files['validator'])) {
+            $readme[] = '输入校验器从标准输入读取测试点，合法时退出码为 0。';
+        }
+        if (isset($files['generator']) || trim($draft['seeds']) !== '') {
+            $entries['generator-args.txt'] = $draft['seeds'];
+            $readme[] = 'generator-args.txt 每个非空行生成一个测试点，整行传入标准输入，按空白分隔后传入命令行。无参数时运行一次。';
+        }
+        $manual = 0;
+        foreach ($draft['manual'] as $case) {
+            if ($case['sample']) {
+                continue;
+            }
+            $name = sprintf('manual/%04d', ++$manual);
+            $entries["$name.in"] = $case['input'];
+            if ($case['output'] !== '') {
+                $entries["$name.ans"] = $case['output'];
+            }
+        }
+        if ($manual) {
+            $readme[] = 'manual/ 下是个人手填数据。每组包含 .in 输入，填写了预期输出时另附 .ans 答案。';
+        }
+        if (!$entries) {
+            throw new DomainException('当前草稿没有可下载的出题文件。');
+        }
+        $entries['README.txt'] = implode("\n", $readme) . "\n";
+        $path = tempnam(sys_get_temp_dir(), 'xmu-toolkit-');
+        $zip = new ZipArchive();
+        try {
+            if (!$path || $zip->open($path, ZipArchive::OVERWRITE) !== true) {
+                throw new DomainException('无法生成出题文件。');
+            }
+            foreach ($entries as $name => $content) {
+                if (!$zip->addFromString($name, $content)) {
+                    throw new DomainException('无法写入出题文件。');
+                }
+            }
+            if (!$zip->close() || !($content = file_get_contents($path))) {
+                throw new DomainException('出题文件压缩失败。');
+            }
+            return $content;
+        } finally {
+            if ($zip->filename !== '') {
+                $zip->close();
+            }
+            if ($path && is_file($path)) {
+                unlink($path);
+            }
+        }
     }
 
     private static function encode(array $draft, string $requestId): string

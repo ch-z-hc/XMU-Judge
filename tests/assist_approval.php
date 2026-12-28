@@ -48,6 +48,13 @@ $check($issue($legacy, $id) === null && !XmuAssistJobs::canRevise(['questions' =
     '旧版结果仍可采纳或复用');
 $reject(fn() => $accept($legacy, $id, $token, true), 409);
 $reject(fn() => $accept(['policy' => 2] + $base, $id, $token, true), 409);
+$selection = ['validator', 'generator', 'tests', 'trial.wa', 'trial.ac'];
+$check(XmuAssistJobs::generation('[]') === [] && XmuAssistJobs::generation(json_encode($selection)) === $selection,
+    '生成项选择不完整');
+foreach (['', 'null', '{}', '["validator","validator"]', '["solution"]', '["trial.tle"]', '["checker"]',
+          '["trials.0"]', '[true]', '["tests",[]]', '["validator","tests","generator","trial.wa","trial.ac","extra"]'] as $invalid) {
+    $reject(fn() => XmuAssistJobs::generation($invalid));
+}
 
 $ai = ['passed' => false, 'evidence' => 'self_consistent_only', 'confirmations' => ['answers']] + $base;
 $reference = ['passed' => false, 'evidence' => 'reference', 'confirmations' => ['reference']] + $base;
@@ -73,7 +80,8 @@ foreach ([$base, $ai, $reference, $tools] as $review) {
 $check($issue(['confirmations' => []] + $ai, $id) === null, '仅 AI 补点时未要求核对答案');
 $check(!$issue(['confirmations' => []] + $reference, $id) && !$issue(['evidence' => 'reference'] + $base, $id),
     '仅有原正解时未要求确认独立性');
-foreach (['manual.0' => 'answers', 'generator' => 'generator', 'seeds' => 'generator', 'validator' => 'validator'] as $path => $required) {
+foreach (['manual.0' => 'answers', 'generator' => 'generator', 'seeds' => 'generator', 'validator' => 'validator',
+          'validator.invalid' => 'validator', 'trial.ac' => 'trials', 'trial.wa' => 'trials'] as $path => $required) {
     $mixed = ['changes' => [['path' => $path]], 'passed' => $required === 'answers'] + $base;
     $check(!$issue($mixed, $id) && $issue(['confirmations' => [$required]] + $mixed, $id),
         '有原题正式点时也须核对新答案和工具变更');

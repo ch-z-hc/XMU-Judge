@@ -136,11 +136,76 @@ foreach ([false, true] as $aiReview) {
         ['oracle' => static fn() => 'incorrect'])['report'];
     check(!$first['passed'] && str_contains($first['issues'][0], '正式点 1 得到 WA'), '错误位置与结果矩阵首个冲突不符');
 }
+$invalid = [['input' => "0\n"], ['input' => "101\n"]];
+$probeDraft = ['aiReview' => true, 'invalidInputs' => $invalid, 'validator' => program('validate'),
+    'manual' => [point('1')], 'trials' => [program('oracle')]];
+$rejectedInput = ['status' => 're', 'exitCode' => 3];
+$checked = $solved = [];
+$validate = static function (string $input, array $args) use (&$checked, $rejectedInput): array|string {
+    check(!$args, '非法输入自测不应收到参数');
+    $checked[] = $input;
+    return in_array($input, ['', "0\n", "101\n"], true) ? $rejectedInput : '';
+};
+$solve = static function (string $input) use (&$solved): string {
+    $solved[] = $input;
+    return $input;
+};
+$probeResult = trial($probeDraft, $existing, ['validate' => $validate, 'echo' => $solve, 'oracle' => $solve]);
+$valid = [$existing[1]['input'], "1\n", $existing[0]['input']];
+check($checked === ['', "0\n", "101\n", ...$valid] && $solved === [...$valid, ...$valid]
+    && $probeResult['report']['passed'] && count($probeResult['report']['rows']) === 3
+    && array_column($probeResult['cases'], 'input') === [$valid[0], $valid[2], $valid[1]],
+    '非法输入只能先交新校验器自测，不得进入标程、对拍、报告或题包');
+$target = ['source' => 'validator'];
+$acceptAll = rejects(fn() => trial($probeDraft), '空输入', $target);
+check($acceptAll->diagnostics['kind'] === 'invalid_accepted' && $acceptAll->diagnostics['invalidIndex'] === 0,
+    '未拦截接受空输入的校验器');
+foreach ([['status' => 'ok'], ['status' => 'tle'], ['status' => 'ole'], ['status' => 're', 'exitCode' => -11],
+          ['status' => 're', 'exitCode' => 1, 'detail' => "Traceback (most recent call last):\nValueError: private"]] as $bad) {
+    $fault = rejects(fn() => trial($probeDraft, [], [
+        'validate' => fn($s) => $s === "101\n" ? $bad : $rejectedInput,
+    ]), '非法样例 2', $target);
+    $kind = $bad['status'] === 'ok' ? 'invalid_accepted' : 'invalid_failed';
+    check($fault->diagnostics['kind'] === $kind && $fault->diagnostics['invalidIndex'] === 2
+        && !str_contains($fault->getMessage(), 'private'), '误判非法输入自测或泄露运行信息');
+}
+check(trial(['aiReview' => false] + $probeDraft)['report']['passed'], '普通验题不得运行反向自测');
+
+$overview = <<<'CPP'
+#include "testlib.h"
+int main() {
+    validator.setTestOverviewLogFileName("stdout");
+    inf.readInt(1, 100, "n");
+    inf.readInt(1, 100, "m");
+}
+CPP;
+$overviewDraft = ['validator' => ['code' => $overview, 'lang' => 'cpp'], 'manual' => [point('first'), point('second')]];
+$overviewLog = static fn(string $s) => match (trim($s)) {
+    'first' => "\"m\": max-value-hit\n\"n\": min-value-hit max-value-hit\n",
+    'second' => "\"m\":\n\"n\": min-value-hit\n",
+    default => "\"m\": min-value-hit\n",
+};
+$coverage = trial($overviewDraft, [$existing[1]], [$overview => $overviewLog])['report'];
+check($coverage['passed'] && $coverage['bounds'] === ['variables' => 2, 'min' => 1, 'max' => 2]
+    && !str_contains(json_encode($coverage), 'value-hit'), '边界只按正式点变量去重统计，不应计入样例或保留日志');
+foreach (['', "\n", "\"m\": min-value-hit", "\"m\": min-value-hit\nnoise\n", "\"m\":\n\"m\":\n",
+          "\"m\": max-value-hit min-value-hit\n", "\"hidden\": min-value-hit\n", str_repeat('x', 4097)] as $log) {
+    $hidden = trial($overviewDraft + ['aiReview' => true], $existing, [
+        $overview => static fn($input) => $input === $existing[0]['input'] ? $log : $overviewLog($input),
+    ])['report'];
+    check($hidden['passed'] && !isset($hidden['bounds']) && !str_contains(json_encode($hidden), 'hidden'),
+        '缺失、不合法或混杂的校验器输出不能影响验题、暴露隐藏数据或展示片面统计');
+}
+foreach ([program($overview), ['lang' => 'cpp', 'code' => '#include "testlib.h"']] as $handwritten) {
+    $normal = trial(['validator' => $handwritten] + $overviewDraft, [], [$handwritten['code'] => $overviewLog])['report'];
+    check($normal['passed'] && !isset($normal['bounds']), '未启用 testlib 正式点统计时忽略标准输出');
+}
 check($baseline['passed'] && array_column($baseline['rows'][1]['results'], 'verdict') === ['AC', 'AC', 'AC', 'AC'],
     '核对原数据时应记录所有错解结果，无需再次命中');
 $broken = trial($recheck, $existing, ['other' => fn() => 'bad'])['report'];
 check(!$broken['passed'] && $broken['target'] === ['source' => 'trial', 'index' => 1], '核对原数据时必须复测其余正解');
-$external = XmuBuildJobs::draft(json_encode($recheck, JSON_THROW_ON_ERROR));
+$external = XmuBuildJobs::draft(json_encode($recheck + ['aiReview' => true, 'invalidInputs' => $invalid], JSON_THROW_ON_ERROR));
+check(!isset($external['aiReview']) && !isset($external['invalidInputs']), '客户端不能指定校验器自测内容');
 $sampleOnly = [$existing[1]];
 $replayed = trial($recheck, $sampleOnly)['report'];
 check($replayed['passed'] && count($replayed['rows']) === 1 && count($replayed['rows'][0]['results']) === 4,
@@ -294,6 +359,9 @@ foreach ([['1', '1.0'], ['É', 'é'], ['ab', 'a b']] as [$input, $answer]) {
 
 $hundred = array_map(static fn(int $i) => point((string)$i), range(1, 100));
 check(count(trial(['manual' => $hundred])['cases']) === 100, '恰好 100 点应通过');
+$fullProbe = trial(['manual' => $hundred] + $probeDraft, [], ['validate' =>
+    fn($s) => in_array($s, ['', "0\n", "101\n"], true) ? $rejectedInput : '']);
+check(count($fullProbe['cases']) === 100 && $fullProbe['report']['passed'], '非法输入自测不占正式点名额');
 rejects(fn() => trial($gen + ['manual' => $hundred]), '100');
 $large = str_repeat('x', 8 * 1024 * 1024);
 $full = [point($large, true, $large), point(str_repeat('y', strlen($large)), false, str_repeat('y', strlen($large)))];

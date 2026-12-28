@@ -14,6 +14,8 @@ final class XmuProblemReview
     private const MAX_EXTRA_TESTS = 10;
     public const SECTIONS = ['description' => '题目描述', 'input_format' => '输入格式',
         'output_format' => '输出格式', 'limit_and_hint' => '数据范围与提示'];
+    public const GENERATE = ['validator' => '输入校验器', 'generator' => '生成器和参数', 'tests' => '边界数据',
+        'trial.wa' => '典型错解', 'trial.ac' => '对拍正解'];
     private const PROGRAMS = ['solution' => '标程', 'generator' => '生成器', 'validator' => '输入校验器'];
 
     public function __construct(
@@ -101,15 +103,28 @@ final class XmuProblemReview
         }
     }
 
-    private static function editable(array $before, bool $canEdit, array $trial, array $decisions): array
+    private static function editable(array $before, bool $canEdit, array $trial, array $decisions, ?array $generate = null): array
     {
         $keys = [];
         $missed = ($trial['kind'] ?? '') === 'missed_verdict';
-        if (!$missed) {
+        if (!$missed && (!array_diff($generate ?? [], ['validator']) || trim($before['solution']['code']) === '')) {
             $keys[] = 'solution';
         }
         if ($canEdit) {
             $keys = array_merge($keys, $missed ? array_unique(array_column($decisions, 'path')) : array_keys(self::SECTIONS));
+        }
+        if ($generate !== null) {
+            foreach ($generate as $key) {
+                if (in_array($key, ['generator', 'validator'], true) && trim($before[$key]['code']) === '') {
+                    $keys[] = $key;
+                    if ($key === 'generator' && trim($before['seeds']) === '') {
+                        $keys[] = 'seeds';
+                    }
+                } elseif (in_array($key, ['trial.wa', 'trial.ac'], true) && self::trialSlot($before, $key) !== null) {
+                    $keys[] = $key;
+                }
+            }
+            return $keys;
         }
         foreach (['validator', 'generator'] as $role) {
             if ($missed && $role === 'validator') {
@@ -127,11 +142,52 @@ final class XmuProblemReview
         return $keys;
     }
 
-    /** 只接受列出的文字字段和额外的手填点。语言、预期判定、沿用范围和已有输入输出不能被模型修改。 */
-    public static function propose(array $reply, array $text, array $draft, bool $canEdit,
-                                   array $trial = [], array $decisions = [], ?array $before = null): array
+    private static function trialSlot(array $draft, string $key): ?int
     {
-        $editable = self::editable($before ?? $draft, $canEdit, $trial, $decisions);
+        $expected = substr($key, 6);
+        $trials = $draft['trials'];
+        foreach ($trials as $i => $program) {
+            if ($program['expected'] === $expected && trim($program['code']) === '') {
+                return $i;
+            }
+        }
+        return count($trials) < 5 && !in_array($expected, array_column($trials, 'expected'), true) ? count($trials) : null;
+    }
+
+    private static function seedCount(string $seeds): int
+    {
+        return max(1, preg_match_all('/^[^\r\n]*\S[^\r\n]*$/m', str_replace("\r", "\n", $seeds)));
+    }
+
+    /** 仅在验题时使用非法样例。原稿、正式点和下载的题包不接收它们。 */
+    private static function invalidInputs(mixed $items): array
+    {
+        if (!is_array($items) || !array_is_list($items) || !$items || count($items) > 3) {
+            throw new DomainException('新校验器需要 1 至 3 组非法输入。');
+        }
+        $tests = [];
+        foreach ($items as $item) {
+            foreach (['input' => 8192, 'reason' => 1500] as $key => $max) {
+                $value = $item[$key] ?? null;
+                if (!is_string($value) || strlen($value) > $max || trim($value) === '' || str_contains($value, "\0")) {
+                    throw new DomainException('非法输入和原因无效。');
+                }
+            }
+            $input = str_replace(["\r\n", "\r"], "\n", $item['input']);
+            $input = str_ends_with($input, "\n") ? $input : $input . "\n";
+            if (in_array($input, array_column($tests, 'input'), true)) {
+                throw new DomainException('非法输入重复。');
+            }
+            $tests[] = ['input' => $input, 'reason' => $item['reason']];
+        }
+        return $tests;
+    }
+
+    /** 语言、预期判定、沿用范围和已有输入输出不能被模型修改。 */
+    public static function propose(array $reply, array $text, array $draft, bool $canEdit,
+                                   array $trial = [], array $decisions = [], ?array $before = null, ?array $generate = null): array
+    {
+        $editable = self::editable($generate === null ? ($before ?? $draft) : $draft, $canEdit, $trial, $decisions, $generate);
         $validText = static fn($s, int $max) => is_string($s) && strlen($s) <= $max && !str_contains($s, "\0");
         if (!$validText($reply['summary'] ?? null, 3000) || !is_array($reply['questions'] ?? null)
             || !is_array($reply['changes'] ?? null) || !is_array($reply['extraTests'] ?? null)
@@ -165,6 +221,7 @@ final class XmuProblemReview
             $questions[] = compact('path', 'question', 'options') + ['section' => self::SECTIONS[$path]];
         }
         $originalText = $text;
+        $originalDraft = $draft;
         $wordings = [];
         foreach ($decisions as $decision) {
             $wordings[$decision['path']][] = $decision['answer']['wording'];
@@ -193,6 +250,13 @@ final class XmuProblemReview
                     throw new DomainException('生成参数仅可在原有行之后追加。');
                 }
                 $draft['seeds'] = $value;
+            } elseif (str_starts_with($path, 'trial.')) {
+                $i = self::trialSlot($draft, $path) ?? throw new DomainException('对拍程序已存在或没有空位。');
+                $draft['trials'][$i] = ['lang' => $draft['trials'][$i]['lang'] ?? $draft['solution']['lang'],
+                    'code' => $value, 'expected' => substr($path, 6)];
+                if ($path === 'trial.ac') {
+                    $reference = $draft['trials'][$i];
+                }
             } else {
                 $draft[$path]['code'] = $value;
                 if ($path === 'validator' && XmuReviewEvidence::emptyValidator($draft[$path])) {
@@ -206,8 +270,28 @@ final class XmuProblemReview
                 throw new DomainException('请在所选分栏的句子之间完整补入选定改句，保留其他定义和约束。');
             }
         }
-        if (isset($reasons['validator']) && ($reply['extraTests'] || isset($reasons['seeds']) || isset($reasons['generator']))) {
+        $invalidInputs = [];
+        if ($generate !== null && isset($reasons['validator'])) {
+            if (($reply['invalidInputs'] ?? []) === []) {
+                $draft['validator'] = $originalDraft['validator'];
+                unset($reasons['validator']);
+            } else {
+                $invalidInputs = self::invalidInputs($reply['invalidInputs']);
+            }
+        } elseif (isset($reasons['validator']) && ($reply['extraTests'] || isset($reasons['seeds']) || isset($reasons['generator']))) {
             throw new DomainException('修改校验器与改动生成器、追加参数或补点须分轮复测。');
+        }
+        if ($generate !== null && (isset($reasons['generator']) || isset($reasons['seeds']))
+            && (trim($draft['seeds']) === '' || trim($draft['generator']['code']) === '')) {
+            $draft['generator'] = $originalDraft['generator'];
+            $draft['seeds'] = $originalDraft['seeds'];
+            unset($reasons['generator'], $reasons['seeds']);
+        }
+        if ($generate !== null && $reply['extraTests'] && !in_array('tests', $generate, true)) {
+            throw new DomainException('没有可新增的边界数据。');
+        }
+        if (isset($reference) && !XmuReviewEvidence::different($reference, $draft['solution'])) {
+            throw new DomainException('对拍正解与标程没有实质区别。');
         }
         if (isset($reasons['seeds']) && trim($draft['generator']['code']) === '') {
             throw new DomainException('不可单独追加缺少生成器的参数。');
@@ -222,7 +306,52 @@ final class XmuProblemReview
             $draft['manual'][] = ['input' => $case['input'], 'output' => $case['output'], 'sample' => false];
         }
         $draft = XmuBuildJobs::draft(XmuAssistJobs::encode($draft));
-        return compact('text', 'draft', 'reasons', 'questions');
+        return compact('text', 'draft', 'reasons', 'questions', 'invalidInputs');
+    }
+
+    private static function generationPlan(array $current, int $space, int &$remaining, array &$input): ?array
+    {
+        if (!isset($current['generate'])) {
+            return null;
+        }
+        $draft = $current['draft'];
+        $wanted = $current['generate'];
+        if (!in_array('tests', $wanted, true)) {
+            $remaining = 0;
+        }
+        $allowed = [];
+        $freeTrials = 5 - count($draft['trials']);
+        foreach ($wanted as $key) {
+            if ($key === 'tests') {
+                if (!$remaining) {
+                    continue;
+                }
+            } elseif (in_array($key, ['validator', 'generator'], true)) {
+                if (trim($draft[$key]['code']) !== '') {
+                    continue;
+                }
+                if ($key === 'generator') {
+                    $minimum = self::seedCount($draft['seeds']);
+                    if ($minimum + ($remaining ? 1 : 0) > $space) {
+                        continue;
+                    }
+                    $remaining = min($remaining, $space - $minimum);
+                }
+            } else {
+                $slot = self::trialSlot($draft, $key);
+                if ($slot === null || ($slot === count($draft['trials']) && $freeTrials-- <= 0)) {
+                    continue;
+                }
+                $input['trialLanguages'][$key] = $draft['trials'][$slot]['lang'] ?? $draft['solution']['lang'];
+            }
+            $allowed[] = $key;
+        }
+        return $input['generate'] = $allowed;
+    }
+
+    private static function missing(array $requested): string
+    {
+        return $requested ? '未生成' . implode('、', array_map(static fn($key) => self::GENERATE[$key], $requested)) . '。' : '';
     }
 
     /** 每次用户确认只发送一次。原稿直接交普通验题，有差异或待确认问题才在临时稿上验证。 */
@@ -237,10 +366,12 @@ final class XmuProblemReview
         $remaining = min(max(0, $current['manualLimit'] - count($draft['manual'])), $space);
         $input = array_intersect_key($current, array_flip(['text', 'draft', 'lint']));
         unset($input['draft']['base']);
+        $requested = $current['generate'] ?? [];
+        $generate = self::generationPlan($current, $space, $remaining, $input);
         $input['allowExtraTests'] = $remaining > 0;
         $input['extraTestLimit'] = $remaining;
         $input['freeSlots'] = $space;
-        $input['editable'] = self::editable($before, $canEdit, [], $decisions);
+        $input['editable'] = self::editable($generate === null ? $before : $draft, $canEdit, [], $decisions, $generate);
         if (!$space && !(trim($draft['generator']['code']) !== '' && trim($draft['seeds']) === '')) {
             $input['editable'] = array_values(array_diff($input['editable'], ['seeds']));
         }
@@ -251,19 +382,19 @@ final class XmuProblemReview
             if ($error->getCode() !== XmuReviewPrivacy::MATCHED) {
                 throw $error;
             }
-            return self::original($before, '建议未通过隐藏数据检查。');
+            return self::original($before, '建议未通过隐藏数据检查。' . self::missing($requested));
         }
         $summary = is_string($reply['summary'] ?? null) ? trim($reply['summary']) : '';
         $risk = preg_match('/^(疑似原题数据冲突|疑似比较器冲突|时空限制冲突|程序可能无法运行|程序与样例不符)/u', $summary, $match)
             ? $match[1] . '，请核对。' : '';
         if ($reply['readOnly'] ?? false) {
             $notice = in_array('text', $reply['omitted'] ?? [], true) ? 'AI 未检查题面正文。' : 'AI 仅检查了部分内容。';
-            return self::original($before, $notice . $risk);
+            return self::original($before, $notice . $risk . self::missing($requested));
         }
         try {
-            $proposal = self::propose($reply, $current['text'], $draft, $canEdit, [], $decisions, $before);
+            $proposal = self::propose($reply, $current['text'], $draft, $canEdit, [], $decisions, $before, $generate);
             if ($risk) {
-                return self::original($before, $risk);
+                return self::original($before, $risk . self::missing($requested));
             }
             if (array_diff(array_column($reply['changes'], 'path'), $input['editable'])
                 || count($reply['extraTests']) > $remaining || self::newPoints($proposal['draft']) > $capacity) {
@@ -276,21 +407,28 @@ final class XmuProblemReview
                 $validateExtra($proposal['draft']);
             }
         } catch (DomainException) {
-            return self::original($before, '建议未采用。');
+            return self::original($before, '建议未采用。' . self::missing($requested));
         }
 
         $questions = $proposal['questions'];
-        if (!$questions && $proposal['draft'] === $before && $proposal['text'] === ($current['original'] ?? $current['text'])) {
-            return self::original($before);
-        }
         $proposal['reasons'] += $current['reasons'];
-        $trial = $verify($proposal['draft']);
-        $pauseReason = $questions ? '需要先确定题意。' : XmuReviewEvidence::pause($trial, $remaining);
+        $addedTests = count($proposal['draft']['manual']) > count($before['manual']);
+        $missing = self::missing(array_diff($requested, array_keys($proposal['reasons']), $addedTests ? ['tests'] : []));
+        if (!$questions && $proposal['draft'] === $before && $proposal['text'] === ($current['original'] ?? $current['text'])) {
+            return self::original($before, $missing);
+        }
+        $proposal['invalidInputs'] = $proposal['invalidInputs'] ?: ($current['invalidInputs'] ?? []);
+        $trial = $verify($proposal['draft'] + ($proposal['invalidInputs'] ? ['invalidInputs' => $proposal['invalidInputs']] : []));
+        if ($missing) {
+            $summary = $missing;
+        }
+        $pauseReason = $questions ? '需要先确定题意。' : XmuReviewEvidence::pause($trial,
+            max(0, $capacity - self::newPoints($proposal['draft'])));
         $eligible = $trial['passed'] && !$pauseReason && (!$canEdit || !($proposal['lint'] ?? $current['lint']));
         $evidence = $trial['evidence'] ?? 'none';
         $confirmations = self::draftChecks($before, $proposal['draft'], $evidence);
         $passed = $eligible && XmuAssistJobs::independentlyVerified($evidence, $confirmations);
-        return compact('trial', 'passed', 'eligible', 'summary', 'pauseReason', 'confirmations')
+        return compact('trial', 'passed', 'eligible', 'summary', 'pauseReason', 'confirmations', 'missing')
             + ['rounds' => 1] + $proposal + $current;
     }
 
@@ -314,6 +452,9 @@ final class XmuProblemReview
         if ($draft['generator'] !== $before['generator'] || $draft['seeds'] !== $before['seeds']) {
             $checks[] = 'generator';
         }
+        if ($draft['trials'] !== $before['trials']) {
+            $checks[] = 'trials';
+        }
         if ($evidence === 'reference') {
             $checks[] = 'reference';
         }
@@ -322,14 +463,14 @@ final class XmuProblemReview
 
     private static function newPoints(array $draft): int
     {
-        $generated = trim($draft['generator']['code']) === '' ? 0
-            : max(1, preg_match_all('/^[^\r\n]*\S[^\r\n]*$/m', str_replace("\r", "\n", $draft['seeds'])));
+        $generated = trim($draft['generator']['code']) === '' ? 0 : self::seedCount($draft['seeds']);
         return count($draft['manual']) + $generated;
     }
 
-    private function changes(array $original, array $text, array $before, array $draft, array $reasons): array
+    private function changes(array $original, array $text, array $before, array $draft, array $reasons, array $invalidInputs): array
     {
         $changes = [];
+        $reasons['validator.invalid'] = '仅用于检查校验器能否拒绝非法输入。';
         $record = static function (string $path, string $label, string $old, string $new) use (&$changes, $reasons): void {
             if ($old !== $new) {
                 $changes[] = ['path' => $path, 'label' => $label, 'before' => $old, 'after' => $new,
@@ -342,7 +483,19 @@ final class XmuProblemReview
         foreach (self::PROGRAMS as $key => $label) {
             $record($key, $label, $before[$key]['code'], $draft[$key]['code']);
         }
+        if ($invalidInputs) {
+            $record('validator.invalid', '非法输入', '', implode("\n", array_map(
+                static fn($case) => $case['reason'] . "\n" . $case['input'], $invalidInputs
+            )));
+        }
         $record('seeds', '生成参数', $before['seeds'], $draft['seeds']);
+        foreach ($draft['trials'] as $i => $program) {
+            $key = 'trial.' . $program['expected'];
+            if (isset(self::GENERATE[$key])) {
+                $label = self::GENERATE[$key] . '（预期 ' . strtoupper($program['expected']) . '）';
+                $record($key, $label, $before['trials'][$i]['code'] ?? '', $program['code']);
+            }
+        }
         foreach ($draft['manual'] as $index => $case) {
             if (!isset($before['manual'][$index])) {
                 $record("manual.$index", '新增手填数据 ' . ($index + 1), '', "输入\n{$case['input']}\n预期输出\n{$case['output']}");
@@ -412,6 +565,8 @@ final class XmuProblemReview
         $manualLimit = min(100, count($before['manual']) + self::MAX_EXTRA_TESTS);
         $privacy = new XmuReviewPrivacy($private);
         $state = compact('text', 'original', 'draft', 'before', 'lint', 'reasons', 'bodyHash', 'manualLimit', 'capacity', 'decisions');
+        $state['generate'] = $revision['generate'] ?? null;
+        $state['invalidInputs'] = $revision['base']['invalidInputs'] ?? [];
         $result = self::repair($state, $canEdit,
             function (array $input) use ($context, $progress, $privacy): array {
                 $progress('正在检查题目', true);
@@ -441,7 +596,7 @@ final class XmuProblemReview
         }
         ['text' => $text, 'draft' => $draft, 'trial' => $trial, 'lint' => $lint, 'reasons' => $reasons,
             'passed' => $passed, 'rounds' => $rounds, 'summary' => $summary, 'questions' => $questions,
-            'pauseReason' => $pauseReason] = $result;
+            'pauseReason' => $pauseReason, 'invalidInputs' => $invalidInputs] = $result;
         $statement = $original !== $text;
         $trialPassed = $trial['passed'];
         $evidence = $trial['evidence'] ?? 'none';
@@ -457,13 +612,23 @@ final class XmuProblemReview
         if ($trial['passed']) {
             $checks[] = "复测通过，{$trial['samples']} 组样例、{$trial['tests']} 个正式点"
                 . ($trial['trials'] ? "、{$trial['trials']} 份对拍程序" : '');
+            if ($invalidInputs) {
+                $checks[] = '输入校验器已拒绝空输入及 ' . count($invalidInputs) . ' 组非法输入。';
+            }
+            if (isset($trial['bounds'])) {
+                ['variables' => $total, 'min' => $min, 'max' => $max] = $trial['bounds'];
+                $checks[] = "校验器报告正式点命中下界 {$min}/{$total}，上界 {$max}/{$total}。";
+            }
             if (isset($trial['original'])) {
                 $checks[] = "另行核对原题全部 {$trial['original']} 个测试点。";
             }
         } else {
             $checks[] = (($trial['phase'] ?? '') === 'original' ? '原题数据未通过，' : '复测未通过，') . $trial['error'];
         }
-        $changes = $this->changes($original, $text, $before, $draft, $reasons);
+        if ($result['missing'] && ($questions || !$result['eligible'])) {
+            $checks[] = $result['missing'];
+        }
+        $changes = $this->changes($original, $text, $before, $draft, $reasons, $invalidInputs);
         if (!$statement && $lint && $passed) {
             $checks[] = '程序复测通过，原题面仍需处理。';
         }
@@ -472,7 +637,7 @@ final class XmuProblemReview
         $result = compact('policy', 'passed', 'trialPassed', 'statement', 'rounds', 'summary', 'questions', 'canEdit',
             'lint', 'checks', 'changes', 'pauseReason', 'evidence', 'confirmations');
         if ($changes && ($eligible || ($canEdit && $questions))) {
-            $result['candidate'] = ['statement' => $text, 'draft' => $draft, 'reasons' => $reasons,
+            $result['candidate'] = ['statement' => $text, 'draft' => $draft, 'reasons' => $reasons, 'invalidInputs' => $invalidInputs,
                 'bodyHash' => $statement ? $bodyHash : null];
         }
         return $result;
