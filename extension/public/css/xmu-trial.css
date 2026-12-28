@@ -24,30 +24,20 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial [hidden] { display: none !important; }
 .xmu-trial *, .xmu-trial *::before, .xmu-trial *::after { box-sizing: border-box; }
 .xmu-trial .padding > .xmu-page-heading { margin-bottom: 1.25rem; }
-.xmu-trial .trial-heading {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: .65rem;
-}
-.xmu-trial .trial-heading-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: .5rem 1rem;
-}
+.ui.main.xmu-trial .trial-heading { justify-content: flex-start; gap: .65rem 1rem; }
+.xmu-trial .trial-heading .xmu-page-actions { margin-left: auto; white-space: nowrap; }
+.xmu-trial .trial-heading:has(.trial-pass) .xmu-page-actions { order: 1; }
+.xmu-trial .trial-heading #trial-issues:has(details) { flex-basis: 100%; }
 .xmu-trial h1.ui.header { font-size: 1.35rem; margin: 0; }
 .xmu-trial h1 a { margin-left: .45em; font-weight: 500; color: inherit; }
 .xmu-trial .xmu-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.15rem; font-size: .95rem; }
-.xmu-trial :where(.trial-topic, .trial-actions, .trial-actions > div, #trial-release,
+.xmu-trial :where(.trial-actions, .trial-actions > div, #trial-release,
     .trial-tools, .trial-source-tools, .trial-pair > header, .trial-section-head, .trial-sample-head, #trial-report > header) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: .5rem .8rem;
 }
-.xmu-trial .trial-topic { min-width: 0; margin-right: auto; align-items: baseline; gap: .4rem .85rem; }
 .xmu-trial .trial-limits {
     white-space: nowrap;
     font: .86rem/1.4 var(--mono);
@@ -199,7 +189,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     background: var(--surface-soft);
     padding: 0 .85rem;
 }
-.xmu-trial .trial-data-panel :is(.trial-fold, .trial-samples) + :is(.trial-fold, .trial-samples),
+.xmu-trial .trial-data-panel > .trial-fold,
 .xmu-trial #trial-extra .trial-fold + .trial-fold {
     margin-top: .7rem;
 }
@@ -304,11 +294,12 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial #trial-extra:not(:empty) { margin-top: .75rem; }
 
+.xmu-trial .trial-samples { container-type: inline-size; }
 .xmu-trial .trial-sample-head { justify-content: space-between; gap: .45rem; }
 .xmu-trial #trial-add-sample { font-size: .9rem; }
 .xmu-trial #trial-toggle-samples {
-    flex: 1;
-    min-width: 0;
+    flex: 1 0 auto;
+    white-space: nowrap;
     background: transparent;
     border: 0;
     font: inherit;
@@ -361,6 +352,9 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     font-size: .9rem;
 }
 .xmu-trial #trial-save-samples { margin: 0; }
+@container (max-width: 19rem) {
+    .xmu-trial .trial-tag { display: none; }
+}
 .xmu-trial #trial-params, .xmu-trial [data-add=manual] { margin-bottom: .8rem; }
 .xmu-trial #trial-manual { padding-top: .55rem; border-top: 1px solid var(--line); }
 .xmu-trial .trial-pair { margin-bottom: .65rem; }
@@ -452,8 +446,17 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial .trial-pass, .xmu-trial #trial-message:is([data-state="ready"], [data-state="applied"]) { color: var(--ok); }
 .xmu-trial .trial-fail, .xmu-trial #trial-message[data-state="failed"], .xmu-trial #trial-error { color: var(--error); }
 .xmu-trial .trial-stale :is(.trial-pass, .trial-fail, h2), .xmu-trial .trial-stale { color: var(--subtle); }
-.xmu-trial .trial-stale .trial-verdict-badge { background: var(--surface-muted); border-color: var(--line); color: var(--subtle); }
+.xmu-trial #trial-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    padding-block: .25rem .65rem;
+    cursor: pointer;
+    font-size: .92rem;
+}
+.xmu-trial #trial-filter input { margin: 0; accent-color: var(--blue); }
 .xmu-trial .trial-scroll {
+    container-type: inline-size;
     overflow: auto;
     max-height: 60vh;
     scroll-padding-block-start: 3rem;
@@ -468,10 +471,10 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     font-weight: 400;
     font-family: var(--mono);
 }
-.xmu-trial #trial-table tbody tr:last-child :is(td, th) { border-bottom: 0; }
+.xmu-trial #trial-table tbody:last-child tr:last-child :is(td, th) { border-bottom: 0; }
 .xmu-trial #trial-table tbody tr:hover > :is(td, th) { background: #f8fbfe; }
-.xmu-trial #trial-table tbody tr.trial-row-fail > :is(td, th) { background: #fff7f6; }
-.xmu-trial #trial-table tbody tr.trial-row-fail:hover > :is(td, th) { background: #feefed; }
+.xmu-trial :not(.trial-stale) > .trial-scroll #trial-table tr.trial-row-fail > :is(td, th) { background: #fff7f6; }
+.xmu-trial :not(.trial-stale) > .trial-scroll #trial-table tr.trial-row-fail:hover > :is(td, th) { background: #feefed; }
 .xmu-trial #trial-table th[scope="row"] { position: sticky; left: 0; background: #fff; z-index: 1; }
 .xmu-trial #trial-table th[scope="col"] {
     position: sticky;
@@ -500,14 +503,22 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     background: var(--error-soft);
     border-color: var(--error-line);
 }
-.xmu-trial #trial-table .trial-verdict-badge.trial-neutral {
+.xmu-trial #trial-table .trial-verdict-badge.trial-neutral,
+.xmu-trial .trial-stale #trial-table .trial-verdict-badge,
+.xmu-trial .trial-stale #trial-verdict pre.trial-fail {
     background: var(--surface-muted);
     border-color: var(--line);
     color: var(--subtle);
 }
 .xmu-trial #trial-table small { font: .88rem/1.5 var(--xmu-font); margin-left: .5rem; color: var(--subtle); }
 .xmu-trial #trial-table td[colspan] { background: var(--surface-soft); white-space: normal; padding: .85rem 1rem; }
-.xmu-trial .trial-detail { max-width: min(46rem, 76vw); position: sticky; left: .8rem; overflow-wrap: anywhere; }
+.xmu-trial .trial-detail {
+    max-width: min(46rem, 76vw);
+    max-width: min(46rem, 100cqi - 2rem);
+    position: sticky;
+    left: 1rem;
+    overflow-wrap: anywhere;
+}
 .xmu-trial .trial-detail strong { font-size: .86rem; color: var(--subtle); font-family: var(--xmu-font); }
 .xmu-trial .trial-detail pre {
     background: #fff;
@@ -520,7 +531,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial .trial-detail pre + strong { display: block; margin-top: .6rem; }
 .xmu-trial .trial-usage { display: flex; gap: .35rem 1.4rem; flex-wrap: wrap; font-family: var(--mono); font-size: .85rem; }
 
-/* 底部吸底操作栏：稳定阴影 + 编辑与发布按钮视觉分隔 */
+/* 题包操作跟随有效报告。底栏只保留试判与草稿操作。 */
 .xmu-trial #trial-error {
     max-height: 5.5rem;
     overflow: auto;
@@ -542,13 +553,12 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     padding: .85rem .2rem calc(.85rem + env(safe-area-inset-bottom));
     justify-content: space-between;
 }
-.xmu-trial #trial-fields:has(#trial-sample-actions:not([hidden])) ~ .trial-actions { position: static; box-shadow: none; }
-.xmu-trial .trial-actions > div, .xmu-trial #trial-release { gap: .6rem; }
-.xmu-trial #trial-release:not([hidden]) {
-    padding-left: .65rem;
-    border-left: 1px solid var(--line-strong);
+.xmu-trial #trial-fields:is([hidden], :has(#trial-sample-actions:not([hidden]))) ~ .trial-actions {
+    position: static;
+    box-shadow: none;
 }
-.xmu-trial .trial-actions .ui.button {
+.xmu-trial .trial-actions > div, .xmu-trial #trial-release { gap: .6rem; }
+.xmu-trial :is(.trial-actions, #trial-release) .ui.button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -571,12 +581,15 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 @media (max-width: 767px) {
     html:has(#trial) { scroll-padding-block: 7.2rem 8rem; }
     .xmu-trial h1.ui.header { font-size: 1.18rem; }
-    .xmu-trial .padding > .xmu-page-heading { gap: .5rem; }
+    .ui.main.xmu-trial .trial-heading { gap: .55rem .75rem; }
+    .xmu-trial .trial-heading h1 { flex: 1 1 calc(100% - 5rem); }
+    .xmu-trial .trial-heading .trial-limits { order: 2; }
+    .xmu-trial .trial-heading #trial-issues { order: 3; }
+    .xmu-trial .trial-heading #trial-issues:has(.trial-pass) { margin-left: auto; }
     .xmu-trial #trial-fields { grid-template-columns: minmax(0, 1fr); }
     .xmu-trial .trial-panel, .xmu-trial #trial-report { padding: .8rem .85rem; }
     .xmu-trial :is(.trial-fold, .trial-samples) { padding: 0 .65rem; }
     .xmu-trial .trial-code, .xmu-trial .trial-solution .trial-code { height: clamp(12rem, 30vh, 19rem); }
-    .xmu-trial .trial-topic { flex-basis: 100%; }
     .xmu-trial .trial-fold > summary { padding-block: .72rem; }
     .xmu-trial #trial-preview .statement-pair, .xmu-trial .trial-pair > div { gap: .45rem; }
     .xmu-trial .trial-tools { gap: .45rem; }
@@ -584,20 +597,17 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     .xmu-trial #trial-table small { margin-left: .3rem; font-size: .85rem; }
     .xmu-trial .trial-actions { padding-block: .65rem calc(.65rem + env(safe-area-inset-bottom)); }
     .xmu-trial .trial-actions > div, .xmu-trial #trial-release { width: 100%; gap: .5rem; }
-    .xmu-trial #trial-release:not([hidden]) { padding-left: 0; border-left: 0; }
-    .xmu-trial .trial-actions .ui.button { flex: 1; padding-inline: .6rem; }
-    .xmu-trial .trial-actions > div:has(#trial-release:not([hidden])) #trial-run { flex: 0 1 auto; }
-    .xmu-trial .trial-actions > div:has(#trial-release:not([hidden])) #trial-release { flex: 1 1 auto; width: auto; }
+    .xmu-trial :is(.trial-actions, #trial-release) .ui.button { flex: 1; padding-inline: .6rem; }
 }
 @media (max-width: 380px) {
     .xmu-trial .trial-panel, .xmu-trial #trial-report { padding: .65rem .6rem; }
     .xmu-trial :is(.trial-fold, .trial-samples) { padding: 0 .5rem; }
     .xmu-trial #trial-verdict { font-size: .92rem; }
     .xmu-trial :is(.trial-pair, #trial-preview) textarea { padding-inline: .45rem; font-size: .9rem; }
-    .xmu-trial .trial-actions .ui.button { padding-inline: .45rem; font-size: .9rem; }
+    .xmu-trial :is(.trial-actions, #trial-release) .ui.button { padding-inline: .45rem; font-size: .9rem; }
     .xmu-trial .trial-actions > div { gap: .4rem; }
     .xmu-trial .trial-section-head { gap: .45rem; }
-    .xmu-trial .trial-solution [data-code-state], .xmu-trial .trial-tag { display: none; }
+    .xmu-trial .trial-solution [data-code-state] { display: none; }
 }
 @media (max-height: 500px) {
     .xmu-trial .trial-actions { position: static; box-shadow: none; }

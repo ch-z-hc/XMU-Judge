@@ -34,7 +34,7 @@
     let sampleDirty = false;
     let conflict = false;
     const busy = () => ['running', 'queued'].includes(job.state);
-    const current = () => last && !dirty && !conflict && !job.stale && last.version === job.version;
+    const current = () => last && !dirty && !sampleDirty && !conflict && !job.stale && last.version === job.version;
     const valid = () => current() && ['ready', 'applied'].includes(job.state);
 
     // 折叠时保留模型和光标，首次展开再挂载。加载失败或正在输入时沿用原生文本框。
@@ -316,7 +316,7 @@
         get('release')?.remove();
         get('confirm')?.remove();
         const release = fresh.querySelector('#trial-release');
-        if (release) get('run').after(release);
+        if (release) get('report').querySelector('header').append(release);
         const dialog = fresh.querySelector('#trial-confirm');
         if (dialog) root.append(dialog);
         setupApply();
@@ -485,7 +485,8 @@
         area.replaceChildren(details);
     }
 
-    function renderRow(body, row, programs) {
+    // 一个测试点和它的详情共用 tbody，筛选时保留各点的展开状态。
+    function renderRow(body, row, programs, expandFailure) {
         const tr = body.insertRow();
         const toggle = node('button', row.label, 'trial-link');
         toggle.type = 'button';
@@ -495,9 +496,7 @@
         tr.append(heading);
         const extra = body.insertRow();
         extra.id = 'trial-detail-' + extra.rowIndex;
-        extra.hidden = true;
         toggle.setAttribute('aria-controls', extra.id);
-        toggle.setAttribute('aria-expanded', 'false');
         const cell = extra.insertCell();
         cell.colSpan = programs.length + 1;
         const detail = node('div', '', 'trial-detail');
@@ -528,12 +527,25 @@
         });
         if (rowFailed) tr.classList.add('trial-row-fail');
         detail.append(usage);
+        function expand(open) {
+            extra.hidden = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+        }
+        expand(expandFailure && rowFailed);
         toggle.onclick = () => {
-            extra.hidden = !extra.hidden;
-            toggle.setAttribute('aria-expanded', String(!extra.hidden));
+            expand(extra.hidden);
             if (!extra.hidden) extra.scrollIntoView({block: 'nearest', inline: 'nearest'});
         };
+        return rowFailed;
     }
+
+    const filter = get('filter').querySelector('input');
+    filter.onchange = () => {
+        for (const group of get('table').tBodies) {
+            group.hidden = filter.checked && !group.querySelector('.trial-row-fail');
+        }
+        get('table').parentElement.scrollTo(0, 0);
+    };
 
     function renderResult() {
         const {state, report, message} = last;
@@ -541,6 +553,8 @@
         const verdict = get('verdict');
         table.replaceChildren();
         verdict.replaceChildren();
+        filter.checked = false;
+        get('filter').hidden = true;
         get('report').hidden = false;
         table.parentElement.hidden = !report?.rows?.length;
         const pointFailure = state === 'failed' && report?.rows?.length === 1 && report.rows[0].results[0]?.verdict !== 'AC';
@@ -589,8 +603,15 @@
             verdict.append(node('p', label + reason, passed ? 'trial-pass' : 'trial-fail'));
         }
         for (const cell of header.cells) cell.scope = 'col';
-        const body = table.createTBody();
-        for (const row of report.rows) renderRow(body, row, programs);
+        let failures = 0;
+        for (const row of report.rows) {
+            if (renderRow(table.createTBody(), row, programs, state === 'failed' && !failures)) ++failures;
+        }
+        get('filter').hidden = !failures || failures === report.rows.length;
+        // 长表内定位已展开的异常点，给固定表头留出空间。
+        const scroll = table.parentElement;
+        const first = state === 'failed' && table.querySelector('.trial-row-fail');
+        scroll.scrollTo(0, first && first.offsetTop > scroll.clientHeight / 2 ? first.offsetTop - table.tHead.offsetHeight : 0);
     }
 
     // 错误位置取自本次试判，修改草稿后不再依赖旧编号定位程序。
@@ -685,8 +706,6 @@
         get('save').hidden = busy() || ready;
         run.disabled = get('cancel').disabled = disabled;
         run.hidden = busy() || (release && fields.hidden);
-        run.classList.toggle('primary', !release);
-        run.classList.toggle('basic', !!release);
         run.textContent = last ? '重新试判' : generator ? '生成并试判' : '开始试判';
         get('cancel').hidden = !busy();
         if (get('release')) {

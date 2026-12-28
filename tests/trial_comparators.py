@@ -91,7 +91,7 @@ def check(page, root, user, password):
                 'SET @exec = LAST_INSERT_ID()',
                 """INSERT INTO executable_file (immutable_execid,filename,ranknumber,file_content,hash,is_executable)
                    VALUES (@exec,'checker.cpp',0,@checker,MD5(@checker),0)""",
-                f"INSERT INTO executable (execid,type,immutable_execid) VALUES ('{title}','compare',@exec)",
+                f"INSERT INTO executable (execid,description,type,immutable_execid) VALUES ('{title}','{title}','compare',@exec)",
                 f"UPDATE problem SET special_compare='{title}' WHERE probid={pid}",
             ])
         if flags:
@@ -171,6 +171,8 @@ def check(page, root, user, password):
     floating = create('1.0', 'float_tolerance 1e-9')
     assert run(floating, "print('1.0000000005')", "print('1.0001')")['state'] == 'ready'
     custom = create('2', 'sign', custom=True)
+    # 后台编辑表单需要所有比较器都有可显示的名称。
+    assert page.request.get(f'{root}/jury/problems/{custom}/edit').ok
     assert run(custom, 'print(-2*int(input()))', 'print(3*int(input()))')['state'] == 'ready'
     failed = run(custom, 'print(0)')
     assert failed['state'] == 'failed' and '比较器' in failed['message'] and not failed['report'].get('passed')

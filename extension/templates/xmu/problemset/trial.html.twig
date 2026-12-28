@@ -6,7 +6,10 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=8">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=9">
+    {% if agentEnabled|default(false) %}
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=5">
+    {% endif %}
 {% endblock %}
 
 {% macro source(role, name) %}
@@ -117,18 +120,17 @@
       data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=3">
   <div class="padding">
     <header class="xmu-page-heading trial-heading">
-      <div class="trial-heading-bar">
-        <div class="trial-topic">
-          <h1 class="ui small header">试判 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
-          <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
-        </div>
-        <div class="xmu-page-actions">
-          {% if contest %}<a href="{{ back }}">返回比赛设置</a>{% endif %}
-          <a href="{{ edit }}">编辑题面</a>
-        </div>
+      <h1 class="ui small header">试判 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
+      <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
+      <div class="xmu-page-actions">
+        {% if contest %}<a href="{{ back }}">返回比赛设置</a>{% endif %}
+        <a href="{{ edit }}">编辑题面</a>
       </div>
       <div id="trial-issues"></div>
     </header>
+    {% if agentEnabled|default(false) %}
+      {% include 'xmu/problemset/_trial_assist.html.twig' %}
+    {% endif %}
     <fieldset id="trial-fields">
       <section class="trial-panel trial-programs-panel" aria-labelledby="trial-programs-title">
         {{ _self.source('solution', '标程') }}
@@ -207,23 +209,6 @@
         <h2 id="trial-report-title">试判结果</h2>
         <button type="button" class="trial-link" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
         <button type="button" class="trial-link" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
-      </header>
-      <div id="trial-verdict"></div>
-      <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定" hidden>
-        <table id="trial-table" aria-label="逐点试判"></table>
-      </div>
-    </section>
-    {% if agentEnabled|default(false) %}
-      {% include 'xmu/problemset/_trial_assist.html.twig' %}
-    {% endif %}
-    <div class="trial-actions">
-      <span id="trial-error" role="alert" hidden></span>
-      <span id="trial-message" role="status"></span>
-      <div>
-        <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消试判</button>
-        {% if agentEnabled|default(false) %}<button type="button" class="ui small basic blue button" id="trial-assist">AI 检查</button>{% endif %}
-        <button class="ui small basic button" type="button" id="trial-save" disabled>保存草稿</button>
-        <button class="ui small primary button" type="button" id="trial-run">开始试判</button>
         {% if not reportOnly %}
           <div id="trial-release" hidden>
             <a class="ui small {{ canApply ? 'basic' : 'primary' }} button" id="trial-download" download>下载题包</a>
@@ -233,6 +218,24 @@
             {% endif %}
           </div>
         {% endif %}
+      </header>
+      <div id="trial-verdict"></div>
+      <label id="trial-filter" hidden>
+        <input type="checkbox" aria-controls="trial-table" autocomplete="off">
+        只看异常点
+      </label>
+      <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定" hidden>
+        <table id="trial-table" aria-label="逐点试判"></table>
+      </div>
+    </section>
+    <div class="trial-actions">
+      <span id="trial-error" role="alert" hidden></span>
+      <span id="trial-message" role="status"></span>
+      <div>
+        <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消试判</button>
+        {% if agentEnabled|default(false) %}<button type="button" class="ui small basic blue button" id="trial-assist">AI 检查</button>{% endif %}
+        <button class="ui small basic button" type="button" id="trial-save" disabled>保存草稿</button>
+        <button class="ui small primary button" type="button" id="trial-run">开始试判</button>
       </div>
     </div>
     {% if canApply and not reportOnly %}
@@ -261,6 +264,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=8" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=9" defer></script>
 {% endif %}
 {% endblock %}

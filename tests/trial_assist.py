@@ -30,12 +30,14 @@ def check_review_states(page, url, job):
             route.fulfill(json=dict(job, review=review))
 
     page.route(url + '/assist', intercept)
+    page.set_viewport_size({'width': 320, 'height': 650})
     page.goto(url)
     progress = page.locator('#assist-progress')
     accept = page.locator('#assist-accept')
     confirmed = page.locator('#assist-confirmed')
     expect(progress).to_have_attribute('data-state', 'warning')
     expect(progress).to_contain_text('答案待核对')
+    expect(progress).to_be_in_viewport(ratio=1)
     expect(page.locator('#assist-diffs h3').first).to_have_text(point['label'])
     expect(page.locator('#assist-diffs article').first.locator('pre')).to_have_text(point['after'])
     page.click('#assist-restore')
@@ -44,6 +46,7 @@ def check_review_states(page, url, job):
     for width in [320, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 800})
         assert page.locator('#assist-panel').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     confirmed.press('Space')
     expect(accept).to_be_enabled()
     page.click('#assist-fold')

@@ -213,6 +213,14 @@ def check(page, root, user, password, work=None):
                 return Math.abs(area.width - box.width) <= 3 && area.top >= box.top + 6 && area.bottom <= box.bottom - 6
             })""")
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert page.locator('#trial-toggle-samples').evaluate("""button => {
+                const label = document.createRange()
+                label.selectNodeContents(button.firstChild)
+                return label.getClientRects().length === 1 && button.scrollWidth <= button.clientWidth + 1
+            }"""), width
+            assert page.locator('#trial-inputs').evaluate("""inputs =>
+                inputs.getBoundingClientRect().top > document.querySelector('#trial-samples').getBoundingClientRect().bottom
+            """), width
             assert page.locator('.trial-pair:visible, #trial-preview .statement-pair:visible').evaluate_all("""pairs => pairs.every(pair => {
                 const [a,b] = [...pair.querySelectorAll('textarea')].map(el => el.getBoundingClientRect())
                 return a.right < b.left && b.right <= pair.getBoundingClientRect().right + 1
@@ -295,6 +303,7 @@ def check(page, root, user, password, work=None):
     page.click('#trial-sample-confirm [value=save]')
     expect(page.locator('#trial-run')).to_be_enabled()
     expect(sample_in).to_have_value('1 2\n')
+    expect(page.locator('#trial-report #trial-release')).to_have_count(1)
     assert page.url == url and page.evaluate(source) == before
     expect(manual_input).to_have_value('20 1')
     manual_input.fill('')
@@ -332,14 +341,54 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial-verdict')).to_contain_text('通过了全部正式点')
     expect(page.locator('#trial-issues')).to_contain_text('题面检查')
     expect(page.locator('#trial-apply')).to_be_hidden()
+    # 正解在长表末尾答错时，表格定位到首个异常点。切换筛选保留已展开的详情。
+    fold('[data-source=trial]', True)
+    expected = page.locator('[data-source=trial] [data-expected]')
+    expected.select_option('ac')
+    page.fill('#trial-seeds', '\n'.join(map(str, range(1, 16))))
+    code('trial', 'a,b = map(int,input().split())\nprint(a+b if a!=15 else a)')
+    run('failed')
+    only_errors = page.get_by_role('checkbox', name='只看异常点')
+    expect(only_errors).to_be_visible()
+    failed = page.get_by_role('button', name='正式点 15', exact=True)
+    expect(failed).to_have_attribute('aria-expanded', 'true')
+    assert failed.evaluate("""button => {
+        const box = button.getBoundingClientRect()
+        const header = button.closest('table').querySelector('th').getBoundingClientRect()
+        return box.top >= header.bottom && box.bottom <= button.closest('.trial-scroll').getBoundingClientRect().bottom
+    }""")
+    expect(page.locator('#trial-table .trial-row-fail')).to_have_count(1)
+    only_errors.press('Space')
+    expect(page.locator('#trial-table tbody tr:visible')).to_have_count(2)
+    expect(failed).to_be_visible()
+    expect(page.locator('#trial-table .trial-detail:visible')).to_contain_text('实际输出')
+    only_errors.press('Space')
+    expect(page.locator('#trial-table tbody tr:visible')).to_have_count(17)
+    expect(failed).to_have_attribute('aria-expanded', 'true')
+    page.fill('#trial-seeds', '5\n\n11\n15')
+    expected.select_option('wa')
     code('trial', 'a,b = map(int,input().split())\nprint(a+b if a!=b else a)')
     run('ready')
+    expect(only_errors).to_be_hidden()
+    expect(page.locator('#trial-report #trial-release')).to_be_visible()
+    expect(page.locator('.trial-actions #trial-release')).to_have_count(0)
+    expect(page.locator('#trial-table .trial-row-fail')).to_have_count(0)
     expect(page.locator('#trial-table tbody tr:visible')).to_have_count(4)
     page.get_by_role('button', name='正式点 1', exact=True).press('Enter')
     expect(page.locator('#trial-table')).to_contain_text('实际输出')
     assert page.locator('#trial-table tbody tr:visible pre').all_text_contents() == ['5 5\n', '10\n', '5\n']
     expect(page.locator('#trial-table')).to_contain_text('第 1 项，预期 10，实际 5')
     page.click('#trial-change')
+    page.set_viewport_size({'width': 320, 'height': 650})
+    assert page.locator('.trial-actions').evaluate('el => el.offsetHeight < 110')
+    page.set_viewport_size({'width': 1440, 'height': 760})
+    samples.click()
+    sample_in.fill('3 4')
+    expect(page.locator('#trial-report-title')).to_contain_text('已失效')
+    expect(page.locator('#trial-release')).to_be_hidden()
+    assert not page.locator('#trial-download').get_attribute('href')
+    page.click('#trial-cancel-samples')
+    expect(page.locator('#trial-release')).to_be_visible()
     page.focus('#trial-seeds')
     page.keyboard.press('End')
     page.keyboard.insert_text('0')
