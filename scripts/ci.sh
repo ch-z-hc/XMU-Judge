@@ -97,6 +97,8 @@ for test_file in \
 done
 
 python3 -B tests/email_conflicts.py
+python3 -B tests/backup_db.py
+python3 -B tests/transfer.py
 python3 -B tests/problems.py
 python3 -B tests/qoj.py
 python3 -IB tests/trial_diagnostics.py

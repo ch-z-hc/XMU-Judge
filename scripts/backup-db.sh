@@ -8,6 +8,11 @@ SOCKET="${MYSQL_UNIX_PORT:-/run/xmu-judge-db/mysql.sock}"
 DB_NAME="${XMU_DB_NAME:-domjudge}"
 KEEP="${XMU_BACKUP_KEEP:-14}"
 
+# 轮转前拒绝零、表达式和超出 Bash 整数范围的值。
+if [[ ! "$KEEP" =~ ^[1-9][0-9]*$ ]] || [[ "$((10#$KEEP))" != "$KEEP" ]]; then
+    echo "XMU_BACKUP_KEEP 必须是无前导零的十进制正整数。" >&2
+    exit 1
+fi
 if [[ ! -S "$SOCKET" ]]; then
     echo "找不到 MariaDB 套接字：$SOCKET" >&2
     exit 1
@@ -59,13 +64,20 @@ trap - EXIT
 (cd "$BACKUP_DIR" && sha256sum "$(basename "$target")" > "$(basename "$target").sha256")
 chmod 0640 "${target}.sha256"
 
-# 新备份通过校验后再清理超出保留份数的旧备份。
-mapfile -t archives < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "${DB_NAME}-*.sql.gz" -printf '%f\n' | sort -r)
-if (( ${#archives[@]} > KEEP )); then
-    for old in "${archives[@]:KEEP}"; do
-        rm -f -- "${BACKUP_DIR}/${old}" "${BACKUP_DIR}/${old}.sha256"
-    done
-fi
+# 始终保留本次备份。只轮转按时间戳命名且带校验文件的旧备份，跳过手工副本。
+kept=1
+mapfile -d '' -t archives < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "${DB_NAME}-*.sql.gz" -printf '%f\0' | sort -rz)
+for name in "${archives[@]}"; do
+    old="$BACKUP_DIR/$name"
+    [[ "$old" != "$target" && -f "$old.sha256" && ! -L "$old.sha256" ]] || continue
+    suffix=${name#"$DB_NAME-"}
+    [[ "$suffix" =~ ^[0-9]{8}-[0-9]{6}\.sql\.gz$ ]] || continue
+    if (( kept < KEEP )); then
+        ((++kept))
+    else
+        rm -f -- "$old" "$old.sha256"
+    fi
+done
 
 size=$(stat -c '%s' "$target")
-echo "备份完成：${target}（${size} 字节，当前保留 $(( ${#archives[@]} > KEEP ? KEEP : ${#archives[@]} )) 份）。"
+echo "备份完成：${target}（${size} 字节，当前保留 ${kept} 份）。"
