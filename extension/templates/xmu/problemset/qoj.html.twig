@@ -4,7 +4,8 @@
   {{ parent() }}
   {% include 'xmu/partials/loj_head.html.twig' %}
   <link rel="stylesheet" href="{{ asset('css/xmu-qoj.css') }}">
-  <script defer src="{{ asset('js/xmu-qoj.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}">
+  <script defer src="{{ asset('js/xmu-qoj.js') }}{{ '?' in asset('js/xmu-qoj.js') ? '&amp;' : '?' }}confirm=1"></script>
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
@@ -15,6 +16,14 @@
       <a class="ui small button" href="{{ path('xmu_problemset') }}">返回题库</a>
     </header>
     {% include 'xmu/partials/flashes.html.twig' %}
+    <dialog id="qoj-confirm" class="xmu-data-confirm" aria-labelledby="qoj-confirm-title" aria-describedby="qoj-confirm-info">
+      <h2 id="qoj-confirm-title">确认导入？</h2>
+      <p id="qoj-confirm-info">将本次导入的题面和样例发给 OpenAI，使用本站 Codex 额度。</p>
+      <form method="dialog">
+        <button class="ui small basic button" value="cancel" autofocus>取消</button>
+        <button class="ui small primary button" value="accept">确认导入</button>
+      </form>
+    </dialog>
     <dialog id="qoj-window" aria-labelledby="qoj-window-title" data-url="{{ path('xmu_qoj_session') }}" data-token="{{ csrf_token('qoj-window') }}">
       <div class="qoj-browser-tools">
         <h2 class="ui small header" id="qoj-window-title">QOJ 登录</h2>
@@ -26,6 +35,7 @@
     </dialog>
     <form class="ui form" id="qoj-add" method="post" enctype="multipart/form-data" action="{{ path('xmu_problemset_qoj') }}">
       <input type="hidden" name="_token" value="{{ csrf_token('qoj') }}">
+      <input type="hidden" name="confirm_ai" value="1" disabled>
       <div class="field">
         <label for="qoj-sources">题号或链接</label>
         <textarea id="qoj-sources" name="sources" rows="3" maxlength="4096" spellcheck="false" required
@@ -41,7 +51,7 @@
     </form>
     <div class="qoj-submit">
       <div class="xmu-page-actions">
-        <button class="ui small primary button" type="submit" form="qoj-add">开始导入</button>
+        <button class="ui small primary button" type="submit" form="qoj-add" aria-haspopup="dialog">开始导入</button>
         <button type="button" class="qoj-link" aria-controls="qoj-offline" aria-expanded="false" data-file-toggle>上传文件</button>
       </div>
       {% include 'xmu/problemset/_qoj_account.html.twig' %}

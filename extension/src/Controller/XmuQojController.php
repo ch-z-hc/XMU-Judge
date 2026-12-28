@@ -16,7 +16,7 @@ final class XmuQojController extends AbstractController
     private function requireAuthorizedUid(XmuQojJobs $jobs): int
     {
         $user = $this->getUser();
-        if (!$user instanceof User || !$jobs->authorized($user->getUserid())) {
+        if (!$user instanceof User || $this->isGranted('IS_IMPERSONATOR') || !$jobs->authorized($user->getUserid())) {
             throw $this->createAccessDeniedException('请使用个人账号管理题库题目。');
         }
         return $user->getUserid();
@@ -73,6 +73,9 @@ final class XmuQojController extends AbstractController
                 $action = $request->request->get('action', 'add');
                 if (!in_array($action, ['add', 'cancel', 'retry'], true) || $request->request->has('browser_mode')) {
                     throw new DomainException('导入页面已更新，请刷新页面。');
+                }
+                if ($action !== 'cancel' && $request->request->get('confirm_ai') !== '1') {
+                    throw new DomainException('请确认将题面和样例发送给 OpenAI。');
                 }
                 $version = $request->request->get('account_version');
                 if (in_array($action, ['cancel', 'retry'], true)) {

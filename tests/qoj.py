@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import ExitStack, redirect_stderr
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from unittest.mock import AsyncMock, Mock, patch
 from zipfile import ZipFile
 
@@ -40,9 +40,9 @@ class Arithmetic:
         try:
             x, y = map(int, text.split())
         except ValueError:
-            return 'INVALID'
+            return (1, 'INVALID') if self.role == 'validator' else 'INVALID'
         if self.role == 'validator':
-            return 'OK'
+            return 0, 'OK'
         if x == 3 and y == 0:
             return ''
         return str(x+y+int(self.role == 'wrong' and y == 4))
@@ -54,6 +54,7 @@ class SandboxTests(unittest.TestCase):
         # 在独立临时目录中只运行固定的合成程序。同一连接内混合超时、内存峰值和正常输入。
         code = r"""
 #include <stdio.h>
+#include <signal.h>
 #include <sys/resource.h>
 #include <time.h>
 #include <unistd.h>
@@ -74,6 +75,10 @@ int main() {
         for (int i = 0; i < sizeof(data); i += 4096) data[i] = 1;
     }
     if (mode == 'r') return 1;
+    if (mode == 'v') return 0;
+    if (mode == 'i') { puts("INVALID"); return 1; }
+    if (mode == 'b') return 2;
+    if (mode == 's') raise(SIGTERM);
     if (mode == 'e') return putchar(255) == EOF;
     if (mode == 'o') {
         char data[4096] = {};
@@ -84,18 +89,25 @@ int main() {
 """
         runs = [{'input': mode, 'seconds': 1 if mode in ('memory', 'output_limit') else .05, 'memory': 128}
                 for mode in ('wall', 'fast', 'cpu', 'fast', 'memory', 'fast', 'runtime', 'encoding', 'output_limit', 'fast')]
+        runs.extend(dict(input=mode, seconds=1, memory=128, validator=True)
+                    for mode in ('valid', 'invalid', 'reject', 'bad', 'signal'))
         wire = ''.join(json.dumps(msg) + '\n' for msg in [{'code': code}, *runs])
         runner = "import runpy, sys; runpy.run_path(sys.argv[1])['main']()"
         with tempfile.TemporaryDirectory() as folder:
             completed = subprocess.run([sys.executable, '-IB', '-c', runner, ROOT.parents[2] / 'scripts/qoj/sandbox.py'],
                                        cwd=folder, input=wire, text=True, capture_output=True, check=True, timeout=15)
-        compiled, wall, first, cpu, second, large, third, runtime, encoding, limit, last = map(
+        compiled, wall, first, cpu, second, large, third, runtime, encoding, limit, last, valid, invalid, reject, bad, signal = map(
             json.loads, completed.stdout.splitlines())
         self.assertEqual(wall, {'error': 'timeout'})
         self.assertEqual(cpu, {'error': 'timeout'})
         self.assertEqual(runtime, {'error': 'runtime'})
         self.assertEqual(encoding, {'error': 'encoding'})
         self.assertEqual(limit, {'error': 'output_limit'})
+        self.assertEqual((valid['exitCode'], valid['output']), (0, ''))
+        self.assertEqual((invalid['exitCode'], invalid['output']), (1, 'INVALID\n'))
+        self.assertEqual((reject['exitCode'], reject['output']), (1, ''))
+        self.assertEqual(bad, {'error': 'runtime'})
+        self.assertEqual(signal, {'error': 'runtime'})
         self.assertGreater(large['kb'], 30 * 1024)
         for result in (first, second, third, last):
             self.assertEqual(result['output'], 'ok\n')
@@ -522,6 +534,7 @@ class Tests(unittest.TestCase):
             dest = Path(d) / 'package.zip'
             events = []
             result = verify.verify(EXAMPLE, CODES, lambda *args: events.append(args), dest)
+            self.assertIs(result['validatorCompatible'], True)
             self.assertEqual(result['count'], 20)
             self.assertIn('random 5', result['seeds'])
             self.assertEqual(result['digest'], verify.verify(EXAMPLE, CODES, lambda *_: None, dest)['digest'])
@@ -537,6 +550,76 @@ class Tests(unittest.TestCase):
                         self.assertEqual(x+y, int(z.read(name[:-3]+'.ans')))
                 self.assertFalse(any(name.endswith(('.py','.cpp')) for name in z.namelist()))
 
+    def test_validator_protocol(self):
+        class Validator(Arithmetic):
+            def __call__(self, text, *args):
+                if self.role == 'validator':
+                    if not text:
+                        return empty
+                    return malformed if '__XMU_INVALID__' in text else valid
+                return super().__call__(text, *args)
+
+        ok, invalid, old = (0, 'OK'), (1, 'INVALID'), (0, 'INVALID')
+        for cached, valid, empty, malformed, compatible in [
+                (False, (0, ''), (1, ''), invalid, True), (True, ok, invalid, invalid, True),
+                (True, ok, old, old, False), (False, ok, old, old, None),
+                (True, ok, invalid, old, None), (True, ok, old, invalid, None),
+                (True, (0, ''), old, old, None), (False, ok, (1, 'OK'), invalid, None),
+                (False, (1, 'OK'), invalid, invalid, None), (False, ok, invalid, ok, None)]:
+            with self.subTest(cached=cached, valid=valid, empty=empty, malformed=malformed), \
+                    tempfile.TemporaryDirectory() as d, patch.object(verify, 'Program', Validator):
+                dest = Path(d) / 'package.zip'
+                if compatible is None:
+                    with self.assertRaises(verify.Reject):
+                        verify.verify(EXAMPLE, CODES, lambda *_: None, dest, allow_legacy=cached)
+                    self.assertFalse(dest.exists())
+                else:
+                    result = verify.verify(EXAMPLE, CODES, lambda *_: None, dest, allow_legacy=cached)
+                    self.assertIs(result['validatorCompatible'], compatible)
+
+    def test_private_bundle_and_legacy_cache(self):
+        class Legacy(Arithmetic):
+            def __call__(self, text, *args):
+                result = super().__call__(text, *args)
+                return (0, result[1]) if self.role == 'validator' else result
+
+        programs = {key: 'private-source-' + key for key in verify.ROLES}
+        job = dict(userid=3, source='problem/12345', payload=json.dumps(EXAMPLE))
+        with tempfile.TemporaryDirectory() as d, patch.dict(worker.os.environ, {'XMU_QOJ_STORE': d}), \
+                patch.object(generator, 'ask', side_effect=AssertionError), patch.object(sources, 'fetch', side_effect=AssertionError), \
+                patch.object(worker, 'programs', return_value=programs) as make:
+            dest = Path(d) / 'package.zip'
+
+            def replay(runner):
+                output = io.StringIO()
+                with patch.object(verify, 'Program', runner), redirect_stdout(output):
+                    worker.build(job, dest)
+                events = output.getvalue().splitlines()
+                result = json.loads(events.pop())['result']
+                version = result.pop('version')
+                self.assertRegex(version, r'^[a-f0-9]{64}$')
+                self.assertNotIn(version, ''.join(events))
+                self.assertNotIn('private-source-', output.getvalue())
+                with ZipFile(dest) as package:
+                    for name in package.namelist():
+                        self.assertNotIn(version, name)
+                        self.assertNotIn(version.encode(), package.read(name))
+                        self.assertNotIn(b'private-source-', package.read(name))
+                path = Path(d) / '3' / (version + '.json')
+                saved = json.loads(path.read_text())
+                self.assertEqual(saved['programs'], programs)
+                self.assertEqual(saved['report'], result)
+                return path, saved
+
+            path, saved = replay(Arithmetic)
+            self.assertTrue(saved['report'].pop('validatorCompatible'))
+            worker.save(path, saved)
+            for _ in range(2):  # 旧版无字段，以及首次兼容后明确标记为 false 的缓存。
+                restored, saved = replay(Legacy)
+                self.assertEqual(restored, path)
+                self.assertIs(saved['report']['validatorCompatible'], False)
+            make.assert_called_once()
+
     def test_no_import_on_disagreement(self):
         for role in ['reference', 'brute', 'wrong', 'validator']:
             class Broken(Arithmetic):
@@ -544,7 +627,7 @@ class Tests(unittest.TestCase):
                     if self.role == role:
                         if role == 'wrong':
                             return str(sum(map(int, text.split())))
-                        return 'OK' if role == 'validator' else '-99'
+                        return (0, 'OK') if role == 'validator' else '-99'
                     return super().__call__(text, *args)
             with self.subTest(role=role), tempfile.TemporaryDirectory() as d, patch.object(verify, 'Program', Broken):
                 dest = Path(d) / 'package.zip'

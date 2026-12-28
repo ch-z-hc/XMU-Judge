@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-use App\Entity\Problem;
+use App\Entity\{Problem, ProblemStatementContent};
 use App\Service\{XmuProblemArchive, XmuProblemEditor, XmuProblemReview, XmuReviewStatement, XmuStatementLint};
 
 foreach (['XmuReviewStatement', 'XmuStatementLint', 'XmuProblemReview', 'XmuProblemEditor', 'XmuProblemArchive',
@@ -16,6 +16,34 @@ function ensure(bool $ok, string $message): void
     }
 }
 
+$qojSource = <<<'MARKDOWN'
+## 题目描述
+求和。
+
+```
+## 数据范围
+```
+
+## 输入
+两个整数。
+
+## 输出格式
+一个整数。
+
+## 样例说明
+相加得到和。
+
+## 数据范围
+不超过十。
+MARKDOWN;
+$qojHtml = XmuProblemArchive::renderQojHtml($qojSource, [["2 3\n", "5\n"]]);
+$qoj = (new Problem())->setProblemstatementType('html')
+    ->setProblemStatementContent((new ProblemStatementContent())->setContent($qojHtml));
+$pairs = [['input' => "2 3\n", 'output' => "5\n"]];
+ensure(XmuProblemArchive::linkedSamples($qoj) && str_contains($qojHtml, '<pre><code>## 数据范围</code></pre>'),
+    'QOJ 题面应联动公开样例，保留代码块内的字面量');
+ensure(XmuReviewStatement::editable($qoj, ['samplesEditable' => true, 'extractedSamples' => false,
+    'samples' => $pairs, 'savedSamples' => $pairs], true) !== null, '普通 QOJ 题面须能通过编辑器无损还原');
 $problem = new Problem();
 $lint = new XmuStatementLint();
 $fields = ['description' => '求和。', 'input_format' => '输入整数。', 'output_format' => '输出答案。', 'example' => ''];

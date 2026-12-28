@@ -116,7 +116,7 @@ final class XmuProblemArchive
                         $samples[] = [$content, $files[substr($name, 0, -3) . '.ans'] ?? ''];
                     }
                 }
-                $clean->addFromString('problem_statement/problem.html', self::renderMarkdownHtml($source, $samples));
+                $clean->addFromString('problem_statement/problem.html', self::renderQojHtml($source, $samples));
             } else {
                 $this->statement($files, $clean, $ownBuild);
                 if ($ownBuild) {
@@ -916,12 +916,29 @@ final class XmuProblemArchive
         return $result;
     }
 
+    /** 对齐在线编辑器的分栏。只处理已渲染的标题，保留代码块和样例中的原文。 */
+    public static function renderQojHtml(string $source, array $samples): string
+    {
+        $body = self::renderMarkdownBody($source);
+        $body = preg_replace('~\A<h2>(?:题目描述|描述)</h2>\n~u', '', $body);
+        $body = strtr($body, [
+            '<h2>输入</h2>' => '<h2>输入格式</h2>',
+            '<h2>输出</h2>' => '<h2>输出格式</h2>',
+            '<h2>样例说明</h2>' => '<h2>样例</h2>',
+            '<h2>样例解释</h2>' => '<h2>样例</h2>',
+            '<h2>数据范围</h2>' => '<h2>数据范围与提示</h2>',
+        ]);
+        return self::document(self::withSamples($body, $samples), true);
+    }
+
     public static function renderMarkdownFragment(string $source, ?array $samples = null): string
     {
         $body = self::renderMarkdownBody($source);
-        if ($samples === null) {
-            return $body;
-        }
+        return $samples === null ? $body : self::withSamples($body, $samples);
+    }
+
+    private static function withSamples(string $body, array $samples): string
+    {
         $heading = '<h2>样例</h2>';
         $position = strpos($body, $heading);
         if ($position !== false) {
@@ -947,6 +964,11 @@ final class XmuProblemArchive
         if (!$linkSamples && $samples) {
             $body .= "\n" . self::sampleTables($samples, true);
         }
+        return self::document($body, $linkSamples);
+    }
+
+    private static function document(string $body, bool $linkSamples): string
+    {
         $html = self::HTML_START . $body . "\n</main></body></html>\n";
         if ($linkSamples && strlen($html) > 8 * 1024 * 1024) {
             throw new DomainException('含公开样例的题面不能超过 8 MiB，请缩短样例。');

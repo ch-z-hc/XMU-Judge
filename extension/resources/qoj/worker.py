@@ -61,13 +61,16 @@ def build(job, dest):
     saved = private / (version + '.json')
     feedback = ''
     for attempt in range(3):
+        allow_legacy = False
         if not attempt and saved.exists():
             report('复用已验证程序', 36, '重新生成数据并验题')
-            bundle = json.loads(saved.read_text())['programs']
+            cached_build = json.loads(saved.read_text())
+            bundle = cached_build['programs']
+            allow_legacy = not cached_build.get('report', {}).get('validatorCompatible')
         else:
             bundle = programs(problem, report, feedback)
         try:
-            result = verify(problem, bundle, report, dest)
+            result = verify(problem, bundle, report, dest, allow_legacy=allow_legacy)
         except Reject as e:
             if attempt == 2:
                 raise Hold(f'两轮修复后仍未通过，{e}。')
@@ -77,7 +80,7 @@ def build(job, dest):
         save(saved, {'problem': problem, 'origin': origin, 'programs': bundle,
                      'report': result, 'verified': int(time.time())})
         report('准备导入', 97, f"{result['count']} 个正式测试点，标程全部通过，错解已识别")
-        emit(result=result)
+        emit(result=result | {'version': version})
         return
 
 

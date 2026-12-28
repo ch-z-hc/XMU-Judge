@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuContestCheck, XmuProblemArchive, XmuQojDesktop, XmuQojJobs};
+use App\Service\{XmuBuildJobs, XmuContestCheck, XmuProblemArchive, XmuQojDesktop, XmuQojJobs};
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -24,6 +24,7 @@ final class XmuQojCommand extends Command
         private readonly XmuProblemArchive $archive,
         private readonly XmuQojJobs $jobs,
         private readonly XmuQojDesktop $desktop,
+        private readonly XmuBuildJobs $builds,
     ) {
         parent::__construct();
     }
@@ -268,11 +269,17 @@ final class XmuQojCommand extends Command
             ON j.probid=a.probid AND a.userid=j.userid WHERE j.userid=? AND j.digest=?
             GROUP BY j.probid ORDER BY MAX(j.id) DESC", [$uid, $digest]);
         foreach ($versions as $version) {
-            if ($this->matches((int)$version, $path)) {
+            // 删除题目时也先锁题目行。保留比赛记录的旧题不能再作为导入结果。
+            $active = $this->db->fetchOne('SELECT p.probid FROM problem p
+                JOIN xmu_problem_author a ON a.probid=p.probid AND a.userid=?
+                LEFT JOIN xmu_problem_deleted d ON d.probid=p.probid
+                WHERE p.probid=? AND d.probid IS NULL FOR UPDATE', [$uid, $version]);
+            if ($active && $this->matches((int)$version, $path, allowLegacy: true)) {
                 $this->finish($job, 'done', '已在题库', '相同版本已导入。', (int)$version, $digest);
                 return;
             }
         }
+        $draft = $this->draft($uid, $report);
         $file = new UploadedFile($path, 'qoj.zip', test: true);
         $problem = $this->archive->import($file, authorUid: $uid, renderText: true);
         $pid = $problem->getProbid();
@@ -280,11 +287,39 @@ final class XmuQojCommand extends Command
             throw new DomainException('入库后题面、限制或测试点不一致，已回滚。');
         }
         $this->db->insert('xmu_problem_author', ['userid' => $uid, 'probid' => $pid]);
+        $this->builds->change($problem, $uid, 0, 'save', $draft, '');
         $detail = sprintf('%d 组样例，%d 个正式测试点，标程最长 %d ms，已识别错解。', $report['samples'], $report['count'], $report['peak']);
         $this->finish($job, 'done', '已导入私有题库', $detail, $pid, $digest);
     }
 
-    private function matches(int $pid, string $path): bool
+    /** 从发起人的私有构建记录读取源码，题包和进度消息只传题目和校验信息。 */
+    private function draft(int $uid, array $report): string
+    {
+        $version = $report['version'] ?? '';
+        unset($report['version']);
+        $store = getenv('XMU_QOJ_STORE');
+        if (!$store || !is_string($version) || !preg_match('/\A[a-f0-9]{64}\z/', $version)) {
+            throw new DomainException('缺少本次造题记录，请重试。');
+        }
+        $path = "$store/$uid/$version.json";
+        $record = is_file($path) ? json_decode(file_get_contents($path), true) : null;
+        $seeds = $report['seeds'] ?? null;
+        if (($record['report'] ?? null) !== $report || !is_array($seeds) || !array_is_list($seeds)
+            || count($seeds) !== $report['count']) {
+            throw new DomainException('造题记录与题包不一致，请重试。');
+        }
+        $programs = $record['programs'];
+        $cpp = static fn(string $name) => ['lang' => 'cpp', 'code' => $programs[$name] ?? null];
+        return json_encode([
+            'keep' => 'all', 'manual' => [], 'seeds' => implode("\n", $seeds),
+            'solution' => $cpp('solution'), 'generator' => $cpp('generator'),
+            'validator' => ($report['validatorCompatible'] ?? false) === true
+                ? $cpp('validator') : ['lang' => 'cpp', 'code' => ''],
+            'trials' => [$cpp('reference') + ['expected' => 'ac'], $cpp('wrong') + ['expected' => 'wa']],
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    private function matches(int $pid, string $path, bool $allowLegacy = false): bool
     {
         $archive = new ZipArchive();
         if ($archive->open($path, ZipArchive::RDONLY) !== true) {
@@ -307,19 +342,19 @@ final class XmuQojCommand extends Command
             }
         }
         $archive->close();
-        $html = XmuProblemArchive::renderMarkdownHtml($source, $samples);
-        $same = $this->db->fetchOne("SELECT 1 FROM problem p JOIN problem_statement_content s USING(probid)
+        $hash = $this->db->fetchOne("SELECT SHA2(s.content,256) FROM problem p JOIN problem_statement_content s USING(probid)
             WHERE p.probid=? AND BINARY p.name=? AND ABS(p.timelimit-?)<0.00001 AND p.memlimit=? AND p.outputlimit=?
             AND p.special_run IS NULL AND p.special_compare IS NULL AND p.special_compare_args IS NULL
-            AND p.problemstatement_type='html' AND SHA2(s.content,256)=?", [
+            AND p.problemstatement_type='html' FOR UPDATE", [
                 $pid, $config['name'], $ini['timelimit'], $config['limits']['memory'] * 1024,
-                $config['limits']['output'] * 1024, hash('sha256', $html),
+                $config['limits']['output'] * 1024,
             ]);
-        if (!$same) {
+        if (!$hash || ($hash !== hash('sha256', XmuProblemArchive::renderQojHtml($source, $samples))
+            && (!$allowLegacy || $hash !== hash('sha256', XmuProblemArchive::renderMarkdownHtml($source, $samples))))) {
             return false;
         }
         $actual = $this->db->fetchFirstColumn("SELECT CONCAT(sample,':',SHA2(tc.input,256),':',SHA2(tc.output,256))
-            FROM testcase t JOIN testcase_content tc USING(testcaseid) WHERE t.probid=? AND t.deleted=0", [$pid]);
+            FROM testcase t JOIN testcase_content tc USING(testcaseid) WHERE t.probid=? AND t.deleted=0 FOR UPDATE", [$pid]);
         sort($actual);
         sort($expected);
         return $actual === $expected;

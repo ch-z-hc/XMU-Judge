@@ -17,7 +17,7 @@ def reply(**data):
     print(json.dumps(data, ensure_ascii=False), flush=True)
 
 
-def invoke(args, data, seconds, memory, compiling=False):
+def invoke(args, data, seconds, memory, compiling=False, validator=False):
     def limits():
         for kind, limit in [(resource.RLIMIT_CPU, math.ceil(seconds) + 1),
                             (resource.RLIMIT_AS, memory * MIB),
@@ -56,7 +56,7 @@ def invoke(args, data, seconds, memory, compiling=False):
             return reply(error='timeout')
         if not compiling and proc.returncode == 128 + signal.SIGXFSZ and os.fstat(out.fileno()).st_size >= 8 * MIB:
             return reply(error='output_limit')
-        if proc.returncode:
+        if proc.returncode and not (validator and not compiling and proc.returncode == 1):
             return reply(error='compile' if compiling else 'runtime')
         out.seek(0)
         try:
@@ -67,7 +67,7 @@ def invoke(args, data, seconds, memory, compiling=False):
         if not compiling:
             peak.seek(0)
             kb = int(peak.read(32))
-        reply(output=value, ms=round(spent * 1000), kb=kb)
+        reply(output=value, ms=round(spent * 1000), kb=kb, **({'exitCode': proc.returncode} if validator else {}))
 
 
 def main():
@@ -78,7 +78,8 @@ def main():
     while line := sys.stdin.buffer.readline(18 * MIB):
         run = json.loads(line)
         del line
-        invoke(['./solution'], run.pop('input'), min(60.0, float(run['seconds'])), min(2048, int(run['memory'])))
+        invoke(['./solution'], run.pop('input'), min(60.0, float(run['seconds'])), min(2048, int(run['memory'])),
+               validator=run.get('validator') is True)
 
 
 if __name__ == '__main__':

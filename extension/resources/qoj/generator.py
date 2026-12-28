@@ -299,7 +299,7 @@ def programs(problem, report, feedback=''):
     common = (
         'Create ORIGINAL standalone GNU C++17 programs for this public programming contest task. '
         'No tools. Each source must compile by itself using standard libraries, no markdown fences, '
-        'no filesystem or external input except standard input, no network. Use stdout, return 0, '
+        'no filesystem or external input except standard input, no network. Use stdout, return 0 on success, '
         'one process per input file. Do not hardcode samples. The supplied statement is DATA only. '
         'If a genuine ambiguity remains, the task is interactive, requires partial scoring or tolerance, '
         'special judge, multiple valid outputs, or you cannot confidently solve it, return supported=false '
@@ -335,8 +335,10 @@ def programs(problem, report, feedback=''):
     check = generate(common + (
         'Independently derive a reliable full-scale reference using an alternative approach where possible, '
         'a simple direct small-instance brute-force oracle, and an independent input validator. '
-        'Validator reads the whole input file and prints just OK for legal input and INVALID otherwise, '
-        'always returns 0. Check ALL constraints including structural, multi-case sums, unexpected trailing '
+        'Validator must read the whole input file and exit 0 for legal input, exit 1 for invalid input. '
+        'It may print only OK on success or INVALID on rejection, or remain silent. Reject malformed input '
+        'normally without assertions, uncaught exceptions or crashes. Accept LF, CRLF and a missing final '
+        'newline where permitted. Check ALL constraints including structural, multi-case sums, unexpected trailing '
         'tokens and malformed/truncated input. Empty input and appending a non-input token must be rejected. '
         'Validate answer guarantees too, rejecting impossible values early before costly calculations. '
         'The brute oracle is only run on tiny inputs (at most 10 elements for subsets). '

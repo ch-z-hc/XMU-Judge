@@ -722,8 +722,12 @@ def check_qoj_import(page, root):
     sources = page.locator('#qoj-sources')
     toggle = page.locator('[data-file-toggle]')
     upload = page.locator('#qoj-file')
+    consent = page.locator('#qoj-confirm')
+    start = page.locator('button[type=submit][form=qoj-add]')
     assert sources.evaluate('el => el.labels.length && el.required')
-    assert page.locator('button[type=submit][form=qoj-add]').is_visible()
+    assert start.is_visible()
+    sources.fill('12345')
+    page.route('**/p/qoj', lambda route: route.abort())
     for width in [1440, 768, 320]:
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
@@ -733,11 +737,18 @@ def check_qoj_import(page, root):
         assert upload.evaluate('el => el === document.activeElement && el.form.id === "qoj-add"')
         upload.set_input_files({'name': 'example.json', 'mimeType': 'application/json', 'buffer': b'{}'})
         assert page.locator('#qoj-account').is_hidden()
+        start.press('Enter')
+        consent.wait_for()
+        assert 'OpenAI' in consent.inner_text() and consent.evaluate('el => el.scrollWidth <= el.clientWidth')
+        page.keyboard.press('Escape')
+        consent.wait_for(state='hidden')
+        assert start.evaluate('el => el === document.activeElement') and upload.input_value()
         toggle.press('Space')
         assert toggle.get_attribute('aria-expanded') == 'false'
         assert upload.is_hidden() and not upload.input_value()
         assert page.locator('#qoj-offline .xmu-file-choice bdi').text_content() == '未选择文件'
         assert page.locator('#qoj-account').is_visible()
+    page.unroute('**/p/qoj')
     page.set_viewport_size(size)
 
 

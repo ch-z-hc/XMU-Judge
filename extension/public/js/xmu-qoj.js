@@ -7,6 +7,37 @@
     const file = document.getElementById('qoj-file');
     const offline = document.getElementById('qoj-offline');
     const fileToggle = document.querySelector('[data-file-toggle]');
+    const consent = document.getElementById('qoj-confirm');
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        const flag = form.elements.namedItem('confirm_ai');
+        if (!flag?.disabled) return;
+        event.preventDefault();
+        const submitter = event.submitter;
+        const retry = form.id !== 'qoj-add';
+        const before = new FormData(form, submitter);
+        const upload = file.files[0];
+        consent.querySelector('h2').textContent = retry ? '重新导入？' : '确认导入？';
+        consent.querySelector('[value="accept"]').textContent = retry ? '确认重试' : '确认导入';
+        consent.returnValue = '';
+        consent.addEventListener('close', () => {
+            if (consent.returnValue !== 'accept') return;
+            const current = form.isConnected && (!submitter || submitter.form === form) && new FormData(form, submitter);
+            if (!current || (!retry && upload !== file.files[0])
+                || ['sources', 'account_version', 'id', 'action'].some(key => before.get(key) !== current.get(key))) {
+                notice.textContent = '任务已更新，请重新确认。';
+                notice.hidden = false;
+                return;
+            }
+            flag.disabled = false;
+            try {
+                form.requestSubmit(submitter);
+            } finally {
+                flag.disabled = true;
+            }
+        }, {once: true});
+        consent.showModal();
+    });
     function updateMode() {
         const account = document.getElementById('qoj-account');
         const supplied = file.files.length > 0;

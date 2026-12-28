@@ -22,7 +22,8 @@ class Reject(Exception):
 class Program:
     def __init__(self, stack, role, code):
         self.role = ROLES[role]
-        self.requires_text = role in ('validator', 'generator')
+        self.validator = role == 'validator'
+        self.requires_text = role == 'generator'
         self.peak = 0
         if not 10 <= len(code.encode()) <= 65000:
             raise Reject(self.role + '源码长度异常')
@@ -45,13 +46,15 @@ class Program:
         return result
 
     def __call__(self, text, seconds=5, memory=1024):
-        result = self.request(input=text, seconds=seconds, memory=memory)
+        result = self.request(input=text, seconds=seconds, memory=memory, validator=self.validator)
         self.peak = max(self.peak, result['ms'])
         output = result['output']
         if len(output.encode()) >= 8 * MIB:
             raise Hold(self.role + '输出已达到单文件上限，请处理大文件。')
         if (self.requires_text and not output.strip()) or '\0' in output:
             raise Reject(self.role + '输出为空或含异常字符')
+        if self.validator:
+            return result.get('exitCode', 0), normalized(output)
         return output
 
 
@@ -112,7 +115,7 @@ def fit(problem, cases):
         raise
 
 
-def verify(problem, sources, report, dest):
+def verify(problem, sources, report, dest, *, allow_legacy=False):
     if len({normalized(sources[role]) for role in ROLES}) != len(ROLES):
         raise Reject('部分程序重复，不能独立复核')
     with contextlib.ExitStack() as stack:
@@ -124,11 +127,16 @@ def verify(problem, sources, report, dest):
         validator, gen, wrong = run['validator'], run['generator'], run['wrong']
         samples = problem['samples']
         report('检查公开样例', 51, f'共 {len(samples)} 组，检查校验器和各解法')
-        if normalized(validator('')) != 'INVALID':
+        empty = validator('')
+        # 旧缓存只凭输出判定，不能直接作为按退出码判定的验题校验器。
+        legacy = allow_legacy and empty == (0, 'INVALID')
+        accepted = {(0, 'OK')} if legacy else {(0, ''), (0, 'OK')}
+        rejected = {(0, 'INVALID')} if legacy else {(1, ''), (1, 'INVALID')}
+        if empty not in rejected:
             raise Reject('校验器未识别空输入')
         for row in samples:
             text = row['input']
-            if normalized(validator(text)) != 'OK' or normalized(validator(text + '\n__XMU_INVALID__\n')) != 'INVALID':
+            if validator(text) not in accepted or validator(text + '\n__XMU_INVALID__\n') not in rejected:
                 raise Reject('校验器误拒样例或未识别尾部多余内容')
             for fn in (sol, check, wrong):
                 if normalized(fn(text)) != normalized(row['output']):
@@ -147,7 +155,7 @@ def verify(problem, sources, report, dest):
                     report(stage, 53 + done * 29 // planned, f'正在验证第 {seed} / {total} 组，已选 {len(cases)} 个正式测试点')
                 try:
                     text = gen(hint + '\n')
-                    if normalized(validator(text)) != 'OK':
+                    if validator(text) not in accepted:
                         raise Reject('生成的输入不合法')
                     answer = sol(text, max(3, problem['time']), problem['memory'])
                     if normalized(answer) != normalized(check(text, max(8, problem['time']), 2048)):
@@ -198,5 +206,5 @@ def verify(problem, sources, report, dest):
             if not killed:
                 raise Reject('错解未被最终题包识别')
         Path(dest).write_bytes(blob)
-        return {'count': len(cases), 'samples': len(samples), 'peak': sol.peak,
+        return {'count': len(cases), 'samples': len(samples), 'peak': sol.peak, 'validatorCompatible': not legacy,
                 'digest': hashlib.sha256(blob).hexdigest(), 'seeds': [r['seed'] for r in cases]}

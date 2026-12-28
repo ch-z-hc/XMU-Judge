@@ -45,21 +45,21 @@ final class XmuQojJobs
                LEFT JOIN team_category tc ON tc.categoryid = t.categoryid
               WHERE u.userid = ?
                 AND u.enabled = 1
-                AND (u.teamid IS NULL OR t.enabled = 1)
+                AND (u.teamid IS NULL OR (t.enabled = 1 AND tc.externalid = 'xmu-solo'))
+                AND NOT EXISTS (
+                    SELECT 1 FROM userrole ur JOIN role r USING(roleid)
+                     WHERE ur.userid = u.userid AND r.role = 'judgehost'
+                )
                 AND (
                     EXISTS (
                         SELECT 1 FROM userrole ur JOIN role r USING(roleid)
-                         WHERE ur.userid = u.userid AND r.role IN ('admin', 'jury')
+                         WHERE ur.userid = u.userid AND r.role IN ('admin', 'super_admin', 'jury')
                     )
                     OR (
                         tc.externalid = 'xmu-solo'
                         AND EXISTS (
                             SELECT 1 FROM userrole ur JOIN role r USING(roleid)
                              WHERE ur.userid = u.userid AND r.role = 'team'
-                        )
-                        AND NOT EXISTS (
-                            SELECT 1 FROM userrole ur JOIN role r USING(roleid)
-                             WHERE ur.userid = u.userid AND r.role = 'judgehost'
                         )
                     )
                 )",
@@ -82,7 +82,7 @@ final class XmuQojJobs
                 $this->desktop->requireReady($uid, $version);
             }
             $active = $this->db->fetchFirstColumn("SELECT source FROM xmu_qoj_job WHERE userid = ? AND state IN ('queued','running','waiting')", [$uid]);
-            $new = array_diff($sources, $active);
+            $new = array_diff(array_unique($sources), $active);
             if (count($new) + count($active) > 60) {
                 throw new DomainException('当前任务较多，请等一部分完成后再添加。');
             }
@@ -133,11 +133,16 @@ final class XmuQojJobs
         $workerState = !$worker || !$worker['online'] ? 'offline'
             : ($worker['status'] === self::PAUSED_STATUS ? 'paused' : 'online');
         $active = (int)$this->db->fetchOne("SELECT COUNT(*) FROM xmu_qoj_job WHERE userid=? AND state IN ('queued','running')", [$uid]);
-        $rows = $this->db->fetchAllAssociative('SELECT id,source,parentid,title,state,stage,percent,detail,history,
-            account_version, payload IS NOT NULL AS uploaded,
-            probid,updated_at,TIMESTAMPDIFF(SECOND,started_at,NOW()) AS elapsed FROM xmu_qoj_job WHERE userid=?
-            ORDER BY (state IN (\'running\',\'queued\',\'waiting\')) DESC, (state=\'running\') DESC,
-                CASE WHEN state=\'queued\' THEN id END, id DESC LIMIT 21 OFFSET ' . (($page - 1) * 20), [$uid]);
+        $rows = $this->db->fetchAllAssociative("SELECT j.id,j.source,j.parentid,j.title,j.state,j.stage,j.percent,j.detail,j.history,
+            j.account_version, j.payload IS NOT NULL AS uploaded, j.updated_at,
+            CASE WHEN d.probid IS NULL THEN p.probid END AS probid, TIMESTAMPDIFF(SECOND,j.started_at,NOW()) AS elapsed
+            FROM xmu_qoj_job j
+            LEFT JOIN xmu_problem_author a ON a.probid=j.probid AND a.userid=j.userid
+            LEFT JOIN problem p ON p.probid=a.probid
+            LEFT JOIN xmu_problem_deleted d ON d.probid=j.probid
+            WHERE j.userid=?
+            ORDER BY (j.state IN ('running','queued','waiting')) DESC, (j.state='running') DESC,
+                CASE WHEN j.state='queued' THEN j.id END, j.id DESC LIMIT 21 OFFSET " . (($page - 1) * 20), [$uid]);
         $more = count($rows) > 20;
         $jobs = array_slice($rows, 0, 20);
         foreach ($jobs as &$row) {
