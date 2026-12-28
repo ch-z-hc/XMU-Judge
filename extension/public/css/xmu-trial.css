@@ -532,7 +532,6 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial .trial-detail pre + strong { display: block; margin-top: .6rem; }
 .xmu-trial .trial-usage { display: flex; gap: .35rem 1.4rem; flex-wrap: wrap; font-family: var(--mono); font-size: .85rem; }
 
-/* 题包操作跟随有效报告。底栏只保留验题与草稿操作。 */
 .xmu-trial #trial-error {
     max-height: 5.5rem;
     overflow: auto;
@@ -554,7 +553,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     padding: .85rem .2rem calc(.85rem + env(safe-area-inset-bottom));
     justify-content: space-between;
 }
-.xmu-trial #trial-fields:is([hidden], :has(#trial-sample-actions:not([hidden]))) ~ .trial-actions {
+.xmu-trial #trial-fields:is([hidden], :has(#trial-sample-actions:not([hidden]))) ~ .trial-actions:not(:has(#trial-append:not([hidden]))) {
     position: static;
     box-shadow: none;
 }
@@ -571,6 +570,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial :is(#trial-message, #trial-error) { flex: 1 1 14rem; font-size: .92rem; line-height: 1.5; overflow-wrap: anywhere; }
 .xmu-trial #trial-message { color: var(--subtle); font-weight: 500; }
 .xmu-trial #trial-message:empty { display: none; }
+.xmu-trial #trial-append-confirm > p > span { display: inline-block; }
 .xmu-trial .trial-actions > div { margin-left: auto; }
 
 @media (max-width: 900px) {

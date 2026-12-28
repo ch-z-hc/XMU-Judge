@@ -85,11 +85,11 @@ final class XmuProblemTrial
      * @param callable(array, string, array): callable(string, array, float, int): array $compile
      * @param callable(string): void $progress
      * @param null|callable(string,string,string,?string=):bool $checker 输入、预期答案、程序输出，可选回填拒绝类别。
-     * @return array{cases: list<array{input:string,output:string,sample:bool}>, report: array}
+     * @return array{cases: list<array{input:string,output:string,sample:bool}>, report: array, additions?: array}
      */
     public function run(array $draft, array $existing, float $seconds, int $memoryMiB, callable $compile,
                         callable $progress, int $outputBytes = self::FILE_LIMIT, ?callable $checker = null,
-                        bool $reportOnly = false): array
+                        bool $reportOnly = false, ?array $recovery = null): array
     {
         $build = static function (array $spec, string $label, array $target) use ($compile, $progress): callable {
             if (trim($spec['code'] ?? '') === '' || !in_array($spec['lang'] ?? '', ['cpp', 'cpp23', 'py3'], true)) {
@@ -132,7 +132,7 @@ final class XmuProblemTrial
             return $passed;
         };
         // 每个阶段只保留一个作者程序，题目比较器始终在另一个独立隔离槽运行。
-        $plans = self::plans($draft, $existing);
+        $plans = $recovery ?? self::plans($draft, $existing);
         $rows = $cases = $seen = $retained = $reused = $generatorHashes = [];
         $sampleNo = $secretNo = $total = 0;
         foreach ($plans as $plan) {
@@ -160,6 +160,9 @@ final class XmuProblemTrial
                 $generatorHashes[] = $rows[$i]['inputHash'] = hash('sha256', $input);
             } else {
                 $input = $plan['input'];
+                if ($recovery && in_array($target['source'], ['seeds', 'generator'], true)) {
+                    $rows[$i]['inputHash'] = hash('sha256', $input);
+                }
             }
             self::checkFile($input, "{$label} 的输入", $target);
             if (preg_match('/^\s*$/uD', $input)) {
@@ -344,7 +347,7 @@ final class XmuProblemTrial
                 $verdict = $failed['results'][$target['index']]['verdict'];
                 $issues[] = "{$name} 预期全部通过，{$failed['label']} 得到 {$verdict}。";
                 $correction ??= $target;
-            } elseif ($expected !== 'AC' && !$hit && ($draft['originalReview'] ?? false) !== true) {
+            } elseif ($expected !== 'AC' && !$hit && !$recovery && ($draft['originalReview'] ?? false) !== true) {
                 // 错解必须在草稿正式点上命中。另跑原题数据时只记录错解结果。
                 $misses[] = "{$name} 未在任何正式点得到预期的 {$expected}。";
                 $missedTarget ??= $allOfficialPassed ? ['source' => 'data', 'trialIndex' => $target['index']] : $target;
@@ -364,7 +367,54 @@ final class XmuProblemTrial
         if ($correction) {
             $report['target'] = $correction;
         }
-        return ['cases' => $reportOnly ? [] : $cases, 'report' => $report];
+        $verified = ['cases' => $reportOnly ? [] : $cases, 'report' => $report];
+        if ($reportOnly && !$issues && !$checkerTests && empty($draft['aiReview'])) {
+            // 只保留本轮新增正式点的完整字节。原题文件仍逐点加载，不缓存到报告里。
+            foreach ($rows as $i => $row) {
+                if (!$row['sample'] && $row['target']['source'] !== 'keep') {
+                    $verified['additions'][$i] = $cases[$i];
+                }
+            }
+        }
+        return $verified;
+    }
+
+    /** 仅恢复旧报告的增量。输入有完整摘要，答案有截断或空值歧义时留给标程重建。 */
+    public static function recover(array $draft, array $rows, callable $generate): array
+    {
+        $plans = $cases = [];
+        foreach (self::plans($draft, []) as $plan) {
+            $target = $plan['target'];
+            $plans[$target['source']][$target['index'] ?? 0] = $plan;
+        }
+        foreach ($rows as $i => $row) {
+            $target = $row['target'];
+            $source = $target['source'];
+            $index = $target['index'] ?? 0;
+            $plan = $plans[$source][$index] ?? null;
+            if (!$plan || $plan['sample'] || $plan['target'] !== $target) {
+                throw new \DomainException('新增正式点与草稿不一致。');
+            }
+            unset($plans[$source][$index]);
+            $input = $plan['input'] ?? $row['input'];
+            if (isset($plan['seed']) && hash('sha256', $input) !== $row['inputHash']) {
+                $result = $generate($plan['seed'], $plan['args']);
+                self::requireSuccess($result, '生成器', ['source' => 'generator'], $row);
+                $input = $result['output'];
+            }
+            $output = $plan['output'] ?? null;
+            if ($output === null && $row['output'] !== '（空）' && strlen($row['output']) <= 640
+                && !str_ends_with($row['output'], '…')) {
+                $output = $row['output'];
+            }
+            if (strlen($input) !== $row['inputBytes'] || self::excerpt($input) !== $row['input']
+                || (isset($plan['seed']) && hash('sha256', $input) !== $row['inputHash'])
+                || ($output !== null && self::excerpt($output) !== $row['output'])) {
+                throw new \DomainException('新增正式点与原报告不一致。');
+            }
+            $cases[$i] = compact('input', 'output', 'target') + ['sample' => false];
+        }
+        return $cases;
     }
 
     /** 仅汇总 testlib 具名范围。任一正式点缺失或混入其他输出时，整题不显示统计。 */

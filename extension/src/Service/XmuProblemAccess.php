@@ -112,6 +112,45 @@ final class XmuProblemAccess
         return $this->db->fetchFirstColumn('SELECT cid FROM contestproblem WHERE probid = ? ORDER BY cid', [$pid]);
     }
 
+    /** 仅追加正式点。已发布比赛须全部结束并解冻，历史回放不等同于原生提交。 */
+    public function appendPolicy(int $pid, int $uid, string $principal, string $binding): array
+    {
+        $impact = $this->impact($pid, false);
+        $published = !$impact['drafts'];
+        $contests = $this->db->fetchAllAssociative(
+            'SELECT c.cid, c.starttime_enabled, c.activatetime, c.starttime, c.endtime, c.deactivatetime,
+                    c.freezetime, c.unfreezetime, r.cid AS rated,
+                    (c.enabled OR a.published_at IS NOT NULL) AND
+                      (c.endtime IS NULL OR c.endtime > UNIX_TIMESTAMP() OR (c.freezetime IS NOT NULL
+                          AND (c.unfreezetime IS NULL OR c.unfreezetime > UNIX_TIMESTAMP()))) AS protected,
+                    EXISTS (SELECT 1 FROM xmu_virtual_participation v WHERE v.cid = c.cid
+                        AND v.starttime <= UNIX_TIMESTAMP(NOW(6)) AND v.endtime > UNIX_TIMESTAMP(NOW(6))) AS playing
+               FROM contestproblem cp JOIN contest c ON c.cid = cp.cid
+               LEFT JOIN xmu_contest_author a ON a.cid = c.cid
+               LEFT JOIN xmu_rated_contest r ON r.cid = c.cid
+              WHERE cp.probid = ? ORDER BY c.cid', [$pid]
+        );
+        $historyCount = (int)$this->db->fetchOne('SELECT COUNT(*) FROM xmu_history_submission WHERE probid = ?', [$pid]);
+        $history = $historyCount > 0;
+        $mode = $this->trialMode($pid, $uid);
+        $reason = match (true) {
+            $principal === '' => '请使用本人账号重新登录。',
+            $principal !== $mode || !in_array($mode, ['admin', 'author'], true)
+                || (($published || $history) && $mode !== 'admin') => '当前账号无权追加正式点。',
+            $impact['locked'] => '关联比赛已锁定或封存。',
+            $impact['hasSubmissions'] => '本题已有原生提交，不能追加正式点。',
+            array_filter(array_column($contests, 'rated')) !== [] => '本题已关联积分赛。',
+            array_filter(array_column($contests, 'protected')) !== [] => '关联比赛尚未结束或解冻。',
+            array_filter(array_column($contests, 'playing')) !== [] => '本题仍有虚拟参赛进行中。',
+            XmuContestCheck::shouldPauseProblemJobs($this->db) => '比赛进行中，暂不能追加正式点。',
+            default => '',
+        };
+        $approval = $reason ? null : hash_hmac('sha256', serialize([
+            'append', $pid, $uid, $mode, $impact['token'], $contests, $historyCount, $binding,
+        ]), $this->secret);
+        return compact('published', 'history', 'historyCount', 'reason', 'approval');
+    }
+
     /** 与发布保持一致，按比赛编号锁定比赛，再锁定题目，最后核对关联有无变化。 */
     public function lockForApply(int $pid, array $contests, string $expected): void
     {

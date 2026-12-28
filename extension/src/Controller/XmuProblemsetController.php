@@ -1242,6 +1242,7 @@ final class XmuProblemsetController extends AbstractController
             return $this->myPrograms($request, $problem, $uid, $lockReason, $jobs, $cid);
         }
         $directLogin = $this->isGranted('IS_AUTHENTICATED_FULLY') && !$this->isGranted('IS_IMPERSONATOR');
+        $principal = $directLogin ? ($this->isGranted('ROLE_ADMIN') ? 'admin' : 'author') : '';
         try {
             if ($request->isMethod('POST')) {
                 $form = $request->request;
@@ -1252,9 +1253,17 @@ final class XmuProblemsetController extends AbstractController
                 if ($action === 'samples') {
                     return $this->json($this->saveTrialSamples($request, $pid, $uid, $files, $jobs), 200, $private);
                 }
-                $contests = $action === 'apply' ? $this->access->contests($pid) : [];
-                $this->db->transactional(function () use ($request, $pid, $uid, $form, $jobs, $action, $contests) {
-                    if ($action === 'apply') {
+                $append = null;
+                if (in_array($action, ['prepare', 'append'], true)) {
+                    if (!$directLogin || $form->has('draft')) {
+                        throw new DomainException('请使用本人账号和已通过的验题草稿追加正式点。');
+                    }
+                    $append = ['principal' => $principal, 'count' => $form->getInt('count', -1),
+                        'approval' => $form->getString('approval'), 'confirmed' => $form->getString('confirm') === 'yes'];
+                }
+                $contests = $action === 'apply' || $append ? $this->access->contests($pid) : [];
+                $this->db->transactional(function () use ($request, $pid, $uid, $form, $jobs, $action, $contests, $append) {
+                    if ($action === 'apply' || $append) {
                         $this->access->lockForApply($pid, $contests, $form->getString('impact'));
                     }
                     [$problem, , , $mayReplace] = $this->checkOwnedEditable($request, $pid, true);
@@ -1268,9 +1277,9 @@ final class XmuProblemsetController extends AbstractController
                     }
                     $jobs->change($problem, $uid, $form->getInt('version', -1), $action,
                         $form->getString('draft'), $form->getString('fingerprint'), $form->getString('request_id'),
-                        removeChecker: $form->getString('remove_checker') === 'yes');
+                        removeChecker: $form->getString('remove_checker') === 'yes', append: $append);
                 });
-                return $this->json($jobs->status($pid, $uid), 200, $private);
+                return $this->json($jobs->status($pid, $uid, principal: $principal), 200, $private);
             }
             if ($request->query->has('download')) {
                 $zip = $jobs->download($pid, $uid, $request->query->getInt('download'));
@@ -1280,10 +1289,7 @@ final class XmuProblemsetController extends AbstractController
                 ]);
             }
             if ($request->query->has('status')) {
-                $job = $jobs->status($pid, $uid);
-                if (isset($job['fingerprint']) && !in_array($job['state'], ['queued', 'running'], true)) {
-                    $job['stale'] = $job['fingerprint'] !== $files->snapshot($pid)['fingerprint'];
-                }
+                $job = $jobs->status($pid, $uid, principal: $principal);
                 if ($job['state'] === 'queued' && !$this->db->fetchOne("SELECT IS_USED_LOCK('xmu_build_worker')")) {
                     $job['message'] = '验题服务暂时离线，恢复后自动运行。';
                 }
@@ -1291,8 +1297,8 @@ final class XmuProblemsetController extends AbstractController
             }
             $snapshot = $files->snapshot($pid);
             $canApply = $canApply && !$snapshot['reportOnly'];
-            $job = $jobs->status($pid, $uid, true);
-            $job['stale'] = isset($job['fingerprint']) && $job['fingerprint'] !== $snapshot['fingerprint'];
+            $job = $jobs->status($pid, $uid, true, $principal, $snapshot);
+            $job['stale'] ??= isset($job['fingerprint']) && $job['fingerprint'] !== $snapshot['fingerprint'];
             $mode = $directLogin ? $this->access->trialMode($pid, $uid) : null;
             $localTrial = $mode === 'local' && $this->isGranted('ROLE_JURY');
             $agentEnabled = in_array($mode, ['admin', 'author'], true) && $assist->available($pid, $uid);

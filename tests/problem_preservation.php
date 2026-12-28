@@ -27,7 +27,8 @@ $db = DriverManager::getConnection([
 ]);
 foreach (['user', 'userrole', 'role', 'team', 'team_category', 'problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
           'executable', 'executable_file', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
-          'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist'] as $table) {
+          'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist',
+          'xmu_history_submission', 'xmu_virtual_participation'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -226,7 +227,8 @@ expect($snapshot()['attachment'] === '原附件', '同步样例丢失原附件')
 // 旧版题面有可能同时含手写样例、自动追加的表格和真实样例文件。按新版表单完整预览并保存。
 $config = $kernel->getContainer()->get(ConfigurationService::class);
 $files = new XmuBuildFiles($db, $config);
-$jobs = new XmuBuildJobs($db, $files, $archive);
+$access = new XmuProblemAccess($db, random_bytes(32));
+$jobs = new XmuBuildJobs($db, $files, $archive, $access);
 $editor = new XmuProblemEditor($db, $config, $archive, $jobs);
 $formFor = static function (array $fields): InputBag {
     $data = array_intersect_key($fields, array_flip(['title', 'revision', 'description', 'input_format', 'output_format', 'limit_and_hint']));
@@ -506,7 +508,6 @@ expect(!$fields['samples'] && substr_count($fields['limit_and_hint'], '3 3') ===
     && str_contains($fields['limit_and_hint'], '另一个答案'), '答案冲突时未保留手写的两份内容');
 
 // 从确认到提交期间，新增或移除配题、锁定比赛、产生验题提交都必须重新核对。
-$access = new XmuProblemAccess($db, random_bytes(32));
 $db->insert('xmu_problem_author', ['probid' => 1, 'userid' => 7]);
 $db->executeStatement("INSERT INTO contest (cid, name, shortname, activatetime, starttime, endtime, activatetime_string,
     starttime_string, endtime_string, enabled) VALUES
@@ -810,4 +811,148 @@ expect($jobs->indicators(7, [2]) === [2 => 'review'], '复测通过但未采纳�
 $reject(fn() => $jobs->download(2, 7, 11), '核对');
 $db->delete('xmu_problem_assist', $key);
 expect($jobs->indicators(7, [2]) === [2 => 'verified'] && !$jobs->status(2, 7)['blockPrevious'], '放弃建议未恢复原结果');
+
+// 旧报告在本机准备完整补点，录入时只追加，保留原判题规则和历史赛果。
+$db->delete('submission', ['probid' => 1]);
+$db->update('contest', ['enabled' => 1, 'starttime_enabled' => 1, 'deactivatetime' => 4], ['cid' => 1]);
+$db->insert('xmu_history_submission', ['cid' => 1, 'source_id' => 11, 'slot' => 1, 'probid' => 1,
+    'rel_time' => 1, 'result' => 'correct']);
+$history = static fn() => $db->fetchAllAssociative('SELECT * FROM xmu_history_submission ORDER BY source_id');
+$oldHistory = $history();
+$archive->replacePairs($load(), [["1\n", "2\n"]], [["2\n", "4\n"]]);
+$problem = $load();
+$before = $rows();
+$meta = $snapshot();
+$source = $files->snapshot(1);
+$fingerprint = $source['fingerprint'];
+$key = ['probid' => 1, 'userid' => 7];
+$addition = $plain;
+$addition['manual'][] = ['input' => "3\n", 'output' => "6\n", 'sample' => false];
+$addition['generator']['code'] = 'print(input())';
+$addition['seeds'] = '4';
+$row = static function (string $name, int $index, int $value): array {
+    $input = "$value\n";
+    return ['sample' => $name === 'sample', 'target' => ['source' => $name, 'index' => $index],
+        'results' => [['verdict' => 'AC']], 'inputBytes' => strlen($input), 'input' => $input, 'output' => 2 * $value . "\n"]
+        + ($name === 'seeds' ? ['inputHash' => hash('sha256', $input)] : []);
+};
+$report = ['reportOnly' => true, 'passed' => true, 'currentData' => false, 'expected' => ['AC'],
+    'rows' => [$row('sample', 1, 1), $row('keep', 1, 2), $row('manual', 1, 3), $row('seeds', 1, 4)]];
+$db->update('xmu_problem_build', ['state' => 'ready', 'version' => 20, 'fingerprint' => $fingerprint, 'package' => null,
+    'draft' => XmuAssistJobs::encode($addition), 'report' => XmuAssistJobs::encode($report)], $key);
+$status = static fn() => $jobs->status(1, 7, false, 'admin');
+$offer = $status()['append'];
+expect(!$offer['reason'] && $offer['published'] && $offer['historyCount'] === 1 && $offer['count'] === 2
+    && !$offer['prepared'] && !isset($status()['draft']), '旧报告补点范围或草稿可见性错误');
+expect(!$access->permissions(1, 7, true)[2] && !$jobs->status(1, 7, false, '')['append']['approval']
+    && !$access->appendPolicy(1, 9, 'admin', 'test')['approval'], '已发布比赛允许非管理员或非本人追加');
+$change = static function (int $version, string $action, array $offer, string $id, bool $confirm = false)
+    use ($db, $access, $jobs, $load, &$fingerprint): void {
+    $problem = $load();
+    $db->transactional(static function () use ($version, $action, $offer, $id, $confirm, $access, $jobs, $problem, $fingerprint) {
+        $access->lockForApply(1, $access->contests(1), $access->impact(1, true)['token']);
+        $jobs->change($problem, 7, $version, $action, '', $fingerprint, str_repeat($id, 32),
+            append: ['principal' => 'admin', 'count' => $offer['count'], 'approval' => $offer['approval'], 'confirmed' => $confirm]);
+    });
+};
+$reject(fn() => $change(20, 'append', $offer, 'q', true), '确认范围');
+$reject(fn() => $change(20, 'prepare', ['count' => 1] + $offer, 'q'), '确认范围');
+$change(20, 'prepare', $offer, 'a');
+$change(20, 'prepare', $offer, 'a');
+expect($status()['preparing'] && $status()['version'] === 21 && $rows() === $before, '准备阶段改写原题或重复入队');
+$change(21, 'cancel', $offer, 'b');
+expect($status()['state'] === 'ready' && $status()['report'] === $report && !$status()['append']['prepared'],
+    '取消准备后丢失原验题报告');
+$offer = $status()['append'];
+$change(22, 'prepare', $offer, 'c');
+$package = XmuBuildFiles::additionPackage($source, [
+    2 => $addition['manual'][0], 3 => ['sample' => false, 'input' => "4\n", 'output' => "8\n"],
+]);
+$report['additionDigest'] = hash('sha256', $package);
+$db->update('xmu_problem_build', ['state' => 'ready', 'report' => XmuAssistJobs::encode($report), 'package' => $package], $key);
+$new = $status()['append'];
+expect($new['prepared'] && $new['approval'] !== $offer['approval'], '旧确认可以越过本机复核');
+$reject(fn() => $change(23, 'append', $offer, 'd', true), '确认范围');
+$reject(fn() => $change(23, 'append', $new, 'd'), '确认追加');
+$db->update('xmu_problem_assist', ['version' => 23, 'state' => 'ready', 'review' => '{"comparison":{"mode":"uncertain"}}'], $key);
+expect($status()['blockPrevious'] && $status()['append'] === $new, '待处理建议导致同版补点计划丢失');
+$reject(fn() => $change(23, 'append', $new, 'd', true), '不可追加');
+$db->delete('xmu_problem_assist', $key);
+expect(!$status()['blockPrevious'] && $status()['append'] === $new, '放弃建议后不能继续补点');
+$reject(fn() => $jobs->download(1, 7, 23), '没有可用的题包');
+$reject(fn() => $jobs->change($problem, 7, 23, 'apply', '', $fingerprint), '不能替换');
+$db->insert('xmu_rated_contest', ['cid' => 1, 'declared_at' => 1]);
+$reject(fn() => $change(23, 'append', $new, 'd', true), '积分赛');
+$db->delete('xmu_rated_contest', ['cid' => 1]);
+$db->insert('xmu_virtual_participation', ['cid' => 1, 'teamid' => 10, 'userid' => 8, 'starttime' => 1, 'endtime' => time() + 600]);
+$reject(fn() => $change(23, 'append', $new, 'd', true), '虚拟参赛');
+$db->delete('xmu_virtual_participation', ['cid' => 1]);
+$db->executeStatement("INSERT INTO submission (submitid, cid, probid, langid, source, expected_results, submittime)
+    VALUES (2, 1, 1, 'cpp', 'problem import', '[\"CORRECT\"]', UNIX_TIMESTAMP())");
+$reject(fn() => $change(23, 'append', $new, 'd', true), '原生提交');
+$db->delete('submission', ['submitid' => 2]);
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (2, 1, 'A', 0)");
+$db->update('contest', ['enabled' => 1, 'endtime' => time() + 600], ['cid' => 2]);
+$reject(fn() => $change(23, 'append', $new, 'd', true), '结束');
+$db->update('contest', ['endtime' => 3], ['cid' => 2]);
+expect($status()['append']['approval'] && $status()['append']['approval'] !== $new['approval'], '新增关联比赛未更新确认');
+$reject(fn() => $change(23, 'append', $new, 'd', true), '确认范围');
+$db->delete('contestproblem', ['cid' => 2, 'probid' => 1]);
+foreach ([['is_locked', 1, 0, '锁定'], ['finalizetime', 3, null, '封存'], ['freezetime', 2, null, '解冻'],
+          ['endtime', time() + 600, 3, '结束'], ['deactivatetime', 5, 4, '确认范围']] as [$field, $value, $restore, $error]) {
+    $db->update('contest', [$field => $value], ['cid' => 1]);
+    $reject(fn() => $change(23, 'append', $new, 'd', true), $error);
+    $db->update('contest', [$field => $restore], ['cid' => 1]);
+}
+$db->update('xmu_problem_build', ['package' => 'tampered'], $key);
+$reject(fn() => $change(23, 'append', $new, 'd', true), '验题记录');
+$db->update('xmu_problem_build', ['package' => $package], $key);
+expect($rows() === $before && $history() === $oldHistory, '拒绝追加后已改变测试点或历史记录');
+$change(23, 'append', $new, 'd', true);
+$change(23, 'append', $new, 'd', true);
+$done = $jobs->status(1, 7, true, 'admin');
+$after = $rows();
+expect($done['state'] === 'applied' && $done['version'] === 24 && $done['report']['appended'] === 2
+    && $jobs->indicators(7, [1]) === [1 => 'applied'] && !isset($done['append']), '追加结果或幂等性错误');
+expect($done['draft']['keep'] === 'previous' && $done['draft']['manual'] === $addition['manual']
+    && $done['draft']['generator'] === $addition['generator'] && $done['draft']['seeds'] === $addition['seeds']
+    && count($files->existing($files->snapshot(1), 1, $done['draft'], XmuProblemArchive::linkedSamples($problem))) === 2,
+    '下次重建会重复追加或丢失原有程序');
+expect(count($after) === 4 && array_slice($after, 0, 2) === $before && $after[2]['input'] === "3\n"
+    && $after[3]['output'] === "8\n" && $history() === $oldHistory && $snapshot() === $meta,
+    '未使用完整补点内容或改动了原点、题面、判题配置、附件或历史赛果');
+
+// 普通题仍有完整验题包。已发布时只允许管理员取出新增正式点。
+$db->update('problem', ['special_compare' => null, 'special_compare_args' => null], ['probid' => 1]);
+$meta = $snapshot();
+$source = $files->snapshot(1);
+$fingerprint = $source['fingerprint'];
+$addition = $plain;
+$addition['manual'][] = ['input' => "5\n", 'output' => "10\n", 'sample' => false];
+$cases = array_map(static fn($case) => ['sample' => (bool)$case['sample']] + $case, $after);
+$cases[] = $addition['manual'][0];
+$package = $files->package($source, $files->statement(1, $source['problem']), $cases);
+$report = ['reportOnly' => false, 'passed' => true, 'currentData' => false, 'expected' => ['AC'],
+    'rows' => [$row('sample', 1, 1), $row('keep', 1, 2), $row('keep', 2, 3), $row('keep', 3, 4), $row('manual', 1, 5)],
+    'digest' => hash('sha256', $package)];
+$saved = ['state' => 'ready', 'version' => 25, 'fingerprint' => $fingerprint, 'package' => $package,
+    'draft' => XmuAssistJobs::encode($addition), 'report' => XmuAssistJobs::encode($report)];
+$db->update('xmu_problem_build', $saved, ['probid' => 1]);
+$db->insert('xmu_problem_build', ['probid' => 1, 'userid' => 9, 'message' => ''] + $saved);
+$offer = $status()['append'];
+expect($offer['prepared'] && $offer['count'] === 1 && $offer['approval'] && !$access->permissions(1, 7, true)[2],
+    '已发布普通题未保留仅补点入口');
+foreach ([8, 9] as $uid) {
+    expect(!$jobs->status(1, $uid, false, 'author')['append']['approval'], '已发布题允许非管理员使用旧稿补点');
+    $reject(fn() => $jobs->change($load(), $uid, 25, 'append', '', $fingerprint, str_repeat('e', 32),
+        append: ['principal' => 'admin', 'count' => 1, 'approval' => $offer['approval'], 'confirmed' => true]), '无权追加');
+}
+$db->delete('contestproblem', ['cid' => 1, 'probid' => 1]);
+expect($access->permissions(1, 7, true)[2] && !isset($status()['append']), '可整包应用时出现重复入口');
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (1, 1, 'K', 0)");
+$change(25, 'append', $offer, 'f', true);
+$final = $rows();
+expect(count($final) === 5 && array_slice($final, 0, 4) === $after && $final[4]['input'] === "5\n"
+    && $final[4]['output'] === "10\n" && $history() === $oldHistory && $snapshot() === $meta,
+    '从普通验题包追加时覆盖了原题或历史记录');
 echo "题面、测试数据保留、验题标识和多题 AI 检查通过。\n";

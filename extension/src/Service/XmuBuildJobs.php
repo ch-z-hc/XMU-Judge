@@ -36,6 +36,7 @@ final class XmuBuildJobs
         private readonly Connection $db,
         private readonly XmuBuildFiles $files,
         private readonly XmuProblemArchive $archive,
+        private readonly XmuProblemAccess $access,
     ) {}
 
     public static function draft(string $text): array
@@ -141,30 +142,68 @@ final class XmuBuildJobs
         return (XmuAssistJobs::blockedVersions($this->db, $uid, [$pid])[$pid]['version'] ?? null) === $version;
     }
 
-    public function status(int $pid, int $uid, bool $withDraft = false): array
+    public function status(int $pid, int $uid, bool $withDraft = false, ?string $principal = null, ?array $snapshot = null): array
     {
-        $row = $this->db->fetchAssociative("SELECT version, state, message, report, fingerprint, JSON_VALUE(draft, '$.lastRequest') AS lastRequest, "
+        $row = $this->db->fetchAssociative("SELECT version, state, message, report, fingerprint,
+                   package IS NOT NULL AS packed, JSON_VALUE(draft, '$.lastRequest') AS lastRequest, "
             . self::CURRENT_DATA . ' AS current_data, ' . self::PRIVATE_CHECKER . ' AS private_checker'
-            . ($withDraft ? ', draft' : '') . ' FROM xmu_problem_build WHERE probid = ? AND userid = ?', [$pid, $uid]);
+            . ($withDraft ? ', draft' : ($principal !== null ? ", IF(state = 'ready', draft, NULL) AS draft" : ''))
+            . ' FROM xmu_problem_build WHERE probid = ? AND userid = ?', [$pid, $uid]);
         if (!$row) {
             return ['version' => 0, 'state' => 'new', 'message' => '', 'report' => null, 'lastRequest' => null];
         }
         $row['version'] = (int)$row['version'];
         $row['report'] = json_decode($row['report'] ?? 'null', true);
+        if (!empty($row['report']['preparing']) && in_array($row['state'], ['queued', 'running'], true)) {
+            $row['preparing'] = true;
+        }
+        if ($principal !== null && !in_array($row['state'], ['queued', 'running'], true)) {
+            $snapshot ??= $this->files->snapshot($pid);
+            $row['stale'] = $snapshot['fingerprint'] !== $row['fingerprint'];
+        }
         if ($row['private_checker'] && in_array($row['state'], ['ready', 'applied'], true)) {
             $row['state'] = 'ready';
             $row['report']['privateChecker'] = $row['report']['reportOnly'] = true;
             $row['report']['currentData'] = false;
         } elseif ($row['state'] === 'ready') {
-            $row['report']['currentData'] = (bool)$row['current_data'];
             $row['blockPrevious'] = $this->blocked($pid, $uid, $row['version']);
+            if ($principal !== null && !$row['stale']) {
+                $plan = $this->appendPlan($pid, $uid, $principal, $snapshot, $row);
+                if ($plan) {
+                    $row['append'] = $plan;
+                }
+            }
+            $row['report']['currentData'] = (bool)$row['current_data'];
         }
-        unset($row['current_data'], $row['private_checker']);
+        unset($row['current_data'], $row['private_checker'], $row['packed']);
         if ($withDraft) {
             $row['draft'] = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
             unset($row['draft']['lastRequest']);
+        } else {
+            unset($row['draft']);
         }
         return $row;
+    }
+
+    private function appendPlan(int $pid, int $uid, string $principal, array $snapshot, array $row): ?array
+    {
+        $report = $row['report'];
+        if (empty($report['passed']) || !empty($report['preparing']) || !empty($report['privateChecker'])
+            || !empty($report['prepareError']) || $snapshot['reportOnly'] !== ($report['reportOnly'] ?? null)
+            || (!$snapshot['reportOnly'] && $this->access->permissions($pid, $uid, true)[2])) {
+            return null;
+        }
+        $draft = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
+        if (isset($draft['checker']) || !($count = XmuBuildFiles::additions($snapshot, $draft, $report))) {
+            return null;
+        }
+        $prepared = (bool)$row['packed'];
+        $digest = $report[$snapshot['reportOnly'] ? 'additionDigest' : 'digest'] ?? null;
+        if ($prepared !== is_string($digest) || (!$prepared && !$snapshot['reportOnly'])) {
+            return null;
+        }
+        $binding = hash('sha256', serialize([(int)$row['version'], $row['fingerprint'], $row['draft'], $report, $count]));
+        return compact('count', 'prepared') + $this->access->appendPolicy($pid, $uid, $principal, $binding);
     }
 
     /** 只读交接只提供本人的源文件。手填点、运行参数、评测报告和题包均留在私有草稿中。 */
@@ -242,9 +281,82 @@ final class XmuBuildJobs
         }
     }
 
+    /** 下次重建时，草稿中的手填和生成点仍由原程序产生，不能再沿用一份。 */
+    private static function rebase(array $draft, array $snapshot, bool $linked): array
+    {
+        if ($linked) {
+            $draft['manual'] = array_values(array_filter($draft['manual'], static fn(array $c) => !$c['sample']));
+        }
+        $base = [];
+        foreach ($snapshot['cases'] as $case) {
+            if ($linked && $case['sample']) {
+                continue;
+            }
+            if ($draft['keep'] === 'all' || ($draft['keep'] === 'samples' && $case['sample'])
+                || ($draft['keep'] === 'previous' && in_array($case['md5sum_input'], $draft['base'], true))) {
+                $base[] = $case['md5sum_input'];
+            }
+        }
+        unset($draft['base']);
+        if (!$draft['manual'] && trim($draft['generator']['code']) === '') {
+            $draft['keep'] = 'all';
+        } elseif (!$base) {
+            $draft['keep'] = 'none';
+        } else {
+            $draft['keep'] = 'previous';
+            $draft['base'] = $base;
+        }
+        return $draft;
+    }
+
+    /** 只用服务器保存的通过稿。准备只入本地队列，追加须重新确认这次复核过的文件。 */
+    private function append(Problem $problem, int $uid, array $row, string $action, string $fingerprint, string $requestId,
+                            array $confirmation): void
+    {
+        $pid = $problem->getProbid();
+        $key = ['probid' => $pid, 'userid' => $uid];
+        $version = (int)$row['version'];
+        if ($requestId === '' || $row['state'] !== 'ready' || $fingerprint !== $row['fingerprint']
+            || $this->blocked($pid, $uid, $version)) {
+            throw new DomainException('本次验题不可追加，请刷新后核对。');
+        }
+        $snapshot = $this->files->snapshot($pid, $fingerprint);
+        $row['report'] = $report = json_decode($row['report'], true, flags: JSON_THROW_ON_ERROR);
+        $plan = $this->appendPlan($pid, $uid, $confirmation['principal'], $snapshot, $row);
+        if (!$plan || $plan['reason'] || $plan['count'] !== $confirmation['count']
+            || !hash_equals($plan['approval'], $confirmation['approval']) || $plan['prepared'] !== ($action === 'append')) {
+            throw new DomainException(($plan['reason'] ?? '') ?: '补充数据或确认范围已变化，请刷新后核对。');
+        }
+        $draft = self::draft($row['draft']);
+        if ($action === 'prepare') {
+            $report['preparing'] = true;
+            $this->db->update('xmu_problem_build', ['state' => 'queued', 'version' => $version + 1,
+                'draft' => self::encode($draft, $requestId), 'report' => XmuAssistJobs::encode($report),
+                'message' => '等待本机复核补充数据'], $key);
+            return;
+        }
+        if (!$confirmation['confirmed']) {
+            throw new DomainException('请先确认追加正式点。');
+        }
+        $package = $this->db->fetchOne('SELECT package FROM xmu_problem_build WHERE probid = ? AND userid = ?', [$pid, $uid]);
+        $pairs = $this->files->additionPairs($snapshot, $draft, $report, $package);
+        if (!$pairs || count($pairs) !== $plan['count']) {
+            throw new DomainException('可追加的正式点数与确认时不一致。');
+        }
+        $draft = self::rebase($draft, $snapshot, XmuProblemArchive::linkedSamples($problem));
+        $this->archive->appendCases($problem, $pairs, false);
+        $report['currentData'] = true;
+        $report['appended'] = count($pairs);
+        unset($report['additionDigest']);
+        $this->db->update('xmu_problem_build', ['state' => 'applied', 'version' => $version + 1,
+            'draft' => self::encode($draft, $requestId), 'report' => XmuAssistJobs::encode($report),
+            'fingerprint' => $this->files->snapshot($pid)['fingerprint'], 'message' => '已追加 ' . count($pairs) . ' 个正式点。']
+            + ($snapshot['reportOnly'] ? ['package' => null] : []), $key);
+    }
+
     /** 调用方已在同一事务中锁定题目并复核编辑权限。 */
     public function change(Problem $problem, int $uid, int $version, string $action, string $text, string $fingerprint,
-                           string $requestId = '', bool $reviewed = false, bool $removeChecker = false): void
+                           string $requestId = '', bool $reviewed = false, bool $removeChecker = false, ?array $append = null): void
     {
         if ($requestId !== '' && !preg_match('/\A[a-zA-Z0-9_-]{16,64}\z/', $requestId)) {
             throw new DomainException('请求标识无效，请刷新页面。');
@@ -252,7 +364,7 @@ final class XmuBuildJobs
         $pid = $problem->getProbid();
         $key = ['probid' => $pid, 'userid' => $uid];
         $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
-        $row = $this->db->fetchAssociative('SELECT version, state, fingerprint, report, draft FROM xmu_problem_build
+        $row = $this->db->fetchAssociative('SELECT version, state, fingerprint, report, draft, package IS NOT NULL AS packed FROM xmu_problem_build
             WHERE probid = ? AND userid = ? FOR UPDATE', [$pid, $uid]);
         if ($version !== (int)($row['version'] ?? 0)) {
             if ($requestId !== '' && $row && $version + 1 === (int)$row['version']
@@ -265,9 +377,17 @@ final class XmuBuildJobs
             if ($action !== 'cancel') {
                 throw new DomainException('正在验题，请等待完成或先取消任务。');
             }
-            $this->db->update('xmu_problem_build', ['state' => 'draft', 'version' => $version + 1,
+            $report = json_decode($row['report'] ?? 'null', true);
+            $preparing = !empty($report['preparing']);
+            unset($report['preparing']);
+            $this->db->update('xmu_problem_build', ['state' => $preparing ? 'ready' : 'draft', 'version' => $version + 1,
                 'draft' => self::encode(json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR), $requestId),
-                'message' => '验题已取消，草稿已保留。', 'report' => null], $key);
+                'message' => $preparing ? '复核已取消，原验题结果已保留。' : '验题已取消，草稿已保留。',
+                'report' => $preparing ? XmuAssistJobs::encode($report) : null], $key);
+            return;
+        }
+        if ($row && $append !== null && in_array($action, ['prepare', 'append'], true)) {
+            $this->append($problem, $uid, $row, $action, $fingerprint, $requestId, $append);
             return;
         }
         if ($action === 'apply' && ($row['state'] ?? '') === 'ready') {
@@ -277,30 +397,7 @@ final class XmuBuildJobs
             if ($before['reportOnly'] || !empty($report['reportOnly']) || !empty($report['privateChecker']) || isset($draft['checker'])) {
                 throw new DomainException('本题仅生成验题报告，不能替换测试数据。');
             }
-            // 已关联的公开样例只由题面维护。重跑只沿用原先选中的旧点，其余用草稿重建。
-            $linked = XmuProblemArchive::linkedSamples($problem);
-            if ($linked) {
-                $draft['manual'] = array_values(array_filter($draft['manual'], static fn(array $c) => !$c['sample']));
-            }
-            $base = [];
-            foreach ($before['cases'] as $case) {
-                if ($linked && $case['sample']) {
-                    continue;
-                }
-                if ($draft['keep'] === 'all' || ($draft['keep'] === 'samples' && $case['sample'])
-                    || ($draft['keep'] === 'previous' && in_array($case['md5sum_input'], $draft['base'], true))) {
-                    $base[] = $case['md5sum_input'];
-                }
-            }
-            unset($draft['base']);
-            if (!$draft['manual'] && trim($draft['generator']['code']) === '') {
-                $draft['keep'] = 'all';
-            } elseif (!$base) {
-                $draft['keep'] = 'none';
-            } else {
-                $draft['keep'] = 'previous';
-                $draft['base'] = $base;
-            }
+            $draft = self::rebase($draft, $before, XmuProblemArchive::linkedSamples($problem));
             $this->files->apply($problem, $this->download($pid, $uid, $version), $report['rows'], $this->archive);
             $this->db->update('xmu_problem_build', ['state' => 'applied', 'version' => $version + 1,
                 'draft' => self::encode($draft, $requestId),

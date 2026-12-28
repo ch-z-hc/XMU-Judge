@@ -1,4 +1,4 @@
-"""在专用预览站新建合成题，核对管理员验题、原题比较器、大数据和只读报告。"""
+"""在专用预览站新建合成题，核对管理员验题、原题比较器、大数据和补点权限。"""
 import argparse
 from getpass import getpass
 import json
@@ -95,7 +95,7 @@ def check_reports(page, root, user, password, calls, requests):
                        WHERE t.probid={pid} ORDER BY t.ranknumber;
                        SELECT COUNT(*) FROM submission WHERE probid={pid}""")
 
-    def run(pid, code, wrong="print('invalid')", correct=None, *, original=True, large=False):
+    def run(pid, code, wrong="print('invalid')", correct=None, *, original=True, large=False, capacity=True):
         url = f'{root}/team/p/{pid}/trial'
         before = snapshot(pid)
         assert page.goto(url).ok
@@ -130,7 +130,9 @@ def check_reports(page, root, user, password, calls, requests):
         version = status['version']
         report = status['report']
         assert report['reportOnly'] and 'digest' not in report
-        assert sql(f'SELECT package IS NULL FROM xmu_problem_build WHERE probid={pid}') == '1'
+        prepared = status['state'] == 'ready' and capacity
+        assert bool(report.get('additionDigest')) == prepared
+        assert sql(f'SELECT package IS NOT NULL FROM xmu_problem_build WHERE probid={pid}') == str(int(prepared))
         if status['state'] == 'ready':
             assert report['passed'] and len(report['rows']) == int(panel.get_attribute('data-tests')) + 2
             assert report['currentData'] is original and not report.get('privateChecker')
@@ -141,7 +143,21 @@ def check_reports(page, root, user, password, calls, requests):
             expect(page.locator('#trial-state')).to_have_text('验题通过' if original else '草稿通过')
             expect(page.locator('#trial-download')).to_be_hidden()
             expect(page.locator('#trial-apply')).to_be_hidden()
-            # 只读报告不提供应用按钮。使用编辑页同一版本的有效关联令牌，确保确实被只读检查拒绝。
+            append = page.locator('#trial-append')
+            if prepared:
+                offer = status['append']
+                assert offer['count'] == 1 and offer['prepared'] and offer['approval'] and not offer['reason']
+                expect(append).to_have_text('追加 1 个正式点')
+                append.click()
+                dialog = page.locator('#trial-append-confirm')
+                expect(dialog).to_be_visible()
+                dialog.get_by_role('button', name='取消').click()
+                expect(dialog).to_be_hidden()
+                assert len(calls) == old_count + 1
+            else:
+                assert 'append' not in status
+                expect(append).to_be_hidden()
+            # 后台保存的补点文件不能下载或用来替换整题。
             page.goto(f'{root}/team/p/{pid}/edit')
             impact = page.input_value('#problem_edit_form [name=impact]')
             denied = page.request.post(url, form={**fields, 'action': 'apply', 'version': str(version),
@@ -170,7 +186,7 @@ def check_reports(page, root, user, password, calls, requests):
     for sizes in ([9 * MIB], [7 * MIB] * 5):
         large = create('2', sizes=sizes)
         assert run(large, 'import sys; print(len(sys.stdin.buffer.read()))', correct='print(len(input())+1)',
-                   large=True)['state'] == 'ready'
+                   large=True, capacity=sum(sizes) < 32 * MIB)['state'] == 'ready'
 
 
 if __name__ == '__main__':
@@ -182,4 +198,4 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch()
         check(browser.new_page(locale='zh-CN'), args.isolated_url.rstrip('/'), args.username, getpass('隔离实例密码 '))
         browser.close()
-    print('管理员验题入口、原题比较器、大数据和只读报告检查通过。')
+    print('管理员验题入口、原题比较器、大数据和补点权限检查通过。')

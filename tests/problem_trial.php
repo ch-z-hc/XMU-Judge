@@ -1,8 +1,9 @@
 <?php declare(strict_types=1);
 
-use App\Service\{XmuBuildJobs, XmuProblemTrial, XmuTrialException};
+use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuProblemTrial, XmuTrialException};
 
 require_once __DIR__ . '/../extension/src/Service/XmuBuildJobs.php';
+require_once __DIR__ . '/../extension/src/Service/XmuBuildFiles.php';
 require_once __DIR__ . '/../extension/src/Service/XmuTrialException.php';
 require_once __DIR__ . '/../extension/src/Service/XmuProblemTrial.php';
 
@@ -363,6 +364,44 @@ $recheck = trial(['aiReview' => true] + $reuse, [$lazy], reportOnly: true);
 check($recheck['report']['passed'] && count($recheck['report']['rows']) === 2
     && $recheck['report']['generatorHashes'] === [hash('sha256', "10\n"), hash('sha256', "20\n")],
     '逐点加载时也须复用边界点，复测时按参数顺序核对所有生成结果');
+check(empty($recheck['additions']), 'AI 临时复测不得保留待追加数据');
+$long = str_repeat('3', 2048) . "\n";
+$appendDraft = $reuse + ['manual' => [point($long)], 'keep' => 'all'];
+$append = trial($appendDraft, [$lazy], reportOnly: true);
+$view = ['cases' => [$previous], 'samples' => 0, 'reportOnly' => true];
+$pass = $append['report'] + ['reportOnly' => true];
+check(!$append['cases'] && ($append['additions'] ?? null) === [1 => point($long, false, $long), 2 => point("20\n", false, "20\n")],
+    '仅保存新增正式点的完整输入和答案，不能复用预览、遗漏长文本或重复生成沿用点');
+check(XmuBuildFiles::additions($view, $appendDraft, $pass) === 2, '未找到旧报告中可追加的正式点');
+foreach ([['passed' => false], ['privateChecker' => true], ['reportOnly' => false],
+          ['prepareError' => '复测失败'], ['rows' => array_slice($pass['rows'], 1)]] as $override) {
+    check(!XmuBuildFiles::additions($view, $appendDraft, $override + $pass), '不完整、失效或使用草稿判题器的报告不得追加');
+}
+check(!XmuBuildFiles::additions($view, ['checker' => []] + $appendDraft, $pass), '草稿判题器不得用于追加正式点');
+$changed = $pass;
+$changed['rows'][1]['sample'] = true;
+check(!XmuBuildFiles::additions($view, $appendDraft, $changed), '不能把新增样例作为正式点追加');
+$changed = $pass;
+$changed['rows'][2]['results'][0]['ms']++;
+check(XmuBuildFiles::sameVerification($pass, $changed), '复测不应要求每次耗时相同');
+$changed['rows'][2]['inputHash'] = hash('sha256', 'different');
+check(!XmuBuildFiles::sameVerification($pass, $changed), '预览相同但生成点完整内容变化时仍应阻止追加');
+$rows = array_slice($pass['rows'], 1, null, true);
+$restored = XmuProblemTrial::recover($appendDraft, $rows, $offline);
+check($restored[1]['input'] === $long && $restored[1]['output'] === null && $restored[2]['output'] === "20\n",
+    '完整手填输入和已有摘要的短生成点无需运行程序，仅截断的答案应留待恢复');
+$rows[2]['input'] = XmuProblemTrial::excerpt($long);
+$rows[2]['inputBytes'] = strlen($long);
+$rows[2]['inputHash'] = hash('sha256', $long);
+$rows[2]['output'] = '（空）';
+$rebuild = static function (string $line, array $args) use ($long): array {
+    check($line === '20' && $args === ['20'], '恢复时不得运行已复用的第一组参数');
+    return ['status' => 'ok', 'output' => $long];
+};
+$restored = XmuProblemTrial::recover($appendDraft, $rows, $rebuild);
+check($restored[2]['input'] === $long && $restored[2]['output'] === null, '不能将长输入预览或空值标记当成完整字节');
+rejects(fn() => XmuProblemTrial::recover($appendDraft, $rows,
+    fn() => ['status' => 'ok', 'output' => substr($long, 0, -2) . "4\n"]), '与原报告不一致');
 rejects(fn() => trial(['seeds' => "10\n10"] + $reuse, [$previous]), '重复', ['source' => 'seeds', 'index' => 2]);
 rejects(fn() => trial($reuse, [point("10 \n", false, "10\n")]), '重复');
 rejects(fn() => trial($reuse, [point("10\n", true, "10\n")]), '重复');

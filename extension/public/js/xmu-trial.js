@@ -21,6 +21,7 @@
     };
     const fields = get('fields');
     const run = get('run');
+    const append = get('append');
     const localTrial = run.dataset.local === '1';
     const officialChecker = root.dataset.officialChecker === '1';
     const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
@@ -35,7 +36,7 @@
     let job = JSON.parse(get('job').textContent);
     let draft = job.draft ?? {};
     let checker, removedChecker;
-    let last, saved, poll, verify, recheck, assist, reviewWarning;
+    let last, saved, poll, verify, recheck, assist, reviewWarning, preparing;
     let pending = false;
     let dirty = false;
     let sampleDirty = false;
@@ -46,6 +47,8 @@
         && (checking() || (assist?.blocksPrevious() ?? !!job.blockPrevious));
     const current = () => last && !dirty && !sampleDirty && !conflict && !job.stale && !blocked() && last.version === job.version;
     const valid = () => current() && ['ready', 'applied'].includes(job.state);
+    const canAppend = () => current() && job.state === 'ready' && !checker
+        && job.append?.count > 0 && !!job.append.approval && !job.append.reason;
 
     // 折叠时保留模型和光标，首次展开再挂载。加载失败或正在输入时沿用原生文本框。
     const editorReady = window.xmuLoadEditor(root).then(() => true, () => false);
@@ -752,6 +755,7 @@
         const locked = pending || busy() || !!checking();
         const active = current();
         const ready = valid();
+        const offer = canAppend();
         const release = ready && !checker && !job.report?.reportOnly && !!get('release');
         const state = last && (conflict || job.stale || dirty || sampleDirty) ? 'stale'
             : blocked() ? 'review'
@@ -770,13 +774,24 @@
         counts();
         if (get('save-samples')) get('save-samples').disabled = locked || !!verify || conflict;
         run.disabled = disabled || busy() || (officialChecker && !!checker) || (!localTrial && !assist?.available());
-        run.hidden = busy() || !!assist?.running() || (release && fields.hidden);
+        run.hidden = busy() || !!assist?.running()
+            || (fields.hidden && (release || offer || (ready && job.state === 'applied')));
+        run.classList.toggle('basic', !!offer);
+        run.classList.toggle('primary', !offer);
+        run.textContent = offer ? '重新验题' : '开始验题';
+        append.hidden = !offer;
+        append.disabled = disabled;
+        if (offer) append.textContent = '追加 ' + job.append.count + ' 个正式点';
+        get('cancel').textContent = job.preparing ? '取消复核' : '取消验题';
         get('cancel').hidden = !busy() && !assist?.running();
         get('cancel').disabled = busy() ? disabled : !!assist?.writing();
         if (get('release')) {
             get('release').hidden = disabled || !release;
             if (get('apply')) {
                 get('apply').hidden = state !== 'ready';
+            } else {
+                get('download').classList.toggle('primary', !offer);
+                get('download').classList.toggle('basic', !!offer);
             }
             if (release && !disabled) get('download').href = url('download', job.version);
             else get('download').removeAttribute('href');
@@ -793,7 +808,7 @@
             const fix = target?.source;
             get('report').classList.toggle('trial-stale', !active);
             get('report').dataset.state = !active ? 'stale' : last.state;
-            get('report-title').textContent = active ? '验题结果' : state === 'review' ? '上次验题' : '上次验题（已失效）';
+            get('report-title').textContent = active ? '验题结果' : state === 'review' || job.preparing ? '上次验题' : '上次验题（已失效）';
             get('comparison').textContent = !active ? '' : job.report?.privateChecker ? '草稿特判'
                 : officialChecker ? '题目判题规则' : '普通判题';
             get('edit-sample').hidden = fix !== 'sample';
@@ -808,21 +823,28 @@
                 checker: '查看判题器', solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '收起程序和数据';
         }
         const msg = get('message');
-        msg.dataset.state = dirty || sampleDirty || conflict || job.stale || blocked() || (ready && checker) ? 'draft' : job.state;
+        msg.dataset.state = dirty || sampleDirty || conflict || job.stale || blocked()
+            || (ready && (checker || job.report?.prepareError || job.append?.reason)) ? 'draft' : job.state;
         if (verify) msg.textContent = '正在核对操作结果…';
         else if (pending || assist?.writing()) msg.textContent = '正在提交…';
-        else if (busy()) msg.textContent = job.message;
+        else if (busy()) msg.textContent = job.preparing && job.state === 'running' ? '复核新增点，' + job.message : job.message;
         else if (assist?.running()) msg.textContent = 'AI 检查中…';
         else if (conflict) msg.textContent = '请保留当前修改再刷新。';
         else if (sampleDirty) msg.textContent = '样例未保存';
         else if (officialChecker && checker) msg.textContent = '本题已启用正式判题规则，请先移除草稿判题器。';
+        else if (ready && job.report?.prepareError) msg.textContent = job.report.prepareError;
+        else if (ready && job.append?.reason) msg.textContent = job.append.reason;
+        else if (offer) msg.textContent = '当前 ' + tests + ' 个正式点，追加后 ' + (tests + job.append.count) + ' 个。';
+        else if (job.state === 'applied' && ready) msg.textContent = job.report.appended
+            ? '已追加 ' + job.report.appended + ' 个正式点，现有 ' + tests + ' 个。' : '数据已应用';
         else if (!localTrial && !assist) msg.textContent = run.dataset.reason || 'AI 检查暂不可用。';
         else if (job.stale) msg.textContent = last ? '题目已更改，请重新验题。' : '题目已更改，请核对草稿。';
         else if (dirty) msg.textContent = last ? '内容已变更，请重新验题。' : '有未保存的修改';
         else if (blocked()) msg.textContent = '本次验题未完成';
         else if (ready && checker) msg.textContent = '判题器仅在草稿生效，正式启用需管理员审核。';
-        else if (job.state === 'applied') msg.textContent = '数据已应用';
-        else if (ready) msg.textContent = '样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
+        else if (ready && job.report?.reportOnly && !job.report.currentData && tests && get('keep')?.value !== 'all') {
+            msg.textContent = '追加正式点需沿用全部原数据，请调整沿用范围后重新验题。';
+        } else if (ready) msg.textContent = '样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
             + (state === 'verified' ? '已覆盖当前全部数据。'
                 : release && get('apply') ? '尚未应用到题目。' : '当前题目数据未更改。');
         else if (job.state === 'failed') msg.textContent = '验题未通过，请根据结果修改后重试。';
@@ -844,6 +866,11 @@
 
     function display() {
         if (job.report?.lint && !job.stale) renderLint(job.report.lint);
+        if (job.preparing && !last && job.report?.rows?.length) {
+            last = {state: 'ready', report: job.report};
+            renderResult();
+            showFields(false);
+        }
         if (['ready', 'applied', 'failed'].includes(job.state) && job.version !== last?.version) {
             last = {version: job.version, state: job.state, message: job.message, report: job.report};
             renderResult();
@@ -873,7 +900,8 @@
     async function checkVersion() {
         try {
             const status = await request(url('status', 1));
-            if (!status.error && status.version === job.version && (!status.blockPrevious || assist?.blocksPrevious())
+            if (!status.error && status.version === job.version && status.append?.approval === job.append?.approval
+                && (!status.blockPrevious || assist?.blocksPrevious())
                 && (!job.fingerprint || busy() || status.stale === !!job.stale)) return;
         } catch {
             // 无法核实时也不能继续使用旧结果。
@@ -901,13 +929,19 @@
             if (removedChecker) showChecker(undefined);
             dirty = collect() !== saved;
         }
-        if (sent?.action === 'apply') {
+        if (sent?.action === 'prepare') preparing = sent;
+        if (sent?.action === 'apply' || sent?.action === 'append') {
             if (!dirty) return location.reload();
             conflict = true;
             error('数据已应用，当前输入已保留。请先复制修改再刷新。');
         }
         const previous = last;
         display();
+        if (preparing && !busy()) {
+            const prepared = confirmed(preparing, job) && job.append?.prepared;
+            preparing = null;
+            if (prepared && canAppend()) return confirmAppend();
+        }
         if (last !== previous && current()) {
             get('report').focus({preventScroll: true});
             get('report').scrollIntoView({block: 'start'});
@@ -956,7 +990,8 @@
     }
     async function post(action) {
         if (pending || sampleDirty || verify || conflict || checking() || (action === 'run' && (!localTrial || (officialChecker && checker)))
-            || (action === 'apply' && (!valid() || checker || job.report?.reportOnly || job.state !== 'ready'))) return;
+            || (action === 'apply' && (!valid() || checker || job.report?.reportOnly || job.state !== 'ready'))
+            || (['prepare', 'append'].includes(action) && (!canAppend() || (action === 'append') !== job.append.prepared))) return;
         if (action === 'run' && !code(src('solution')).trim()) {
             error('请先填写标程。');
             showFields(true);
@@ -971,9 +1006,12 @@
         body.set('version', job.version);
         body.set('fingerprint', root.dataset.fingerprint);
         body.set('action', action);
-        if (action === 'apply') {
-            body.set('confirm', 'yes');
-            body.set('impact', root.dataset.impact);
+        if (action === 'cancel') preparing = null;
+        if (action === 'apply' || action === 'append') body.set('confirm', 'yes');
+        if (['apply', 'prepare', 'append'].includes(action)) body.set('impact', root.dataset.impact);
+        if (action === 'prepare' || action === 'append') {
+            body.set('approval', job.append.approval);
+            body.set('count', job.append.count);
         }
         if (action === 'run') {
             sent.content = collect();
@@ -1072,6 +1110,26 @@
         dialog.onclose = () => { if (dialog.returnValue === 'apply') post('apply'); };
     }
     setupApply();
+    function confirmAppend() {
+        const dialog = get('append-confirm');
+        const reviewed = job;
+        get('append-count').textContent = job.append.count;
+        get('append-after').textContent = tests + job.append.count;
+        const history = get('append-history');
+        history.hidden = !job.append.history;
+        if (!history.hidden) history.textContent = job.append.historyCount + ' 条历史提交不重判，成绩不变。';
+        append.focus({preventScroll: true});
+        dialog.returnValue = '';
+        dialog.onclose = () => {
+            if (dialog.returnValue === 'append' && job === reviewed) post('append');
+        };
+        dialog.showModal();
+    }
+    append.onclick = () => {
+        if (!canAppend()) return;
+        if (job.append.prepared) confirmAppend();
+        else post('prepare');
+    };
     window.addEventListener('beforeunload', e => {
         if (dirty || sampleDirty) { e.preventDefault(); e.returnValue = ''; }
     });

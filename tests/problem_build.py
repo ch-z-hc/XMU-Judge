@@ -237,12 +237,15 @@ def check_build(page, root, user, password, work, calls):
             block.locator('summary').press('Enter')
         expect(block).to_have_js_property('open', opened)
 
+    # 编辑器挂载前原生输入框会短暂可见，仅在主动中断加载时用它。
+    fallback_mode = False
+
     def code(role, text, index=0):
         block = page.locator(f'[data-source="{role}"]').nth(index)
         if role != 'solution' and not block.evaluate('el => el.open'):
             block.locator('summary').press('Enter')
         block.locator('[data-language]').select_option('py3')
-        if block.locator('.trial-fallback').is_visible():
+        if fallback_mode:
             block.locator('.trial-fallback').fill(text)
             return
         editor = block.locator('.monaco-editor')
@@ -627,6 +630,7 @@ def check_build(page, root, user, password, work, calls):
     page.select_option('#trial-keep', 'all')
     expect(page.locator('#trial-message')).not_to_contain_text('未保存')
     # 资源中断时，原生输入框可独立保存和验题。
+    fallback_mode = True
     page.route('**/vs/loader.js*', lambda route: route.abort(), times=1)
     page.reload()
     fallback = page.locator('[data-source=solution] .trial-fallback')
@@ -634,6 +638,7 @@ def check_build(page, root, user, password, work, calls):
     page.locator('[data-source=solution] [data-language]').select_option('py3')
     # 生成器命中已导入的原正式点，保留其答案，不重复计数。
     sum_tools('5 5')
+    fallback_mode = False
     url = page.url
     run('ready')
     check_replacement(page, root, int(url.split('/')[-2]), 3)

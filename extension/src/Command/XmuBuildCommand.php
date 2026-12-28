@@ -56,7 +56,17 @@ final class XmuBuildCommand extends Command
     private function mayContinue(array $key): bool
     {
         if (!$this->access->canRun((int)$key['probid'], (int)$key['userid'])) {
-            $this->db->update('xmu_problem_build', ['state' => 'draft', 'message' => '编辑权限已变化，验题已取消。'], $key);
+            $report = json_decode((string)$this->db->fetchOne(
+                'SELECT report FROM xmu_problem_build WHERE probid = ? AND userid = ? AND version = ?',
+                [$key['probid'], $key['userid'], $key['version']]
+            ), true);
+            $change = ['state' => 'draft', 'message' => '编辑权限已变化，验题已取消。'];
+            if (!empty($report['preparing'])) {
+                unset($report['preparing']);
+                $change['state'] = 'ready';
+                $change['report'] = json_encode($report, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            }
+            $this->db->update('xmu_problem_build', $change, $key);
             return false;
         }
         if (XmuContestCheck::shouldPauseProblemJobs($this->db)) {
@@ -82,17 +92,23 @@ final class XmuBuildCommand extends Command
         $key['state'] = 'running';
         $started = microtime(true);
         $report = [];
+        $previous = null;
         $package = null;
         try {
             // 正式比赛期间只检查队列，不反复读取源码与手填数据。
-            $text = $this->db->fetchOne("SELECT draft FROM xmu_problem_build
+            $saved = $this->db->fetchAssociative("SELECT draft, report FROM xmu_problem_build
                 WHERE probid = ? AND userid = ? AND version = ? AND state = 'running'",
                 [$pid, $job['userid'], $job['version']]);
-            if ($text === false) {
+            if (!$saved) {
                 return;
             }
-            $draft = XmuBuildJobs::draft($text);
-            unset($text);
+            $old = json_decode($saved['report'] ?? 'null', true);
+            if (!empty($old['preparing'])) {
+                unset($old['preparing']);
+                $previous = $old;
+            }
+            $draft = XmuBuildJobs::draft($saved['draft']);
+            unset($saved, $old);
             $snapshot = $this->files->snapshot($pid, $job['fingerprint']);
             $report['reportOnly'] = $snapshot['reportOnly'] || isset($draft['checker']);
             if (isset($draft['checker'])) {
@@ -100,9 +116,6 @@ final class XmuBuildCommand extends Command
                 $report['currentData'] = false;
             }
             $problem = $snapshot['problem'];
-            $statement = $this->files->statement($pid, $problem);
-            $report['lint'] = $this->lint->lint($problem['problemstatement_type'], $statement);
-            $linked = $problem['problemstatement_type'] === 'html' && XmuProblemArchive::hasSampleSlot($statement);
             $last = 0.0;
             $checked = $started;
             $progress = function (string $message) use ($key, $started, &$last, &$checked): void {
@@ -127,14 +140,30 @@ final class XmuBuildCommand extends Command
                     throw new DomainException('验题已取消。');
                 }
             };
-            $result = $this->files->trial($snapshot, $pid, $draft, $linked, $this->sandbox, $this->trial, $progress);
-            $report = $result['report'] + $report;
+            if ($previous) {
+                $report = $previous;
+                $result['additions'] = $this->files->recoverAdditions($snapshot, $draft, $report, $this->sandbox, $this->trial, $progress);
+            } else {
+                $statement = $this->files->statement($pid, $problem);
+                $report['lint'] = $this->lint->lint($problem['problemstatement_type'], $statement);
+                $linked = $problem['problemstatement_type'] === 'html' && XmuProblemArchive::hasSampleSlot($statement);
+                $result = $this->files->trial($snapshot, $pid, $draft, $linked, $this->sandbox, $this->trial, $progress);
+                $report = $result['report'] + $report;
+            }
             if ($report['passed']) {
                 $this->files->snapshot($pid, $job['fingerprint']);
                 if (!$report['reportOnly']) {
                     $progress('正在打包');
                     $package = $this->files->package($snapshot, $statement, $result['cases']);
                     $report['digest'] = hash('sha256', $package);
+                } elseif (XmuBuildFiles::additions($snapshot, $draft, $report)) {
+                    $progress('正在保存新增正式点');
+                    try {
+                        $package = XmuBuildFiles::additionPackage($snapshot, $result['additions']);
+                        $report['additionDigest'] = hash('sha256', $package);
+                    } catch (DomainException) {
+                        $report['prepareError'] = '新增正式点无法保存，请核对数据大小后重新验题。';
+                    }
                 }
                 $state = 'ready';
                 $message = count($report['rows']) . ' 个测试点，验题符合预期。';
@@ -158,7 +187,13 @@ final class XmuBuildCommand extends Command
         if (!$this->mayContinue($key)) {
             return;
         }
-        if (isset($failure) && ($repair = XmuReviewEvidence::diagnostic($failure, $draft))) {
+        if ($previous && $state === 'failed') {
+            $state = 'ready';
+            $message = '复核未通过，原报告已保留。请重新验题。';
+            $report = $previous;
+            $report['prepareError'] = $message;
+            $package = null;
+        } elseif (isset($failure) && ($repair = XmuReviewEvidence::diagnostic($failure, $draft))) {
             $report['repair'] = $repair;
         }
         $this->db->update('xmu_problem_build', compact('state', 'message', 'package') + [
