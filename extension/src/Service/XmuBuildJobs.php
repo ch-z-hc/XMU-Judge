@@ -3,15 +3,31 @@
 namespace App\Service;
 
 use App\Entity\Problem;
-use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\{ArrayParameterType, Connection, ParameterType};
 use DomainException;
 
 /** 每名作者对每道题保存一份草稿。版本号用于拒绝旧标签页的写入和已取消的任务结果。 */
 final class XmuBuildJobs
 {
+    public const LABELS = [
+        'verified' => ['验题通过', '已用当前题目的全部测试数据验题通过'],
+        'applied' => ['验题通过', '已将通过验题的数据应用到当前题目'],
+        'ready' => ['草稿通过', '仅本人的验题草稿通过，当前题目数据未更改'],
+        'stale' => ['需重新验题', '当前版本与上次验题时不同'],
+        'failed' => ['验题未通过', '打开验题报告查看原因'],
+        'queued' => ['等待验题', '验题任务正在排队'],
+        'running' => ['验题中', '正在检查程序和测试数据'],
+    ];
+
     private const MAX_DRAFT = 4 * 1024 * 1024;
     // 锁定的旧点摘要最多 100 项，另留请求编号的空间。内部字段不占用作者的草稿额度。
     private const MAX_METADATA = 4096;
+    // 旧报告未记录是否全量沿用。仅在保留全部测试点且没有手填点或生成器时认可原题。
+    private const CURRENT_DATA = "CASE WHEN state = 'ready' THEN COALESCE(
+        JSON_VALUE(report, '$.currentData'),
+        JSON_VALUE(draft, '$.keep') = 'all' AND JSON_LENGTH(draft, '$.manual') = 0
+            AND JSON_UNQUOTE(JSON_EXTRACT(draft, '$.generator.code')) = ''
+    ) END";
 
     public function __construct(
         private readonly Connection $db,
@@ -76,15 +92,50 @@ final class XmuBuildJobs
         return $draft;
     }
 
+    /** 列表只显示本人的最新验题状态，不加载草稿、报告内容或题包。 */
+    public function indicators(int $uid, array $pids): array
+    {
+        if (!$pids) {
+            return [];
+        }
+        $jobs = $this->db->fetchAllAssociativeIndexed(
+            "SELECT probid, state, fingerprint, " . self::CURRENT_DATA . " AS current_data
+               FROM xmu_problem_build WHERE userid = ? AND probid IN (?)
+                AND state IN ('ready', 'applied', 'failed', 'queued', 'running')",
+            [$uid, $pids], [ParameterType::INTEGER, ArrayParameterType::INTEGER]
+        );
+        $states = [];
+        foreach ($jobs as $pid => $job) {
+            if (in_array($job['state'], ['queued', 'running'], true)) {
+                $states[$pid] = $job['state'];
+                unset($jobs[$pid]);
+            }
+        }
+        $versions = $this->files->fingerprints(array_keys($jobs));
+        foreach ($jobs as $pid => $job) {
+            $states[$pid] = match (true) {
+                $job['fingerprint'] !== ($versions[$pid] ?? null) => 'stale',
+                (bool)$job['current_data'] => 'verified',
+                default => $job['state'],
+            };
+        }
+        return $states;
+    }
+
     public function status(int $pid, int $uid, bool $withDraft = false): array
     {
-        $row = $this->db->fetchAssociative("SELECT version, state, message, report, fingerprint, JSON_VALUE(draft, '$.lastRequest') AS lastRequest"
+        $row = $this->db->fetchAssociative("SELECT version, state, message, report, fingerprint, JSON_VALUE(draft, '$.lastRequest') AS lastRequest, "
+            . self::CURRENT_DATA . ' AS current_data'
             . ($withDraft ? ', draft' : '') . ' FROM xmu_problem_build WHERE probid = ? AND userid = ?', [$pid, $uid]);
         if (!$row) {
             return ['version' => 0, 'state' => 'new', 'message' => '', 'report' => null, 'lastRequest' => null];
         }
         $row['version'] = (int)$row['version'];
         $row['report'] = json_decode($row['report'] ?? 'null', true);
+        if ($row['state'] === 'ready') {
+            $row['report']['currentData'] = (bool)$row['current_data'];
+        }
+        unset($row['current_data']);
         if ($withDraft) {
             $row['draft'] = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
             unset($row['draft']['lastRequest']);
@@ -188,18 +239,18 @@ final class XmuBuildJobs
         }
         if (in_array($row['state'] ?? '', ['queued', 'running'], true)) {
             if ($action !== 'cancel') {
-                throw new DomainException('正在试判，请等试判结束或先取消任务。');
+                throw new DomainException('正在验题，请等待完成或先取消任务。');
             }
             $this->db->update('xmu_problem_build', ['state' => 'draft', 'version' => $version + 1,
                 'draft' => self::encode(json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR), $requestId),
-                'message' => '试判已取消，草稿已保留。', 'report' => null], $key);
+                'message' => '验题已取消，草稿已保留。', 'report' => null], $key);
             return;
         }
         if ($action === 'apply' && ($row['state'] ?? '') === 'ready') {
             $before = $this->files->snapshot($pid, $row['fingerprint']);
             $report = json_decode($row['report'], true, flags: JSON_THROW_ON_ERROR);
             if ($before['reportOnly'] || !empty($report['reportOnly'])) {
-                throw new DomainException('本题仅生成试判报告，不能替换测试数据。');
+                throw new DomainException('本题仅生成验题报告，不能替换测试数据。');
             }
             $draft = json_decode($row['draft'], true, flags: JSON_THROW_ON_ERROR);
             // 已关联的公开样例只由题面维护。重跑只沿用原先选中的旧点，其余用草稿重建。
@@ -233,7 +284,7 @@ final class XmuBuildJobs
             return;
         }
         if (!in_array($action, ['run', 'save'], true)) {
-            throw new DomainException('试判状态已变化，请刷新后重试。');
+            throw new DomainException('验题状态已变化，请刷新后重试。');
         }
         $run = $action === 'run';
         $draft = self::draft($text);
@@ -242,7 +293,7 @@ final class XmuBuildJobs
         }
         if ($run && $this->db->fetchOne("SELECT 1 FROM xmu_problem_build
                 WHERE userid = ? AND state IN ('queued','running') LIMIT 1 FOR UPDATE", [$uid])) {
-            throw new DomainException('你已有题目在试判，请等它完成后再试。');
+            throw new DomainException('你已有题目在验题，请等它完成后再试。');
         }
         $snapshot = $this->files->snapshot($pid, $run ? $fingerprint : null);
         if ($run) {
@@ -251,7 +302,7 @@ final class XmuBuildJobs
         }
         $values = ['version' => $version + 1, 'state' => $run ? 'queued' : 'draft',
             'fingerprint' => $snapshot['fingerprint'], 'draft' => self::encode($draft, $requestId),
-            'message' => $run ? '等待试判' : '草稿已保存。', 'report' => null, 'package' => null];
+            'message' => $run ? '等待验题' : '草稿已保存。', 'report' => null, 'package' => null];
         if ($row) {
             $this->db->update('xmu_problem_build', $values, $key);
         } else {
@@ -264,10 +315,10 @@ final class XmuBuildJobs
         $row = $this->db->fetchAssociative("SELECT package, report, fingerprint FROM xmu_problem_build
             WHERE probid = ? AND userid = ? AND version = ? AND state IN ('ready','applied')", [$pid, $uid, $version]);
         if (!$row || !$row['package'] || hash('sha256', $row['package']) !== (json_decode($row['report'], true)['digest'] ?? null)) {
-            throw new DomainException('没有可用的题包，请先完成试判。');
+            throw new DomainException('没有可用的题包，请先完成验题。');
         }
         if ($this->files->snapshot($pid, $row['fingerprint'])['reportOnly']) {
-            throw new DomainException('本题仅生成试判报告，不能下载题包。');
+            throw new DomainException('本题仅生成验题报告，不能下载题包。');
         }
         return $row['package'];
     }

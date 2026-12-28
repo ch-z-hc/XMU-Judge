@@ -57,12 +57,12 @@ def build(job, dest):
     problem = problem | {'statement': icpc_statement(problem['statement'], report)}
     report('题面已核对', 15, f"{origin}，{len(problem['samples'])} 组样例", title=problem['title'])
     version = hashlib.sha256(json.dumps([problem, origin], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-    # 复用同一作者相同题面版本的程序，仍重新编译、对拍并试判。
+    # 复用同一作者相同题面版本的程序，仍重新编译、对拍并验题。
     saved = private / (version + '.json')
     feedback = ''
     for attempt in range(3):
         if not attempt and saved.exists():
-            report('复用已验证程序', 36, '重新生成数据并试判')
+            report('复用已验证程序', 36, '重新生成数据并验题')
             bundle = json.loads(saved.read_text())['programs']
         else:
             bundle = programs(problem, report, feedback)

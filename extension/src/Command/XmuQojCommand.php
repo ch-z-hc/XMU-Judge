@@ -262,7 +262,7 @@ final class XmuQojCommand extends Command
         $uid = (int)$job['userid'];
         $digest = hash_file('sha256', $path);
         if (!hash_equals($report['digest'], $digest) || !$report['count'] || !$report['samples']) {
-            throw new DomainException('题包与试判报告不一致。');
+            throw new DomainException('题包与验题报告不一致。');
         }
         $versions = $this->db->fetchFirstColumn("SELECT j.probid FROM xmu_qoj_job j JOIN xmu_problem_author a
             ON j.probid=a.probid AND a.userid=j.userid WHERE j.userid=? AND j.digest=?

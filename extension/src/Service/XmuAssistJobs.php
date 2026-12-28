@@ -7,7 +7,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
 
-/** 检查期间不写题目、试判稿或测试点。只有确认采纳才将同一版本的候选稿交给原有保存流程。 */
+/** 检查期间不写题目、验题草稿或测试点。只有确认采纳才将同一版本的候选稿交给原有保存流程。 */
 final class XmuAssistJobs
 {
     public function __construct(
@@ -81,7 +81,7 @@ final class XmuAssistJobs
         $current = $this->db->fetchAssociative('SELECT version, state FROM xmu_problem_build
             WHERE probid = ? AND userid = ?' . ($lock ? ' FOR UPDATE' : ''), [$pid, $uid]);
         if ($version !== (int)($current['version'] ?? 0) || in_array($current['state'] ?? '', ['queued', 'running'], true)) {
-            throw new DomainException('试判稿已变化或正在运行，请刷新后重新检查。', 409);
+            throw new DomainException('验题草稿已变化或正在运行，请刷新后重新检查。', 409);
         }
     }
 
@@ -136,7 +136,7 @@ final class XmuAssistJobs
                     [$pid, $uid, $revision['id']]);
                 if (!$previous || (int)$previous['version'] !== $version || $previous['fingerprint'] !== $fingerprint
                     || $previous['impact'] !== $impact || $previous['draft'] !== $draft) {
-                    throw new DomainException('题目、建议或试判稿已变化，请核对后重新检查。', 409);
+                    throw new DomainException('题目、建议或验题草稿已变化，请核对后重新检查。', 409);
                 }
                 $review = json_decode($previous['review'], true, flags: JSON_THROW_ON_ERROR);
                 self::checkPolicy($review);
@@ -314,7 +314,7 @@ final class XmuAssistJobs
                 $problem->getProblemStatementContent()->setContent($html);
                 $this->em->flush();
             }
-            // 使用服务端保留的候选稿启动常规试判，客户端不能替换其中的程序或扩大写入范围。
+            // 使用服务端保留的候选稿启动常规验题，客户端不能替换其中的程序或扩大写入范围。
             $this->build->change($problem, $uid, $version, 'run', self::encode($candidate['draft']),
                 $this->files->snapshot($pid)['fingerprint'], $id);
             $this->discard($pid, $uid, $id);

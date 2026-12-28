@@ -25,7 +25,7 @@ $db = DriverManager::getConnection([
     'unix_socket' => $socket, 'user' => $user,
 ]);
 foreach (['problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
-          'executable', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
+          'executable', 'executable_file', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
           'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
@@ -169,7 +169,7 @@ expect((bool)$db->fetchOne(
     'SELECT 1 FROM judging_run r JOIN testcase t USING (testcaseid) JOIN testcase_content c USING (testcaseid)
       WHERE r.judgingid = 1 AND t.testcaseid = ? AND t.deleted = 1 AND t.probid IS NULL AND c.input = ? AND c.output = ?',
     [$oldId, 'Y', 'C']
-), '旧试判无法追溯原测试数据');
+), '旧验题无法追溯原测试数据');
 expect($snapshot() === $settings, '替换测试数据改变了题目配置、题面或附件');
 
 // 公开样例关联后只同步预留区域。正文里的 Markdown、旧表格以及附件均不用于猜测样例。
@@ -543,7 +543,7 @@ $checkImpact($one, false);
 [$edit, , $apply, $reason] = $access->permissions(1, 7, false);
 expect(!$edit && !$apply && str_contains($reason, '提交') && $access->permissions(1, 9, false)[3] === null,
     '已有验题记录时应锁定个人作者且仅向有权限者解释原因');
-expect($access->permissions(1, 8, true)[0] && !$access->permissions(1, 8, true)[2], '评委权限与应用试判权限混淆');
+expect($access->permissions(1, 8, true)[0] && !$access->permissions(1, 8, true)[2], '评委权限与应用验题权限混淆');
 $db->executeStatement('UPDATE xmu_contest_author SET published_at = NOW() WHERE cid = 1');
 expect(str_contains($access->permissions(1, 7, false)[3], '发布'), '已发布的比赛未显示锁定原因');
 
@@ -587,4 +587,35 @@ foreach ([['checks' => ['复测未通过']], ['questions' => [['question' => '�
     $db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($blocked + $oldReport)], ['probid' => 2]);
     expect(empty($assist->status(2, 7)['review']['approval']), '不能恢复未通过复测、含待确认项、混合修改或未修正的建议');
 }
-echo "题面和测试数据保留检查通过。\n";
+// 验题标识仅属于当前用户。列表、题目和报告页必须使用相同的版本及旧报告兼容规则。
+$db->update('problem', ['types' => 1, 'special_run' => null, 'special_compare' => 'test-cmp'], ['probid' => 1]);
+$db->insert('executable_file', ['immutable_execid' => 2, 'filename' => 'check.cc', 'ranknumber' => 1, 'file_content' => 'v1']);
+$versions = $files->fingerprints([2, 1]);
+expect($versions[1] === $files->snapshot(1)['fingerprint'] && $versions[2] === $files->snapshot(2)['fingerprint'],
+    '列表和单题的版本不一致');
+$db->update('xmu_problem_build', ['fingerprint' => $versions[1]], ['probid' => 1, 'userid' => 7]);
+$jobKey = ['probid' => 2, 'userid' => 7];
+$oldDraft = ['keep' => 'all', 'manual' => [], 'generator' => ['code' => '']];
+$db->insert('xmu_problem_build', $jobKey + ['state' => 'ready', 'version' => 1, 'fingerprint' => $versions[2],
+    'draft' => json_encode($oldDraft), 'report' => '{"passed":true}', 'message' => '']);
+$states = $jobs->indicators(7, [1, 2]);
+expect($states[1] === 'applied' && $states[2] === 'verified' && $jobs->status(2, 7)['report']['currentData'],
+    '全量沿用的旧报告或已应用的结果未识别');
+expect($jobs->indicators(7, []) === [] && $jobs->indicators(8, [1, 2]) === [1 => 'stale']
+    && $jobs->indicators(9, [1, 2]) === [], '验题标识跨账号或跨题目泄漏');
+foreach ([['keep' => 'samples'], ['manual' => [['sample' => false]]], ['generator' => ['code' => 'generator']], ['generator' => []]] as $edit) {
+    $db->update('xmu_problem_build', ['draft' => json_encode($edit + $oldDraft)], $jobKey);
+    expect($jobs->indicators(7, [2]) === [2 => 'ready'] && !$jobs->status(2, 7)['report']['currentData'],
+        '部分沿用或新增的数据不能标记当前题目已通过');
+}
+$db->update('xmu_problem_build', ['report' => '{"currentData":true}'], $jobKey);
+$db->update('executable_file', ['file_content' => 'v2'], ['immutable_execid' => 2]);
+$states = $jobs->indicators(7, [1, 2]);
+expect($states[1] === 'stale' && $states[2] === 'verified', '比较器更新应只使使用它的题目过期');
+$db->update('problem_statement_content', ['content' => '新版'], ['probid' => 2]);
+expect($jobs->indicators(7, [2]) === [2 => 'stale'], '修改题面后仍标为验题通过');
+foreach (['draft', 'queued', 'running', 'failed'] as $state) {
+    $db->update('xmu_problem_build', ['state' => $state, 'fingerprint' => $files->snapshot(2)['fingerprint']], $jobKey);
+    expect($jobs->indicators(7, [2]) === ($state === 'draft' ? [] : [2 => $state]), '未完成的任务显示了旧结果');
+}
+echo "题面、测试数据保留和验题标识检查通过。\n";

@@ -20,6 +20,8 @@
         get('error').textContent = message;
     };
     const fields = get('fields');
+    const badge = get('state');
+    const labels = JSON.parse(badge.dataset.labels);
     let samples = Number(root.dataset.samples);
     const tests = Number(root.dataset.tests);
     let linked = root.dataset.linked === '1';
@@ -459,7 +461,7 @@
             ? generated + ' 个正式点' : seeds ? '待补代码' : '';
         const summary = get('data-summary');
         summary.hidden = !added || kept?.tests === '';
-        summary.textContent = '本次试判含 ' + sampleCount + ' 组样例、' + testCount + ' 个正式点。';
+        summary.textContent = '本次验题含 ' + sampleCount + ' 组样例、' + testCount + ' 个正式点。';
         const warning = get('data-warning');
         warning.textContent = kept?.tests === '' ? '上次沿用的数据已变化，请重新选择范围。'
             : sampleCount + testCount > limit ? '样例和正式点合计不能超过 ' + limit + ' 组。'
@@ -614,7 +616,7 @@
         scroll.scrollTo(0, first && first.offsetTop > scroll.clientHeight / 2 ? first.offsetTop - table.tHead.offsetHeight : 0);
     }
 
-    // 错误位置取自本次试判，修改草稿后不再依赖旧编号定位程序。
+    // 错误位置取自本次验题，修改草稿后不再依赖旧编号定位程序。
     function correction() {
         const target = last.report?.target;
         if (target) return target;
@@ -692,6 +694,13 @@
         const active = current();
         const ready = valid();
         const release = ready && !job.report?.reportOnly && !!get('release');
+        const state = conflict || job.stale || (last && (dirty || sampleDirty)) ? 'stale'
+            : job.state === 'ready' && job.report?.currentData ? 'verified' : job.state;
+        if (badge.dataset.state !== state) {
+            badge.dataset.state = state;
+            badge.hidden = !labels[state];
+            [badge.textContent, badge.title] = labels[state] ?? ['', ''];
+        }
         if (fields.disabled !== locked) {
             fields.disabled = locked;
             fields.setAttribute('aria-busy', String(locked));
@@ -706,13 +715,12 @@
         get('save').hidden = busy() || ready;
         run.disabled = get('cancel').disabled = disabled;
         run.hidden = busy() || (release && fields.hidden);
-        run.textContent = last ? '重新试判' : generator ? '生成并试判' : '开始试判';
+        run.textContent = last ? '重新验题' : generator ? '生成并验题' : '开始验题';
         get('cancel').hidden = !busy();
         if (get('release')) {
             get('release').hidden = disabled || !release;
             if (get('apply')) {
-                get('apply').hidden = job.state !== 'ready';
-                get('return').hidden = job.state !== 'applied';
+                get('apply').hidden = state !== 'ready';
             }
             if (release && !disabled) get('download').href = url('download', job.version);
             else get('download').removeAttribute('href');
@@ -723,7 +731,7 @@
             const fix = target?.source;
             get('report').classList.toggle('trial-stale', !active);
             get('report').dataset.state = !active ? 'stale' : last.state;
-            get('report-title').textContent = active ? '试判结果' : '上次试判（已失效）';
+            get('report-title').textContent = active ? '验题结果' : '上次验题（已失效）';
             get('edit-sample').hidden = fix !== 'sample';
             get('edit-sample').textContent = get('save-samples') ? '修改样例' : '查看样例';
             get('edit-sample').disabled = pending || sampleDirty;
@@ -742,12 +750,13 @@
         else if (busy()) msg.textContent = job.message;
         else if (conflict) msg.textContent = '请保留当前修改再刷新。';
         else if (sampleDirty) msg.textContent = '样例未保存';
-        else if (job.stale) msg.textContent = '题目已更改，请重新试判。';
-        else if (dirty) msg.textContent = last ? '内容已变更，请重新试判。' : '有未保存的修改';
+        else if (job.stale) msg.textContent = '题目已更改，请重新验题。';
+        else if (dirty) msg.textContent = last ? '内容已变更，请重新验题。' : '有未保存的修改';
         else if (job.state === 'applied') msg.textContent = '数据已应用';
-        else if (ready) msg.textContent = '试判通过。样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
-            + (release && !get('apply') ? '本题不能在此替换数据。' : '');
-        else if (job.state === 'failed') msg.textContent = '试判未通过，请根据结果修改后重试。';
+        else if (ready) msg.textContent = '样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
+            + (state === 'verified' ? '已覆盖当前全部数据。'
+                : release && get('apply') ? '尚未应用到题目。' : '当前题目数据未更改。');
+        else if (job.state === 'failed') msg.textContent = '验题未通过，请根据结果修改后重试。';
         else msg.textContent = job.message;
     }
     function changed() {

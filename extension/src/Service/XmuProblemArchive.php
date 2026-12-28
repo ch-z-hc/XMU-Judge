@@ -93,7 +93,7 @@ final class XmuProblemArchive
                 throw new DomainException('无法创建临时题包。');
             }
             // 仅当前账号保存的原封题包可以带回本站已存的附件和题面。
-            // 外部 ZIP（包括改动过的试判包）仍过滤附件，并隔离 HTML。
+            // 外部 ZIP（包括改动过的验题包）仍过滤附件，并隔离 HTML。
             $ownBuild = false;
             if (!$renderText && $authorUid !== null) {
                 $digest = hash_file('sha256', $upload->getPathname());
@@ -203,7 +203,7 @@ final class XmuProblemArchive
             throw new DomainException('请填写有效的 UTF-8 题面内容。');
         }
 
-        // 私有题允许先写题面，再试判生成数据。赛内直接创建仍须提供测试点。
+        // 私有题允许先写题面，再验题生成数据。赛内直接创建仍须提供测试点。
         $emptyDraft = $contest === null && $authorUid !== null && empty($spec['cases']) && $testdataZip === null;
         [$samples, $secrets] = $emptyDraft ? [[], []] : $this->collectCases($spec['cases'] ?? [], $testdataZip);
         $html = self::renderMarkdownHtml($statementRaw, $samples, $spec['linkSamples'] ?? false);

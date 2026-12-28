@@ -79,7 +79,7 @@ final class XmuImportProblemService extends ImportProblemService
                 if (!$saved) {
                     if ($problem && str_starts_with($messages['danger'][0] ?? '', 'Error: External ID of problem to import into')) {
                         $messages['danger'] = [];
-                        throw new DomainException('题包与原题的外部 ID 不一致。使用题库试判包时请保留原文件名。');
+                        throw new DomainException('题包与原题的外部 ID 不一致。使用验题包时请保留原文件名。');
                     }
                     throw new DomainException('题包未导入。');
                 }
@@ -178,7 +178,7 @@ final class XmuImportProblemService extends ImportProblemService
             throw new DomainException('domjudge-problem.ini 无法解析，请修正后导入。');
         }
         if ($problem) {
-            // 本站试判导出的 ZIP 不携带外部 ID。只接受指向所选原题、题名也相符的下载包。
+            // 本站验题导出的 ZIP 不携带外部 ID。只接受指向所选原题、题名也相符的下载包。
             $id = $problem->getExternalid();
             if (!array_key_exists('externalid', $meta) && $name === 'problem-' . $problem->getProbid() . '.zip'
                 && $id !== null && preg_match('/^[a-zA-Z0-9_-]+$/D', $id)) {

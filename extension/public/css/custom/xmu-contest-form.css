@@ -191,10 +191,11 @@
 .xmu-slot-name a { color: #16334f; font-weight: 600; }
 .xmu-slot-name a:hover, .xmu-slot-data a:hover { color: #146bad; text-decoration: underline; }
 .xmu-slot small { font-size: .87rem; color: #586d80; }
-.xmu-slot-data a { display: inline-flex; flex-wrap: wrap; gap: .15rem 1rem; color: #435b72; }
+.xmu-slot-data :is(a, .xmu-slot-counts) { display: inline-flex; flex-wrap: wrap; gap: .15rem 1rem; color: #435b72; }
 .xmu-slot-data small { display: block; }
 .xmu-slot-data span { white-space: nowrap; }
 .xmu-slot-pending { grid-column: 2 / 5; color: #586d80; }
+.xmu-slot-state .xmu-contest-prefix { display: none; }
 .xmu-slot-state { display: grid; gap: .12rem; }
 .xmu-slot[data-state="review"] .xmu-slot-state { color: #8b500c; }
 .xmu-contest-settings .xmu-check-error { color: #b22727; }
@@ -270,10 +271,11 @@ div.xmu-row-order { display: flex; }
         padding: 1rem .22rem;
         font-size: .97rem;
     }
+    .xmu-slot-state .xmu-contest-prefix { display: inline; }
     .xmu-slot-name { grid-column: 1 / 3; font-size: 1.05rem; }
     .xmu-slot-data { grid-row: 2; grid-column: 1; }
     .xmu-slot-state { grid-row: 3; grid-column: 1; }
-    .xmu-slot-action { grid-column: 2; grid-row: 2 / 4; width: 6.8rem; }
+    .xmu-slot-action { grid-column: 2; grid-row: 2 / 4; width: 7.4rem; }
     .xmu-slot-pending { grid-row: 2; grid-column: 1; }
     .xmu-contest-settings .sorting .xmu-slot div.xmu-row-order { grid-column: 1 / -1; grid-row: 4; }
     .xmu-contest-settings .sorting .xmu-slot[data-state=new] div.xmu-row-order { grid-column: 2; grid-row: 2; }
@@ -294,9 +296,9 @@ div.xmu-row-order { display: flex; }
     .xmu-contest-settings .xmu-page-heading .xmu-page-actions { gap: .45rem; }
     .xmu-contest-settings .xmu-page-heading .xmu-page-actions .ui.button { padding-inline: .6rem; }
     .xmu-contest-settings .xmu-page-actions .xmu-form-link { font-size: .92rem; }
-    .xmu-slot-action { width: 6.1rem; }
+    .xmu-slot-action { width: 6.7rem; }
     .xmu-slot-action :is(a, button) { padding-inline: .2rem; }
-    .xmu-slot-data a { column-gap: .65rem; }
+    .xmu-slot-data :is(a, .xmu-slot-counts) { column-gap: .65rem; }
 }
 .xmu-check-languages { margin-block: .75rem; overflow-wrap: anywhere; }
 .xmu-check-languages summary { color: #1769aa; cursor: pointer; }

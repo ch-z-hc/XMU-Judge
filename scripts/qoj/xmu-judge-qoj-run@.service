@@ -1,5 +1,5 @@
 [Unit]
-Description=XMU Judge 单程序编译与试判
+Description=XMU Judge 单程序编译与验题
 
 [Service]
 DynamicUser=yes

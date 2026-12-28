@@ -1,5 +1,56 @@
 /* XMU Judge 的比赛筛选、题库搜索、题面编辑和文件选择。 */
 (() => {
+    // 只更新验题标识。浏览器恢复快照或切换标签页时，保留代码、题单和未保存的表单。
+    const buildBadge = '.xmu-build-state[data-build-pid]';
+    const waiting = buildBadge + ':is([data-state="queued"], [data-state="running"])';
+    let buildTimer, buildRequest;
+    function pauseBuilds() {
+        clearTimeout(buildTimer);
+        buildRequest?.abort();
+    }
+    function watchBuilds() {
+        clearTimeout(buildTimer);
+        if (!document.hidden && document.querySelector(waiting)) {
+            buildTimer = setTimeout(() => refreshBuilds(waiting), 3000);
+        }
+    }
+    async function refreshBuilds(selector) {
+        pauseBuilds();
+        if (document.hidden) return;
+        const badges = [...document.querySelectorAll(selector)];
+        if (!badges.length) return;
+        const url = new URL(badges[0].dataset.buildUrl, location.href);
+        if (url.origin !== location.origin) return;
+        buildRequest = new AbortController();
+        const {signal} = buildRequest;
+        try {
+            for (let i = 0; i < badges.length; i += 50) {
+                const group = badges.slice(i, i + 50);
+                url.searchParams.set('ids', group.map(el => el.dataset.buildPid).join(','));
+                const response = await fetch(url, {signal, cache: 'no-store', redirect: 'error'});
+                if (!response.ok) throw new Error();
+                const states = await response.json();
+                for (const el of group) {
+                    const entry = states[el.dataset.buildPid];
+                    el.hidden = !entry;
+                    [el.dataset.state, el.textContent, el.title] = entry ?? ['', '', ''];
+                }
+            }
+        } catch {
+            if (signal.aborted) return;
+            // 无法核对版本时不继续展示已通过的旧标识。
+            for (const el of badges) el.hidden = true;
+            return;
+        }
+        watchBuilds();
+    }
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) refreshBuilds(buildBadge);
+        else watchBuilds();
+    });
+    window.addEventListener('pagehide', pauseBuilds);
+    document.addEventListener('visibilitychange', () => document.hidden ? pauseBuilds() : refreshBuilds(buildBadge));
+
     function loadScript(url) {
         return new Promise((resolve, reject) => {
             const script = document.createElement('script');
@@ -386,6 +437,7 @@
                     const direction = Math.sign(newPage - rendered.page);
                     results.replaceWith(next);
                     results = next;
+                    watchBuilds();
                     probRoot.dataset.page = next.dataset.page;
                     rendered = {...filter, page: newPage};
                     if (push || newPage !== page) save(rendered, push);

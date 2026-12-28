@@ -40,7 +40,6 @@
                  href="{{ path('xmu_problemset_testdata_download_file', {pid:problem.probid, rank:tc.ranknumber, part:part}) }}">
                 <span>{{ filename }}</span>
                 <small>{{ tc[part ~ '_size']|printSize }}</small>
-                <i class="download icon" aria-hidden="true"></i>
               </a>
             </td>
           {% endfor %}

@@ -46,7 +46,7 @@
     <header class="xmu-page-heading">
       <h1 class="ui small header" id="statement-heading">{{ block('title') }}</h1>
       {% if fromTrial %}
-        <a href="{{ path('xmu_problemset_trial', {pid:problem.probid}|merge(contest ? {contest:contest} : {})) }}">返回试判</a>
+        <a href="{{ path('xmu_problemset_trial', {pid:problem.probid}|merge(contest ? {contest:contest} : {})) }}">返回验题</a>
       {% elseif contest %}
         <a href="{{ path('xmu_manage_edit', {id:contest}|merge(isNew ? {} : {_fragment:'problem-' ~ problem.probid})) }}">返回比赛草稿</a>
       {% elseif isNew %}
@@ -141,7 +141,7 @@
             <button type="submit" class="ui basic button">只保存</button>
           {% endif %}
           <button type="submit" id="submit_button" class="ui primary button"{% if isNew %} name="next" value="trial"{% endif %}>
-            {{ isNew ? '保存并试判' : (fromTrial ? '保存并返回试判' : '保存修改') }}
+            {{ isNew ? '保存并验题' : (fromTrial ? '保存并返回验题' : '保存修改') }}
           </button>
         </div>
       </div>

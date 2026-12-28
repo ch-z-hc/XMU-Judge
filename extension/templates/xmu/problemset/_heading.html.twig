@@ -2,12 +2,12 @@
   {% set contest = contestId|default(null) %}
   {% set params = {pid:problem.probid}|merge(contest ? {contest:contest} : {}) %}
   <h1 class="ui small header">
-    <a href="{{ path('xmu_problemset_show', params) }}">#{{ problem.probid }}. {{ problem.name }}</a>
+    {% if contest %}<a href="{{ path('xmu_problemset_show', params) }}">{% endif %}#{{ problem.probid }}. {{ problem.name }}{% if contest %}</a>{% endif %}
+    {% if canEdit|default(false) %}
+      {% include 'xmu/partials/build_state.html.twig' with {pid:problem.probid, state:xmu_build_states([problem.probid])[problem.probid]|default('')} only %}
+    {% endif %}
   </h1>
   <div class="xmu-page-actions">
-    {% if showTrial|default(false) %}
-      <a class="ui mini button" href="{{ path('xmu_problemset_trial', params) }}">试判</a>
-    {% endif %}
     {% if totalSize is defined and tcRows %}
       <a class="ui mini labeled icon primary button" download
          href="{{ path('xmu_problemset_testdata_download_zip', {pid:problem.probid}) }}">

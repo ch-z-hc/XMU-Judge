@@ -4,7 +4,7 @@
 {% block extrahead %}
     {{ parent() }}
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=7"></script>
+    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=8"></script>
 {% endblock %}
 {% block content %}
 {% set action = id ? path('xmu_manage_edit', {id:id}) : path('xmu_manage_add') %}
@@ -191,7 +191,8 @@
             <span role="columnheader" class="xmu-row-order">调整题序</span>
           </div>
           <ol role="rowgroup" aria-label="已选题目">
-            {% for r in rows %}{{ slot.saved(r, id, shared, trials[r.pid]|default(0)) }}{% endfor %}
+            {% set builds = xmu_build_states(rows|keys) %}
+            {% for r in rows %}{{ slot.saved(r, id, shared, trials[r.pid]|default(0), builds[r.pid]|default(null)) }}{% endfor %}
           </ol>
         </div>
         <template>{{ slot.pending() }}</template>

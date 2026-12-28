@@ -1,12 +1,12 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}{{ programs is defined ? '我的试判稿' : '试判' }} #{{ problem.probid }}{% endblock %}
+{% block title %}{{ programs is defined ? '我的验题草稿' : '验题' }} #{{ problem.probid }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=9">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=10">
     {% if agentEnabled|default(false) %}
         <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=5">
     {% endif %}
@@ -68,7 +68,7 @@
 <main class="ui main container xmu-trial">
   <div class="padding">
     <header class="xmu-page-heading">
-      <h1 class="ui small header">我的试判稿 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
+      <h1 class="ui small header">我的验题草稿 #{{ problem.probid }}. {{ problem.name }}</h1>
       <a href="{{ topic }}">返回题目</a>
     </header>
     {% if lockReason %}<p class="trial-readonly">{{ lockReason }}题目和数据已锁定，仅可取回自己保存的程序。</p>{% endif %}
@@ -96,7 +96,7 @@
 <main class="ui main container xmu-trial">
   <div class="padding">
     {% include 'xmu/problemset/_heading.html.twig' %}
-    <h1 class="ui small header">试判</h1>
+    <h2 class="ui small header">暂时无法验题</h2>
     <p class="trial-readonly">{{ unavailable }}</p>
     <div id="trial-issues">
       {% if issues %}
@@ -120,11 +120,14 @@
       data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=3">
   <div class="padding">
     <header class="xmu-page-heading trial-heading">
-      <h1 class="ui small header">试判 <a href="{{ topic }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
+      <h1 class="ui small header">验题 {% if contest %}<a href="{{ topic }}">{% endif %}#{{ problem.probid }}. {{ problem.name }}{% if contest %}</a>{% endif %}
+        {% set state = job.stale ? 'stale' : (job.state == 'ready' and job.report.currentData|default(false) ? 'verified' : job.state) %}
+        {% include 'xmu/partials/build_state.html.twig' with {state:state, live:true} only %}
+      </h1>
       <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
       <div class="xmu-page-actions">
-        {% if contest %}<a href="{{ back }}">返回比赛设置</a>{% endif %}
         <a href="{{ edit }}">编辑题面</a>
+        <a href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
       </div>
       <div id="trial-issues"></div>
     </header>
@@ -206,15 +209,14 @@
     </fieldset>
     <section id="trial-report" aria-labelledby="trial-report-title" tabindex="-1" hidden>
       <header>
-        <h2 id="trial-report-title">试判结果</h2>
+        <h2 id="trial-report-title">验题结果</h2>
         <button type="button" class="trial-link" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
         <button type="button" class="trial-link" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
         {% if not reportOnly %}
           <div id="trial-release" hidden>
-            <a class="ui small {{ canApply ? 'basic' : 'primary' }} button" id="trial-download" download>下载题包</a>
+            <a class="ui small {{ canApply ? 'basic' : 'primary' }} button" id="trial-download" download>下载验题包</a>
             {% if canApply %}
               <button class="ui small primary button" type="button" id="trial-apply" aria-haspopup="dialog">应用到题目</button>
-              <a class="ui small primary button" id="trial-return" href="{{ back }}" hidden>{{ contest ? '返回比赛设置' : '查看题目' }}</a>
             {% endif %}
           </div>
         {% endif %}
@@ -225,17 +227,17 @@
         只看异常点
       </label>
       <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定" hidden>
-        <table id="trial-table" aria-label="逐点试判"></table>
+        <table id="trial-table" aria-label="逐点验题"></table>
       </div>
     </section>
     <div class="trial-actions">
       <span id="trial-error" role="alert" hidden></span>
       <span id="trial-message" role="status"></span>
       <div>
-        <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消试判</button>
+        <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消验题</button>
         {% if agentEnabled|default(false) %}<button type="button" class="ui small basic blue button" id="trial-assist">AI 检查</button>{% endif %}
         <button class="ui small basic button" type="button" id="trial-save" disabled>保存草稿</button>
-        <button class="ui small primary button" type="button" id="trial-run">开始试判</button>
+        <button class="ui small primary button" type="button" id="trial-run">开始验题</button>
       </div>
     </div>
     {% if canApply and not reportOnly %}
@@ -264,6 +266,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=9" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=10" defer></script>
 {% endif %}
 {% endblock %}

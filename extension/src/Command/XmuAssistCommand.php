@@ -71,7 +71,7 @@ final class XmuAssistCommand extends Command
         $progress = function (string $step, bool $force = false) use ($key, $task, $deadline, &$checked): void {
             $now = microtime(true);
             if ($now >= $deadline) {
-                throw new DomainException('本次检查超过 15 分钟，请减少试判数据后重试。');
+                throw new DomainException('本次检查超过 15 分钟，请减少验题数据后重试。');
             }
             if (!$force && $now - $checked < ($step === '' ? .8 : .2)) {
                 return;

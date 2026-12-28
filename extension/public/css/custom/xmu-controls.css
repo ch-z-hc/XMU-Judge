@@ -272,3 +272,32 @@
         }
     }
 }
+
+/* 题目旁的个人验题状态，在题库和评委后台保持一致。 */
+.xmu-build-state:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    gap: .35em;
+    padding: .22em .6em;
+    margin-inline-start: .4em;
+    border-radius: .3rem;
+    background: #edf3fa;
+    color: #285d8e;
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1.45;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.xmu-build-state:is([data-state="applied"], [data-state="verified"]) { background: #e5f5ed; color: #176440; }
+.xmu-build-state:is([data-state="ready"], [data-state="applied"], [data-state="verified"])::before {
+    content: "";
+    width: .45em;
+    height: .8em;
+    border: solid currentColor;
+    border-width: 0 .15em .15em 0;
+    transform: translateY(-.08em) rotate(45deg);
+}
+.xmu-build-state[data-state="stale"] { background: #fff3dc; color: #875000; }
+.xmu-build-state[data-state="failed"] { background: #fcecec; color: #a12727; }
+.xmu-slot-name .xmu-build-state { margin: 0; }

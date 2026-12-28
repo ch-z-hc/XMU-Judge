@@ -13,20 +13,20 @@
             </tr>
             </thead>
             <tbody>
+            {% set builds = xmu_build_states(problems|map(p => p.probid)) %}
             {% for problem in problems %}
                 {% set link = path('jury_problem', {'probId': problem.probid}) %}
                 <tr>
                     <td class="xjury-col-code">
-                        <a href="{{ link }}" tabindex="-1">
-                            {% if problem.color is not empty %}
-                                {{ problem | problemBadge }}
-                            {% else %}
-                                <span class="xjury-prob-label">{{ problem.shortname }}</span>
-                            {% endif %}
-                        </a>
+                        {% if problem.color is not empty %}
+                            {{ problem | problemBadge }}
+                        {% else %}
+                            <span class="xjury-prob-label">{{ problem.shortname }}</span>
+                        {% endif %}
                     </td>
                     <td class="xjury-cell-title">
                         <a href="{{ link }}">{{ problem.problem.name }}</a>
+                        {% include 'xmu/partials/build_state.html.twig' with {pid:problem.probid, state:builds[problem.probid]|default('')} only %}
                     </td>
                     <td class="xjury-col-switch">
                         {% include 'jury/partials/problem_toggle.html.twig' with {contestProblem: problem, type: 'submit', enabled: problem.allowSubmit} %}

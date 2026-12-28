@@ -11,7 +11,7 @@
 <main class="ui main container xmu-testdata-page">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
-    {% include 'xmu/problemset/_heading.html.twig' with {showTrial: true} %}
+    {% include 'xmu/problemset/_heading.html.twig' with {canEdit:true} %}
     <section class="xmu-data-settings">
         <h2 class="ui small dividing header">题目设置</h2>
         <form class="ui form" method="post" action="{{ path('xmu_problemset_manage', params) }}">
@@ -36,7 +36,6 @@
           </div>
 
           {% if not impact.locked %}<button type="submit" class="ui small primary button">保存修改</button>{% endif %}
-          <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
         </form>
     </section>
   </div>

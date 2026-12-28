@@ -1,4 +1,4 @@
-"""仅用本测试的合成程序检查试判诊断，不连接服务或读取题库。"""
+"""仅用本测试的合成程序检查验题诊断，不连接服务或读取题库。"""
 from pathlib import Path
 import runpy
 import tempfile
@@ -82,4 +82,4 @@ if __name__ == '__main__':
         check_compiler(Path(directory))
         check_comparator(Path(directory))
         check_timeout()
-    print('试判编译、比较器诊断和超时统计检查通过。')
+    print('验题编译、比较器诊断和超时统计检查通过。')

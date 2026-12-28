@@ -1,0 +1,6 @@
+{% set labels = constant('App\\Service\\XmuBuildJobs::LABELS') %}
+{% set label = labels[state]|default(null) %}
+<span class="xmu-build-state" data-state="{{ state }}" title="{{ label[1]|default('') }}"
+      {% if live|default(false) %}id="trial-state" role="status" data-labels="{{ labels|json_encode }}"
+      {% else %}data-build-pid="{{ pid }}" data-build-url="{{ path('xmu_problemset_build_states') }}"{% endif %}
+      {% if not label %}hidden{% endif %}>{{ label[0]|default('') }}</span>

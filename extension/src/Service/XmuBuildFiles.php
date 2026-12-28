@@ -8,7 +8,7 @@ use DomainException;
 use Symfony\Component\Yaml\Yaml;
 use ZipArchive;
 
-/** 试判基于同一版题面、限制和测试点。下载与写回均使用实际通过试判的字节。 */
+/** 验题基于同一版题面、限制和测试点。下载与写回均使用实际通过验题的字节。 */
 final class XmuBuildFiles
 {
     private const MIB = 1024 * 1024;
@@ -18,49 +18,101 @@ final class XmuBuildFiles
         private readonly ConfigurationService $config,
     ) {}
 
-    public function snapshot(int $pid, ?string $expected = null): array
+    /** 同一份元数据同时用于列表标识和写回校验。保留字段顺序，兼容已保存的版本。 */
+    private function versions(array $pids): array
     {
-        $problem = $this->db->fetchAssociative(
-            'SELECT p.name, p.timelimit, p.memlimit, p.outputlimit, p.types, p.special_run, p.special_compare,
+        $types = [ArrayParameterType::INTEGER];
+        $problems = $this->db->fetchAllAssociativeIndexed(
+            'SELECT p.probid, p.name, p.timelimit, p.memlimit, p.outputlimit, p.types, p.special_run, p.special_compare,
                     p.special_compare_args, p.problemstatement_type, OCTET_LENGTH(s.content) AS size, SHA2(s.content, 256) AS body
-               FROM problem p LEFT JOIN problem_statement_content s USING (probid) WHERE p.probid = ?', [$pid]
+               FROM problem p LEFT JOIN problem_statement_content s USING (probid) WHERE p.probid IN (?)', [$pids], $types
         );
-        if (!$problem) {
-            throw new DomainException('找不到这道题。');
+        $tests = $files = $comparators = [];
+        foreach ($this->db->iterateAssociative(
+            'SELECT probid, testcaseid, ranknumber, sample, md5sum_input, md5sum_output
+               FROM testcase WHERE probid IN (?) AND deleted = 0 ORDER BY probid, ranknumber', [$pids], $types
+        ) as $row) {
+            $pid = $row['probid'];
+            unset($row['probid']);
+            $tests[$pid][] = $row;
         }
-        if ((int)$problem['types'] !== 1 || $problem['special_run']) {
-            throw new DomainException('试判仅支持使用默认运行器的普通通过制题目。');
-        }
-        $problem['memlimit'] = $problem['memlimit'] ?: $this->config->get('memory_limit');
-        $problem['outputlimit'] = $problem['outputlimit'] ?: $this->config->get('output_limit');
-        $cases = $this->db->fetchAllAssociative(
-            'SELECT testcaseid, ranknumber, sample, md5sum_input, md5sum_output
-               FROM testcase WHERE probid = ? AND deleted = 0 ORDER BY ranknumber', [$pid]
-        );
-        $attachments = $this->db->fetchAllAssociative(
-            'SELECT a.attachmentid, a.name, OCTET_LENGTH(c.content) AS size, SHA2(c.content, 256) AS digest
+        foreach ($this->db->iterateAssociative(
+            'SELECT a.probid, a.attachmentid, a.name, OCTET_LENGTH(c.content) AS size, SHA2(c.content, 256) AS digest
                FROM problem_attachment a LEFT JOIN problem_attachment_content c USING (attachmentid)
-              WHERE a.probid = ? ORDER BY a.attachmentid', [$pid]
-        );
-        // 自定义比较器或比较参数不能随普通题包导出。固定本次使用的程序版本，源码仅在隔离试判时读取。
-        $execid = $problem['special_compare'] ?: $this->config->get('default_compare');
-        $checker = null;
-        $version = [$problem, $cases, $attachments];
-        if ($problem['special_compare'] !== null || $execid !== 'compare' || (string)$problem['special_compare_args'] !== '') {
-            $checker = $this->db->fetchAllAssociative(
-                "SELECT e.immutable_execid, f.execfileid, f.filename, OCTET_LENGTH(f.file_content) AS size,
+              WHERE a.probid IN (?) ORDER BY a.probid, a.attachmentid', [$pids], $types
+        ) as $row) {
+            $pid = $row['probid'];
+            unset($row['probid']);
+            $files[$pid][] = $row;
+        }
+        $custom = [];
+        foreach ($problems as $pid => $problem) {
+            $execid = $problem['special_compare'] ?: $this->config->get('default_compare');
+            if ($problem['special_compare'] !== null || $execid !== 'compare' || (string)$problem['special_compare_args'] !== '') {
+                $custom[$pid] = $execid;
+            }
+        }
+        // 比较器只读取版本和摘要。源码仅在隔离验题时读取。
+        if ($custom) {
+            foreach ($this->db->iterateAssociative(
+                "SELECT e.execid, e.immutable_execid, f.execfileid, f.filename, OCTET_LENGTH(f.file_content) AS size,
                         SHA2(f.file_content, 256) AS digest
                    FROM executable e JOIN executable_file f USING (immutable_execid)
-                  WHERE e.type = 'compare' AND e.execid = ? ORDER BY f.ranknumber", [$execid]
-            );
-            $version[] = [$execid, $checker];
+                  WHERE e.type = 'compare' AND e.execid IN (?) ORDER BY e.execid, f.ranknumber",
+                [array_unique($custom)], [ArrayParameterType::STRING]
+            ) as $row) {
+                $id = $row['execid'];
+                unset($row['execid']);
+                $comparators[$id][] = $row;
+            }
         }
-        $fingerprint = hash('sha256', serialize($version));
+        $versions = [];
+        foreach ($problems as $pid => $problem) {
+            $problem['memlimit'] = $problem['memlimit'] ?: $this->config->get('memory_limit');
+            $problem['outputlimit'] = $problem['outputlimit'] ?: $this->config->get('output_limit');
+            $cases = $tests[$pid] ?? [];
+            $attachments = $files[$pid] ?? [];
+            $checker = null;
+            $version = [$problem, $cases, $attachments];
+            if (isset($custom[$pid])) {
+                $checker = $comparators[$custom[$pid]] ?? [];
+                $version[] = [$custom[$pid], $checker];
+            }
+            $fingerprint = hash('sha256', serialize($version));
+            $versions[$pid] = compact('problem', 'cases', 'attachments', 'checker', 'fingerprint');
+        }
+        return $versions;
+    }
+
+    /** @return array<int, string> */
+    public function fingerprints(array $pids): array
+    {
+        $hashes = [];
+        foreach (array_chunk($pids, 50) as $batch) {
+            foreach ($this->versions($batch) as $pid => $version) {
+                $hashes[$pid] = $version['fingerprint'];
+            }
+        }
+        return $hashes;
+    }
+
+    public function snapshot(int $pid, ?string $expected = null): array
+    {
+        $snapshot = $this->versions([$pid])[$pid] ?? null;
+        if (!$snapshot) {
+            throw new DomainException('找不到这道题。');
+        }
+        $problem = $snapshot['problem'];
+        if ((int)$problem['types'] !== 1 || $problem['special_run']) {
+            throw new DomainException('验题仅支持使用默认运行器的普通通过制题目。');
+        }
+        $cases = $snapshot['cases'];
+        $fingerprint = $snapshot['fingerprint'];
         if ($expected !== null && $fingerprint !== $expected) {
-            throw new DomainException('题面、限制或数据已更改，请刷新并重新试判。');
+            throw new DomainException('题面、限制或数据已更改，请刷新并重新验题。');
         }
         $samples = array_sum(array_column($cases, 'sample'));
-        $reportOnly = $checker !== null || count($cases) > 100;
+        $reportOnly = $snapshot['checker'] !== null || count($cases) > 100;
         if (!$reportOnly && $cases) {
             [$total, $largest] = $this->db->fetchNumeric(
                 'SELECT SUM(OCTET_LENGTH(c.input) + OCTET_LENGTH(c.output)), MAX(GREATEST(OCTET_LENGTH(c.input), OCTET_LENGTH(c.output)))
@@ -68,7 +120,7 @@ final class XmuBuildFiles
             );
             $reportOnly = $total > 32 * self::MIB || $largest > 8 * self::MIB;
         }
-        return compact('problem', 'cases', 'attachments', 'fingerprint', 'samples', 'checker', 'reportOnly');
+        return $snapshot + compact('samples', 'reportOnly');
     }
 
     public function existing(array $snapshot, int $pid, array $draft, bool $linked): array
@@ -121,13 +173,13 @@ final class XmuBuildFiles
             $pair = $pairs[$id] ?? null;
             if (!isset($pair['input'], $pair['output']) || md5($pair['input']) !== $row['md5sum_input']
                 || md5($pair['output']) !== $row['md5sum_output']) {
-                throw new DomainException('原测试数据已变化、不完整或超出试判限制（输入 32 MiB，答案 8 MiB）。');
+                throw new DomainException('原测试数据已变化、不完整或超出验题限制（输入 32 MiB，答案 8 MiB）。');
             }
         }
         return $pairs;
     }
 
-    /** 题库试判和草稿复测共用原题配置。只编译单文件比较器，不运行题包的构建脚本。 */
+    /** 题库验题和草稿复测共用原题配置。只编译单文件比较器，不运行题包的构建脚本。 */
     public function trial(array $snapshot, int $pid, array $draft, bool $linked, XmuBuildSandbox $sandbox,
                           XmuProblemTrial $trial, callable $progress): array
     {
@@ -144,7 +196,7 @@ final class XmuBuildFiles
             $code = $this->db->fetchOne('SELECT file_content FROM executable_file WHERE execfileid = ? AND immutable_execid = ?',
                 [$source['execfileid'], $source['immutable_execid']]);
             if (!is_string($code) || hash('sha256', $code) !== $source['digest'] || !mb_check_encoding($code, 'UTF-8')) {
-                throw new DomainException('比较器已变化或源码编码有误，请检查后重新试判。');
+                throw new DomainException('比较器已变化或源码编码有误，请检查后重新验题。');
             }
             $args = preg_split('/[ \t\n]+/', (string)$p['special_compare_args'], -1, PREG_SPLIT_NO_EMPTY);
             $progress('正在编译题目比较器');
@@ -152,8 +204,11 @@ final class XmuBuildFiles
         }
         $result = $trial->run($draft, $existing, (float)$p['timelimit'], (int)ceil($p['memlimit'] / 1024),
             $sandbox->compile(...), $progress, (int)$p['outputlimit'] * 1024, $checker, $snapshot['reportOnly']);
-        $progress('正在核对试判结果');
+        $progress('正在核对评测结果结果');
         $result['report']['reportOnly'] = $snapshot['reportOnly'];
+        // 仅全量沿用当前测试点、没有增补数据时，直接认定当前版本已经过验题。
+        $result['report']['currentData'] = count($existing) === count($snapshot['cases'])
+            && count($existing) === count($result['report']['rows']);
         return $result;
     }
 
@@ -165,7 +220,7 @@ final class XmuBuildFiles
         }
         $body = $this->db->fetchOne('SELECT content FROM problem_statement_content WHERE probid = ?', [$pid]);
         if (!$body || hash('sha256', $body) !== $info['body']) {
-            throw new DomainException('题面已更改，请重新试判。');
+            throw new DomainException('题面已更改，请重新验题。');
         }
         return $body;
     }
@@ -173,7 +228,7 @@ final class XmuBuildFiles
     public function package(array $snapshot, string $statement, array $cases): string
     {
         if ($snapshot['reportOnly']) {
-            throw new DomainException('本题仅生成试判报告，不能打包或替换数据。');
+            throw new DomainException('本题仅生成验题报告，不能打包或替换数据。');
         }
         $p = $snapshot['problem'];
         $path = tempnam(sys_get_temp_dir(), 'xmu-build-');
@@ -211,7 +266,7 @@ final class XmuBuildFiles
                 }
                 $data = $this->db->fetchOne('SELECT content FROM problem_attachment_content WHERE attachmentid = ?', [$a['attachmentid']]);
                 if (!is_string($data) || hash('sha256', $data) !== $a['digest']) {
-                    throw new DomainException('题目附件已更改，请重新试判。');
+                    throw new DomainException('题目附件已更改，请重新验题。');
                 }
                 if (empty($data) || mb_strlen(pathinfo($name, PATHINFO_EXTENSION)) > 4) {
                     throw new DomainException('附件为空或扩展名超过 4 个字符，DOMjudge 无法完整导入。');
@@ -248,7 +303,7 @@ final class XmuBuildFiles
         try {
             if (!$path || file_put_contents($path, $content) !== strlen($content)
                 || $zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
-                throw new DomainException('题包已损坏，请重新试判。');
+                throw new DomainException('题包已损坏，请重新验题。');
             }
             $groups = ['sample' => [], 'secret' => []];
             foreach ($rows as $i => $row) {
@@ -257,7 +312,7 @@ final class XmuBuildFiles
                 $input = $zip->getFromName($name . '.in');
                 $answer = $zip->getFromName($name . '.ans');
                 if (!is_string($input) || !is_string($answer)) {
-                    throw new DomainException('题包缺少测试数据，请重新试判。');
+                    throw new DomainException('题包缺少测试数据，请重新验题。');
                 }
                 $groups[$group][] = [$input, $answer];
             }

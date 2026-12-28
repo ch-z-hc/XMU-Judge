@@ -128,10 +128,10 @@ foreach ([false, true] as $aiReview) {
     $ordered = trial($orderDraft + compact('aiReview'), [point('hidden', false, 'hidden'), point('public', true, 'public')], $mock);
     $expected = $aiReview ? ['public', 'manual', '1', 'hidden'] : ['public', 'hidden', 'manual', '1'];
     foreach ($calls as $order) {
-        check($order === $expected, 'AI 复测须先运行可展示的点，常规试判沿用原顺序');
+        check($order === $expected, 'AI 复测须先运行可展示的点，常规验题沿用原顺序');
     }
     check(count($calls) === 3 && $ordered['report']['passed'] && array_column($ordered['report']['rows'], 'label')
-        === ['样例 1', '正式点 1', '正式点 2', '正式点 3'], '执行顺序变化影响试判程序、测试点编号或结果');
+        === ['样例 1', '正式点 1', '正式点 2', '正式点 3'], '执行顺序变化影响验题程序、测试点编号或结果');
     $first = trial($orderDraft + compact('aiReview'), [point('hidden', false, 'hidden')],
         ['oracle' => static fn() => 'incorrect'])['report'];
     check(!$first['passed'] && str_contains($first['issues'][0], '正式点 1 得到 WA'), '错误位置与结果矩阵首个冲突不符');
@@ -263,7 +263,7 @@ check(strlen($negative['rows'][1]['results'][1]['detail']) < 512, '运行错误�
 rejects(fn() => trial($two + ['trials' => [program('compile-error', 'wa')]]), '对拍程序 1 编译失败',
     ['source' => 'trial', 'index' => 1]);
 rejects(fn() => trial($two + ['solution' => program('compile-error')]), '标程', ['source' => 'solution']);
-$outage = new DomainException('试判服务连接中断');
+$outage = new DomainException('验题服务连接中断');
 $offline = static fn() => throw $outage;
 check(rejects(fn() => (new XmuProblemTrial())->run($two + ['solution' => program('echo')], [], 1, 256, $offline,
     static fn() => null), '连接中断') === $outage, '编译时服务中断不应归为草稿错误');
@@ -346,4 +346,4 @@ $checkerError = new DomainException('比较器异常');
 check(rejects(fn() => trial([], [point('ok', false, 'ok')], checker: fn() => throw $checkerError),
     '比较器异常') === $checkerError, '比较器异常不应归为草稿错误');
 
-echo "试判逻辑离线回归通过。\n";
+echo "验题逻辑离线回归通过。\n";

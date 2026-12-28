@@ -198,19 +198,16 @@
 .xmu-testcases td { overflow-wrap: anywhere; }
 .xmu-testcases td a {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: .3rem .7rem;
     align-items: center;
     min-height: 2rem;
 }
 .xmu-testcases td small { color: #526477; white-space: nowrap; }
-.xmu-testcases td i.icon { color: #526c83; margin-right: .5rem; }
 .xmu-testcases td a:hover span { text-decoration: underline; }
-.xmu-testcases td a:hover i.icon { color: #1678c2; }
 @media (max-width: 575.98px) {
     .xmu-testcases th:first-child { width: 5rem; }
     .xmu-testcases td a { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
-    .xmu-testcases td i.icon { display: none; }
     .xmu-testcases td .ui.label { margin: .15rem 0; }
     .xmu-testdata-page .ui.table.xmu-testcases :is(td, th) { padding-inline: .25rem; font-size: .93rem; }
 }
@@ -244,6 +241,11 @@
 }
 .xmu-problem-actions { justify-content: space-between; margin: 1.45rem 0 1.2rem; }
 .xmu-problem-actions .ui.button { margin: 0; }
+.xmu-problem-actions .xmu-author-tools .xmu-action-menu > .menu { left: auto; right: 0; }
+.xmu-author-tools .ui.dropdown.xmu-action-menu > .menu > button.xmu-delete-problem { color: #ad3030; }
+.xmu-author-tools .xmu-action-menu > summary > .dropdown.icon { margin-left: .5em; }
+.xmu-problem-actions > div:not(:has(> *)) { display: none; }
+.xmu-problem-actions > div:not(:has(> *)) + .xmu-author-tools { margin-inline: auto; }
 .xmu-problem-actions .ui.button:focus-visible,
 .xmu-submit-actions .ui.button:focus-visible {
     outline: 2px solid #2185d0;
@@ -325,7 +327,7 @@
         flex-basis: 100%;
         & > * { flex: 1 0 auto; }
         & .ui.button > i.icon:not(.dropdown) { display: none; }
-        & :is(form button, details.xmu-problem-attachments > summary) { width: 100%; justify-content: center; }
+        & details.xmu-action-menu > summary { width: 100%; justify-content: center; }
         @media (max-width: 359.98px) {
             & .ui.button { padding-inline: .45em; }
         }

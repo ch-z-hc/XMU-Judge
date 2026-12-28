@@ -28,7 +28,7 @@
 <dialog id="discard-draft" class="xmu-data-confirm" aria-labelledby="discard-heading">
   <h2 id="discard-heading">删除比赛草稿</h2>
   <p>确认删除「{{ contest.name }}」？</p>
-  <p>将移除本场赛程和配题关系，保留题库题目、测试数据和每个人的试判草稿。</p>
+  <p>将移除本场赛程和配题关系，保留题库题目、测试数据和每个人的验题草稿。</p>
   {% if trialCount %}<p class="xmu-check-error">本场的 {{ trialCount }} 份评测机验题提交及判定也将随比赛删除。</p>{% endif %}
   <p data-dirty-warning hidden>本页尚未保存的修改也会丢失。</p>
   <form method="post" id="remove-draft" action="{{ path('xmu_manage_delete', {id:id}) }}">
@@ -53,8 +53,8 @@
     <dt>题目</dt><dd data-problem></dd>
     <dt>验题结果</dt><dd data-verdict></dd>
   </dl>
-  <p data-handoff="judge">请管理员在本场题单点「去验题」，核对题目标识与验题队伍，再导入获授权的标程和错解。预期分别为 AC 和 WA。</p>
-  <p data-handoff="judge">题库试判包不含私人程序。导入题面和数据不会产生本场评测机判定。</p>
+  <p data-handoff="judge">请管理员在本场题单点「导入验题程序」，核对题目标识与验题队伍，再导入获授权的标程和错解。预期分别为 AC 和 WA。</p>
+  <p data-handoff="judge">验题包不含私人程序。导入题面和数据不会产生本场评测机判定。</p>
   <p data-handoff="rejudge">请管理员在本场题单点「去重判」，核对本题过期的验题提交。判定结束后重新检查本场题单。</p>
   <form method="dialog">
     <button class="ui small basic button" autofocus>关闭</button>

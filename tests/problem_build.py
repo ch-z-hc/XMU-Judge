@@ -1,4 +1,4 @@
-"""仅在本机隔离实例创建私有题，检查出题、试判与重新导入。需单独运行试判进程。"""
+"""仅在本机隔离实例创建私有题，检查出题、验题与重新导入。需单独运行验题进程。"""
 import argparse
 from getpass import getpass
 from io import BytesIO
@@ -48,6 +48,9 @@ def check_replacement(page, root, pid, official):
     form.locator('button[type=submit]').click()
     expect(page.locator('#time_limit')).to_have_value('1501')
     assert download() == original
+    expect(page.locator('.xmu-page-heading .xmu-build-state')).to_have_text('需重新验题')
+    expect(page.locator('.xmu-page-heading a')).to_have_count(1)
+    page.get_by_role('link', name='返回题目', exact=True).click()
     page.get_by_role('link', name='测试数据', exact=True).click()
     url = target + '/testdata'
     page.wait_for_url(url)
@@ -78,6 +81,7 @@ def check_replacement(page, root, pid, official):
     assert stale.status == 422
     page.goto(f'{root}/p/{pid}')
     assert not page.locator('.xmu-sample-title').count()
+    expect(page.locator('.xmu-build-state')).to_have_text('需重新验题')
     page.goto(target + '/trial')
     expect(page.locator('#trial-report-title')).to_contain_text('已失效')
     expect(page.locator('#trial-release')).to_be_hidden()
@@ -105,7 +109,7 @@ def check(page, root, user, password, work=None):
                    '每个整数不超过 100。'])
     page.fill('[name="sample_input[]"]', '1 2')
     # 提交失败后不再打字，离开时也应保留刚才的输入。
-    page.get_by_role('button', name='保存并试判').click()
+    page.get_by_role('button', name='保存并验题').click()
     expect(page.locator('#problem_edit_form[data-unsaved]')).to_be_visible()
     expect(page.locator('[name="sample_output[]"]')).to_be_focused()
     prompts = []
@@ -124,7 +128,7 @@ def check(page, root, user, password, work=None):
     expect(page.locator('[data-preview-body]')).to_contain_text('样例输出')
     assert page.locator('[data-preview-body] pre').all_text_contents() == ['1 2\n', '3\n']
     assert not page.locator('#pv-lint, [data-lint-url]').count()
-    page.get_by_role('button', name='保存并试判').click()
+    page.get_by_role('button', name='保存并验题').click()
     page.wait_for_url(re.compile('/team/p/[0-9]+/trial$'))
     url = page.url
     pid = int(url.split('/')[-2])
@@ -157,7 +161,7 @@ def check(page, root, user, password, work=None):
     expect(page.locator('[name="sample_output[]"]')).to_have_value('3\n')
     assert page.input_value('#time_limit') == '1357' and page.input_value('#memory_limit') == '384'
     assert not page.locator('#sample-notes, [name=example], [name=link_samples], #samples .statement-notice').count()
-    page.get_by_role('button', name='保存并返回试判').click()
+    page.get_by_role('button', name='保存并返回验题').click()
     page.wait_for_url(url)
     expect(page.locator('#trial-issues summary')).to_contain_text('题面检查')
     page.locator('#trial-issues summary').click()
@@ -334,6 +338,7 @@ def check(page, root, user, password, work=None):
     page.fill('#trial-seeds', '5\n\n999\n15')
     fold('[data-source=generator]', False)
     run('failed')
+    expect(page.locator('#trial-state')).to_have_text('验题未通过')
     expect(page.locator('#trial-verdict')).to_contain_text('校验器')
     expect(page.locator('#trial-release')).to_be_hidden()
     expect(page.locator('#trial-change')).to_have_text('修改生成参数')
@@ -373,6 +378,7 @@ def check(page, root, user, password, work=None):
     expected.select_option('wa')
     code('trial', 'a,b = map(int,input().split())\nprint(a+b if a!=b else a)')
     run('ready')
+    expect(page.locator('#trial-state')).to_have_text('草稿通过')
     expect(only_errors).to_be_hidden()
     expect(page.locator('#trial-report #trial-release')).to_be_visible()
     expect(page.locator('.trial-actions #trial-release')).to_have_count(0)
@@ -388,16 +394,18 @@ def check(page, root, user, password, work=None):
     page.set_viewport_size({'width': 1440, 'height': 760})
     samples.click()
     sample_in.fill('3 4')
+    expect(page.locator('#trial-state')).to_have_text('需重新验题')
     expect(page.locator('#trial-report-title')).to_contain_text('已失效')
     expect(page.locator('#trial-release')).to_be_hidden()
     assert not page.locator('#trial-download').get_attribute('href')
     page.click('#trial-cancel-samples')
+    expect(page.locator('#trial-state')).to_have_text('草稿通过')
     expect(page.locator('#trial-release')).to_be_visible()
     page.focus('#trial-seeds')
     page.keyboard.press('End')
     page.keyboard.insert_text('0')
     expect(page.locator('#trial-release')).to_be_hidden()
-    expect(page.locator('#trial-report-title')).to_contain_text('上次试判')
+    expect(page.locator('#trial-report-title')).to_contain_text('上次验题')
     expect(page.locator('#trial-table tbody tr:visible pre').first).to_be_visible()
     page.keyboard.press('Control+z')
     expect(page.locator('#trial-release')).to_be_visible()
@@ -427,10 +435,39 @@ def check(page, root, user, password, work=None):
         page.click('#trial-confirm button[value=apply]')
     expect(page.locator('#trial-message')).to_have_attribute('data-state', 'applied')
     expect(page.locator('#trial-message')).to_have_text('数据已应用')
+    expect(page.locator('#trial-state')).to_have_text('验题通过')
+    states = page.request.get(f'{root}/team/p/build-states?ids={pid}')
+    assert states.ok and 'no-store' in states.headers['cache-control']
+    assert states.json()[str(pid)][:2] == ['applied', '验题通过']
+    assert len(states.json()[str(pid)]) == 3
+    assert page.request.get(root + '/team/p/build-states?ids=' + ','.join(['1'] * 51)).status == 400
     assert page.input_value('#trial-keep') == 'none'
     assert page.request.get(url + '?download=' + old, max_redirects=0).status == 302
-    page.goto(root + f'/p/{pid}')
+    expect(page.locator(f'a[href="/p/{pid}"]')).to_have_count(1)
+    page.get_by_role('link', name='返回题目', exact=True).click()
+    expect(page.locator('.xmu-build-state')).to_have_text('验题通过')
+    expect(page.get_by_role('link', name='验题', exact=True)).to_be_visible()
     assert page.locator('a[href$="/trial"]').count() == 1
+    more = page.locator('.xmu-author-tools summary')
+    more.press('ArrowDown')
+    expect(page.get_by_role('link', name='提交记录', exact=True)).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(more).to_be_focused()
+    expect(page.get_by_role('button', name='删除题目')).to_be_hidden()
+    page.goto(root + f'/p?q=%23{pid}')
+    expect(page.locator(f'[data-xmu-prob-row="{pid}"] .xmu-build-state')).to_have_text('验题通过')
+    results = page.request.get(root + f'/p?q=%23{pid}', headers={'X-Requested-With': 'XMLHttpRequest'})
+    assert results.ok and '验题通过' in results.text() and 'no-store' in results.headers['cache-control']
+    # 恢复旧的浏览器快照时只刷新标识，不能覆盖搜索框或导致整页重新加载。
+    badge = page.locator(f'[data-build-pid="{pid}"]')
+    badge.evaluate("""el => {
+        el.textContent = '';
+        el.hidden = true;
+        window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+    }""")
+    expect(badge).to_be_visible()
+    expect(badge).to_have_text('验题通过')
+    expect(page.locator('.xmu-problem-tools input[type=search]')).to_have_value(f'#{pid}')
     page.goto(root + '/team/p/new?mode=zip')
     page.locator('.ui.form input[type=file]').set_input_files({
         'name': 'problem.zip', 'mimeType': 'application/zip', 'buffer': result.body(),
@@ -454,7 +491,7 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial-data-warning')).to_contain_text('正式点')
     page.select_option('#trial-keep', 'all')
     expect(page.locator('#trial-save')).to_be_disabled()
-    # 资源中断时，原生输入框可独立保存和试判。
+    # 资源中断时，原生输入框可独立保存和验题。
     page.route('**/vs/loader.js*', lambda route: route.abort(), times=1)
     page.reload()
     fallback = page.locator('[data-source=solution] .trial-fallback')

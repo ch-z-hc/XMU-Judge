@@ -877,7 +877,7 @@ final class XmuManageContestController extends AbstractController
             $this->addFlash('danger', '草稿已经更新，未删除。请先核对最新内容。');
             return $this->redirectToRoute('xmu_manage_edit', ['id' => $id]);
         }
-        $this->addFlash('success', '草稿比赛已删除，题库题目、测试数据和私人试判草稿已保留。');
+        $this->addFlash('success', '草稿比赛已删除，题库题目、测试数据和私人验题草稿已保留。');
         return $this->redirectToRoute('xmu_contests');
     }
 }

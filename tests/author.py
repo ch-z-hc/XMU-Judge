@@ -36,7 +36,7 @@ def check_contest_add(page, root, draft):
     add.press('Enter')
     page.wait_for_url(online)
     assert page.locator('#problem_edit_form').evaluate('el => el.action') == online
-    assert page.get_by_role('button', name='保存并试判').is_visible()
+    assert page.get_by_role('button', name='保存并验题').is_visible()
     assert page.locator('input[name=samples_form]').count() == 1
     assert not page.locator('input[name=shortname], input[name=color], [data-xmu-case-row]').count()
     page.get_by_role('link', name='返回比赛草稿').press('Enter')
@@ -86,7 +86,7 @@ def check_problem_editor(page, root):
     assert not page.locator('#sample-notes, [name=example], [name=link_samples]').count()
     expect(page.locator('#public-samples textarea')).to_have_count(2)
     submit = page.locator('#submit_button')
-    assert submit.inner_text().strip() == '保存并试判'
+    assert submit.inner_text().strip() == '保存并验题'
     assert submit.evaluate("el => new FormData(el.form, el).get('next')") == 'trial'
     assert page.get_by_role('button', name='只保存').evaluate("el => !new FormData(el.form, el).has('next')")
     assert not page.locator('#pv-lint, [data-lint-url]').count()

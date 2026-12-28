@@ -2,7 +2,7 @@
 
 namespace App\Service;
 
-/** 普通 pass-fail 题的试判。编译、隔离运行和取消检查由调用方提供。 */
+/** 普通 pass-fail 题的验题。编译、隔离运行和取消检查由调用方提供。 */
 final class XmuProblemTrial
 {
     private const FILE_LIMIT = 8 * 1024 * 1024;
@@ -223,7 +223,7 @@ final class XmuProblemTrial
         }
     }
 
-    /** 在排队前检查已知输入，生成器的实际输出仍由隔离试判再次核对。 */
+    /** 在排队前检查已知输入，生成器的实际输出仍由隔离验题再次核对。 */
     public static function validatePlan(array $draft, array $existing): void
     {
         $seen = [];
@@ -412,7 +412,7 @@ final class XmuProblemTrial
         if ($result['status'] !== 'ok') {
             $reason = match ($result['status']) {
                 'tle' => '运行超时',
-                'ole' => '输出超出试判上限 8 MiB',
+                'ole' => '输出超出验题上限 8 MiB',
                 default => '运行失败',
             };
             $detail = self::brief($result['detail'] ?? '');

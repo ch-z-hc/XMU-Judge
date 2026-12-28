@@ -247,7 +247,7 @@ def check(page, root, username=None, password=None):
                  '/problems', '/scoreboard', '/scoreboard.zip', '/submissions-data.json',
                  '/p', '/p/1', '/p/1/samples.zip', '/p/1/testdata', '/p/1/testdata/download',
                  '/submissions', '/rating', '/rating/solo', '/rating/team', '/team/profile',
-                 '/team/manage/contests', '/jury', '/jury/xmu-members/awards']:
+                 '/team/p/build-states?ids=1', '/team/manage/contests', '/jury', '/jury/xmu-members/awards']:
         response = page.request.get(root + path, max_redirects=0)
         assert response.status == 302 and response.headers['location'].endswith('/login'), path
     for prefix in ['/api', '/api/v4']:
@@ -711,12 +711,13 @@ def check(page, root, username=None, password=None):
                     boxes[a].right <= boxes[b].left + 1 && boxes[a].top < boxes[b].bottom && boxes[b].top < boxes[a].bottom);
                 return document.documentElement.scrollWidth <= innerWidth
                     && (innerWidth >= 768 || paired)
-                    && (id ? result?.href === id.href && result.tabIndex < 0 : !result);
+                    && !result && (!id || row.querySelectorAll('a[href="' + id.getAttribute('href') + '"]').length === 1);
             }'''), width
         detail = records.locator('td:first-child a').first
         if detail.count():
             detail.press('Enter')
             page.locator('.xmu-submission-detail').wait_for()
+            assert page.locator('.xmu-submission-detail a[href^="/p/"]:not([download])').count() == 1
             assert page.locator('#menuDefault a[aria-current="page"]').get_attribute('href') == '/submissions'
             for width in [320, 768, 1280]:
                 page.set_viewport_size({'width': width, 'height': 844})

@@ -34,9 +34,9 @@
     {% if target and target.impact.count > 1 %}
       {% include 'xmu/partials/problem_impact.html.twig' with {impact:target.impact} only %}
     {% endif %}
-    <p class="form-text">使用题库试判包时，请保留文件名 <code>problem-{{ problem.probid }}.zip</code> 和原题名。</p>
+    <p class="form-text">使用验题包时，请保留文件名 <code>problem-{{ problem.probid }}.zip</code> 和原题名。</p>
   {% endif %}
-  <p class="form-text">验题请将已获授权的标程放在 <code>submissions/accepted/</code>，错解放在 <code>submissions/wrong_answer/</code>。题库试判包不含程序。</p>
+  <p class="form-text">验题请将已获授权的标程放在 <code>submissions/accepted/</code>，错解放在 <code>submissions/wrong_answer/</code>。验题包不含程序。</p>
   {{ form_row(upload.archive, {label:'题包文件（ZIP）'}) }}
   {{ form_row(upload.upload, {label: target ? '更新本题并验题' : (editing ? '导入并更新' : '导入题包')}) }}
 {{ form_end(upload) }}

@@ -13,6 +13,8 @@
           </tr>
         </thead>
         <tbody>
+        {% set jury = is_granted('ROLE_JURY') %}
+        {% set builds = xmu_build_states(problems|filter(p => jury or p.mine)|column('probid')) %}
         {% for p in problems %}
           <tr data-xmu-prob-row="{{ p.probid }}" data-xmu-mine="{{ p.mine ? '1' : '0' }}">
             {% if showStatus %}
@@ -29,8 +31,11 @@
             <td><b>{{ p.probid }}</b></td>
             <td class="left aligned">
               <a class="xmu-problem-link" href="{{ path('xmu_problemset_show', {pid:p.probid}) }}">{{ p.name }}
-                {% if not p.is_public %}
-                  <span class="ui tiny label">私有</span>
+                {% if p.mine or jury %}
+                  <span class="xmu-problem-labels">
+                    {% if not p.is_public %}<span class="ui tiny label">私有</span>{% endif %}
+                    {% include 'xmu/partials/build_state.html.twig' with {pid:p.probid, state:builds[p.probid]|default('')} only %}
+                  </span>
                 {% endif %}
               </a>
             </td>

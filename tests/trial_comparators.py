@@ -1,4 +1,4 @@
-"""在专用预览站新建合成题，核对管理员试判、原题比较器、大数据和只读报告。"""
+"""在专用预览站新建合成题，核对管理员验题、原题比较器、大数据和只读报告。"""
 import argparse
 from getpass import getpass
 import json
@@ -107,9 +107,11 @@ def check(page, root, user, password):
                 'INSERT INTO testcase_content (testcaseid,input,output) VALUES (LAST_INSERT_ID(),@data,@answer)',
             ])
         sql(';\n'.join(commands + ['COMMIT']))
-        for path in (f'/p/{pid}', f'/team/p/{pid}/testdata'):
-            assert page.goto(root + path).ok
-            expect(page.locator(f'a[href="/team/p/{pid}/trial"]')).to_be_visible()
+        assert page.goto(f'{root}/p/{pid}').ok
+        expect(page.locator(f'a[href="/team/p/{pid}/trial"]')).to_be_visible()
+        page.get_by_role('link', name='测试数据', exact=True).click()
+        expect(page.locator('.xmu-page-heading a[href$="/trial"]')).to_have_count(0)
+        expect(page.locator(f'.xmu-page-heading a[href="/p/{pid}"]')).to_have_count(1)
         return pid
 
     def snapshot(pid):
@@ -142,7 +144,7 @@ def check(page, root, user, password):
             if status['state'] not in ('queued', 'running'):
                 break
             if monotonic() > end:
-                raise TimeoutError('等待隔离试判超时。')
+                raise TimeoutError('等待隔离验题超时。')
             page.wait_for_timeout(250)
         report = status['report']
         assert report['reportOnly'] and 'digest' not in report
@@ -152,6 +154,7 @@ def check(page, root, user, password):
             for row in report['rows']:
                 assert [cell['verdict'] for cell in row['results']] == (['AC', 'WA'] if wrong else ['AC'])
             page.reload()
+            expect(page.locator('#trial-state')).to_have_text('验题通过')
             expect(page.locator('#trial-download')).to_be_hidden()
             expect(page.locator('#trial-apply')).to_be_hidden()
             # 只读报告不提供应用按钮。使用编辑页同一版本的有效关联令牌，确保确实被只读检查拒绝。
@@ -159,9 +162,12 @@ def check(page, root, user, password):
             impact = page.input_value('#problem_edit_form [name=impact]')
             denied = page.request.post(url, form={**fields, 'action': 'apply', 'version': str(version + 1),
                                                    'confirm': 'yes', 'impact': impact}, max_redirects=0)
-            assert denied.status == 422 and '仅生成试判报告' in denied.json()['error']
+            assert denied.status == 422 and '仅生成验题报告' in denied.json()['error']
             assert page.request.get(url + f'?download={version + 1}', max_redirects=0).status == 302
         assert snapshot(pid) == before
+        page.goto(f'{root}/jury/problems/{pid}')
+        expect(page.locator('.xmu-build-state')).to_have_text(
+            '验题通过' if status['state'] == 'ready' else '验题未通过')
         return status
 
     case = create('Alpha', 'case_sensitive')
@@ -190,4 +196,4 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch()
         check(browser.new_page(locale='zh-CN'), args.isolated_url.rstrip('/'), args.username, getpass('隔离实例密码 '))
         browser.close()
-    print('管理员试判入口、原题比较器、大数据和只读报告检查通过。')
+    print('管理员验题入口、原题比较器、大数据和只读报告检查通过。')

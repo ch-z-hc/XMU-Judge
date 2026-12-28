@@ -83,13 +83,7 @@
                 <a href="{{ path('xmu_problemset_show', {pid: item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
               </td>
               <td data-label="状态">
-                {% if canView %}
-                  <a tabindex="-1" href="{{ detailUrl }}">
-                    {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
-                  </a>
-                {% else %}
-                  {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
-                {% endif %}
+                {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
               </td>
               <td data-label="语言">{{ item.lang_name }}</td>
               <td data-label="提交者">

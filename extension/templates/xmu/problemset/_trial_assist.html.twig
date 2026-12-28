@@ -4,7 +4,7 @@
   <header>
     <h2 id="assist-title">AI 检查</h2>
     <span id="assist-progress" role="status"></span>
-    <button type="button" class="trial-link" id="assist-fold" aria-label="收起 AI 检查，返回试判">收起</button>
+    <button type="button" class="trial-link" id="assist-fold" aria-label="收起 AI 检查，返回验题">收起</button>
   </header>
   <div id="assist-result"></div>
   <details id="assist-changes" hidden>
@@ -27,7 +27,7 @@
 </section>
 <dialog class="xmu-data-confirm" id="assist-confirm" aria-labelledby="assist-confirm-title">
   <h2 id="assist-confirm-title">检查并修复这道题？</h2>
-  <p>本题题面、公开样例、当前草稿、测试点统计和脱敏试判结果<span id="assist-context" hidden>，以及上次建议、本次选择和补充要求</span>将发送给 OpenAI 的 GPT-6.3 Astra，使用本机 Codex 额度。</p>
+  <p>本题题面、公开样例、当前草稿、测试点统计和脱敏验题结果<span id="assist-context" hidden>，以及上次建议、本次选择和补充要求</span>将发送给 OpenAI 的 GPT-6.3 Astra，使用本机 Codex 额度。</p>
   <p>在临时草稿中自动修复并复测，最多 {{ constant('App\\Service\\XmuProblemReview::MAX_ROUNDS') }} 轮，可随时取消。</p>
   <label id="assist-feedback" hidden>代码实现或插入位置（选填）<textarea id="assist-note" rows="2" maxlength="500"></textarea></label>
   <p id="assist-replace" hidden>本次结果将替换上次建议。</p>
@@ -36,4 +36,4 @@
     <button type="submit" value="run" class="ui small primary button">开始检查</button>
   </form>
 </dialog>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=7"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=8"></script>

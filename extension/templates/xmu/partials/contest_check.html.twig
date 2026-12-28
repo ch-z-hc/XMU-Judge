@@ -2,7 +2,7 @@
   <div class="{{ jury ? 'alert alert-warning' : 'xmu-judge-notice' }}">{{ check.notice }}</div>
 {% endif %}
 {% if check.rows %}
-  <p class="text-secondary">评测机验题只统计导入本场比赛、带预期结果且已由 Judgehost 判定的程序。题库试判不计入。</p>
+  <p class="text-secondary">评测机验题只统计导入本场比赛、带预期结果且已由 Judgehost 判定的程序。题库验题不计入。</p>
   {# 仅合并各题完全相同的长列表，单独配置的语言仍逐题显示。 #}
   {% set languages = check.rows[0].languages %}
   {% set shared = check.rows|length > 1 and languages|length > 4 and check.rows|filter(row => row.languages != languages) is empty %}
@@ -58,7 +58,7 @@
                 {{ notes|join('。') ?: '已通过' }}
               {% endif %}
               {% if row.lintFailed %}
-                <a href="{{ path('xmu_problemset_trial', {pid: row.pid, contest: cid|default(null)}) }}#trial-issues">在题库试判中查看详情</a>
+                <a href="{{ path('xmu_problemset_trial', {pid: row.pid, contest: cid|default(null)}) }}#trial-issues">在题库验题中查看详情</a>
               {% endif %}
             </td>
           </tr>

@@ -525,7 +525,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(result['count'], 20)
             self.assertIn('random 5', result['seeds'])
             self.assertEqual(result['digest'], verify.verify(EXAMPLE, CODES, lambda *_: None, dest)['digest'])
-            self.assertEqual(events[-1][0], '隔离试判')
+            self.assertEqual(events[-1][0], '隔离验题')
             self.assertIn('小规模对拍', [e[0] for e in events])
             with ZipFile(io.BytesIO(dest.read_bytes())) as z:
                 self.assertIsNone(z.testzip())

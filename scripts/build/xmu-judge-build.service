@@ -1,5 +1,5 @@
 [Unit]
-Description=XMU Judge 题库数据生成与试判
+Description=XMU Judge 题库数据生成与验题
 After=xmu-judge-db.service xmu-judge-build-run.socket
 Requires=xmu-judge-db.service xmu-judge-build-run.socket
 PartOf=xmu-judge.target

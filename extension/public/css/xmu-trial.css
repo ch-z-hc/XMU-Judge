@@ -1,4 +1,4 @@
-/* 试判页保留站内导航和表单样式。给固定导航与底部操作行留出键盘定位空间。 */
+/* 验题页保留站内导航和表单样式。给固定导航与底部操作行留出键盘定位空间。 */
 html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial {
     --line: #dae3ed;
@@ -396,7 +396,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial .trial-readonly { margin: 0 0 1rem; }
 
-/* 试判结果：独立状态卡片，清晰区分通过 / 失败 / 已失效 */
+/* 验题结果：独立状态卡片，清晰区分通过 / 失败 / 已失效 */
 .xmu-trial #trial-report {
     margin-bottom: 1.35rem;
     outline: 0;
@@ -531,7 +531,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial .trial-detail pre + strong { display: block; margin-top: .6rem; }
 .xmu-trial .trial-usage { display: flex; gap: .35rem 1.4rem; flex-wrap: wrap; font-family: var(--mono); font-size: .85rem; }
 
-/* 题包操作跟随有效报告。底栏只保留试判与草稿操作。 */
+/* 题包操作跟随有效报告。底栏只保留验题与草稿操作。 */
 .xmu-trial #trial-error {
     max-height: 5.5rem;
     overflow: auto;

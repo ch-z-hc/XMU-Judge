@@ -7,7 +7,7 @@ use Doctrine\DBAL\Connection;
 
 final class XmuContestCheck
 {
-    // 只有本站创建、未发布且没有实际参赛记录的草稿可以走简化编辑。题包试判不算参赛。
+    // 只有本站创建、未发布且没有实际参赛记录的草稿可以走简化编辑。题包验题不算参赛。
     public const EDITABLE_DRAFT = "c.enabled = 0 AND c.is_locked = 0 AND c.finalizetime IS NULL
         AND a.cid IS NOT NULL AND a.published_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM contestteam t WHERE t.cid = c.cid)
@@ -169,7 +169,7 @@ final class XmuContestCheck
                 'stale' => (bool)$rejudgeIds, 'rejudgeIds' => $rejudgeIds,
             ];
         }
-        // 确认只对应已查看的这一版，换题、换数据、改题面、改时限或改变试判结论后需重看。
+        // 确认只对应已查看的这一版，换题、换数据、改题面、改时限或改变验题结论后需重看。
         $review = $review && $rows && !$errors;
         $tokenItems = array_map(static function (array $row): array {
             unset($row['statement_content']);

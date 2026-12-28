@@ -59,7 +59,7 @@ mariadb -u xmu_admin -p domjudge < scripts/display.sql
 
 `authors.sql` 建立 `xmu_contest_author` 和 `xmu_problem_author`，记录比赛的创建者、首次发布时间和私有题归属。个人账号在「题库 → 添加题目」中导入私有题目。管理员或评委在「比赛 → 新建比赛」选题。上传限制为 8 MB。反向代理和 PHP 的请求体限制应为 multipart 表单预留空间。
 
-`build.sql` 建立私有试判草稿与题包表 `xmu_problem_build`。升级前使用受限权限备份数据库和 DOMserver。先建表再部署扩展，按[题库试判](docs/problem-building.md)安装校验过的 testlib、独立运行套接字和后台进程。备份中的代码和测试数据只允许维护人员访问。 `assist.sql` 创建 AI 检查任务表，须在部署前一并执行。
+`build.sql` 建立私有验题草稿与题包表 `xmu_problem_build`。升级前使用受限权限备份数据库和 DOMserver。先建表再部署扩展，按[题库验题](docs/problem-building.md)安装校验过的 testlib、独立运行套接字和后台进程。备份中的代码和测试数据只允许维护人员访问。 `assist.sql` 创建 AI 检查任务表，须在部署前一并执行。
 
 `qoj.sql` 建立自动造题队列和服务心跳表。部署扩展后，按 [QOJ 自动造题](docs/qoj.md) 安装本机沙箱和后台服务，核对 Codex 登录状态。未启动后台服务时，排队任务保留在数据库中。
 
@@ -197,7 +197,7 @@ python3 tests/email_accounts.py --isolated-url http://127.0.0.1:54982 --maildir 
 
 - 在评委后台的 **比赛** 中点击「新建比赛」，选择「个人组」或「团队组」，再配置本场题目。同组账号须在比赛列表点击「报名」后方可参赛并上榜。原生比赛 JSON 导入不支持指定这一类型，请用后台表单建赛。
 - 「计入赛季积分」默认不勾选。可在开赛前勾选或取消并保存。开赛时间必须晚于指定为积分赛的时间。到达开赛时间后，后台表单会锁定此选项，也不能再将开赛时间改到未来。
-- 在新服务器上按[官方 Judgehost 文档](https://www.domjudge.org/docs/manual/9.0/install-judgehost.html)部署评测机，逐种试判开放的语言。正式开赛前，请验证两种账号的参赛权限，以及提交、评测、重判、封榜和解冻流程。
+- 在新服务器上按[官方 Judgehost 文档](https://www.domjudge.org/docs/manual/9.0/install-judgehost.html)部署评测机，逐种验题开放的语言。正式开赛前，请验证两种账号的参赛权限，以及提交、评测、重判、封榜和解冻流程。
 
 用 Python Playwright 和 Chromium 运行 `python3 tests/preview.py http://127.0.0.1:3188`，可检查访客导航、赛季成绩、登录跳转和 API 访问限制。在有归档示例题的隔离实例上，追加 `--username xmu-solo` 并按提示输入测试密码，检查登录回跳、筛选、题库、下载、评测查询和退出。脚本不会提交代码。
 
@@ -278,7 +278,7 @@ python3 gnat gawk mono-mcs libmono-system-core4.0-cil gfortran ghc libgmp-dev no
 - Kotlin 的 `/usr/share/kotlin/kotlinc/build.txt` 取自软件包上游版本号。POSIX shell 的 `/usr/share/doc/dash/judge-version` 由 `dpkg-query -W dash` 生成。
 - R 需要可写的临时目录。本站在 9.0.2 的评测机目录应用了 [补丁](scripts/judgehost-9.0.2.patch)，并在工作进程配置中设置 `DOMJUDGE_CREATE_WRITABLE_TEMP_DIR=1`。仅 R 启用该目录，每次运行后撤回访问权限。
 - [语言配置脚本](scripts/judge-languages.php)为 GNU Awk 新建编译脚本版本并调整部分版本查询命令。仅在目标实例具备上述运行环境、且需要全部开放时执行 `php scripts/judge-languages.php /path/to/domserver/webapp --enable-all`。脚本不修改已有比赛的语言白名单。
-- 更新后在独立测试实例逐种试判，确认全部测试点、编译记录和版本信息，再恢复线上任务分配。本站 2026 年 12 月的验证使用「鼓浪屿渡轮」，23 种语言各跑 10 个测试点。
+- 更新后在独立测试实例逐种验题，确认全部测试点、编译记录和版本信息，再恢复线上任务分配。本站 2026 年 12 月的验证使用「鼓浪屿渡轮」，23 种语言各跑 10 个测试点。
 
 ### 新增 GNU C++23
 

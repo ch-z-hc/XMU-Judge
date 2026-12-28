@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-// 临时表仅在本次 MariaDB 连接内生效，断开后自动清理。试判结果为人工构造的测试数据。
+// 临时表仅在本次 MariaDB 连接内生效，断开后自动清理。验题结果为人工构造的测试数据。
 use App\Entity\Contest;
 use App\Kernel;
 use App\Service\{ConfigurationService, XmuContestCheck, XmuImportProblemService, XmuJudgeStatus};
@@ -68,7 +68,7 @@ $db->insert('xmu_contest_registration', ['cid' => 1, 'teamid' => 1]);
 expect(!$editable(), '已有报名记录的比赛不可作为草稿删除');
 $db->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 1');
 $draft = $check();
-expect(!$draft['errors'] && $draft['token'] && $draft['notice'], '离线、未试判时须提醒作者');
+expect(!$draft['errors'] && $draft['token'] && $draft['notice'], '离线、未验题时须提醒作者');
 expect($draft['token'] === $draft['fingerprint'], '训练赛确认必须使用当前检查版本');
 $db->executeStatement('INSERT INTO xmu_rated_contest VALUES (1, UNIX_TIMESTAMP())');
 $rated = $check();
@@ -131,7 +131,7 @@ foreach (['correct', 'wrong-answer', 'timelimit'] as $index => $result) {
     $db->executeStatement("INSERT INTO judging_run (judgingid, judgetaskid, testcaseid, runresult)
                            SELECT jobid, judgetaskid, testcase_id, ? FROM judgetask WHERE jobid = ?", [$result, $id]);
 }
-expect($editable(), '导入题包的试判不应阻止修改草稿');
+expect($editable(), '导入题包的验题不应阻止修改草稿');
 $mayUpdate = fn() => XmuImportProblemService::allowsDraftUpdate($db, 1, 1);
 expect($mayUpdate(), '本场已有验题不应阻止继续更新本场');
 $db->executeStatement("INSERT INTO contest (cid, name, shortname, activatetime, starttime, endtime, activatetime_string,
@@ -204,7 +204,7 @@ $db->executeStatement("UPDATE judgetask j JOIN testcase t ON t.testcaseid = j.te
 $db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1",
     ['给定正整数$n$，要求 1 <= n <= 10^5，子任务 1 占 30% 分数']);
 $badStmt = $check();
-expect($badStmt['rows'][0]['pid'] === 1 && $badStmt['rows'][0]['lintFailed'] && $badStmt['rows'][0]['repair'] === 'lint', '赛前检查应指向对应题目的试判');
+expect($badStmt['rows'][0]['pid'] === 1 && $badStmt['rows'][0]['lintFailed'] && $badStmt['rows'][0]['repair'] === 'lint', '赛前检查应指向对应题目的验题');
 expect($badStmt['errors'] && str_contains($badStmt['errors'][0], '题面规范') && !$badStmt['token'], '不合规范的题面必须拦截发布');
 $db->executeStatement("UPDATE problem_statement_content SET content = ? WHERE probid = 1", [$goodStmt]);
 expect(!$check()['errors'], '修复题面后赛前检查应恢复通过');

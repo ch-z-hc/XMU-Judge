@@ -25,7 +25,7 @@ final class XmuProblemAssistController extends AbstractController
         $headers = ['Cache-Control' => 'private, no-store'];
         try {
             if (!$jobs->available($pid, $uid)) {
-                throw new DomainException('检查服务未就绪，普通试判仍可使用。');
+                throw new DomainException('检查服务未就绪，普通验题仍可使用。');
             }
             if ($request->isMethod('POST')) {
                 $form = $request->request;

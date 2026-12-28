@@ -286,7 +286,20 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     line-height: 1.5;
     scroll-margin-block-start: 7rem;
 }
-.xmu-problem-link .ui.label { margin-inline-start: .5em; }
+.xmu-problem-labels {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem;
+    vertical-align: middle;
+    max-width: 100%;
+}
+.xmu-problem-labels:not(:has(> :not([hidden]))) { display: none; }
+.xmu-problem-labels .ui.label, .xmu-problem-labels .xmu-build-state { margin: 0; }
+@media (max-width: 420px) {
+    .xmu-problem-link .xmu-problem-labels:has(> :not([hidden])) { display: flex; margin-top: .2rem; }
+    .xmu-problem-labels .ui.label, .xmu-problem-labels .xmu-build-state:not([hidden]) { padding-inline: .45em; }
+}
 .xmu-problemset-page .ui.table .xmu-problem-link:focus-visible { outline-offset: -2px; }
 .xmu-submission-records a { scroll-margin-block-start: 7rem; }
 .xmu-submission-list .ui.table td:first-child { white-space: nowrap; }
@@ -404,7 +417,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     line-height: 1.45;
     overflow-wrap: anywhere;
 }
-.xmu-submission-heading h1 a { color: inherit; }
+.xmu-submission-heading h1 a { color: #1465a3; }
 .xmu-submission-heading h1 a:hover { color: #1678c2; }
 .xmu-submission-heading .status { font-size: 1.1rem; }
 .xmu-submission-detail .xmu-submission-meta { font-variant-numeric: tabular-nums; }
@@ -520,16 +533,15 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-case-body .ui.segment { margin: .55rem 0 1.1rem; padding: .75rem 1rem; background: #fafbfc; box-shadow: none; }
 .xmu-case-body pre { max-height: 15rem; min-height: 1.5rem; line-height: 1.5; }
 .xmu-case-body a[download] {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     padding: .25rem .45rem;
     border-radius: .25rem;
     transition: background-color .15s ease, color .15s ease;
 }
 .xmu-case-body a[download]:hover { background: #eaf3fa; color: #126ba9; }
 .xmu-case-body a[download]:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
-.xmu-case-body a[download] > .download.icon { margin: 0; }
 .xmu-judge-notice {
     padding: .7rem .95rem;
     margin: 0 0 1rem;

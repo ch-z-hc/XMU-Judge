@@ -151,6 +151,6 @@ if __name__ == '__main__':
     isolated(args.isolated_url)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        check(browser.new_page(locale='zh-CN'), args.isolated_url, args.username, getpass('隔离办赛账号密码 '))
+        check(browser.new_context(locale='zh-CN').new_page(), args.isolated_url, args.username, getpass('隔离办赛账号密码 '))
         browser.close()
-    print('导入、试判稿保留、赛程冲突和发布确认检查通过。')
+    print('导入、验题草稿保留、赛程冲突和发布确认检查通过。')

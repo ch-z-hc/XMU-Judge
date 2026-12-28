@@ -1,4 +1,4 @@
-"""通过本机隔离服务编译、对拍、筛选数据并用最终题包试判。"""
+"""通过本机隔离服务编译、对拍、筛选数据并用最终题包验题。"""
 import contextlib
 import hashlib
 import io
@@ -188,10 +188,10 @@ def verify(problem, sources, report, dest):
             killed = False
             for i, name in enumerate(files, 1):
                 text, answer = z.read(name).decode(), z.read(name[:-3] + '.ans').decode()
-                report('隔离试判', 84 + 12 * (i-1) // len(files), f'测试点 {i} / {len(files)}，按题目时空限制回放')
+                report('隔离验题', 84 + 12 * (i-1) // len(files), f'测试点 {i} / {len(files)}，按题目时空限制回放')
                 out = sol(text, problem['time'], problem['memory'])
                 if normalized(out) != normalized(answer):
-                    raise Reject('试判结果与打包答案不一致')
+                    raise Reject('验题结果与打包答案不一致')
                 bad = normalized(wrong(text, problem['time'], problem['memory']))
                 if bad and bad.casefold() != normalized(answer).casefold():
                     killed = True

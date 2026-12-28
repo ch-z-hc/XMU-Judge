@@ -123,10 +123,10 @@
             <div class="xmu-case-body">
               {% for part, label in {in:'输入文件', out:'答案文件'} %}
                 {% set filename = tc[part ~ '_name'] %}
-                <strong>{{ label }}（{{ filename }}）</strong>
+                <strong>{{ label }}</strong>
                 <a download title="下载 {{ filename }}" aria-label="下载 {{ filename }}"
                    href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part}) }}">
-                  <i class="download icon" aria-hidden="true"></i>
+                  {{ filename }}
                 </a>
                 <div class="ui existing segment"><pre tabindex="0" aria-label="测试点 #{{ tc.ranknumber }} {{ label }}"><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
               {% endfor %}
@@ -146,14 +146,11 @@
       {% endfor %}
     {% endif %}
 
-    <div class="xmu-detail-links" style="margin-top: 15px;">
-      {% if submission.practice_id %}
+    {% if submission.practice_id %}
+      <div class="xmu-detail-links" style="margin-top: 15px;">
         <a class="ui button" href="{{ path('xmu_after_view', {cid: submission.practice_id}) }}">返回原比赛</a>
-      {% endif %}
-      <a class="ui labeled icon button" href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">
-        <i class="angle left icon" aria-hidden="true"></i> 返回题目
-      </a>
-    </div>
+      </div>
+    {% endif %}
   </div>
 </main>
 {% endblock %}

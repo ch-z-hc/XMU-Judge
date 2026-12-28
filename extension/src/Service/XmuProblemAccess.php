@@ -6,7 +6,7 @@ use Doctrine\DBAL\{ArrayParameterType, Connection};
 use DomainException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** 网页和后台试判共用题目归属、绑定比赛和提交检查。 */
+/** 网页和后台验题共用题目归属、绑定比赛和提交检查。 */
 final class XmuProblemAccess
 {
     public const AUTHORED = 'SELECT probid FROM xmu_problem_author WHERE userid = ?
@@ -17,7 +17,7 @@ final class XmuProblemAccess
         #[Autowire('%kernel.secret%')] private readonly string $secret,
     ) {}
 
-    /** @return array{bool, bool, bool, ?string} 可编辑、可删除、可应用试判、仅作者与评委可见的锁定原因 */
+    /** @return array{bool, bool, bool, ?string} 可编辑、可删除、可应用验题、仅作者与评委可见的锁定原因 */
     public function permissions(int $pid, ?int $uid, bool $admin): array
     {
         $owned = !$admin && $uid !== null && $this->db->fetchOne(

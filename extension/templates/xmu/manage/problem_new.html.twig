@@ -16,7 +16,7 @@
         {{ form_errors(importForm.archive) }}
       </div>
       <p class="xmu-author-hint">导入后自动加入「{{ contest.name }}」。题面支持 PDF、HTML 或 TXT，数据按 .in 和 .ans 配对。</p>
-      <p class="xmu-author-hint">此入口会跳过程序。需要本场验题时，由管理员在题单中点「去验题」。</p>
+      <p class="xmu-author-hint">此入口会跳过程序。需要本场验题时，由管理员在题单中点「导入验题程序」。</p>
       <div class="xmu-page-actions">
         <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary button">导入题面和数据</button>
         <a href="{{ path('xmu_manage_edit', {id:contest.cid}) }}" class="ui small button">返回比赛设置</a>

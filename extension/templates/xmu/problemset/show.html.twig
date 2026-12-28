@@ -21,7 +21,14 @@
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-problem-heading">
-      <h1 class="ui header">#{{ problem.probid }}. {{ problem.name }}{% if not meta.public %} <span class="ui tiny label">私有</span>{% endif %}</h1>
+      <h1 class="ui header">#{{ problem.probid }}. {{ problem.name }}
+        <span class="xmu-problem-labels">
+          {% if not meta.public %}<span class="ui tiny label">私有</span>{% endif %}
+          {% if canEdit or meta.mine %}
+            {% include 'xmu/partials/build_state.html.twig' with {pid:problem.probid, state:xmu_build_states([problem.probid])[problem.probid]|default('')} only %}
+          {% endif %}
+        </span>
+      </h1>
       <div class="xmu-problem-meta">
         <div>
           <span title="时间限制"><i class="clock outline icon" aria-hidden="true"></i><span class="visually-hidden">时间限制 </span>{{ (problem.timelimit * 1000)|round }} ms</span>
@@ -46,9 +53,15 @@
         {% elseif not loggedIn and meta.sourceContest %}
           <a class="ui small primary button" href="{{ path('login', {problem: problem.probid}) }}">登录后提交</a>
         {% endif %}
-        <a class="ui small button" href="{{ path('xmu_submissions', {problem_id: problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
-        {% if canEdit or publicData %}
-          <a class="ui small button" href="{{ path(canEdit ? 'xmu_problemset_testdata' : 'xmu_problemset_public_testdata', params) }}"><i class="database icon" aria-hidden="true"></i>{{ canEdit and missingData ? '上传测试数据' : '测试数据' }}</a>
+        {% set records = path('xmu_submissions', {problem_id:problem.probid}) %}
+        {% if not canEdit or canSubmit %}
+          <a class="ui small button" href="{{ records }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
+        {% endif %}
+        {% if not canEdit and publicData %}
+          <a class="ui small button" href="{{ path('xmu_problemset_public_testdata', params) }}"><i class="database icon" aria-hidden="true"></i>测试数据</a>
+        {% endif %}
+        {% if contestId %}
+          <a class="ui small basic button" href="{{ path('xmu_manage_edit', {id:contestId, _fragment:'problem-' ~ problem.probid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛设置</a>
         {% endif %}
         {% set attachmentCount = problem.attachments|length %}
         {% if attachmentCount == 1 %}
@@ -66,26 +79,36 @@
         {% endif %}
       </div>
       {% if canEdit %}
-        <div>
-          {% if contestId %}
-            <a class="ui small basic button" href="{{ path('xmu_manage_edit', {id:contestId, _fragment:'problem-' ~ problem.probid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛设置</a>
-          {% endif %}
-          <a class="ui small {{ missingData ? 'primary' : 'basic' }} button" href="{{ path('xmu_problemset_trial', params) }}">试判</a>
-          <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑</a>
-          <a class="ui small basic button" href="{{ path('xmu_problemset_manage', params) }}">管理</a>
-          {% if canDelete %}
-            <form method="post" action="{{ path('xmu_problemset_delete', {pid:problem.probid}) }}" onsubmit="return confirm('确认永久删除私有题目 #{{ problem.probid }}. {{ problem.name|e('js') }}？')">
-              <input type="hidden" name="_token" value="{{ csrf_token('problemset-delete-' ~ problem.probid) }}">
-              <button type="submit" class="ui small basic red button">删除</button>
-            </form>
+        <div class="xmu-author-tools">
+          <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑题面</a>
+          <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
+          <a class="ui small {{ canSubmit ? 'basic' : 'primary' }} button" href="{{ path('xmu_problemset_trial', params) }}">验题</a>
+          {% if canDelete or not canSubmit %}
+            <details class="ui dropdown xmu-action-menu">
+              <summary class="ui small basic button">更多<i class="dropdown icon" aria-hidden="true"></i></summary>
+              <div class="menu">
+                {% if not canSubmit %}<a class="item" href="{{ records }}">提交记录</a>{% endif %}
+                <a class="item" href="{{ path('xmu_problemset_manage', params) }}">调整时限和内存</a>
+                {% if canDelete %}
+                  <div class="divider"></div>
+                  <button type="submit" class="item xmu-delete-problem" form="delete-problem">删除题目</button>
+                {% endif %}
+              </div>
+            </details>
           {% endif %}
         </div>
       {% endif %}
     </div>
+    {% if canDelete %}
+      <form id="delete-problem" method="post" action="{{ path('xmu_problemset_delete', {pid:problem.probid}) }}"
+            onsubmit="return confirm('确认永久删除私有题目 #{{ problem.probid }}. {{ problem.name|e('js') }}？')">
+        <input type="hidden" name="_token" value="{{ csrf_token('problemset-delete-' ~ problem.probid) }}">
+      </form>
+    {% endif %}
     <div class="ui grid">
     {% if lockReason %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">
-        {{ lockReason }}题目和数据已锁定。<a href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">我的试判稿</a>
+        {{ lockReason }}题目和数据已锁定。<a href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">我的验题草稿</a>
       </div></div></div>
     {% endif %}
     {% if liveContestLocked|default(false) and meta.sourceContest %}

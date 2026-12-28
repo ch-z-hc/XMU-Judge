@@ -1157,7 +1157,7 @@ final class XmuProblemsetController extends AbstractController
         $cid = $this->contestId($request, $pid);
         $query = ['pid' => $pid] + ($cid ? ['contest' => $cid] : []);
         $returnTrial = $request->query->get('from') === 'trial';
-        // 与测试数据页使用同一份编辑权限和锁定状态，试判整包应用的权限另行核对。
+        // 与测试数据页使用同一份编辑权限和锁定状态，验题整包应用的权限另行核对。
         $impact = $this->access->impact($pid, $this->isAdmin());
         $original = $fields = $this->editor->fields($problem, !$impact['locked']);
         $form = $request->request;
@@ -1196,6 +1196,29 @@ final class XmuProblemsetController extends AbstractController
         ], new Response('', 200, ['Cache-Control' => 'private, no-store']));
     }
 
+    // 后退、切回标签页和排队结束时只刷新本人的标识，保留页面上的未提交内容。
+    #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
+    #[Route('/team/p/build-states', name: 'xmu_problemset_build_states', methods: ['GET'])]
+    public function buildStates(Request $request, XmuBuildJobs $jobs): Response
+    {
+        $uid = $this->requireSoloUid($request);
+        $ids = $request->query->getString('ids');
+        $headers = ['Cache-Control' => 'private, no-store'];
+        if (!preg_match('/^\d{1,10}(?:,\d{1,10}){0,49}$/D', $ids)) {
+            return $this->json([], 400, $headers);
+        }
+        $pids = explode(',', $ids);
+        if (!$this->isAdmin()) {
+            $pids = $this->db->fetchFirstColumn(
+                'SELECT probid FROM (' . XmuProblemAccess::AUTHORED . ') owned WHERE probid IN (?)',
+                [$uid, $uid, $pids], [2 => ArrayParameterType::INTEGER]
+            );
+        }
+        $states = $jobs->indicators($uid, $pids);
+        return $this->json(array_map(static fn(string $state) => [$state, ...XmuBuildJobs::LABELS[$state]], $states),
+            200, $headers);
+    }
+
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
     #[Route('/team/p/{pid<\d+>}/trial', name: 'xmu_problemset_trial', methods: ['GET', 'POST'])]
     public function trial(Request $request, int $pid, XmuBuildJobs $jobs, XmuBuildFiles $files, XmuStatementLint $lint,
@@ -1210,7 +1233,7 @@ final class XmuProblemsetController extends AbstractController
             throw $this->createNotFoundException();
         }
         if (!$canEdit && ($request->isMethod('POST') || $request->query->has('status'))) {
-            return $this->json(['error' => $lockReason . '试判已锁定，请保留当前修改，再刷新查看自己的程序。'], 422, $private);
+            return $this->json(['error' => $lockReason . '验题已锁定，请保留当前修改，再刷新查看自己的程序。'], 422, $private);
         }
         if (!$canEdit && $request->query->has('download')) {
             throw $this->createAccessDeniedException('题目已锁定，不能下载题包。');
@@ -1255,7 +1278,7 @@ final class XmuProblemsetController extends AbstractController
                     $job['stale'] = $job['fingerprint'] !== $files->snapshot($pid)['fingerprint'];
                 }
                 if ($job['state'] === 'queued' && !$this->db->fetchOne("SELECT IS_USED_LOCK('xmu_build_worker')")) {
-                    $job['message'] = '试判服务暂时离线，恢复后自动运行。';
+                    $job['message'] = '验题服务暂时离线，恢复后自动运行。';
                 }
                 return $this->json($job, 200, $private);
             }
@@ -1263,7 +1286,7 @@ final class XmuProblemsetController extends AbstractController
             $canApply = $canApply && !$snapshot['reportOnly'];
             $job = $jobs->status($pid, $uid, true);
             $job['stale'] = isset($job['fingerprint']) && $job['fingerprint'] !== $snapshot['fingerprint'];
-            // 只检查现有题面时，不必先提供标程，也不占用试判队列。
+            // 只检查现有题面时，不必先提供标程，也不占用验题队列。
             if ($job['stale'] || !isset($job['report']['lint'])) {
                 $job['initialLint'] = $lint->lintProblem($problem);
             }
@@ -1298,7 +1321,7 @@ final class XmuProblemsetController extends AbstractController
                     422, $private);
             }
             if (!$request->query->has('download')) {
-                // 暂不支持的交互题仍可在试判页查看题面检查。
+                // 暂不支持的交互题仍可在验题页查看题面检查。
                 return $this->render('xmu/problemset/trial.html.twig', [
                     'problem' => $problem, 'unavailable' => $e->getMessage(), 'issues' => $lint->lintProblem($problem), 'contestId' => $cid,
                 ], new Response('', 200, $private));
@@ -1324,7 +1347,7 @@ final class XmuProblemsetController extends AbstractController
             $files->snapshot($pid, $form->getString('fingerprint'));
             $job = $jobs->status($pid, $uid);
             if ($job['version'] !== $form->getInt('version', -1) || in_array($job['state'], ['queued', 'running'], true)) {
-                throw new DomainException('试判稿已变化或正在运行，请刷新后再修改样例。');
+                throw new DomainException('验题草稿已变化或正在运行，请刷新后再修改样例。');
             }
             $original = $this->editor->fields($problem, !$this->access->impact($pid, false)['locked']);
             // 只接受样例两列。题面、标题和限制使用锁内读取的原值。

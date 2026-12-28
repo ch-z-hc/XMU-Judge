@@ -10,7 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\{InputInterface, InputOption};
 use Symfony\Component\Console\Output\OutputInterface;
 
-#[AsCommand(name: 'xmu:build:work', description: '生成题库数据并隔离试判作者的程序')]
+#[AsCommand(name: 'xmu:build:work', description: '生成题库数据并在隔离环境中运行作者的程序')]
 final class XmuBuildCommand extends Command
 {
     public function __construct(
@@ -32,7 +32,7 @@ final class XmuBuildCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         if (!$this->db->fetchOne("SELECT GET_LOCK('xmu_build_worker', 0)")) {
-            $output->writeln('已有试判进程正在运行。');
+            $output->writeln('已有验题进程正在运行。');
             return Command::FAILURE;
         }
         try {
@@ -56,15 +56,15 @@ final class XmuBuildCommand extends Command
     private function mayContinue(array $key): bool
     {
         if (!$this->access->canRun((int)$key['probid'], (int)$key['userid'])) {
-            $this->db->update('xmu_problem_build', ['state' => 'draft', 'message' => '编辑权限已变化，试判已取消。'], $key);
+            $this->db->update('xmu_problem_build', ['state' => 'draft', 'message' => '编辑权限已变化，验题已取消。'], $key);
             return false;
         }
         if (XmuContestCheck::shouldPauseProblemJobs($this->db)) {
             if ($key['state'] === 'running') {
-                $this->db->update('xmu_problem_build', ['state' => 'queued', 'message' => '正式赛结束后自动试判'], $key);
+                $this->db->update('xmu_problem_build', ['state' => 'queued', 'message' => '正式赛结束后自动验题'], $key);
             } else {
-                $this->db->executeStatement("UPDATE xmu_problem_build SET message = '正式赛结束后自动试判'
-                    WHERE state = 'queued' AND message <> '正式赛结束后自动试判'");
+                $this->db->executeStatement("UPDATE xmu_problem_build SET message = '正式赛结束后自动验题'
+                    WHERE state = 'queued' AND message <> '正式赛结束后自动验题'");
             }
             return false;
         }
@@ -104,12 +104,12 @@ final class XmuBuildCommand extends Command
             $progress = function (string $message) use ($key, $started, &$last, &$checked): void {
                 $now = microtime(true);
                 if ($now - $started > 480) {
-                    throw new DomainException('本次试判已超过 8 分钟，请减少测试点或缩短运行时间。');
+                    throw new DomainException('本次验题已超过 8 分钟，请减少测试点或缩短运行时间。');
                 }
                 if ($now - $checked >= 1.0) {
                     $checked = $now;
                     if (!$this->mayContinue($key)) {
-                        throw new DomainException('试判已暂停。');
+                        throw new DomainException('验题已暂停。');
                     }
                 }
                 if ($now - $last < 0.15) {
@@ -120,7 +120,7 @@ final class XmuBuildCommand extends Command
                 if (!$updated && !$this->db->fetchOne("SELECT 1 FROM xmu_problem_build
                         WHERE probid = ? AND userid = ? AND version = ? AND state = 'running'",
                         [$key['probid'], $key['userid'], $key['version']])) {
-                    throw new DomainException('试判已取消。');
+                    throw new DomainException('验题已取消。');
                 }
             };
             $result = $this->files->trial($snapshot, $pid, $draft, $linked, $this->sandbox, $this->trial, $progress);
@@ -133,18 +133,18 @@ final class XmuBuildCommand extends Command
                     $report['digest'] = hash('sha256', $package);
                 }
                 $state = 'ready';
-                $message = count($report['rows']) . ' 个测试点，试判符合预期。';
+                $message = count($report['rows']) . ' 个测试点，验题符合预期。';
             } else {
                 $state = 'failed';
                 $message = $report['message'] ?? '对拍结果与预期不符。';
             }
         } catch (\Throwable $e) {
             $state = 'failed';
-            $message = $e instanceof DomainException ? $e->getMessage() : '试判中断，请稍后重试。';
+            $message = $e instanceof DomainException ? $e->getMessage() : '验题中断，请稍后重试。';
             if ($e instanceof XmuTrialException) {
                 $report['target'] = $e->target;
             } elseif (!$e instanceof DomainException) {
-                $output->writeln(sprintf('试判中断，%s（%s 第 %d 行）', $e::class, basename($e->getFile()), $e->getLine()));
+                $output->writeln(sprintf('验题中断，%s（%s 第 %d 行）', $e::class, basename($e->getFile()), $e->getLine()));
             }
         }
         if (!$this->mayContinue($key)) {

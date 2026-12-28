@@ -212,7 +212,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             text(get('progress'), '检查已失效');
         } else if (recover) note = '可恢复检查时未保存的输入。';
         else if (hasDraft() && !matches) note = '当前输入与检查时不同，请撤销修改或重新检查。';
-        else if (!accept.hidden && job.review.statement) note = '采纳后立即保存题面，并重新试判草稿。';
+        else if (!accept.hidden && job.review.statement) note = '采纳后立即保存题面，并用草稿重新验题。';
         text(get('notice'), note);
     }
 
@@ -230,7 +230,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         clearTimeout(checkTimer);
         checkTimer = setTimeout(compareDraft, 120);
     }
-    // Monaco、文件导入和撤销都会更新试判操作行，即使没有原生输入事件。
+    // Monaco、文件导入和撤销都会更新验题操作行，即使没有原生输入事件。
     root.querySelector('#trial-fields').addEventListener('input', onEdit);
     root.addEventListener('trial-samples-saved', () => refresh());
     new MutationObserver(onEdit).observe(root.querySelector('#trial-message'), {childList: true});
@@ -333,7 +333,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 const trial = await request(url);
                 if (serial !== requestNumber) return;
                 if (trial.lastRequest === sent.id && trial.version === sent.version + 1) return finishAdoption(sent);
-                error = '暂时无法确认是否已采纳，请保留修改并刷新查看试判。';
+                error = '暂时无法确认是否已采纳，请保留修改并刷新查看验题结果。';
             } else if (sent && (result.id === sent.id || (!result.id && ['start', 'revise'].includes(sent.action)))) {
                 error = '暂时无法确认操作结果，请核对当前状态。';
             }

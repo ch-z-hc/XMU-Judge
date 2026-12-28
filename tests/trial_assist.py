@@ -1,4 +1,4 @@
-"""在专用预览站用合成题验证真实模型检查、核对修改、采纳和常规试判。"""
+"""在专用预览站用合成题验证真实模型检查、核对修改、采纳和常规验题。"""
 import argparse
 from getpass import getpass
 import json
@@ -90,7 +90,7 @@ def check_review_states(page, url, job):
 
     statement = dict(change, path='description', label='题目描述', before='求两倍。', after='求这个数的两倍。', prose=True)
     update(statement=True, changes=[statement, change], confirmations=['statement'])
-    expect(page.locator('#assist-notice')).to_contain_text('立即保存题面，并重新试判草稿')
+    expect(page.locator('#assist-notice')).to_contain_text('立即保存题面，并用草稿重新验题')
     expect(accept).to_have_text('采纳题面和草稿')
     expect(accept).to_be_disabled()
     confirmed.check()
@@ -229,7 +229,7 @@ def check(page, root, user, password):
     try:
         button.click()
         expect(dialog).to_be_visible()
-        expect(dialog).to_contain_text('测试点统计和脱敏试判结果')
+        expect(dialog).to_contain_text('测试点统计和脱敏验题结果')
         expect(dialog).not_to_contain_text('含隐藏数据')
         dialog.locator('[value=cancel]').click()
         expect(dialog).to_be_hidden()
@@ -298,7 +298,7 @@ def check(page, root, user, password):
         check_review_states(preview, url, job)
     finally:
         preview.close()
-    # 发起时尚未保存试判稿。重新打开仍可恢复本轮原始输入，但不会自动保存或采纳。
+    # 发起时尚未保存验题草稿。重新打开仍可恢复本轮原始输入，但不会自动保存或采纳。
     page.once('dialog', lambda dialog: dialog.accept())
     page.reload()
     restore = page.locator('#assist-restore')

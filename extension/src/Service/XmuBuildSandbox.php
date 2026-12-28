@@ -4,7 +4,7 @@ namespace App\Service;
 
 use DomainException;
 
-/** 每次编译使用独立连接。只有后台试判进程可以连接本机隔离服务。 */
+/** 每次编译使用独立连接。只有后台验题进程可以连接本机隔离服务。 */
 final class XmuBuildSandbox
 {
     private const INPUT_LIMIT = 32 * 1024 * 1024;
@@ -16,7 +16,7 @@ final class XmuBuildSandbox
         $socket = @stream_socket_client('unix://' . (getenv('XMU_BUILD_SOCKET') ?: '/run/xmu-judge-build-run.sock'),
             $errno, $message, 3);
         if (!$socket) {
-            throw new DomainException('试判服务暂不可用，请稍后重试。');
+            throw new DomainException('验题服务暂不可用，请稍后重试。');
         }
         stream_set_timeout($socket, 50);
         $result = $this->exchange($socket, compact('lang', 'code'));
@@ -39,7 +39,7 @@ final class XmuBuildSandbox
         $socket = $this->start($spec['lang'], $spec['code'], $label, $target);
         return function (string $input, array $args, float $seconds, int $memory) use ($socket): array {
             if (strlen($input) > self::INPUT_LIMIT) {
-                throw new DomainException('单个试判输入不能超过 32 MiB。');
+                throw new DomainException('单个验题输入不能超过 32 MiB。');
             }
             stream_set_timeout($socket, (int)ceil($seconds * 2) + 8);
             if (strlen($input) > self::OUTPUT_LIMIT) {
@@ -100,7 +100,7 @@ final class XmuBuildSandbox
             for ($offset = 0; $offset < strlen($data); $offset += $written) {
                 $written = @fwrite($socket, substr($data, $offset, 65536));
                 if (!$written) {
-                    throw new DomainException('试判服务连接中断，请重试。');
+                    throw new DomainException('验题服务连接中断，请重试。');
                 }
             }
         }
@@ -108,11 +108,11 @@ final class XmuBuildSandbox
         $result = $line && str_ends_with($line, "\n") ? json_decode($line, true) : null;
         if (!in_array($result['status'] ?? '', ['ok', 're', 'tle', 'ole'], true)
             || ($result['status'] === 'ok' && isset($request['seconds']) && !is_string($result['output'] ?? null))) {
-            throw new DomainException('试判服务未返回有效结果，请重试。');
+            throw new DomainException('验题服务未返回有效结果，请重试。');
         }
         $result['output'] = base64_decode($result['output'] ?? '', true);
         if ($result['output'] === false) {
-            throw new DomainException('试判服务返回的输出不完整。');
+            throw new DomainException('验题服务返回的输出不完整。');
         }
         return $result + ['ms' => 0, 'kb' => 0, 'detail' => ''];
     }

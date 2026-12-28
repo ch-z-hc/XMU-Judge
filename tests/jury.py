@@ -1055,7 +1055,11 @@ def check(page, root, username, password):
     problem = page.locator('a[href^="/jury/problems/"]').evaluate_all(
         r'''links => links.map(a => a.pathname).find(path => /^\/jury\/problems\/\d+$/.test(path))''')
     if problem:
+        assert page.locator(f'a[href="{problem}"]').count() == 1
+        assert not page.locator('.data-table a[href$="/export"]').count()
         visit(problem.removeprefix('/jury'))
+        assert page.locator(f'a[href="{problem}/export"]').count() == 1
+        assert page.locator(f'a[href="{problem}/statement"]').count() <= 1
         check_rejudge_dialog(page, 'problem', problem.split('/')[-1])
         check_related_rows(page, 2)
         attachments = page.locator('.xjury-attachments')

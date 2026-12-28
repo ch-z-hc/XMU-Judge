@@ -14,7 +14,7 @@
   </li>
 {% endmacro %}
 
-{% macro saved(row, cid, shared, count) %}
+{% macro saved(row, cid, shared, count, build) %}
   {% set pid = row.pid %}
   {% set params = {pid: pid, contest: cid} %}
   {% set missed = [row.ac ? '' : '标程', row.wa ? '' : '错解']|filter(v => v) %}
@@ -25,12 +25,16 @@
       <b data-letter>{{ row.label }}</b>
       <a href="{{ path('xmu_problemset_show', params) }}" data-next="show-{{ pid }}">{{ row.name }}</a>
       <small>#{{ pid }}</small>
+      {% include 'xmu/partials/build_state.html.twig' with {pid:pid, state:build|default('')} only %}
     </div>
     <div class="xmu-slot-data" role="cell">
-      <a href="{{ path('xmu_problemset_testdata', params) }}" data-next="testdata-{{ pid }}"
-         aria-label="{{ row.label }} 题测试数据，样例 {{ row.samples }} 组，正式点 {{ row.tests }} 个">
-        <span>样例 {{ row.samples }}</span><span{% if not row.tests %} class="xmu-check-error"{% endif %}>正式 {{ row.tests }}</span>
-      </a>
+      {% set counts %}<span>样例 {{ row.samples }}</span><span{% if not row.tests %} class="xmu-check-error"{% endif %}>正式 {{ row.tests }}</span>{% endset %}
+      {% if row.repair == 'data' and count %}
+        <span class="xmu-slot-counts">{{ counts }}</span>
+      {% else %}
+        <a href="{{ path('xmu_problemset_testdata', params) }}" data-next="testdata-{{ pid }}"
+           aria-label="{{ row.label }} 题测试数据，样例 {{ row.samples }} 组，正式点 {{ row.tests }} 个">{{ counts }}</a>
+      {% endif %}
       {% if not shared and row.languages %}<small>{{ row.languages|join('、') }}</small>{% endif %}
     </div>
     <div class="xmu-slot-state" role="cell">
@@ -44,7 +48,7 @@
           {% if row.tle %}<span>慢解 TLE{{ row.tle > 1 ? ' × ' ~ row.tle : '' }}</span>{% endif %}
         </span>
       {% endif %}
-      {% if not row.errors and missed %}<span>待验{{ missed|join('、') }}</span>{% endif %}
+      {% if not row.errors and missed %}<span><span class="xmu-contest-prefix">本场</span>待验{{ missed|join('、') }}</span>{% endif %}
       {% for note in row.notes %}<span>{{ note }}</span>{% endfor %}
     </div>
     <div class="xmu-slot-action" role="cell">
@@ -64,7 +68,7 @@
         <a href="{{ path('xmu_manage_edit', {id:cid, check:app.request.query.has('check') ? null : pid, _fragment:'problem-' ~ pid}) }}" data-next="refresh-{{ pid }}">刷新检查</a>
       {% elseif missed or row.errors %}
         {% if is_granted('ROLE_ADMIN') %}
-          <a href="{{ path('jury_problem_edit', {probId:pid, contest:cid, _fragment:'xmu-verify'}) }}" data-next="verify-{{ pid }}">{{ row.stale ? '去重判' : '去验题' }}</a>
+          <a href="{{ path('jury_problem_edit', {probId:pid, contest:cid, _fragment:'xmu-verify'}) }}" data-next="verify-{{ pid }}">{{ row.stale ? '去重判' : '导入验题程序' }}</a>
         {% else %}
           <button type="button" data-help="{{ row.stale ? 'rejudge' : 'judge' }}" aria-haspopup="dialog">{{ row.stale ? '重判说明' : '验题说明' }}</button>
         {% endif %}

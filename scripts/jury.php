@@ -421,15 +421,20 @@ $('select[multiple]').select2();
             $(document).on('xmu:picker-ready', '.xjury-form select[multiple]', labelPicker);
             {% endif %}
 TWIG,
-        // 复选框不能嵌在详情链接里。其余列保留整行点击，键盘只需经过一次相同的链接。
+        // 题目列表只让题名链接到详情。其他表格保留整行点击，复选框除外。
         '{%- if item.link is defined %}<a' => <<<'TWIG'
-{%- set rowLink = row.link is defined and key != 'checkbox' and item.toggle_partial is not defined %}
+{%- set rowLink = row.link is defined and key != 'checkbox' and item.toggle_partial is not defined and (route != 'jury_problems' or key == primary) %}
                             {%- if item.link is defined %}<a
 TWIG,
         '{%- elseif row.link is defined and not item.toggle_partial is defined %}<a href="{{ row.link }}">' => <<<'TWIG'
 {% elseif rowLink %}<a href="{{ row.link }}"{% if extra and key != primary %} tabindex="-1"{% endif %}>
 TWIG,
-        '(row.link is defined and not item.toggle_partial is defined)' => 'rowLink',
+        '{%- if item.link is defined or (row.link is defined and not item.toggle_partial is defined) -%}</a>{% endif %}' => <<<'TWIG'
+{%- if item.link is defined or rowLink -%}</a>{% endif %}
+                            {% if route == 'jury_problems' and key == primary %}
+                                {% include 'xmu/partials/build_state.html.twig' with {pid:row.data.probid.value, state:builds[row.data.probid.value]|default('')} only %}
+                            {% endif %}
+TWIG,
         '{% if item.toggle_partial is defined %}' => <<<'TWIG'
 {% if key == 'checkbox' and item.value|default('') %}
                                 <label class="xjury-select"><span class="visually-hidden">选择 {{ row.data[primary].value|default('记录') }}</span>{{ item.value|raw }}</label>
@@ -446,7 +451,10 @@ TWIG,
         '{% macro table(data, fields, options) %}' => <<<'TWIG'
 {% macro table(data, fields, options) %}
     {% set route = app.request.attributes.get('_route') %}
-    {% if route == 'jury_teams' %}
+    {% if route == 'jury_problems' %}
+        {% set builds = xmu_build_states(data|map(row => row.data.probid.value)) %}
+        {% set data = data|map(row => row|merge({actions:row.actions|filter(action => action.icon|default('') not in ['save', 'trash-alt'])})) %}
+    {% elseif route == 'jury_teams' %}
         {% set fields = fields|filter((column, key) => key != 'affiliation') %}
     {% endif %}
     {% set primary = {jury_executables:'execid', jury_users: 'username', jury_teams: 'effective_name', jury_judgehosts: 'hostname'}[route]|default('name') %}
@@ -885,7 +893,7 @@ foreach ([
     'problem_edit' => ['Edit problem {{ problem.probid }}', "{{ uploadForm.vars.verification ? '本场验题' : '编辑题目' }} #{{ problem.probid }}"],
     'team_add' => ['Add team', '添加参赛者'], 'team_edit' => ['Edit team {{ team.teamid }}', '编辑参赛者 #{{ team.teamid }}'],
     'user_add' => ['Add user', '新建登录账号'], 'user_edit' => ['Edit user {{ user.userid }}', '编辑登录账号 #{{ user.userid }}'],
-    'check_judgings' => ['Judging verifier', '核对试判'],
+    'check_judgings' => ['Judging verifier', '核对评测结果'],
     'rejudgings' => ['Rejudgings', '重判记录'],
     'judgehosts' => ['Judgehosts', '评测机'], 'versions' => ['Compiler and runner version overview', '编译器与运行环境'],
     'internal_errors' => ['Internal errors', '评测错误'], 'team_categories' => ['Categories', '参赛分组'],

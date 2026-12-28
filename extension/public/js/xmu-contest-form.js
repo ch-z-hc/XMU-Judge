@@ -474,7 +474,7 @@ function initProblemOrder(select) {
             if (step < 0) neighbor.before(item);
             else neighbor.after(item);
         } else {
-            if (Number(row.dataset.trials) && !confirm('移除此题也会移除本场的 ' + row.dataset.trials + ' 份验题提交。保留题库题目和私人试判稿。确认移除？')) return;
+            if (Number(row.dataset.trials) && !confirm('移除此题也会移除本场的 ' + row.dataset.trials + ' 份验题提交。保留题库题目和私人验题草稿。确认移除？')) return;
             item.selected = false;
         }
         select.dispatchEvent(new Event('change', {bubbles: true}));

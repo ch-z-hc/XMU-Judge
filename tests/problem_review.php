@@ -184,12 +184,12 @@ $limited = $run(static function ($input, $round) use ($reply, $point) {
     return ['extraTests' => [['input' => (string)($round + 3)] + $point]] + $reply;
 }, static fn() => $review);
 ensure(!$limited['passed'] && count($limited['draft']['manual']) === 2 && $limited['pauseReason'], '多轮增加了过多测试点');
-$failure = new DomainException('试判服务中断');
+$failure = new DomainException('验题服务中断');
 try {
     $run(static fn($input, $round) => $round === 1 ? $answer('修复') : $never(), static fn() => throw $failure);
     throw new RuntimeException('未中止服务异常');
 } catch (DomainException $e) {
-    ensure($e === $failure, '试判服务失败时不应重发请求');
+    ensure($e === $failure, '验题服务失败时不应重发请求');
 }
 $locked = $draft;
 $locked['validator']['code'] = 'assert 1 <= int(input()) <= 3';

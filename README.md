@@ -6,14 +6,14 @@
 
 <picture>
   <source media="(max-width: 960px)" srcset="docs/showcase-mobile.png">
-  <img src="docs/showcase.png" alt="XMU Judge 功能示意图（模拟数据）。虚拟参赛按原赛进度回放榜单，QOJ 自动造题后试判标程和错解，管理员用 AI 改稿并复测，赛季积分取最近 8 场有效积分赛中最高的 6 场均分。">
+  <img src="docs/showcase.png" alt="XMU Judge 功能示意图（模拟数据）。虚拟参赛按原赛进度回放榜单，QOJ 自动造题后验题标程和错解，管理员用 AI 改稿并复测，赛季积分取最近 8 场有效积分赛中最高的 6 场均分。">
 </picture>
 
 ## 功能
 
 - 支持个人赛与团队赛、虚拟参赛和赛后补题。
 - 提供公开题库、在线提交、评测详情查看与测试数据下载。
-- 支持 [QOJ 自动造题](docs/qoj.md)、[试判与错解对拍](docs/problem-building.md)。管理员可用 AI 检查题目，查看改稿差异和复测结果后再采纳。
+- 支持 [QOJ 自动造题](docs/qoj.md)、[验题与错解对拍](docs/problem-building.md)。管理员可用 AI 检查题目，查看改稿差异和复测结果后再采纳。
 - 个人与团队分别计算赛季积分，取最近 8 场有效积分赛中最高的 6 场均分。
 - 收录 2019–20 赛季起的 ICPC / CCPC 区域赛与总决赛校队成绩。
 - 管理员与评委可创建和发布训练赛，支持赛前检查与赛后滚榜；个人账号可在题库创建或导入私有题。

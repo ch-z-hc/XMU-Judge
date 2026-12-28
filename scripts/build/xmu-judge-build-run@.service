@@ -1,5 +1,5 @@
 [Unit]
-Description=XMU Judge 题库隔离编译和试判
+Description=XMU Judge 题库隔离编译和验题
 
 [Service]
 DynamicUser=yes

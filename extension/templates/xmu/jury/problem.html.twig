@@ -14,7 +14,9 @@
         <a href="{{ path('jury_problems') }}">← 题目管理</a>
     </div>
     <header class="xjury-person-header">
-        <h1><small class="xjury-kind">题目 #{{ problem.probid }}</small> {{ problem.name }}</h1>
+        <h1><small class="xjury-kind">题目 #{{ problem.probid }}</small> {{ problem.name }}
+            {% include 'xmu/partials/build_state.html.twig' with {pid:problem.probid, state:xmu_build_states([problem.probid])[problem.probid]|default('')} only %}
+        </h1>
         <div class="button-row">
             {% if is_granted('ROLE_ADMIN') and not lockedProblem %}
                 {{ button(path('jury_problem_edit', {'probId': problem.probid}), '编辑', 'primary', 'edit') }}
@@ -22,16 +24,13 @@
             <a class="btn btn-outline-secondary" href="{{ path('jury_problem_testcases', {'probId': problem.probid}) }}">
                 测试数据{% if problem.testcases is not empty %}（{{ problem.testcases.count }}）{% endif %}
             </a>
+            <a class="btn btn-outline-secondary" href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">验题</a>
             <details class="ui dropdown xmu-action-menu xjury-inline-menu">
                 <summary class="btn btn-outline-secondary">
                     <span>更多</span>
                     <i class="dropdown icon" aria-hidden="true"></i>
                 </summary>
                 <div class="menu">
-                    <a class="item" href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">试判</a>
-                    {% if problem.problemstatementType is not empty %}
-                        <a class="item" href="{{ path('jury_problem_statement', {'probId': problem.probid}) }}">查看题面</a>
-                    {% endif %}
                     <a class="item" href="{{ path('jury_export_problem', {'problemId': problem.probid}) }}">导出题包</a>
                     <button type="button" class="item" data-bs-toggle="modal" data-bs-target="#rejudge-modal">重判本题提交</button>
                     {% if is_granted('ROLE_ADMIN') %}

@@ -1,4 +1,4 @@
--- 草稿、试判输出和备选题包仅作者本人可取。明确应用后才更新原生测试点。
+-- 草稿、验题输出和备选题包仅作者本人可取。明确应用后才更新原生测试点。
 CREATE TABLE IF NOT EXISTS xmu_problem_build (
     probid INT UNSIGNED NOT NULL,
     userid INT UNSIGNED NOT NULL,
