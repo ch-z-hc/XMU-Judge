@@ -696,4 +696,11 @@ rejects(fn() => trial($split, [point('5', true, '0 5')], $runs, checker: $accept
 check(!trial($split, $sample, $runs, checker: fn($i, $e, $a) => (int)$i !== 6 && $accept($i, $e, $a))['report']['passed'],
     '标程自己生成的答案也要单独经过判题器');
 
+$genOle = rejects(fn() => trial(['generator' => program('gen'), 'seeds' => "1\n2"], [],
+    ['echo' => fn($s) => $s, 'gen' => fn($s) => trim($s) === '2' ? ['status' => 'ole'] : '1']),
+    '超出输出限制 8 MiB', ['source' => 'generator']);
+check($genOle->diagnostics['kind'] === 'OLE' && $genOle->diagnostics['caseSource'] === 'seeds'
+    && $genOle->diagnostics['caseIndex'] === 2 && $genOle->diagnostics['outputLimitBytes'] === 8 * 1024 * 1024,
+    '生成器输出超限未记录单文件限额和参数行号');
+
 echo "验题逻辑离线回归通过。\n";

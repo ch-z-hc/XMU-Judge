@@ -197,6 +197,9 @@ final class XmuProblemTrial
                 $args = $plan['args'];
                 $where .= $args ? '（参数 ' . self::brief($line) . '）' : '（无参数）';
                 $result = $execute($generator, "正在生成{$label}", $line . "\n", $args);
+                if ($result['status'] === 'ole') {
+                    $result['outputLimitBytes'] = self::FILE_LIMIT;
+                }
                 self::requireSuccess($result, "{$where}的生成器", ['source' => 'generator'], $rows[$i]);
                 $input = $result['output'];
                 $generatorHashes[] = $rows[$i]['inputHash'] = hash('sha256', $input);

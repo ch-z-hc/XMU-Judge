@@ -324,7 +324,7 @@ REGEX;
             || ($draft['manual'][$index - 1]['sample'] ?? true) !== false)) {
             return [];
         }
-        $outputFailure = $kind === 'OLE' && $source === 'solution';
+        $outputFailure = $kind === 'OLE' && in_array($source, ['solution', 'generator'], true);
         $limit = $trial['outputLimitBytes'] ?? null;
         if ($outputFailure && is_int($limit) && $limit > 0 && $limit <= XmuProblemTrial::OUTPUT_LIMIT) {
             $result['outputLimitBytes'] = $limit;
@@ -332,7 +332,8 @@ REGEX;
         if ($kind === 'generator_invalid' && ($trial['batchLimitBytes'] ?? null) === XmuProblemTrial::GENERATED_LIMIT) {
             $result['batchLimitBytes'] = XmuProblemTrial::GENERATED_LIMIT;
         }
-        if (($kind === 'generator_invalid' || $outputFailure) && $phase === 'draft' && $case === 'seeds') {
+        if (($kind === 'generator_invalid' || ($source === 'generator' && in_array($kind, ['RE', 'TLE', 'OLE'], true))
+            || $outputFailure) && $phase === 'draft' && $case === 'seeds') {
             $index = $trial['seedIndex'] ?? $trial['caseIndex'] ?? $target['index'] ?? null;
             if (is_int($index) && $index > 0 && trim(preg_split('/\r\n?|\n/', $draft['seeds'])[$index - 1] ?? '') !== '') {
                 $result['seedIndex'] = $index;

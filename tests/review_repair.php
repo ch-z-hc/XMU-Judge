@@ -768,4 +768,95 @@ $checkerFix = $repair(static fn() => ['comparison' => $special['comparison']] + 
     ['repair' => ['kind' => 'checker_invalid'], 'before' => $ready, 'draft' => $privateDraft]);
 checkRepair($checkerFix['eligible'] && $checkerFix['draft']['checker']['tests'] === $tests
     && $checkerFix['confirmations'] === ['checker'], '临时特判修订绕开原自测或人工核对');
+
+// 旧版超限建议复测后发现新的 AI 新增手填答案错误，只允许原位替换该点，禁止改动生成器、参数或标程。
+$manualWa = ['passed' => false, 'kind' => 'WA', 'error' => '答案与标程不一致',
+    'target' => ['field' => 'output', 'source' => 'manual', 'index' => 3],
+    'example' => ['caseSource' => 'extraTests', 'target' => ['source' => 'manual', 'index' => 3, 'field' => 'input']]];
+$wrongManualDraft = array_replace($prior['draft'], ['manual' => array_replace($prior['draft']['manual'],
+    [2 => ['input' => '4', 'output' => '9', 'sample' => false]])]);
+$fixedManual = ['input' => '4', 'output' => '8', 'reason' => '四的两倍是八。'];
+$events = [];
+$waRepaired = $repair(static function ($input) use (&$events, $choices, $reply, $fixedManual) {
+    $events[] = 'model';
+    checkRepair($input['repair'] === ['kind' => 'WA', 'source' => 'solution', 'phase' => 'draft',
+            'caseSource' => 'extraTests', 'manualIndex' => 3]
+        && $input['editable'] === [] && $input['generate'] === []
+        && $input['allowExtraTests'] && $input['extraTestLimit'] === 1,
+        '复测转入新增手填答案修复时未锁定无关字段');
+    return ['comparison' => $choices['comparison']] + $reply([], [$fixedManual]);
+}, static function ($candidate, $again = false) use (&$events, $manualWa, $prior, $ok) {
+    $events[] = $again ? 'local' : 'verify';
+    if ($again) {
+        return $manualWa;
+    }
+    checkRepair($candidate['manual'][2] === ['input' => '4', 'output' => '8', 'sample' => false]
+        && $candidate['seeds'] === $prior['draft']['seeds']
+        && $candidate['generator'] === $prior['draft']['generator'], '手填答案修复误改了生成参数或生成器');
+    return $ok;
+}, ['repair' => $inputReview['repair'], 'recheckFirst' => true, 'draft' => $wrongManualDraft] + $recheck);
+checkRepair($events === ['local', 'model', 'verify'] && $waRepaired['eligible'] && !$waRepaired['passed'],
+    '旧版超限转手填答案定向修复未完成完整复测');
+foreach ([$newReply(['seeds' => "5\n8"]), $newReply(['generator' => 'print(1)']),
+          $newReply(['solution' => 'print(1)']),
+          ['comparison' => $choices['comparison']] + $reply([], [$fixedManual, $point])] as $bad) {
+    $reject(static fn() => $repair(static fn() => $bad, static fn($c, $again = false) => $again ? $manualWa : $ok,
+        ['repair' => $inputReview['repair'], 'recheckFirst' => true, 'draft' => $wrongManualDraft] + $recheck));
+}
+
+// 复测后遇到不可自动修复的问题时，不调用 AI，并直接更新为本机复测结论，避免陷入重复点击循环。
+$unrepairable = ['passed' => false, 'kind' => 'RE', 'error' => '标程运行失败',
+    'target' => ['source' => 'solution'], 'caseSource' => 'extraTests',
+    'example' => ['caseSource' => 'extraTests', 'target' => ['source' => 'manual', 'index' => 3]]];
+$stoppedLocal = $repair($never, static fn() => $unrepairable,
+    ['repair' => $inputReview['repair'], 'recheckFirst' => true] + $recheck);
+checkRepair(!$stoppedLocal['eligible'] && !$stoppedLocal['trial']['passed']
+    && XmuProblemReview::repairTarget($stoppedLocal['trial'], $draft, $stoppedLocal['draft']) === [],
+    '旧超限复测遇不可修复错误时未停止并清除旧状态');
+
+// 修复新增手填答案时若校验器仍缺失，本轮只修该点，保留缺项提醒而不触发字段冲突。
+$missingValidator = array_replace($wrongManualDraft, ['validator' => $empty]);
+$waMissing = $repair(static function ($input) use ($reply, $fixedManual) {
+    checkRepair($input['editable'] === [] && $input['generate'] === [] && $input['extraTestLimit'] === 1,
+        '修复新增手填点时混入了无关的缺项生成');
+    return $reply([], [$fixedManual]);
+}, static fn() => $ok, ['repair' => $manualWa, 'draft' => $missingValidator, 'before' => $draft,
+    'reasons' => array_diff_key($prior['reasons'], ['validator' => true]), 'invalidInputs' => [],
+    'missing' => '未完成输入校验器。', 'rounds' => 1]);
+checkRepair(!$waMissing['eligible'] && $waMissing['missing'] === '未完成输入校验器。'
+    && $waMissing['draft']['manual'][2]['output'] === '8', '修复手填点后丢失了原有缺项跟踪');
+
+// 对拍正解与 AI 新增点冲突时：AI 生成的正解可单选修复该正解或该点（不可同改），作者原有正解保持锁定。
+$refConflict = ['passed' => false, 'kind' => 'reference_conflict', 'error' => '对拍正解未通过',
+    'target' => ['source' => 'trial', 'index' => 2],
+    'example' => ['caseSource' => 'extraTests', 'target' => ['source' => 'manual', 'index' => 3, 'field' => 'input']]];
+$fixRef = $repair(static function ($input) use ($reply) {
+    checkRepair($input['editable'] === ['trial.ac'] && $input['generate'] === [] && $input['extraTestLimit'] === 1
+        && ($input['trialLanguages']['trial.ac'] ?? null) === 'py3', '对拍正解与新增点冲突时未授权修复 AI 正解');
+    return $reply(['trial.ac' => 'x=int(input());print(x*2)']);
+}, static fn() => $ok, ['repair' => $refConflict, 'before' => $draft, 'rounds' => 1, 'draft' => $wrongManualDraft] + $prior);
+checkRepair($fixRef['eligible'] && $fixRef['draft']['trials'][1]['code'] === 'x=int(input());print(x*2)',
+    '无法修复与新增点冲突的 AI 对拍正解');
+$reject(static fn() => $repair(static fn() => $reply(['trial.ac' => 'x=int(input());print(x*2)'], [$fixedManual]),
+    $never, ['repair' => $refConflict, 'before' => $draft, 'rounds' => 1, 'draft' => $wrongManualDraft] + $prior));
+$authoredAc = ['trials' => $prior['draft']['trials']] + $draft;
+$fixAuthoredRef = $repair(static function ($input) use ($reply, $fixedManual) {
+    checkRepair($input['editable'] === [] && $input['extraTestLimit'] === 1, '作者原有对拍正解被开放修改');
+    return $reply([], [$fixedManual]);
+}, static fn() => $ok, ['repair' => $refConflict, 'before' => $authoredAc, 'rounds' => 1, 'draft' => $wrongManualDraft] + $prior);
+checkRepair($fixAuthoredRef['eligible'], '作者对拍正解冲突时未能仅修正新增点');
+
+// 生成器出现 RE/TLE/OLE 时保留参数行号和单文件输出限额，允许定向修复生成器或该行参数。
+foreach (['RE', 'TLE', 'OLE'] as $genKind) {
+    $genErr = ['kind' => $genKind, 'target' => ['source' => 'generator'], 'caseSource' => 'seeds', 'caseIndex' => 3]
+        + ($genKind === 'OLE' ? ['outputLimitBytes' => 8 * 1024 * 1024] : []);
+    $genDiag = XmuProblemReview::repairTarget($genErr, $draft, $temporary['draft']);
+    checkRepair(($genDiag['seedIndex'] ?? null) === 3 && ($genKind !== 'OLE' || ($genDiag['outputLimitBytes'] ?? null) === 8 * 1024 * 1024),
+        "生成器 {$genKind} 未保留参数行号或输出限额");
+    $genFixed = $repair(static function ($input) use ($seeds, $reply) {
+        checkRepair($input['editable'] === ['generator', 'seeds'], '生成器故障未开放定向参数修复');
+        return $reply(['seeds' => $seeds]);
+    }, static fn() => $ok, ['repair' => $genDiag] + $temporary);
+    checkRepair($genFixed['eligible'] && $genFixed['draft']['seeds'] === $seeds, "生成器 {$genKind} 定向修复失败");
+}
 echo "AI 自动补全、旧建议恢复、定向修复、特判审批、边界复核、隐私拒收与只读检查测试通过。\n";

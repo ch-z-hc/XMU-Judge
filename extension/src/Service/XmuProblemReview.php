@@ -431,8 +431,9 @@ final class XmuProblemReview
         }
         $replacement = $repair['manualIndex'] ?? null;
         if ($reply['extraTests'] && $replacement !== null) {
-            if (count($reply['extraTests']) !== 1 || in_array('validator', array_column($reply['changes'], 'path'), true)) {
-                throw new DomainException('一次只能修正出错的新增手填点或输入校验器。');
+            if (count($reply['extraTests']) !== 1
+                || array_intersect(['validator', 'trial.ac'], array_column($reply['changes'], 'path'))) {
+                throw new DomainException('一次只能修正出错的新增手填点或对应程序。');
             }
         } elseif ($reply['extraTests'] && !in_array('tests', $generate, true)) {
             throw new DomainException('没有可新增的边界数据。');
@@ -645,18 +646,35 @@ final class XmuProblemReview
         if (isset($repair['manualIndex'])) {
             $plan['manualIndex'] = $repair['manualIndex'];
             $remaining = 1;
+            $input['generate'] = [];
+            unset($input['trialLanguages']);
             if ($repair['kind'] === 'duplicate_input') {
-                $input['editable'] = $input['generate'] = [];
-                unset($input['trialLanguages']);
+                $input['editable'] = [];
                 $input['draft']['manual'][$repair['manualIndex'] - 1] = [
                     'input' => '', 'output' => '', 'sample' => false, 'duplicate' => true,
                 ];
                 return $plan + ['editable' => [], 'duplicate' => true];
             }
-        } elseif ($key !== 'tests' && !str_contains($current['missing'] ?? '', self::GENERATE['tests'])) {
+            $editable = [];
+            if ($key === 'validator') {
+                $editable[] = 'validator';
+            } elseif ($key === 'trial.ac') {
+                foreach ($draft['trials'] as $i => $program) {
+                    if ($program['expected'] === 'ac' && trim($before['trials'][$i]['code'] ?? '') === '') {
+                        $editable[] = 'trial.ac';
+                        $plan['slots']['trial.ac'] = $i;
+                        $input['trialLanguages']['trial.ac'] = $program['lang'];
+                        break;
+                    }
+                }
+            }
+            $input['editable'] = $plan['editable'] = $editable;
+            return $plan;
+        }
+        if ($key !== 'tests' && !str_contains($current['missing'] ?? '', self::GENERATE['tests'])) {
             $remaining = 0;
         }
-        if (!$remaining || isset($plan['manualIndex'])) {
+        if (!$remaining) {
             $generate = array_values(array_diff($generate, ['tests']));
         }
         $input['generate'] = $generate;
@@ -723,6 +741,10 @@ final class XmuProblemReview
                     'notice' => '已在本机复测，本次未调用 AI。'], $before, $trial, $canEdit);
             }
             $repair = $trial['passed'] ? [] : self::repairTarget($trial, $before, $draft);
+            if (!$repair && !empty($current['recheckFirst'])) {
+                return self::assessed($current + ['questions' => [], 'summary' => '',
+                    'notice' => '已在本机复测，本次未调用 AI。'], $before, $trial, $canEdit);
+            }
             if (!$repair || (!empty($current['legacy']) && !empty($current['repair']) && $repair !== $current['repair'])) {
                 throw new DomainException('无法复现上次可修复的问题，未发送给 AI。');
             }
