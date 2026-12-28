@@ -134,8 +134,10 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
 .xmu-seasons .season-site { position: sticky; left: 0; z-index: 1; border-left: var(--season-line); }
 .xmu-seasons thead .season-site { z-index: 3; }
 .xmu-seasons .season-site span { font-weight: 600; }
-.xmu-seasons :is(.season-members, .season-winners) a { color: #235884; }
+.xmu-seasons .season-site a { display: block; }
+.xmu-seasons :is(.season-site, .season-members, .season-winners) a { color: #235884; }
 .xmu-seasons .season-members :is(a, strong) { display: inline-block; max-width: 100%; }
+.xmu-seasons .season-site a:hover span,
 .xmu-seasons :is(.season-members, .season-winners) a:hover { text-decoration: underline; }
 .xmu-seasons tbody tr { scroll-margin-top: 7rem; }
 .xmu-seasons tbody tr:target > :is(td, th):not([rowspan]) {
@@ -200,9 +202,6 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
     letter-spacing: .055em;
 }
 .xmu-seasons .season-projected { color: #60469a; font-weight: 600; }
-.xmu-seasons td[data-award] a { display: inline-flex; }
-.xmu-seasons td[data-award] a .season-badge { text-decoration: underline; text-underline-offset: .19em; }
-.xmu-seasons td[data-award] a:hover .season-badge { text-decoration-thickness: 2px; }
 @media (min-width: 768px) {
     .xmu-seasons .season-site { width: 11.75rem; min-width: 11.75rem; }
     .xmu-seasons .season-ladder th[scope="row"] { width: 7rem; }
@@ -235,7 +234,7 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
     .xmu-seasons th, .xmu-seasons td { padding-inline: .35rem; }
     .xmu-seasons .season-team { min-width: 8.5rem; width: 8.5rem; }
     .xmu-seasons .season-site { width: 5.9rem; }
-    .xmu-seasons .season-site :is(span, a) {
+    .xmu-seasons .season-site span {
         display: block;
         margin-inline: auto;
         max-width: 5rem;

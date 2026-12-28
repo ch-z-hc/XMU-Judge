@@ -27,17 +27,24 @@
     <td>—</td>
   {% endif %}
 {% endmacro %}
-{% macro site(event, rows) %}
-  <th scope="rowgroup" rowspan="{{ rows }}" class="season-site">
-    <span>
-      {%- if not event.individual|default(false) %}{{ event.key|slice(0, 4)|upper }} {% endif -%}
-      {%- if event.preliminary|default(false) and event.site ends with '场' -%}
-        {{ event.site|slice(0, -3) }}<wbr>{{ event.site|slice(-3) }}
-      {%- else -%}
-        {{ event.site }}
-      {%- endif -%}
-    </span>
-    <time datetime="{{ event.date }}">{{ event.date }}</time>
+{% macro site(event, rows, anchor = null) %}
+  <th scope="{{ anchor ? 'row' : 'rowgroup' }}" rowspan="{{ rows }}" class="season-site">
+    {% set label %}
+      <span>
+        {%- if not event.individual|default(false) %}{{ event.key|slice(0, 4)|upper }} {% endif -%}
+        {%- if event.preliminary|default(false) and event.site ends with '场' -%}
+          {{ event.site|slice(0, -3) }}<wbr>{{ event.site|slice(-3) }}
+        {%- else -%}
+          {{ event.site }}
+        {%- endif -%}
+      </span>
+      <time datetime="{{ event.date }}">{{ event.date }}</time>
+    {% endset %}
+    {% if anchor %}
+      <a href="{{ path('xmu_seasons', {year: event.year, _fragment: anchor}) }}" title="查看该场赛季成绩">{{ label }}</a>
+    {% else %}
+      {{ label }}
+    {% endif %}
   </th>
 {% endmacro %}
 {% block messages %}{% endblock %}
@@ -113,34 +120,22 @@
           <tbody id="{{ event.key }}" data-series="{{ series }}">
             {% for team in event.teams %}
               <tr id="{{ team.anchor }}">
-                {% if loop.first %}{{ _self.site(event, count) }}{% endif %}
+                {% if history %}
+                  {{ _self.site(event, 1, team.anchor) }}
+                {% elseif loop.first %}
+                  {{ _self.site(event, count) }}
+                {% endif %}
                 {% if sites %}
                   <th scope="row" class="season-team">
                     {{ individual ? '个人赛' : team.name }}
                     {% if team.alias is defined %}<small>{{ team.alias }}</small>{% endif %}
                   </th>
                 {% endif %}
-                <td data-award="{{ team.award }}">
-                  {% if individual %}
-                    <a href="{{ path('xmu_seasons', {year: event.year, _fragment: team.anchor}) }}"
-                       aria-label="{{ event.date }} 天梯赛个人奖 {{ team.award }}，查看获奖名单">{{ _self.badge(team.award) }}</a>
-                  {% elseif not preliminary and (personId is defined or (member and team.award in ['金牌', '银牌', '铜牌'])) %}
-                    <a href="{{ path('xmu_seasons', {year: event.year, _fragment: team.anchor}) }}"
-                       aria-label="{{ series }} {{ event.site }} {{ team.award }}，查看该队赛季成绩">{{ _self.badge(team.award) }}</a>
-                  {% else %}
-                    {{ _self.badge(team.award) }}
-                  {% endif %}
-                </td>
+                <td data-award="{{ team.award }}">{{ _self.badge(team.award) }}</td>
                 {% if individual %}
                   {% if sites %}<td>—</td><td>—</td><td>—</td><td>—</td>{% endif %}
                 {% else %}
-                  {% set score = team.solved is not null and team.penalty is not null ? team.solved ~ '/' ~ team.penalty : '—' %}
-                  <td>
-                    {% if preliminary and history %}
-                      <a href="{{ path('xmu_seasons', {year:event.year, _fragment:team.anchor}) }}"
-                         aria-label="{{ series }} {{ event.site }} {{ score }}，查看该队赛季成绩">{{ score }}</a>
-                    {% else %}{{ score }}{% endif %}
-                  </td>
+                  <td>{{ team.solved is not null and team.penalty is not null ? team.solved ~ '/' ~ team.penalty : '—' }}</td>
                   {% if team.award == '打星' %}
                     {{ _self.projected(team.projectedRank ?? null, '队排') }}
                     {{ _self.projected(team.projectedSchoolRank ?? null, '校排') }}

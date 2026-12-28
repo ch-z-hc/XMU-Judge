@@ -164,6 +164,7 @@ def check(page, root, username=None, password=None):
             columns.append('队员')
         assert results.locator('thead th').all_inner_texts() == columns
         assert not page.locator('.xmu-seasons .season-note, .season-site a, .xmu-seasons a[href*="rl.algoux.cn"]').count()
+        assert not results.locator('td:not(.season-members) a').count()
         assert page.locator('tbody .season-site span').count() == page.locator('.xmu-seasons tbody').count()
         assert page.locator('.season-members a').evaluate_all('''links => links.every(a =>
             a.origin === location.origin && ((a.pathname === '/seasons' && new URL(a.href).searchParams.get('member') === a.textContent)
@@ -241,15 +242,24 @@ def check(page, root, username=None, password=None):
                     return link.matches('.season-scroll a') && link.contains(hit);
                 }""", timeout=2000)
             page.set_viewport_size({'width': 1440, 'height': 844})
+    def check_history_links():
+        rows = page.locator('.season-scroll tbody tr')
+        assert rows.count() and rows.evaluate_all("""rows => rows.every(row => {
+            const link = row.querySelector('.season-site a');
+            return link && link.hash === '#' + row.id && link.pathname === '/seasons' &&
+                link.search.startsWith('?year=') && link.querySelector('time') &&
+                !row.querySelector('td:not(.season-members) a, .season-team a');
+        })""")
+
     medal_row = page.locator('tbody#icpc2019ecfinal tr').first
     anchor = medal_row.get_attribute('id')
     name = medal_row.locator('.season-members a').first.inner_text()
     visit('/seasons?' + urlencode({'year': 2019, 'member': name}))
     assert page.locator('.season-header h1').inner_text().endswith(name)
     assert all(name in row.split('、') for row in page.locator('.season-members').all_inner_texts())
-    medal = page.locator(f'td[data-award] a[href="/seasons?year=2019#{anchor}"]')
-    assert medal.inner_text() == '铜牌'
-    medal.press('Enter')
+    check_history_links()
+    assert page.locator(f'tr[id="{anchor}"] td[data-award]').inner_text() == '铜牌'
+    page.locator(f'.season-site a[href="/seasons?year=2019#{anchor}"]').press('Enter')
     page.wait_for_url(root + '/seasons?year=2019#' + anchor)
     assert page.locator('tr:target').get_attribute('id') == anchor
     visit('/seasons?year=2025')
@@ -258,12 +268,13 @@ def check(page, root, username=None, password=None):
     visit('/seasons?' + urlencode({'year': 2025, 'member': name}))
     assert page.locator('.xmu-seasons table').count() == 1 and not page.locator('#gplt').count()
     assert page.locator('tbody[id*="preliminary"]').count()
+    check_history_links()
     dates = page.locator('.season-scroll tbody time').all_inner_texts()
     assert dates == sorted(dates, reverse=True)
-    award = page.locator(f'tbody[data-series="GPLT"] a[href="/seasons?year=2025#{anchor}"]')
+    award = page.locator(f'tr[id="{anchor}"] td[data-award]')
     assert award.inner_text() == '国一'
     assert award.locator('svg use').count() == 1
-    award.press('Enter')
+    page.locator(f'.season-site a[href="/seasons?year=2025#{anchor}"]').press('Enter')
     page.wait_for_url(root + '/seasons?year=2025#' + anchor)
     assert page.locator('.season-ladder a:target').inner_text() == name
     assert page.request.get(root + '/seasons?member=invalid-member').status == 404
