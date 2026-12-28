@@ -235,6 +235,21 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial .trial-solution .trial-source-tools { margin-bottom: .85rem; }
 .xmu-trial button[data-remove] { margin-left: auto; color: var(--error); }
+.xmu-trial #trial-checker { margin-top: .7rem; min-width: 0; }
+.xmu-trial #trial-remove-checker { margin-left: auto; }
+.xmu-trial #trial-checker pre {
+    margin: .4rem 0 .8rem;
+    padding: .7rem;
+    max-height: 18rem;
+    overflow: auto;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: .3rem;
+    font: .9rem/1.5 var(--mono);
+}
+.xmu-trial #trial-checker-tests summary { cursor: pointer; color: var(--blue); padding: .6rem 0; }
+.xmu-trial #trial-checker-tests p { overflow-wrap: anywhere; }
+.xmu-trial #trial-comparison { color: var(--subtle); font-size: .92rem; }
 .xmu-trial .trial-code {
     position: relative;
     height: clamp(14rem, 30vh, 22rem);
@@ -415,20 +430,6 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial #trial-verdict { padding-block: .25rem .65rem; }
 .xmu-trial #trial-verdict p { margin: 0 0 .3rem; font-weight: 500; }
 .xmu-trial #trial-bounds { color: var(--subtle); font-size: .92rem; }
-.xmu-trial #trial-downloads {
-    display: inline-flex;
-    align-items: center;
-    gap: .65rem;
-    color: var(--subtle);
-    white-space: nowrap;
-}
-.xmu-trial #trial-downloads a + a { padding-left: .65rem; border-left: 1px solid var(--line-strong); }
-.xmu-trial :is(#trial-toolkit, #trial-download) {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--xmu-control-height, 38px);
-    white-space: nowrap;
-}
 .xmu-trial #trial-report pre {
     max-height: 30vh;
     overflow: auto;
@@ -598,7 +599,20 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     .xmu-trial .trial-actions > div, .xmu-trial #trial-release { width: 100%; gap: .5rem; }
     .xmu-trial :is(.trial-actions, #trial-release) .ui.button { flex: 1; padding-inline: .6rem; }
 }
+@media (max-width: 480px) {
+    .xmu-trial .trial-scroll { scroll-padding-block-start: 4rem; }
+    .xmu-trial #trial-table :is(td, th) { padding-inline: .32rem; }
+    .xmu-trial #trial-table thead span, .xmu-trial #trial-table small {
+        display: block;
+        margin: 0;
+        color: var(--subtle);
+        font-size: .82rem;
+        font-weight: 400;
+    }
+    .xmu-trial #trial-table .trial-pass + small { display: none; }
+}
 @media (max-width: 380px) {
+    .xmu-trial #trial-table :is(td, th) { padding-inline: .2rem; }
     .xmu-trial .trial-panel, .xmu-trial #trial-report { padding: .65rem .6rem; }
     .xmu-trial :is(.trial-fold, .trial-samples) { padding: 0 .5rem; }
     .xmu-trial #trial-verdict { font-size: .92rem; }

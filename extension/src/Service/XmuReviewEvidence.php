@@ -98,6 +98,14 @@ REGEX;
         $result = ['passed' => $report['passed'], 'samples' => $samples, 'tests' => count($report['rows']) - $samples,
             'trials' => count($draft['trials'])];
         if ($report['passed']) {
+            if (isset($draft['checker'])) {
+                if (empty($report['privateChecker']) || empty($report['reportOnly']) || ($report['currentData'] ?? true)
+                    || ($report['checkerTests'] ?? null) !== count($draft['checker']['tests'])) {
+                    return ['passed' => false, 'kind' => 'checker_failed', 'target' => ['source' => 'checker'],
+                        'error' => '未完成草稿判题器自测。'];
+                }
+                $result['checkerTests'] = $report['checkerTests'];
+            }
             if (isset($report['bounds'])) {
                 $result['bounds'] = $report['bounds'];
             }
@@ -105,7 +113,7 @@ REGEX;
             if ($result['evidence'] === 'none') {
                 $result['passed'] = false;
                 $result['kind'] = 'missing_reference';
-                $result['error'] = '缺少可核对的答案。请填写正式点答案、提供另一份正解或选择生成边界数据。';
+                $result['error'] = '缺少可核对的答案。请填写正式点答案或提供另一份正解。';
                 $result['target'] = ['source' => 'data'];
             }
             return $result;
@@ -196,8 +204,11 @@ REGEX;
     {
         $kind = $trial['kind'] ?? '';
         $source = $trial['target']['source'] ?? '';
-        if (in_array($kind, ['unstable', 'invalid_accepted', 'invalid_failed'], true)) {
+        if (in_array($kind, ['unstable', 'invalid_accepted', 'invalid_failed', 'checker_invalid', 'checker_failed'], true)) {
             return $trial['error'];
+        }
+        if ($source === 'checker') {
+            return '请核对判题器和自测数据。';
         }
         if ($kind === 'validator_rejected') {
             return $trial['error'] . '请核对输入和题面约束。';

@@ -28,11 +28,12 @@ int main(int argc, char **argv) {
 
 
 def check(page, root, user, password):
-    with mock_worker(root) as calls:
-        check_reports(page, root, user, password, calls)
+    requests = []
+    with mock_worker(root, lambda request: requests.append(request) or {}) as calls:
+        check_reports(page, root, user, password, calls, requests)
 
 
-def check_reports(page, root, user, password, calls):
+def check_reports(page, root, user, password, calls, requests):
     sql = preview_database(root)
     page.set_default_timeout(12000)
     page.goto(root + '/login')
@@ -94,7 +95,7 @@ def check_reports(page, root, user, password, calls):
                        WHERE t.probid={pid} ORDER BY t.ranknumber;
                        SELECT COUNT(*) FROM submission WHERE probid={pid}""")
 
-    def run(pid, code, wrong=None):
+    def run(pid, code, wrong="print('invalid')", correct=None, *, original=True, large=False):
         url = f'{root}/team/p/{pid}/trial'
         before = snapshot(pid)
         assert page.goto(url).ok
@@ -103,10 +104,13 @@ def check_reports(page, root, user, password, calls):
         expect(panel.locator('.trial-heading')).not_to_contain_text('仅生成报告')
         fields = {'_token': panel.get_attribute('data-token'), 'fingerprint': panel.get_attribute('data-fingerprint')}
         version = page.request.get(url + '?status=1', max_redirects=0).json()['version']
-        blank = {'lang': 'py3', 'code': ''}
-        draft = {'keep': 'all', 'manual': [], 'seeds': '', 'solution': {**blank, 'code': code},
-                 'generator': blank, 'validator': blank,
-                 'trials': [{**blank, 'code': wrong, 'expected': 'wa'}] if wrong else []}
+        def program(source):
+            return {'lang': 'py3', 'code': source}
+
+        draft = {'keep': 'all', 'manual': [], 'seeds': '3', 'solution': program(code),
+                 'generator': program('import sys; print(sys.argv[1])'),
+                 'validator': program('import sys; sys.exit(0 if sys.stdin.buffer.read(1) else 1)'),
+                 'trials': [dict(program(correct or code), expected='ac'), dict(program(wrong), expected='wa')]}
         old_count = len(calls)
         request_id = token_hex(16)
         data = {**fields, 'version': str(version), 'request_id': request_id, 'draft': json.dumps(draft)}
@@ -118,16 +122,23 @@ def check_reports(page, root, user, password, calls):
         assert response.json()['id'] == request_id
         status = wait_for_build(page, url, request_id)
         assert len(calls) == old_count + 1 and status['version'] > version
+        request = requests[-1]
+        assert request['checkerSource'] == ('standard' if large else 'problem')
+        assert request['checkerMode'] == ('auto' if large else 'existing')
+        assert 'compare' not in request and 'compareArgs' not in request and 'checker' not in request['draft']
+        assert ('checker' in request['editable']) == large
         version = status['version']
         report = status['report']
         assert report['reportOnly'] and 'digest' not in report
         assert sql(f'SELECT package IS NULL FROM xmu_problem_build WHERE probid={pid}') == '1'
         if status['state'] == 'ready':
-            assert report['passed'] and len(report['rows']) == int(panel.get_attribute('data-tests')) + 1
+            assert report['passed'] and len(report['rows']) == int(panel.get_attribute('data-tests')) + 2
+            assert report['currentData'] is original and not report.get('privateChecker')
             for row in report['rows']:
-                assert [cell['verdict'] for cell in row['results']] == (['AC', 'WA'] if wrong else ['AC'])
+                wrong_verdict = 'WA' if original or row['target']['source'] == 'seeds' else 'AC'
+                assert [cell['verdict'] for cell in row['results']] == ['AC', 'AC', wrong_verdict]
             page.reload()
-            expect(page.locator('#trial-state')).to_have_text('验题通过')
+            expect(page.locator('#trial-state')).to_have_text('验题通过' if original else '草稿通过')
             expect(page.locator('#trial-download')).to_be_hidden()
             expect(page.locator('#trial-apply')).to_be_hidden()
             # 只读报告不提供应用按钮。使用编辑页同一版本的有效关联令牌，确保确实被只读检查拒绝。
@@ -139,12 +150,13 @@ def check_reports(page, root, user, password, calls):
             assert page.request.get(url + f'?download={version}', max_redirects=0).status == 302
         assert snapshot(pid) == before
         page.goto(f'{root}/jury/problems/{pid}')
-        expect(page.locator('.xmu-build-state')).to_have_text(
-            '验题通过' if status['state'] == 'ready' else '验题未通过')
+        label = '验题通过' if original else '草稿通过'
+        expect(page.locator('.xmu-build-state')).to_have_text(label if status['state'] == 'ready' else '验题未通过')
         return status
 
     case = create('Alpha', 'case_sensitive')
     assert run(case, "print('Alpha')", "print('alpha')")['state'] == 'ready'
+    assert run(case, "print('Alpha')", "print('alpha' if input()=='3' else 'Alpha')", original=False)['state'] == 'ready'
     failed = run(case, "print('alpha')")
     assert failed['state'] == 'failed' and failed['report']['rows'][0]['results'][0]['verdict'] == 'WA'
     floating = create('1.0', 'float_tolerance 1e-9')
@@ -152,12 +164,13 @@ def check_reports(page, root, user, password, calls):
     custom = create('2', 'sign', custom=True)
     # 后台编辑表单需要所有比较器都有可显示的名称。
     assert page.request.get(f'{root}/jury/problems/{custom}/edit').ok
-    assert run(custom, 'print(-2*int(input()))', 'print(3*int(input()))')['state'] == 'ready'
+    assert run(custom, 'print(2*int(input()))', 'print(3*int(input()))', 'print(-2*int(input()))')['state'] == 'ready'
     failed = run(custom, 'print(0)')
     assert failed['state'] == 'failed' and '比较器' in failed['message'] and not failed['report'].get('passed')
     for sizes in ([9 * MIB], [7 * MIB] * 5):
         large = create('2', sizes=sizes)
-        assert run(large, 'import sys; print(len(sys.stdin.buffer.read()))')['state'] == 'ready'
+        assert run(large, 'import sys; print(len(sys.stdin.buffer.read()))', correct='print(len(input())+1)',
+                   large=True)['state'] == 'ready'
 
 
 if __name__ == '__main__':

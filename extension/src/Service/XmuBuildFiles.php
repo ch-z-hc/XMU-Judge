@@ -156,7 +156,7 @@ final class XmuBuildFiles
         $cases = [];
         foreach ($selected as $id => $row) {
             $cases[] = ['sample' => $row['sample'], 'sampleNumber' => $row['sampleNumber']]
-                + ($pairs[$id] ?? ['load' => fn() => $this->readPairs($pid, [$id => $row])[$id]]);
+                + ($pairs[$id] ?? ['inputDigest' => $row['md5sum_input'], 'load' => fn() => $this->readPairs($pid, [$id => $row])[$id]]);
         }
         return $cases;
     }
@@ -184,10 +184,22 @@ final class XmuBuildFiles
                           XmuProblemTrial $trial, callable $progress): array
     {
         $p = $snapshot['problem'];
+        $private = isset($draft['checker']);
+        if ($private && $snapshot['checker'] !== null) {
+            throw new XmuTrialException('题目已有判题规则，请移除草稿判题器后重新验题。',
+                ['source' => 'checker'], ['kind' => 'checker_invalid']);
+        }
         $existing = $this->existing($snapshot, $pid, $draft, $linked);
         XmuProblemTrial::validatePlan($draft, $existing);
         $checker = null;
-        if ($snapshot['checker'] !== null) {
+        if ($private) {
+            $progress('正在编译草稿判题器');
+            try {
+                $checker = $sandbox->checker($draft['checker']['code'], []);
+            } catch (DomainException) {
+                throw new XmuTrialException('草稿判题器编译失败，请核对程序。', ['source' => 'checker'], ['kind' => 'checker_failed']);
+            }
+        } elseif ($snapshot['checker'] !== null) {
             $sources = array_values(array_filter($snapshot['checker'], static fn(array $f) => $f['filename'] !== 'build'));
             if (count($sources) !== 1 || !preg_match('/\.(?:cc|cpp|cxx)$/iD', $sources[0]['filename'])
                 || $sources[0]['size'] > 128 * 1024) {
@@ -203,14 +215,40 @@ final class XmuBuildFiles
             $progress('正在编译题目比较器');
             $checker = $sandbox->checker($code, $args);
         }
+        $reportOnly = $private || $snapshot['reportOnly'];
         $result = $trial->run($draft, $existing, (float)$p['timelimit'], (int)ceil($p['memlimit'] / 1024),
-            $sandbox->compile(...), $progress, (int)$p['outputlimit'] * 1024, $checker, $snapshot['reportOnly']);
+            $sandbox->compile(...), $progress, (int)$p['outputlimit'] * 1024, $checker, $reportOnly);
         $progress('正在核对评测结果');
-        $result['report']['reportOnly'] = $snapshot['reportOnly'];
-        // 仅全量沿用当前测试点、没有增补数据时，直接认定当前版本已经过验题。
-        $result['report']['currentData'] = count($existing) === count($snapshot['cases'])
-            && count($existing) === count($result['report']['rows']);
+        $result['report']['reportOnly'] = $reportOnly;
+        if ($private) {
+            $result['report']['privateChecker'] = true;
+            $result['report']['checkerTests'] = count($draft['checker']['tests']);
+        }
+        // 使用私人判题器时，即使测试点相同也不能标记正式题已通过。
+        $result['report']['currentData'] = !$private && $result['report']['passed']
+            && count($existing) === count($snapshot['cases']) && (count($existing) === count($result['report']['rows'])
+                || ($reportOnly && self::verifiedOriginal($result['report'])));
         return $result;
+    }
+
+    /** 仅出报告的题不能写回增补点。正解已全通过，错解与慢解也须在原题正式点命中。 */
+    private static function verifiedOriginal(array $report): bool
+    {
+        $needed = array_diff($report['expected'], ['AC']);
+        foreach ($report['rows'] as $row) {
+            if ($row['target']['source'] !== 'keep') {
+                continue;
+            }
+            foreach ($needed as $index => $expected) {
+                if ($row['results'][$index]['verdict'] === $expected) {
+                    unset($needed[$index]);
+                }
+            }
+            if (!$needed) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function statement(int $pid, array $info): string

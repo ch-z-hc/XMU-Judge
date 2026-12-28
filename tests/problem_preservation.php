@@ -725,50 +725,64 @@ try {
     }
 }
 
-// 私有文件只来自本人的已保存草稿。原题、其他用户及尚未采纳的改稿不参与打包。
-$key = ['probid' => 1, 'userid' => 7];
-$toolkitDraft = ['keep' => 'all', 'seeds' => "100 1\n", 'solution' => ['lang' => 'cpp23', 'code' => 'solution-7'],
-    'validator' => ['lang' => 'cpp', 'code' => '#include "testlib.h"'], 'generator' => ['lang' => 'py3', 'code' => 'generator-7'],
-    'trials' => [['lang' => 'py3', 'code' => 'trial-7', 'expected' => 'wa']],
-    'manual' => [['sample' => true, 'input' => 'sample', 'output' => 'omit'],
-        ['sample' => false, 'input' => "2\n", 'output' => "4\n"], ['sample' => false, 'input' => "3\n", 'output' => '']]];
-$db->update('xmu_problem_build', ['draft' => json_encode($toolkitDraft), 'version' => 9, 'state' => 'draft',
-    'fingerprint' => $files->snapshot(1)['fingerprint'], 'report' => '{"hidden":"private-report"}'], $key);
-$db->update('xmu_problem_assist', ['state' => 'ready', 'review' => '{"invalidInputs":["private-invalid"]}'], $key);
-$path = tempnam(sys_get_temp_dir(), 'xmu-private-');
-$zip = new ZipArchive();
-try {
-    file_put_contents($path, $jobs->toolkit(1, 7, 9, true));
-    expect($zip->open($path, ZipArchive::RDONLY) === true, '私有出题文件无法打开');
-    $sources = ['solution.cpp' => 'solution-7', 'validator.cpp' => '#include "testlib.h"', 'generator.py' => 'generator-7',
-        'trial-1.py' => 'trial-7', 'generator-args.txt' => "100 1\n", 'manual/0001.in' => "2\n",
-        'manual/0001.ans' => "4\n", 'manual/0002.in' => "3\n"];
-    foreach ($sources as $file => $bytes) {
-        expect($zip->getFromName($file) === $bytes, "私有文件 $file 不符");
-    }
-    $readme = $zip->getFromName('README.txt');
-    expect($zip->numFiles === count($sources) + 1 && str_contains($readme, 'C++23') && str_contains($readme, '预期 WA')
-        && str_contains($readme, '/68f9f300b6abebec82d2a68d8ca04394f2664fb6/testlib.h')
-        && !str_contains($readme, 'private-'), '出题文件清单、语言或预期不符');
-} finally {
-    if ($zip->filename !== '') {
-        $zip->close();
-    }
-    unlink($path);
-}
-$rejectToolkit = static function (int $version) use ($jobs): void {
+$checker = ['lang' => 'cpp', 'code' => 'checker-7', 'tests' => [
+    ['input' => "2\n", 'answer' => "1\n", 'alternative' => "2\n", 'wrong' => "3\n", 'reason' => '任选范围内的整数。'],
+]];
+// 即使旧报告和普通题包看似完整，也不能把私有判题结果当作当前题目已通过。
+$key = ['probid' => 2, 'userid' => 7];
+$plain = XmuBuildJobs::draft($draft);
+expect(!array_key_exists('checker', $plain), '旧稿被补入空判题器');
+$private = $plain + ['checker' => $checker];
+expect(XmuBuildJobs::draft(XmuAssistJobs::encode($private)) === $private, '草稿丢失判题器或自测');
+$fingerprint = $files->snapshot(2)['fingerprint'];
+$problem = $em->find(Problem::class, 2);
+$db->update('xmu_problem_build', ['draft' => json_encode($private), 'state' => 'ready', 'version' => 10,
+    'fingerprint' => $fingerprint, 'report' => json_encode(['currentData' => true, 'digest' => hash('sha256', 'old')]),
+    'package' => 'old'], $key);
+$status = $jobs->status(2, 7);
+expect(!$status['report']['currentData'] && $status['report']['reportOnly'] && $status['report']['privateChecker']
+    && $jobs->indicators(7, [2]) === [2 => 'ready'], '草稿判题器被误认作正式规则');
+$reject = static function (callable $action, string $needle): void {
     try {
-        $jobs->toolkit(1, 7, $version, true);
-        throw new RuntimeException('过期或运行中的草稿仍能下载');
-    } catch (DomainException) {
+        $action();
+        throw new RuntimeException("没有拒绝异常操作，期望 $needle");
+    } catch (DomainException $e) {
+        expect(str_contains($e->getMessage(), $needle), '操作拒绝原因不符');
     }
 };
-$rejectToolkit(8);
-$db->update('xmu_problem_assist', ['state' => 'queued'], $key);
-$rejectToolkit(9);
-$db->update('xmu_problem_assist', ['state' => 'failed'], $key);
-$db->update('xmu_problem_build', ['state' => 'running'], $key);
-$rejectToolkit(9);
-$db->update('xmu_problem_build', ['state' => 'ready', 'fingerprint' => str_repeat('0', 64)], $key);
-$rejectToolkit(9);
-echo "题面、测试数据保留、验题标识、多题 AI 检查和私有出题文件通过。\n";
+$reject(fn() => $jobs->download(2, 7, 10), '没有可用的题包');
+$reject(fn() => $jobs->change($problem, 7, 10, 'apply', '', $fingerprint), '不能替换测试数据');
+$reject(fn() => $jobs->change($problem, 7, 10, 'save', json_encode($plain), $fingerprint), '确认移除');
+$other = $private;
+$other['checker']['code'] = 'changed';
+$reject(fn() => $jobs->change($problem, 7, 10, 'save', json_encode($other), $fingerprint, removeChecker: true), '确认移除');
+$jobs->change($problem, 7, 10, 'save', json_encode($plain), $fingerprint, removeChecker: true);
+expect(!isset($jobs->status(2, 7, true)['draft']['checker']), '明确移除后仍使用草稿判题器');
+$reject(fn() => $jobs->change($problem, 7, 11, 'save', json_encode($private), $fingerprint), '复核并采纳');
+
+$db->update('xmu_problem_assist', ['version' => 10, 'state' => 'queued'], $key);
+expect($jobs->indicators(7, [2]) === [], '过期任务给未验题的草稿新增了标识');
+foreach (['queued', 'running'] as $state) {
+    $db->update('xmu_problem_assist', ['version' => 11, 'state' => $state], $key);
+    expect($jobs->indicators(7, [2]) === [2 => $state], '首次检查未进入列表轮询');
+}
+$db->update('xmu_problem_build', ['state' => 'ready', 'package' => 'old',
+    'report' => json_encode(['currentData' => true, 'digest' => hash('sha256', 'old')])], $key);
+expect($jobs->indicators(7, [2]) === [2 => 'running'] && $jobs->status(2, 7)['blockPrevious'],
+    '同版本重新检查时仍展示旧结果');
+$reject(fn() => $jobs->download(2, 7, 11), '核对');
+foreach (['custom', 'uncertain', 'unsupported'] as $mode) {
+    $db->update('xmu_problem_assist', ['state' => 'ready', 'version' => 11,
+        'review' => json_encode(['comparison' => ['mode' => $mode]])], $key);
+    expect($jobs->status(2, 7)['blockPrevious'] && $jobs->indicators(7, [2]) === [2 => 'review'], '待处理的特判建议仍展示旧绿勾');
+    $reject(fn() => $jobs->download(2, 7, 11), '核对');
+}
+$db->update('xmu_problem_assist', ['version' => 10], $key);
+expect($jobs->indicators(7, [2]) === [2 => 'verified'] && $jobs->download(2, 7, 11) === 'old', '过期建议仍遮挡当前结果');
+$db->update('xmu_problem_assist', ['version' => 11, 'state' => 'ready',
+    'review' => json_encode(['comparison' => ['mode' => 'standard'], 'missing' => '未完成对拍正解。'])], $key);
+expect($jobs->indicators(7, [2]) === [2 => 'review'], '必需项目未完成仍展示旧绿勾');
+$reject(fn() => $jobs->download(2, 7, 11), '核对');
+$db->delete('xmu_problem_assist', $key);
+expect($jobs->indicators(7, [2]) === [2 => 'verified'] && !$jobs->status(2, 7)['blockPrevious'], '放弃建议未恢复原结果');
+echo "题面、测试数据保留、验题标识和多题 AI 检查通过。\n";

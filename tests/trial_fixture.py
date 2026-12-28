@@ -72,9 +72,19 @@ def mock_worker(root, reply=None):
         def handle(self):
             request = json.loads(self.rfile.readline(256 * 1024))
             calls.append(request['title'])
-            result = {'summary': '', 'questions': [], 'changes': [], 'extraTests': []}
+            existing = request.get('checkerMode') == 'existing'
+            draft = request['draft']
+            manual = next((i for i, c in enumerate(draft.get('manual', []), 1) if not c['sample']), 0)
+            seed = next((i for i, line in enumerate(draft.get('seeds', '').splitlines(), 1) if line.strip()), 0)
+            result = {'summary': '', 'questions': [], 'changes': [], 'extraTests': [], 'checkerTests': [],
+                      'comparison': {'mode': 'existing' if existing else 'standard',
+                                     'reason': '沿用现有规则。' if existing else '答案唯一。'},
+                      'boundary': {'source': 'manual' if manual else 'generator' if seed else 'none',
+                                   'index': manual or seed, 'reason': '已有正式点覆盖边界。'}}
             if reply:
                 result.update(reply(request))
+            if result['extraTests']:
+                result['boundary'] = {'source': 'added', 'index': 0, 'reason': '已补充边界数据。'}
             self.wfile.write((json.dumps(result) + '\n').encode())
 
     with TemporaryDirectory(dir=base) as folder:

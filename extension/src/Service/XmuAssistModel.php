@@ -12,7 +12,7 @@ final class XmuAssistModel
     /** 只裁剪送审副本中的数据预览。对拍正解仅在本机运行，避免模型照抄它生成标程。 */
     public static function preview(array $request): array
     {
-        unset($request['trial'], $request['retry']);
+        unset($request['trial'], $request['retry'], $request['draft']['checker'], $request['checkerTests']);
         foreach ($request['draft']['trials'] as $index => $trial) {
             if ($trial['expected'] === 'ac') {
                 unset($request['draft']['trials'][$index]['code']);
@@ -56,7 +56,7 @@ final class XmuAssistModel
         $fields = ['solution', 'text', 'samples', 'manual', 'generator', 'seeds', 'validator', 'trials', 'lint'];
         $result = ['readOnly' => true, 'editable' => [], 'allowExtraTests' => false, 'omitted' => $fields, 'draft' => []]
             + array_intersect_key($request, array_flip(['title', 'type', 'timeMs', 'memoryMiB', 'outputKiB',
-                'caseCount', 'secretCount', 'linkedSamples']));
+                'caseCount', 'secretCount', 'linkedSamples', 'checkerMode', 'checkerSource']));
         foreach ($fields as $field) {
             $next = $result;
             if (isset($request['draft'][$field])) {

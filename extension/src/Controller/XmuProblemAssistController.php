@@ -42,7 +42,7 @@ final class XmuProblemAssistController extends AbstractController
                         $form->getString('draft'), $action === 'revise' ? [
                             'id' => $form->getString('id'), 'selection' => $form->getString('selection'),
                             'note' => $form->getString('note'),
-                        ] : null, $form->getString('request_id'), $form->has('generate') ? $form->getString('generate') : null);
+                        ] : null, $form->getString('request_id'), $form->getString('remove_checker') === 'yes');
                 } elseif ($action === 'discard') {
                     $jobs->discard($pid, $uid, $form->getString('id'));
                 } elseif ($action === 'accept' && $form->getString('confirm') === 'yes') {

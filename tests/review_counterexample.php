@@ -16,10 +16,13 @@ function check(bool $ok, string $reason): void
 
 // 用内存回调代替编译器。枚举删除位置，「至多」额外允许保留所有元素。
 $compile = static fn(array $program) => static function (string $input) use ($program): array {
+    if ($program['code'] === 'check_input') {
+        return ['status' => 'ok', 'output' => '', 'ms' => 1, 'kb' => 1];
+    }
     $values = array_map('intval', preg_split('/\s+/', trim($input)));
     $n = array_shift($values);
     $choices = match ($program['code']) {
-        'exactly_one' => $n,
+        'exactly_one', 'verify_one' => $n,
         'at_most_one' => $n + 1,
         default => throw new RuntimeException('不应运行被改坏的对拍程序'),
     };
@@ -46,6 +49,7 @@ $original = XmuBuildJobs::draft(XmuAssistJobs::encode([
 ]));
 $reply = static fn(string $path, string $value, array $extraTests = []) => [
     'summary' => '检查', 'questions' => [], 'extraTests' => $extraTests,
+    'comparison' => ['mode' => 'standard', 'reason' => '只输出唯一计数。'], 'checkerTests' => [],
     'changes' => [compact('path', 'value') + ['reason' => '修正']],
 ];
 $repair = static function (array $before, callable $ask) use ($compile, $text, $sample): array {
@@ -55,7 +59,7 @@ $repair = static function (array $before, callable $ask) use ($compile, $text, $
     };
     return XmuProblemReview::repair([
         'text' => $text, 'draft' => $before, 'trial' => ['passed' => false, 'error' => '缺少标程'],
-        'manualLimit' => 10, 'reasons' => [], 'bodyHash' => null, 'lint' => [],
+        'manualLimit' => 10, 'capacity' => 1, 'reasons' => [], 'bodyHash' => null, 'lint' => [],
     ], true, $ask, static fn() => throw new RuntimeException('未经确认的题意改写进入了渲染'),
         $verify, static fn($draft) => XmuProblemTrial::validatePlan($draft, $sample));
 };
@@ -81,16 +85,18 @@ check($calls === 1 && !$blocked['eligible'] && !$blocked['passed'] && $blocked['
     '错解未命中时自动重试、改坏错解或篡改题意');
 
 $solo = $repair(['trials' => []] + $original, static fn() => $wrong);
-check($solo['eligible'] && !$solo['passed'] && $solo['trial']['passed']
+check(!$solo['eligible'] && $solo['missing'] && !$solo['passed'] && $solo['trial']['passed']
     && $solo['trial']['evidence'] === 'self_consistent_only', 'AI 自填错误答案被当成独立依据');
 
 $manual = ['manual' => [compact('input') + ['output' => '5', 'sample' => false]]] + $original;
+$manual['validator']['code'] = 'check_input';
+$manual['trials'][] = ['lang' => 'py3', 'code' => 'verify_one', 'expected' => 'ac'];
 $failed = $repair($manual, static fn() => $reply('solution', 'at_most_one'));
 $case = $failed['trial']['example'];
 check(!$failed['eligible'] && $case['caseSource'] === 'manual' && $case['output'] === '5' && $case['result']['detail'] === '6',
     '未用手填答案识别出错误标程');
 $fixed = $repair($manual, static fn() => $reply('solution', 'exactly_one'));
 check($fixed['eligible'] && $fixed['passed'] && $fixed['rounds'] === 1 && $fixed['trial']['evidence'] === 'manual'
-    && $fixed['draft']['manual'] === $manual['manual'] && $fixed['draft']['trials'] === $original['trials'],
+    && $fixed['draft']['manual'] === $manual['manual'] && $fixed['draft']['trials'] === $manual['trials'],
     '修正标程后未通过人工答案和原错解的核对');
 echo "恰好删除一个元素的 AI 补点、错解保护与人工答案复测通过。\n";

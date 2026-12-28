@@ -8,6 +8,79 @@ final class XmuProblemTrial
     private const FILE_LIMIT = 8 * 1024 * 1024;
     private const TOTAL_LIMIT = 32 * 1024 * 1024;
 
+    public static function checkerSpec(mixed $spec): array
+    {
+        $valid = static fn(mixed $text, int $limit) => is_string($text) && strlen($text) <= $limit
+            && !str_contains($text, "\0") && preg_match('/\S/u', $text);
+        if (!is_array($spec) || ($spec['lang'] ?? null) !== 'cpp' || !$valid($spec['code'] ?? null, 128 * 1024)) {
+            throw self::checkerError('草稿判题器需要不超过 128 KiB 的 C++ 源码。');
+        }
+        $cases = $spec['tests'] ?? null;
+        if (!is_array($cases) || !array_is_list($cases) || !$cases || count($cases) > 3) {
+            throw self::checkerError('草稿判题器需要 1 至 3 组自测。');
+        }
+        $tests = [];
+        $distinct = false;
+        foreach ($cases as $case) {
+            $test = [];
+            foreach (['input', 'answer', 'alternative', 'wrong', 'reason'] as $key) {
+                $text = is_array($case) ? $case[$key] ?? null : null;
+                if (!$valid($text, $key === 'reason' ? 1500 : 8192)) {
+                    throw self::checkerError('判题器自测需要输入、参考答案、另一份合法输出、错误输出和说明，每份数据最多 8 KiB，说明最多 1500 字节。');
+                }
+                $test[$key] = $text;
+            }
+            $input = str_replace(["\r\n", "\r"], "\n", $test['input']);
+            $test['input'] = str_ends_with($input, "\n") ? $input : $input . "\n";
+            if (strlen($test['input']) > 8192) {
+                throw self::checkerError('判题器自测输入含行尾换行最多 8 KiB。');
+            }
+            $distinct = $distinct || !self::same($test['answer'], $test['alternative']);
+            $tests[] = $test;
+        }
+        if (!$distinct) {
+            throw self::checkerError('判题器自测至少要有一组在默认比较规则下不同的合法输出。');
+        }
+        return ['lang' => 'cpp', 'code' => $spec['code'], 'tests' => $tests];
+    }
+
+    private static function checkerError(string $message, string $kind = 'checker_invalid'): XmuTrialException
+    {
+        return new XmuTrialException($message, ['source' => 'checker'], ['kind' => $kind]);
+    }
+
+    /** 自测独立于题目测试点，先于任何隐藏点运行，不进入报告的结果矩阵。 */
+    private static function testChecker(array $tests, callable $checker, callable $solution, callable $execute,
+                                        callable $progress, int $outputBytes): void
+    {
+        foreach ($tests as $i => $test) {
+            $label = '判题器自测 ' . ($i + 1);
+            $input = $test['input'];
+            $answer = $test['answer'];
+            $other = $test['alternative'];
+            $result = $execute($solution, "正在用标程核对{$label}", $input);
+            $output = $result['output'];
+            if ($result['status'] !== 'ok' || strlen($output) > min($outputBytes, self::FILE_LIMIT)
+                || !mb_check_encoding($output, 'UTF-8') || str_contains($output, "\0")) {
+                throw self::checkerError("{$label} 的标程运行失败或输出无效。");
+            }
+            foreach ([[$answer, $answer], [$answer, $other], [$other, $answer], [$answer, $output]] as [$expected, $actual]) {
+                $progress("正在核对{$label} 的合法输出");
+                if (!$checker($input, $expected, $actual)) {
+                    throw self::checkerError("{$label} 拒绝了参考答案、另一份合法输出或标程输出。");
+                }
+            }
+            $invalid = ['错误输出' => $test['wrong'], '空输出' => '', '无效格式' => "???\n",
+                '多余数字' => $answer . "\n0\n", '多余字符' => $answer . "\n???\n"];
+            foreach ($invalid as $what => $actual) {
+                $progress("正在核对{$label} 的{$what}");
+                if ($checker($input, $answer, $actual)) {
+                    throw self::checkerError("{$label} 未拒绝{$what}。");
+                }
+            }
+        }
+    }
+
     /**
      * @param callable(array, string, array): callable(string, array, float, int): array $compile
      * @param callable(string): void $progress
@@ -31,6 +104,22 @@ final class XmuProblemTrial
             return $program($input, $args, $seconds, $memoryMiB);
         };
 
+        $checkerTests = [];
+        if (array_key_exists('checker', $draft)) {
+            $checkerTests = self::checkerSpec($draft['checker'])['tests'];
+            if (!$checker) {
+                throw self::checkerError('草稿判题器未就绪，无法验题。', 'checker_failed');
+            }
+            $reportOnly = true;
+            $judge = $checker;
+            $checker = static function (string $input, string $expected, string $actual, ?string &$reason = null) use ($judge): bool {
+                try {
+                    return $judge($input, $expected, $actual, $reason);
+                } catch (\DomainException) {
+                    throw self::checkerError('草稿判题器运行失败或未返回有效判定。', 'checker_failed');
+                }
+            };
+        }
         $compare = static function (array $case, array &$result) use ($checker): bool {
             if ($checker === null) {
                 return self::same($result['output'], $case['output']);
@@ -44,14 +133,18 @@ final class XmuProblemTrial
         };
         // 每个阶段只保留一个作者程序，题目比较器始终在另一个独立隔离槽运行。
         $plans = self::plans($draft, $existing);
-        $rows = $cases = $seen = [];
+        $rows = $cases = $seen = $retained = $reused = $generatorHashes = [];
         $sampleNo = $secretNo = $total = 0;
-        foreach ($plans as $i => $plan) {
+        foreach ($plans as $plan) {
+            $i = count($rows);
             $target = $plan['target'];
             $sample = $plan['sample'];
             $label = $sample ? '样例 ' . ++$sampleNo : '正式点 ' . ++$secretNo;
             $rows[] = compact('label', 'sample', 'target') + ['results' => []];
             if (isset($plan['load'])) {
+                if (!$sample && isset($plan['inputDigest'])) {
+                    $retained[$plan['inputDigest']] = $i;
+                }
                 $cases[] = ['load' => $plan['load'], 'sample' => $sample];
                 continue;
             }
@@ -64,7 +157,7 @@ final class XmuProblemTrial
                 $result = $execute($generator, "正在生成{$label}", $line . "\n", $args);
                 self::requireSuccess($result, "{$where}的生成器", ['source' => 'generator'], $rows[$i]);
                 $input = $result['output'];
-                $rows[$i]['inputHash'] = hash('sha256', $input);
+                $generatorHashes[] = $rows[$i]['inputHash'] = hash('sha256', $input);
             } else {
                 $input = $plan['input'];
             }
@@ -73,6 +166,20 @@ final class XmuProblemTrial
                 throw new XmuTrialException("{$where}，输入不能为空。", $target);
             }
             $key = self::inputKey($input);
+            if (isset($plan['seed'])) {
+                // 生成器可以命中原题边界。只在逐字节相同时保留原正式点及其答案，手填点和重复参数仍报错。
+                $old = $seen[$key] ?? ($retained ? $retained[md5($input)] ?? null : null);
+                if ($old !== null && $rows[$old]['target']['source'] === 'keep'
+                    && ($cases[$old]['input'] ?? $cases[$old]['load']()['input']) === $input) {
+                    if (isset($reused[$key])) {
+                        throw new XmuTrialException("{$where}，输入与另一组生成参数重复。", $target);
+                    }
+                    $reused[$key] = true;
+                    array_pop($rows);
+                    --$secretNo;
+                    continue;
+                }
+            }
             if (isset($seen[$key])) {
                 throw new XmuTrialException("{$where}，输入与{$rows[$seen[$key]]['label']} 重复。", $target);
             }
@@ -118,6 +225,12 @@ final class XmuProblemTrial
                 && preg_match('/\bvalidator\s*\.\s*setTestOverviewLogFileName\s*\(\s*"stdout"\s*\)/', $spec['code'])) {
                 $bounds = [];
             }
+            foreach ($checkerTests as $i => $test) {
+                $label = '判题器自测 ' . ($i + 1);
+                if ($execute($validator, "正在校验{$label} 的输入", $test['input'])['status'] !== 'ok') {
+                    throw self::checkerError("{$label} 的输入未通过校验器。");
+                }
+            }
             foreach (self::readCases($cases, $order) as $i => $case) {
                 $label = $rows[$i]['label'];
                 $rows[$i]['inputBytes'] = strlen($case['input']);
@@ -143,6 +256,9 @@ final class XmuProblemTrial
 
         $programs = ['标程'];
         $solution = $build($draft['solution'] ?? [], '标程', ['source' => 'solution']);
+        if ($checkerTests) {
+            self::testChecker($checkerTests, $checker, $solution, $execute, $progress, $outputBytes);
+        }
         foreach (self::readCases($cases, $order) as $i => $case) {
             $label = $rows[$i]['label'];
             $rows[$i]['inputBytes'] = strlen($case['input']);
@@ -166,6 +282,8 @@ final class XmuProblemTrial
                     throw new XmuTrialException("生成{$label} 的答案后，测试数据总计超过 32 MiB。", $rows[$i]['target']);
                 }
                 $case['output'] = $cases[$i]['output'] = $answer;
+            } elseif ($checkerTests && $answer !== $case['output'] && !$checker($case['input'], $answer, $case['output'])) {
+                throw self::checkerError("草稿判题器拒绝了{$label} 的已有答案。");
             }
             $rows[$i]['input'] = self::excerpt($case['input']);
             $rows[$i]['output'] = self::excerpt($case['output']);
@@ -232,6 +350,9 @@ final class XmuProblemTrial
         $issues = array_merge($issues, $misses);
         $correction ??= $missedTarget;
         $report = ['passed' => !$issues, 'issues' => $issues, 'programs' => $programs, 'expected' => $expectations, 'rows' => $rows];
+        if ($generatorHashes && ($draft['aiReview'] ?? false)) {
+            $report['generatorHashes'] = $generatorHashes;
+        }
         if ($bounds) {
             $report['bounds'] = ['variables' => count($bounds), 'min' => array_sum(array_column($bounds, 'min')),
                 'max' => array_sum(array_column($bounds, 'max'))];

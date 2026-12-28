@@ -26,7 +26,8 @@ $reply = static function (array $edits = [], array $extraTests = []): array {
     foreach ($edits as $path => $value) {
         $changes[] = compact('path', 'value') + ['reason' => '修改'];
     }
-    return compact('changes', 'extraTests') + ['summary' => '检查', 'questions' => []];
+    return compact('changes', 'extraTests') + ['summary' => '检查', 'questions' => [], 'checkerTests' => [],
+        'comparison' => ['mode' => 'standard', 'reason' => '输出唯一。']];
 };
 $failure = ['passed' => false, 'error' => '答案有误', 'kind' => 'WA', 'target' => ['source' => 'solution']];
 $ok = ['passed' => true, 'evidence' => 'original'];
@@ -54,43 +55,53 @@ foreach (['sample', 'manual', 'extraTests', 'generator', 'seeds', 'keep', 'unkno
     }
 }
 
+$complete = ['validator', 'generator', 'tests', 'trial.wa', 'trial.ac'];
+$code = ['validator' => 'assert 1 <= int(input()) <= 100', 'generator' => 'print(input())', 'seeds' => "5\n9",
+    'trial.wa' => 'print(int(input())+1)', 'trial.ac' => 'n=int(input());print(n+n)'];
+$invalid = [['input' => '0', 'reason' => '小于下界'], ['input' => "101\r\n", 'reason' => '超过上界']];
+$boundary = ['source' => 'manual', 'index' => 1, 'reason' => '第一个手填点覆盖下界。'];
+$ready = $draft;
+$ready['manual'][0]['output'] = '4';
+$ready['generator']['code'] = $code['generator'];
+$ready['seeds'] = $code['seeds'];
+$ready['validator']['code'] = $code['validator'];
+foreach (['wa', 'ac'] as $expected) {
+    $ready['trials'][] = ['lang' => 'py3', 'code' => $code['trial.' . $expected], 'expected' => $expected];
+}
 foreach (['validator' => 'validator_rejected', 'generator' => 'RE'] as $role => $kind) {
+    $needs = ['draft' => [$role => $empty] + $ready];
+    $fix = static fn(string $value) => ['boundary' => $boundary, 'invalidInputs' => $invalid] + $reply([$role => $value]);
     $calls = 0;
-    $repairTool = $repair(static function ($req) use ($role, $reply, &$calls) {
+    $repairTool = $repair(static function ($req) use ($role, $fix, &$calls) {
         checkRepair(++$calls === 1 && in_array($role, $req['editable'], true), "AI 无法补充 $role 或发生重复请求");
-        return $reply([$role => 'broken']);
+        return $fix('broken');
     }, static fn() => [
         'kind' => $kind, 'target' => ['source' => $role === 'validator' ? 'sample' : 'generator'],
-    ] + $failure);
+    ] + $failure, $needs);
     checkRepair(!$repairTool['eligible'] && !$repairTool['passed'] && $repairTool['rounds'] === 1,
         "新建的 $role 未通过时不得采纳或自动重试");
-    $fixed = $repair(static fn() => $reply([$role => 'fixed']), static fn() => $ok);
+    $fixed = $repair(static fn() => $fix('fixed'), static fn() => $ok, $needs);
     checkRepair($fixed['eligible'] && !$fixed['passed'] && $fixed['confirmations'] === [$role],
         "新建的 $role 未要求人工核对");
-    $locked = $repair(static fn() => $reply([$role => 'rewrite']), $never,
-        ['draft' => [$role => ['lang' => 'py3', 'code' => 'existing']] + $draft]);
+    $locked = $repair(static fn() => $fix('rewrite'), $never, ['draft' => $ready]);
     checkRepair($locked['runOriginal'] && $locked['message'], '不能用旧诊断解锁用户已有的程序');
 }
 
 $unfilled = ['draft' => array_replace($draft, ['solution' => $empty, 'manual' => []])];
 $calls = [];
-$created = $repair(static function ($request) use (&$calls, $reply, $point) {
+$created = $repair(static function ($request) use (&$calls, $reply, $point, $code, $invalid) {
     checkRepair($request['draft']['solution']['code'] === '' && !isset($request['trial']), '空标程不能伪造失败报告');
     $calls[] = 'model';
-    return $reply(['solution' => 'print(2*int(input()))'], [$point]);
+    return ['invalidInputs' => $invalid] + $reply(['solution' => 'print(2*int(input()))'] + $code, [$point]);
 }, static function ($next) use (&$calls) {
     $calls[] = 'verify';
     checkRepair(count($next['manual']) === 1 && $next['solution']['code'] !== '', '没有复测补全的候选稿');
     return ['passed' => true, 'evidence' => 'self_consistent_only'];
 }, $unfilled);
 checkRepair($calls === ['model', 'verify'] && $created['eligible'] && !$created['passed']
-    && $created['confirmations'] === ['answers'], '空输入补全后必须验题，答案仍需本人核对');
-try {
-    $repair(static fn() => $reply(), $never, $unfilled);
-    throw new RuntimeException('仍缺标程却启动了验题');
-} catch (DomainException $e) {
-    checkRepair(str_contains($e->getMessage(), '标程'), '缺少明确的空标程提示');
-}
+    && $created['confirmations'] === ['answers', 'validator', 'generator', 'trials'], '空输入补全后必须验题，答案仍需本人核对');
+$noSolution = $repair(static fn() => $reply(), $never, $unfilled);
+checkRepair(!$noSolution['eligible'] && str_contains($noSolution['pauseReason'], '标程'), '缺少明确的空标程提示');
 
 $conflict = ['example' => ['caseSource' => 'extraTests', 'target' => ['source' => 'manual', 'index' => 2]]] + $failure;
 $blocked = $repair(static fn() => $reply([], [$point]), static fn() => $conflict);
@@ -105,8 +116,8 @@ $private = $repair(static function ($req) use ($guard, $marker, &$attempts) {
     $guard->inspect(['summary' => $marker], $req);
     throw new RuntimeException('包含隐藏数据的建议未被拒收');
 }, $never);
-checkRepair($attempts === 1 && !str_contains(serialize($private), $marker) && $private['runOriginal']
-    && $private['message'], '拒收后重复发送、暴露隐藏数据或没有保留原稿');
+checkRepair($attempts === 1 && !str_contains(serialize($private), $marker) && !$private['eligible']
+    && $private['pauseReason'] && $private['draft'] === $draft, '拒收后重复发送、暴露隐藏数据或没有保留原稿');
 $cancel = new DomainException('取消', 409);
 try {
     $repair(static fn() => throw $cancel, $never);
@@ -148,7 +159,7 @@ $unchecked = $repair(static fn() => $limited + $reply(['solution' => '猜测题�
 checkRepair($unchecked['runOriginal'] && str_contains($unchecked['message'], '正文'), '无可读题面时仍接受了 AI 修改');
 foreach (['疑似比较器冲突', '时空限制冲突', '程序可能无法运行', '程序与样例不符'] as $risk) {
     $warning = $repair(static fn() => ['summary' => "{$risk}，$marker"] + $limited + $reply(['solution' => '猜测题意']), $never);
-    checkRepair($warning['runOriginal'] && $warning['message'] === "AI 未检查题面正文。{$risk}，请核对。"
+    checkRepair($warning['runOriginal'] && $warning['message'] === "AI 未检查题面正文。未补全程序或核对判题方式，沿用原规则。{$risk}，请核对。"
         && !str_contains(serialize($warning), $marker), '只读检查必须保留风险类别并丢弃模型原话');
 }
 try {
@@ -168,17 +179,13 @@ checkRepair($compact['readOnly'] && strlen(XmuAssistJobs::encode($compact)) + 1 
     && in_array('generator', $compact['omitted'], true) && $before === $large, '只读检查截断程序或更改了本地原稿');
 $handoff = $repair(static fn() => $compact, $never, ['draft' => $large]);
 checkRepair($handoff['runOriginal'] && str_contains($handoff['message'], '部分'), '部分预览不能修改完整原稿');
-$complete = ['validator', 'generator', 'tests', 'trial.wa', 'trial.ac'];
-$code = ['validator' => 'assert 1 <= int(input()) <= 100', 'generator' => 'print(input())', 'seeds' => "5\n9",
-    'trial.wa' => 'print(int(input())+1)', 'trial.ac' => 'n=int(input());print(n+n)'];
-$invalid = [['input' => '0', 'reason' => '小于下界'], ['input' => "101\r\n", 'reason' => '超过上界']];
 $generated = ['invalidInputs' => $invalid] + $reply($code, [$point]);
 $authored = ['solution' => ['lang' => 'py3', 'code' => 'print(2*int(input()))'],
     'manual' => [['input' => '2', 'output' => '4', 'sample' => false]]] + $draft;
 $seen = [];
 $all = $repair(static function ($request) use ($generated, $complete, &$seen) {
     $seen[] = 'model';
-    checkRepair($request['generate'] === $complete && !in_array('solution', $request['editable'], true)
+    checkRepair($request['generate'] === $complete && in_array('solution', $request['editable'], true)
         && $request['trialLanguages'] === ['trial.wa' => 'py3', 'trial.ac' => 'py3']
         && in_array('seeds', $request['editable'], true) && $request['extraTestLimit'] === 1, '未按剩余容量规划生成项');
     return $generated;
@@ -210,8 +217,8 @@ checkRepair($seen === ['model', 'verify'] && $all['eligible'] && !$all['passed']
 
 foreach ([false, true] as $reverse) {
     $both = ['trial.wa' => $code['trial.wa'], 'trial.ac' => 'print( 0 ) # 同一份标程'];
-    $same = $repair(static fn() => $reply($reverse ? array_reverse($both) : $both), $never, ['generate' => $complete]);
-    checkRepair($same['runOriginal'] && $same['message'], '对拍程序顺序导致同一份标程被当作新正解');
+    $same = $repair(static fn() => $reply($reverse ? array_reverse($both) : $both), static fn() => $ok);
+    checkRepair(!$same['eligible'] && $same['draft'] === $draft && $same['missing'], '对拍程序顺序导致同一份标程被当作新正解');
 }
 $cards = ['trials' => [['lang' => 'cpp23', 'code' => '', 'expected' => 'ac'],
     ['lang' => 'py3', 'code' => 'slow', 'expected' => 'tle']]] + $draft;
@@ -223,35 +230,34 @@ checkRepair(array_column($filled['draft']['trials'], 'expected') === ['ac', 'tle
     && $filled['draft']['trials'][1] === $cards['trials'][1]
     && XmuReviewEvidence::source($cards, $filled['draft'], 0) === 'none', '新增正解冒充独立证据或覆盖已有对拍');
 
-$locked = $repair(static function ($request) use ($reply) {
-    checkRepair(!$request['generate'] && !$request['allowExtraTests'] && $request['editable'] === ['solution'],
-        '未尊重作者取消的生成项');
-    return $reply(['validator' => 'assert int(input())']);
-}, $never, ['generate' => []]);
-checkRepair($locked['runOriginal'] && $locked['message'], '取消生成后仍添加校验器');
-$legacy = $repair(static function ($request) use ($reply, $code) {
-    checkRepair(!isset($request['generate']) && $request['allowExtraTests']
-        && in_array('generator', $request['editable'], true), '旧页面省略生成项后失去原检查能力');
-    return $reply(['generator' => $code['generator'], 'seeds' => $code['seeds']]);
-}, static fn() => $ok);
-checkRepair($legacy['eligible'] && $legacy['draft']['seeds'] === $code['seeds'], '旧检查不能生成原有建议');
+foreach ([[], ['generate' => []], ['generate' => ['validator']]] as $legacy) {
+    $mandatory = $repair(static function ($request) use ($reply, $complete) {
+        checkRepair($request['generate'] === $complete && $request['needAnswer'] && $request['allowExtraTests'],
+            '未按服务端规则自动补齐所有适用项目');
+        return $reply();
+    }, static fn() => $ok, $legacy);
+    checkRepair(!$mandatory['eligible'] && !$mandatory['passed'] && $mandatory['trial']['passed']
+        && str_contains($mandatory['missing'], '典型错解') && str_contains($mandatory['missing'], '边界数据'),
+        '缺项后未复测原稿，或在缺项时宣告成功');
+}
 $corrected = $repair(static function ($request) use ($reply) {
     checkRepair(in_array('solution', $request['editable'], true), '默认启用输入校验器后失去原有纠错能力');
     return $reply(['solution' => 'print(int(input())*2)']);
 }, static fn() => $ok, ['generate' => ['validator']]);
-checkRepair($corrected['eligible'] && str_contains($corrected['summary'], '未生成输入校验器'), '漏项未明确告知');
+checkRepair(!$corrected['eligible'] && str_contains($corrected['missing'], '输入校验器')
+    && $corrected['draft']['solution']['code'] !== $draft['solution']['code'], '漏项未明确告知或丢失了原纠错建议');
 $partial = $repair(static fn() => $reply(['validator' => $code['validator'], 'generator' => $code['generator'],
     'trial.wa' => $code['trial.wa']]), static fn() => $ok, ['generate' => $complete]);
-checkRepair($partial['eligible'] && $partial['confirmations'] === ['trials'] && $partial['draft']['validator'] === $empty
+checkRepair(!$partial['eligible'] && $partial['confirmations'] === ['trials'] && $partial['draft']['validator'] === $empty
     && $partial['draft']['generator'] === $empty && str_contains($partial['missing'], '生成器'), '不完整工具丢失了其余有效建议');
 $full = $repair(static function ($request) use ($invalid, $code, $reply) {
     checkRepair($request['freeSlots'] === 0 && !$request['allowExtraTests']
         && $request['generate'] === ['validator', 'trial.wa', 'trial.ac'], '满数据时生成项错误');
-    return ['invalidInputs' => $invalid] + $reply(['validator' => $code['validator']]);
+    return ['invalidInputs' => $invalid] + $reply(array_diff_key($code, array_flip(['generator', 'seeds'])));
 }, static fn() => $ok, ['generate' => $complete, 'capacity' => 1]);
-checkRepair($full['eligible'] && $full['confirmations'] === ['validator']
-    && str_contains($full['missing'], '典型错解'), '满数据时不能补校验器或未列出缺项');
-$custom = ['seeds' => " 34\r\n\r\n56 \n"] + $authored;
+checkRepair($full['eligible'] && $full['confirmations'] === ['validator', 'trials']
+    && !$full['missing'] && str_contains($full['notice'], '容量'), '满数据时不能补校验器和对拍或未说明容量限制');
+$custom = ['seeds' => " 34\r\n\r\n56 \n", 'generator' => $empty] + $ready;
 $seeded = $repair(static function ($request) use ($reply, $code, $custom) {
     checkRepair($request['draft']['seeds'] === $custom['seeds'] && in_array('generator', $request['editable'], true)
         && !in_array('seeds', $request['editable'], true), '没有沿用已有参数或仍允许改写');
@@ -261,13 +267,103 @@ $seeded = $repair(static function ($request) use ($reply, $code, $custom) {
     return $ok;
 }, ['generate' => ['generator'], 'draft' => $custom, 'capacity' => 3]);
 checkRepair($seeded['eligible'] && $seeded['draft']['seeds'] === $custom['seeds'], '未复用已有生成参数');
-$rewrite = $repair(static fn() => $reply(['generator' => $code['generator'], 'seeds' => '1']), $never,
+$rewrite = $repair(static fn() => $reply(['generator' => $code['generator'], 'seeds' => '1']), static fn() => $ok,
     ['generate' => ['generator'], 'draft' => $custom]);
-checkRepair($rewrite['runOriginal'] && $rewrite['message'], '新增生成器时改写了用户参数');
+checkRepair(!$rewrite['eligible'] && $rewrite['draft']['seeds'] === $custom['seeds'], '新增生成器时改写了用户参数');
+
+foreach (['manual', 'generator'] as $source) {
+    $existing = $repair(static function ($request) use ($source, $boundary, $reply) {
+        checkRepair($request['generate'] === ['tests'] && !$request['needAnswer'], '复查时重复生成已有程序');
+        return ['boundary' => ['source' => $source] + $boundary] + $reply();
+    }, $never, ['draft' => $ready]);
+    checkRepair($existing['runOriginal'] && !$existing['message'], '已有可见覆盖依据时重复增补');
+}
+foreach ([[], ['index' => 9] + $boundary, ['reason' => ''] + $boundary, ['source' => 'secret'] + $boundary,
+          ['source' => 'added'] + $boundary] as $unsupported) {
+    $pending = $repair(static fn() => ['boundary' => $unsupported] + $reply(), static fn() => $ok,
+        ['draft' => $ready, 'originalTests' => 5]);
+    checkRepair(!$pending['eligible'] && str_contains($pending['missing'], '边界数据'), '仅靠隐藏点数量免除边界核对');
+}
+$public = $ready;
+$public['manual'][0]['sample'] = true;
+$pending = $repair(static fn() => ['boundary' => $boundary] + $reply(), static fn() => $ok, ['draft' => $public]);
+checkRepair(!$pending['eligible'] && str_contains($pending['missing'], '边界数据'), '仅有样例却确认了边界覆盖');
+$reuse = (new ReflectionMethod(XmuProblemReview::class, 'reusePoints'))->getClosure(null);
+$wrong = ['output' => '42'] + $point;
+$loaded = ['sample' => false, 'load' => static fn() => $point];
+checkRepair($reuse([$point], [$loaded], static fn() => null) === []
+    && $reuse([$wrong], [$loaded], static fn() => null) === [$wrong]
+    && $reuse([$point], [['sample' => true] + $point], $never) === [$point]
+    && $reuse([$point], [['input' => "3\n", 'sample' => false] + $point], static fn() => null) === [$point],
+    '误删不同答案、样例或不同字节的输入');
+foreach ([$point, $wrong, ['input' => "3\n"] + $point] as $duplicate) {
+    $extra = $reuse([$point, $duplicate], [$loaded], $never);
+    $rejected = $repair(static fn() => $reply([], $extra), static fn() => $ok);
+    checkRepair($extra === [$point, $duplicate] && !$rejected['eligible'] && $rejected['draft'] === $draft
+        && str_contains($rejected['missing'], '边界数据'), '重复补点被当作原点复用');
+}
+
+$tests = [['input' => "2\n", 'answer' => '1 2', 'alternative' => '2 1', 'wrong' => '1 1', 'reason' => '排列不允许重复。']];
+$special = ['comparison' => ['mode' => 'custom', 'reason' => '可输出任意排列。'],
+    'checkerTests' => $tests, 'boundary' => $boundary] + $reply(['checker' => 'PRIVATE_CHECKER']);
+$report = ['passed' => true, 'rows' => [['sample' => false]], 'privateChecker' => true,
+    'reportOnly' => true, 'currentData' => false, 'checkerTests' => count($tests)];
+$calls = [];
+$new = $repair(static function ($request) use (&$calls, $special) {
+    $calls[] = 'model';
+    checkRepair($request['checkerMode'] === 'auto' && $request['checkerSource'] === 'standard'
+        && in_array('checker', $request['editable'], true), '没有自动检查是否需要特判');
+    return $special;
+}, static function ($candidate) use (&$calls, $report, $ready, $tests) {
+    $calls[] = 'verify';
+    checkRepair($candidate['checker']['tests'] === $tests && $candidate['manual'] === $ready['manual'],
+        '特判自测未进入本地候选稿或混入正式点');
+    return XmuReviewEvidence::assessment($report, $candidate, 0, $ready);
+}, ['draft' => $ready]);
+checkRepair($calls === ['model', 'verify'] && $new['eligible'] && !$new['passed']
+    && $new['confirmations'] === ['checker'] && $new['trial']['checkerTests'] === 1, '特判未经人工核对或重复请求');
+$privateDraft = $new['draft'];
+$preview = XmuAssistModel::preview(['draft' => $privateDraft, 'text' => ['description' => '输出排列'],
+    'samples' => [], 'checkerTests' => $tests]);
+checkRepair(!isset($preview['draft']['checker']) && !isset($preview['checkerTests'])
+    && !str_contains(serialize($preview), 'PRIVATE_CHECKER'), '判题器或自测外发');
+foreach ([['draft' => $privateDraft], ['draft' => $ready, 'checkerSource' => 'problem']] as $state) {
+    $same = $repair(static function ($request) use ($state, $reply, $boundary) {
+        checkRepair($request['checkerMode'] === 'existing' && $request['checkerSource'] === ($state['checkerSource'] ?? 'draft')
+            && !in_array('checker', $request['editable'], true) && !isset($request['draft']['checker']),
+            '已配置的判题器未保护');
+        return ['comparison' => ['mode' => 'existing', 'reason' => '沿用现有规则。'], 'boundary' => $boundary] + $reply();
+    }, $never, $state);
+    checkRepair($same['runOriginal'], '已配置的判题器无法原样验题');
+    $replacement = $repair(static fn() => $special, $never, $state);
+    checkRepair(!$replacement['eligible'] && $replacement['draft'] === $state['draft'], '覆盖了已有的特判');
+}
+foreach ([['privateChecker' => false], ['checkerTests' => 0], ['currentData' => true], ['reportOnly' => false]] as $bad) {
+    $result = XmuReviewEvidence::assessment($bad + $report, $privateDraft, 1, $ready);
+    checkRepair(!$result['passed'] && $result['kind'] === 'checker_failed', '没有完整特判自测就认可通过');
+}
+foreach (['uncertain', 'unsupported', 'unknown', null, 'standard', 'existing'] as $mode) {
+    $rejected = $repair(static fn() => ['comparison' => ['mode' => $mode, 'reason' => '输出规则不明确。']] + $special,
+        $never, ['draft' => $ready]);
+    checkRepair(!$rejected['eligible'] && $rejected['pauseReason'] && empty($rejected['runOriginal']),
+        '判题依据冲突或未确定却按普通比较通过');
+}
+foreach ([['changes' => []], ['checkerTests' => []], ['checkerTests' => [['alternative' => '1    2'] + $tests[0]]]] as $bad) {
+    $rejected = $repair(static fn() => $bad + $special, $never, ['draft' => $ready]);
+    checkRepair(!$rejected['eligible'] && $rejected['pauseReason'] && empty($rejected['runOriginal']),
+        '未收到可用特判时仍回退普通比较');
+}
+$newIssue = $repair(static fn() => ['checkerTests' => $tests, 'comparison' => $special['comparison'],
+    'invalidInputs' => $invalid] + $reply(['checker' => 'PRIVATE_CHECKER', 'solution' => 'reference'] + $code, [$point]),
+    static fn($candidate) => XmuReviewEvidence::assessment($report, $candidate, 0, $unfilled['draft']), $unfilled);
+checkRepair($newIssue['eligible'] && !$newIssue['passed'] && $newIssue['trial']['evidence'] === 'self_consistent_only'
+    && $newIssue['confirmations'] === ['answers', 'validator', 'generator', 'trials', 'checker'],
+    '新题的判题器自测或同次生成的正解冒充独立证据');
+
 foreach (['invalid_accepted', 'invalid_failed'] as $kind) {
     $error = XmuReviewEvidence::failure(new XmuTrialException($marker, ['source' => 'validator'],
         ['kind' => $kind, 'invalidIndex' => 2]), 1);
     checkRepair(str_contains(XmuReviewEvidence::pause($error, 0), '非法样例 2')
         && !str_contains($error['error'], $marker), '非法样例错误未正确定位或外泄');
 }
-echo "AI 单次确认、生成程序、补点冲突、隐私拒收与只读检查测试通过。\n";
+echo "AI 自动补全、特判审批、边界复核、隐私拒收与只读检查测试通过。\n";

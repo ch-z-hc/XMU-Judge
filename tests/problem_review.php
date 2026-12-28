@@ -31,7 +31,9 @@ $draft = XmuBuildJobs::draft(XmuAssistJobs::encode([
     'manual' => [['input' => '2', 'output' => '', 'sample' => false]],
     'trials' => [['expected' => 'wa', 'code' => 'print(3)', 'lang' => 'py3']],
 ]));
-$reply = ['summary' => '检查', 'questions' => [], 'changes' => [], 'extraTests' => []];
+$reply = ['summary' => '检查', 'questions' => [], 'changes' => [], 'extraTests' => [], 'checkerTests' => [],
+    'boundary' => ['source' => 'manual', 'index' => 1, 'reason' => '第一个手填点覆盖下界。'],
+    'comparison' => ['mode' => 'standard', 'reason' => '只输出唯一计数。']];
 $edit = static fn(string $path, string $value = '新值') => ['path' => $path, 'value' => $value, 'reason' => '修正'];
 $propose = static fn(array $changes, bool $editable = true, array $extra = []) => XmuProblemReview::propose(
     ['changes' => $changes, 'extraTests' => $extra] + $reply, $text, $draft, $editable
@@ -113,7 +115,11 @@ ensure(!$review['passed'] && $review['example']['result']['verdict'] === 'WA' &&
 $bad['target'] = ['source' => 'data'];
 ensure(!isset(XmuReviewEvidence::assessment($bad, $second, 2, $second)['example']), '未区分错解时不能给出无关反例');
 
-$state = compact('text', 'draft') + ['trial' => ['passed' => false, 'error' => '答案错误'], 'reasons' => [],
+$ready = $second;
+$ready['generator']['code'] = 'print(input())';
+$ready['seeds'] = '9';
+$ready['validator']['code'] = 'assert int(input()) > 0';
+$state = ['text' => $text, 'draft' => $ready, 'trial' => ['passed' => false, 'error' => '答案错误'], 'reasons' => [],
     'bodyHash' => null, 'lint' => [], 'decisions' => [], 'manualLimit' => count($draft['manual']) + 1];
 $inspect = static fn(array $fields) => ['lint' => $fields['description'] === '共有$2^{n}$种选法' ? ['公式缺少空格'] : [],
     'bodyHash' => hash('sha256', $fields['description'])];
@@ -137,7 +143,7 @@ $repair = $run(static function (array $input) use (&$steps, $answer, $edit): arr
     return $solved;
 });
 ensure($steps === ['检查', '验题'] && $repair['passed'] && $repair['rounds'] === 1 && !$repair['pauseReason']
-    && $repair['bodyHash'] === hash('sha256', $repair['text']['description']) && $state['draft'] === $draft,
+    && $repair['bodyHash'] === hash('sha256', $repair['text']['description']) && $state['draft'] === $ready,
     '每次确认只能先检查一次再验题，原稿必须保留');
 
 $original = $run(static fn() => $reply, $never);
@@ -186,9 +192,8 @@ ensure(XmuReviewEvidence::emptyValidator(['lang' => 'cpp', 'code' => "#include <
 rejected(fn() => XmuProblemReview::propose(['changes' => [$edit('validator', 'pass'),
     $edit('seeds', $locked['seeds'] . "\n21")]] + $reply, $text, $locked, true, $ce), '不能同轮放开校验并追加参数');
 rejected(fn() => $change('validator', 'pass', $ce, [$point]), '不能改完校验器直接加点');
-ensure($change('validator', 'assert int(input())', $ce)['draft']['validator']['code'] === 'assert int(input())',
-    '编译失败的校验器应允许提交修订稿');
-ensure($change('seeds', $locked['seeds'] . "\n21")['draft']['seeds'] === $locked['seeds'] . "\n21", '允许追加参数');
+rejected(fn() => $change('validator', 'assert int(input())', $ce), '编译失败不能解锁已有校验器');
+rejected(fn() => $change('seeds', $locked['seeds'] . "\n21"), '已有生成参数不能擅自追加');
 $noArgs = ['seeds' => ''] + $locked;
 rejected(fn() => XmuProblemReview::propose(['changes' => [$edit('seeds', '1')]] + $reply, $text, $noArgs, true),
     '不能丢失无参构造');
@@ -231,6 +236,8 @@ foreach (['RE', 'validator_rejected', 'TLE'] as $kind) {
 }
 foreach ([['summary' => "请核实 $marker"], ['changes' => [$edit('solution', "print('$marker')")]],
           ['invalidInputs' => [['input' => $marker]]], ['changes' => [$edit('trial.ac', "print('$marker')")]],
+          ['comparison' => ['reason' => $marker]], ['checkerTests' => [['alternative' => $marker]]],
+          ['boundary' => ['reason' => $marker]], ['changes' => [$edit('checker', $marker)]],
     ['questions' => [['options' => [['impact' => $marker]]]]], ['extraTests' => [['reason' => $marker]]]] as $leak) {
     rejected(fn() => XmuReviewPrivacy::check($leak, [], [$secret]), '未拦截隐藏测试点片段');
 }
@@ -259,19 +266,18 @@ foreach (['validator_rejected', 'missed_verdict', 'unstable'] as $kind) {
     $stop = $run(static function ($input) use ($reply) {
         ensure(!isset($input['trial']), '外发请求复用了已过期的错误信息');
         return $reply;
-    }, $never, ['trial' => ['passed' => false, 'kind' => $kind, 'error' => '失败'], 'capacity' => 1]);
+    }, $never, ['trial' => ['passed' => false, 'kind' => $kind, 'error' => '失败'], 'capacity' => 2]);
     ensure($stop['runOriginal'], '上次验题错误不能跳过本次 AI 检查');
 }
 $stop = $run(static fn() => ['summary' => '疑似原题数据冲突，未经核实的正文。'] + $answer('迎合错误数据'), $never);
 ensure($stop['runOriginal'] && $stop['message'] === '疑似原题数据冲突，请核对。', '应保留原稿且只提示冲突类别');
-$generator = ['draft' => $locked, 'manualLimit' => 1, 'capacity' => 22];
+$generator = ['draft' => ['trials' => $ready['trials']] + $locked, 'manualLimit' => 1, 'capacity' => 22];
 $append = $run(static function ($input) use ($reply, $locked, $edit) {
-    ensure(!$input['allowExtraTests'] && $input['freeSlots'] === 1 && in_array('seeds', $input['editable']),
-        '不能因手填耗尽禁止有效的生成器');
+    ensure(!$input['allowExtraTests'] && $input['freeSlots'] === 1 && !in_array('seeds', $input['editable']),
+        '手填耗尽时仍能更改现有生成参数');
     return ['changes' => [$edit('seeds', $locked['seeds'] . "\n21")]] + $reply;
-}, static fn() => $solved, $generator);
-ensure($append['eligible'] && !$append['passed'] && $append['confirmations'] === ['generator']
-    && $append['draft']['seeds'] === $locked['seeds'] . "\n21", '追加参数后需人工核对');
+}, $never, $generator);
+ensure($append['runOriginal'] && $append['message'], '不能自动改写已有参数');
 $excess = $run(static fn() => ['changes' => [$edit('seeds', $locked['seeds'] . "\n21\n22")]] + $reply, $never, $generator);
 ensure($excess['runOriginal'] && $excess['message'], '不可超过生成点上限');
 $stop = $run(static fn() => ['questions' => [$question]] + $reply, static fn() => $solved);

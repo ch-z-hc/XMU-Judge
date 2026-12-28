@@ -6,7 +6,7 @@ use App\Entity\{Contest, Problem, ProblemAttachment, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuBuildFiles, XmuBuildJobs, XmuContestDraft, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuStatementLint};
-use App\Service\{XmuAssistJobs, XmuProblemReview, XmuTrialException};
+use App\Service\{XmuAssistJobs, XmuTrialException};
 use App\Utils\Utils;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\ORM\EntityManagerInterface;
@@ -1219,41 +1219,6 @@ final class XmuProblemsetController extends AbstractController
             200, $headers);
     }
 
-    private function directLogin(int $uid): bool
-    {
-        $user = $this->getUser();
-        return $user instanceof User && $user->getUserid() === $uid
-            && $this->isGranted('IS_AUTHENTICATED_FULLY') && !$this->isGranted('IS_IMPERSONATOR');
-    }
-
-    private function programsPaused(int $pid): bool
-    {
-        return !$this->isAdmin()
-            && ($this->practice->hasLiveContest() || $this->hasActiveVirtualParticipationForProblem($pid, $this->getUser()));
-    }
-
-    #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
-    #[Route('/team/p/{pid<\d+>}/trial/toolkit', name: 'xmu_problemset_toolkit', methods: ['GET'])]
-    public function toolkit(Request $request, int $pid, XmuBuildJobs $jobs, XmuAssistJobs $assist): Response
-    {
-        $uid = $this->requireSoloUid($request);
-        if (!$this->directLogin($uid) || !$assist->canReview($pid, $uid) || $this->programsPaused($pid)) {
-            throw $this->createAccessDeniedException();
-        }
-        $this->checkOwnedEditable($request, $pid, true);
-        $version = $request->query->getInt('version', -1);
-        $private = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
-        try {
-            $zip = $jobs->toolkit($pid, $uid, $version, $assist->available($pid, $uid));
-        } catch (DomainException $e) {
-            return new Response($e->getMessage(), 409, $private + ['Content-Type' => 'text/plain; charset=UTF-8']);
-        }
-        return new Response($zip, 200, $private + [
-            'Content-Type' => 'application/zip',
-            'Content-Disposition' => "attachment; filename=\"problem-$pid-private-v$version.zip\"",
-        ]);
-    }
-
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
     #[Route('/team/p/{pid<\d+>}/trial', name: 'xmu_problemset_trial', methods: ['GET', 'POST'])]
     public function trial(Request $request, int $pid, XmuBuildJobs $jobs, XmuBuildFiles $files, XmuStatementLint $lint,
@@ -1276,7 +1241,7 @@ final class XmuProblemsetController extends AbstractController
         if (!$canEdit) {
             return $this->myPrograms($request, $problem, $uid, $lockReason, $jobs, $cid);
         }
-        $directLogin = $this->directLogin($uid);
+        $directLogin = $this->isGranted('IS_AUTHENTICATED_FULLY') && !$this->isGranted('IS_IMPERSONATOR');
         try {
             if ($request->isMethod('POST')) {
                 $form = $request->request;
@@ -1302,7 +1267,8 @@ final class XmuProblemsetController extends AbstractController
                         throw new DomainException('请确认替换。已发布或已有提交的题目不能在这里替换数据。');
                     }
                     $jobs->change($problem, $uid, $form->getInt('version', -1), $action,
-                        $form->getString('draft'), $form->getString('fingerprint'), $form->getString('request_id'));
+                        $form->getString('draft'), $form->getString('fingerprint'), $form->getString('request_id'),
+                        removeChecker: $form->getString('remove_checker') === 'yes');
                 });
                 return $this->json($jobs->status($pid, $uid), 200, $private);
             }
@@ -1329,8 +1295,7 @@ final class XmuProblemsetController extends AbstractController
             $job['stale'] = isset($job['fingerprint']) && $job['fingerprint'] !== $snapshot['fingerprint'];
             $mode = $directLogin ? $this->access->trialMode($pid, $uid) : null;
             $localTrial = $mode === 'local' && $this->isGranted('ROLE_JURY');
-            $canReview = in_array($mode, ['admin', 'author'], true);
-            $agentEnabled = $canReview && $assist->available($pid, $uid);
+            $agentEnabled = in_array($mode, ['admin', 'author'], true) && $assist->available($pid, $uid);
             if ($job['stale'] || !isset($job['report']['lint'])) {
                 $job['initialLint'] = $lint->lintProblem($problem);
             }
@@ -1351,9 +1316,7 @@ final class XmuProblemsetController extends AbstractController
                 'canApply' => $canApply, 'reportOnly' => $snapshot['reportOnly'], 'contestId' => $cid,
                 'linkedSamples' => XmuProblemArchive::linkedSamples($problem),
                 'localTrial' => $localTrial, 'agentEnabled' => $agentEnabled,
-                'canDownloadToolkit' => $canReview && !$this->programsPaused($pid),
-                'canGenerate' => $problem->getProblemstatementType() !== 'pdf'
-                    && trim(implode('', array_intersect_key($fields, XmuProblemReview::SECTIONS))) !== '',
+                'officialChecker' => $snapshot['checker'] !== null,
                 'agentDisabledReason' => $agentEnabled || $localTrial ? '' : (!$directLogin
                     ? '请使用本人账号重新登录。' : ($mode ? 'AI 检查服务暂时离线，请稍后重试。' : '当前账号无权发起验题。')),
                 'impact' => $impact, 'sampleFields' => $fields,
@@ -1420,7 +1383,8 @@ final class XmuProblemsetController extends AbstractController
             throw $this->createAccessDeniedException();
         }
         $pid = $problem->getProbid();
-        $paused = $this->programsPaused($pid);
+        $paused = !$this->isAdmin()
+            && ($this->practice->hasLiveContest() || $this->hasActiveVirtualParticipationForProblem($pid, $user));
         $programs = $paused ? [] : $jobs->programs($pid, $uid);
         $private = ['Cache-Control' => 'private, no-store'];
         if ($request->query->has('program')) {

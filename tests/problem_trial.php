@@ -340,6 +340,22 @@ rejects(fn() => trial($two + ['trials' => [program('bad', 're')]]), '预期结�
 rejects(fn() => trial($two + ['seeds' => '0']), '生成器');
 rejects(fn() => trial(['manual' => [point("1\n 2", true)]], [point("1\t2", false, '1 2')]), '重复');
 rejects(fn() => trial($gen + $two, [], ['generate' => fn() => " s\t"]), '样例 1 重复');
+$reuse = ['seeds' => "10\n20", 'generator' => program('generate')];
+$previous = point("10\n", false, "10\n");
+$reused = trial($reuse, [$previous]);
+check($reused['report']['passed'] && $reused['cases'] === [$previous, point("20\n", false, "20\n")]
+    && array_column($reused['report']['rows'], 'label') === ['正式点 1', '正式点 2']
+    && !isset($reused['report']['generatorHashes']), '生成点命中原正式点时应保留原点及答案，后续编号连续');
+$lazy = ['sample' => false, 'load' => fn() => $previous, 'inputDigest' => md5($previous['input'])];
+$recheck = trial(['aiReview' => true] + $reuse, [$lazy], reportOnly: true);
+check($recheck['report']['passed'] && count($recheck['report']['rows']) === 2
+    && $recheck['report']['generatorHashes'] === [hash('sha256', "10\n"), hash('sha256', "20\n")],
+    '逐点加载时也须复用边界点，复测时按参数顺序核对所有生成结果');
+rejects(fn() => trial(['seeds' => "10\n10"] + $reuse, [$previous]), '重复', ['source' => 'seeds', 'index' => 2]);
+rejects(fn() => trial($reuse, [point("10 \n", false, "10\n")]), '重复');
+rejects(fn() => trial($reuse, [point("10\n", true, "10\n")]), '重复');
+rejects(fn() => trial(['manual' => [point("10\n")]], [$previous]), '重复');
+mismatch(trial($reuse, [point("10\n", false, 'wrong')]), '答案与标程输出不一致');
 rejects(fn() => trial($gen, [], ['generate' => fn() => " \r\n\t"]), '不能为空');
 rejects(fn() => trial(['manual' => [point("\0")]]), 'UTF-8');
 rejects(fn() => trial($gen, [], ['generate' => fn() => "\xff"]), 'UTF-8');
@@ -413,5 +429,64 @@ check($alternative['report']['passed'] && !$alternative['cases'], '合法的多�
 $checkerError = new DomainException('比较器异常');
 check(rejects(fn() => trial([], [point('ok', false, 'ok')], checker: fn() => throw $checkerError),
     '比较器异常') === $checkerError, '比较器异常不应归为草稿错误');
+
+$checkerTarget = ['source' => 'checker'];
+$probe = ['input' => "7\r\n", 'answer' => '1 6', 'alternative' => '2 5', 'wrong' => '0 7', 'reason' => '两项必须为正。'];
+$spec = ['lang' => 'cpp', 'code' => 'checker', 'tests' => [$probe]];
+$normalized = XmuProblemTrial::checkerSpec($spec);
+check($normalized['tests'][0]['input'] === "7\n", '判题器自测输入没有按测试点规则规范化');
+foreach ([null, ['lang' => 'py3'] + $spec, ['code' => ' '] + $spec, ['code' => str_repeat('x', 131073)] + $spec,
+          ['tests' => []] + $spec, ['tests' => array_fill(0, 4, $probe)] + $spec, ['tests' => [$probe, null]] + $spec] as $bad) {
+    rejects(fn() => XmuProblemTrial::checkerSpec($bad), '判题器', $checkerTarget);
+}
+foreach (['input' => '  ', 'answer' => "nul\0", 'alternative' => "\xff", 'wrong' => str_repeat('x', 8193),
+          'reason' => str_repeat('x', 1501)] as $key => $value) {
+    rejects(fn() => XmuProblemTrial::checkerSpec(['tests' => [[$key => $value] + $probe]] + $spec), '判题器', $checkerTarget);
+}
+$equivalent = ['answer' => 'A B', 'alternative' => "a\tb\n"] + $probe;
+rejects(fn() => XmuProblemTrial::checkerSpec(['tests' => [$equivalent]] + $spec), '不同', $checkerTarget);
+check(count(XmuProblemTrial::checkerSpec(['tests' => [$equivalent, $probe]] + $spec)['tests']) === 2,
+    '仅要求至少一组在默认比较器下不同的合法输出');
+
+$split = ['checker' => $spec, 'validator' => program('input'), 'manual' => [point('6'), point('8', false, '1 7')],
+    'trials' => [program('other'), program('zero', 'wa')]];
+$sample = [point('5', true, '1 4')];
+$runs = ['echo' => fn($s) => '2 ' . ((int)$s - 2), 'other' => fn($s) => '3 ' . ((int)$s - 3),
+    'zero' => fn($s) => '0 ' . (int)$s, 'input' => fn($s) => (int)$s === 7 ? '' : 'OK'];
+$accept = static fn($input, $expected, $actual) => preg_match('/^([1-9]\d*) ([1-9]\d*)\s*$/D', $actual, $m)
+    && $m[1] + $m[2] === (int)$input;
+$checked = [];
+$probeChecker = static function ($input, $expected, $actual) use (&$checked, $accept) {
+    $checked[(int)$input][] = [$expected, $actual];
+    return $accept($input, $expected, $actual);
+};
+$splitResult = trial($split, $sample, $runs, checker: $probeChecker);
+check(!$splitResult['cases'] && $splitResult['report']['passed'] && count($splitResult['report']['rows']) === 3
+    && array_column($splitResult['report']['rows'][1]['results'], 'verdict') === ['AC', 'AC', 'WA']
+    && in_array(['2 4', '2 4'], $checked[6], true) && in_array(['2 3', '1 4'], $checked[5], true)
+    && in_array(['1 6', '2 5'], $checked[7], true) && in_array(['2 5', '1 6'], $checked[7], true)
+    && in_array(['1 6', '0 7'], $checked[7], true), '多解、自测、样例或无答案的正式点未使用草稿判题器');
+rejects(fn() => trial($split, $sample, $runs), '判题器', $checkerTarget);
+foreach ([fn() => true, fn() => false, fn($i, $e, $a) => $e === $a,
+          fn($i, $e, $a) => $a === '' || $accept($i, $e, $a),
+          fn($i, $e, $a) => $a === '0 7' || $accept($i, $e, $a),
+          fn($i, $e, $a) => preg_match('/^1 6\s+\D+$/D', $a) || $accept($i, $e, $a),
+          fn($i, $e, $a) => str_starts_with($a, $e) || $accept($i, $e, $a)] as $bad) {
+    $invalid = rejects(fn() => trial($split, $sample, $runs, checker: $bad), '自测', $checkerTarget);
+    check($invalid->diagnostics['kind'] === 'checker_invalid', '错误的判题规则不得被采纳');
+}
+$abnormal = rejects(fn() => trial($split, $sample, $runs,
+    checker: fn($i, $e, $a) => $a === '' ? throw new DomainException('private') : $accept($i, $e, $a)),
+    '判题器', $checkerTarget);
+check($abnormal->diagnostics['kind'] === 'checker_failed' && !str_contains($abnormal->getMessage(), 'private'),
+    '判题器异常不能视为正确拒绝，也不得暴露运行日志');
+foreach (['input', 'echo'] as $program) {
+    rejects(fn() => trial($split, $sample,
+        [$program => fn($s) => (int)$s === 7 ? ['status' => 'tle'] : $runs[$program]($s)] + $runs,
+        checker: $accept), '自测', $checkerTarget);
+}
+rejects(fn() => trial($split, [point('5', true, '0 5')], $runs, checker: $accept), '答案', $checkerTarget);
+check(!trial($split, $sample, $runs, checker: fn($i, $e, $a) => (int)$i !== 6 && $accept($i, $e, $a))['report']['passed'],
+    '标程自己生成的答案也要单独经过判题器');
 
 echo "验题逻辑离线回归通过。\n";

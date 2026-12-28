@@ -154,37 +154,48 @@ def check(page, root, user, password):
         return check_candidate(page, root, user, password, None)
 
     selected = []
+    checks = []
 
     def reply(request):
+        if request['title'].startswith('正整数拆分 '):
+            checks.append(request)
+            return checker_reply(len(checks)) if request['checkerMode'] == 'auto' else {}
         if not request['draft']['solution']['code']:
             selected.append(request['generate'])
-            return tools_reply(len(selected) == 2) if request['generate'] else {}
-        return {'changes': [{'path': 'solution', 'value': 'print(2 * int(input()))', 'reason': '按定义计算。'}]}
+            return {} if len(selected) == 1 else tools_reply(len(selected) == 2)
+        return tools_reply(False)
 
     with mock_worker(root, reply) as calls:
         check_candidate(page, root, user, password, calls)
         check_tools(page, root, user, calls, selected)
+        check_checker(page, root, user, calls, checks)
 
 
-def create_example(page, root, user, sql):
+def create_example(page, root, user, sql, split=False):
     page.goto(root + '/team/p/new')
     expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
-    title = '整数的两倍 ' + token_hex(8)
+    title = ('正整数拆分 ' if split else '整数的两倍 ') + token_hex(8)
     page.fill('#title', title)
-    page.evaluate('fields => monaco.editor.getModels().forEach((m, i) => m.setValue(fields[i]))', [
+    fields = [
+        '把一个整数 $n$ 拆为两个正整数之和。', '一行一个整数 $n$。',
+        '输出任意两个正整数 $x,y$，满足 $x+y=n$。', r'对于所有输入，$4 \leq n \leq 100$。',
+    ] if split else [
         '给定一个整数 $n$，求它的两倍。', '一行一个整数 $n$。',
         '输出一个整数，表示 $2n$。', r'对于所有输入，$1 \leq n \leq 100$。',
-    ])
+    ]
+    page.evaluate('fields => monaco.editor.getModels().forEach((m, i) => m.setValue(fields[i]))', fields)
+    answer = '1 3' if split else '8'
     page.fill('[name="sample_input[]"]', '4')
-    page.fill('[name="sample_output[]"]', '8')
+    page.fill('[name="sample_output[]"]', answer)
     page.get_by_role('button', name='只保存').click()
     page.wait_for_url(re.compile(re.escape(root) + r'/p/\d+$'))
     pid = int(page.url.rsplit('/', 1)[1])
+    expected = answer.encode().hex()
     if sql(f"""SELECT COUNT(*) FROM problem p JOIN xmu_problem_author a USING (probid) JOIN user u USING (userid)
                WHERE p.probid={pid} AND HEX(p.name)='{title.encode().hex().upper()}'
                  AND HEX(u.username)='{user.encode().hex().upper()}';
                SELECT COUNT(*),SUM(t.sample AND HEX(c.input) IN ('34','340A','340D0A')
-                                   AND HEX(c.output) IN ('38','380A','380D0A'))
+                                   AND HEX(c.output) IN ('{expected}','{expected}0A','{expected}0D0A'))
                FROM testcase t JOIN testcase_content c USING (testcaseid) WHERE t.probid={pid};
                SELECT COUNT(*) FROM xmu_problem_build WHERE probid={pid};
                SELECT COUNT(*) FROM xmu_problem_assist WHERE probid={pid};
@@ -227,6 +238,7 @@ def check_candidate(page, root, user, password, calls):
     expect(page.locator('#trial-save, #trial-assist')).to_have_count(0)
     expect(panel).to_be_hidden()
     expect(panel).to_have_attribute('data-url', f'/team/p/{pid}/trial/assist')
+    expect(panel).to_have_attribute('data-policy', '4')
     block = page.locator('[data-source="solution"]')
     block.locator('[data-language]').select_option('py3')
     block.locator('.monaco-editor').click()
@@ -288,7 +300,7 @@ def check_candidate(page, root, user, password, calls):
     assert job['id'] == task and job['state'] == 'ready' and not job['stale']
     review = job['review']
     assert review['trialPassed'] and review['changes'] and review['approval'] and 'candidate' not in review
-    assert review['policy'] == 3 and review['evidence'] == 'manual' and review['rounds'] == 1
+    assert review['policy'] == 4 and review['evidence'] == 'manual' and review['rounds'] == 1
     needs_check = bool(review['confirmations'])
     assert review['passed'] or needs_check
     expect(progress).to_have_attribute('data-state', 'warning' if needs_check else 'review')
@@ -405,31 +417,26 @@ def check_tools(page, root, user, calls, selected):
     page.set_viewport_size({'width': 320, 'height': 650})
     page.locator('[data-source=solution] [data-language]').select_option('py3')
     dialog = page.locator('#assist-confirm')
-    options = dialog.locator('input[name=generate]')
-    toolkit = page.locator('#trial-toolkit')
-    expect(toolkit).to_be_hidden()
+    expect(page.locator('#trial-toolkit, a[href*="/trial/toolkit"]')).to_have_count(0)
 
-    def submit(all_tools):
+    def submit():
         page.click('#trial-run')
         expect(dialog).to_be_visible()
-        dialog.locator('#assist-generate summary').press('Enter')
-        expect(options).to_have_count(5)
-        assert set(options.evaluate_all('els => els.filter(e => e.checked).map(e => e.value)')) == {
-            'generator', 'validator', 'tests'}
-        for option in options.all():
-            option.set_checked(all_tools)
+        expect(dialog.locator('#assist-generate, select, input[type=checkbox]')).to_have_count(0)
         assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
         with page.expect_response(lambda r: r.url == url + '/assist' and r.request.method == 'POST') as sent:
             dialog.locator('[value=run]').click()
         assert sent.value.ok
         return sent.value.json()
 
-    submit(False)
+    submit()
     progress = page.locator('#assist-progress')
-    expect(progress).to_have_attribute('data-state', 'failed', timeout=15000)
-    assert selected == [[]] and calls.count(title) == 1
+    expect(page.locator('#assist-panel')).to_contain_text('未完成', timeout=15000)
+    first = page.request.get(url + '/assist').json()['review']
+    assert first['missing'] and not first['approval'] and calls.count(title) == 1
+    expect(page.locator('#assist-accept')).to_be_hidden()
     # 放过上界外输入的校验器不可采纳，也不能用伪造的确认绕过复测。
-    bad = submit(True)
+    bad = submit()
     expect(page.locator('#assist-result')).to_contain_text('非法样例 2', timeout=30000)
     failed = page.request.get(url + '/assist').json()['review']
     assert not failed['trialPassed'] and not failed['approval']
@@ -442,11 +449,9 @@ def check_tools(page, root, user, calls, selected):
         'draft': json.dumps(draft), 'approval': '0' * 64, 'confirm': 'yes', 'confirmed': 'yes',
     })
     assert rejected.status == 422 and calls.count(title) == 2
-    task = submit(True)
-    private = url + '/toolkit?version=' + str(task['version'])
-    assert page.request.get(private, max_redirects=0).status == 409
+    task = submit()
     expect(progress).to_have_attribute('data-state', 'warning', timeout=120000)
-    assert len(selected) == 3 and selected[1] == selected[2]
+    assert len(selected) == 3 and selected[0] == selected[1] == selected[2]
     assert set(selected[2]) == {'validator', 'generator', 'tests', 'trial.ac', 'trial.wa'}
     review = page.request.get(url + '/assist').json()['review']
     assert review['trialPassed'] and review['evidence'] == 'self_consistent_only'
@@ -454,8 +459,6 @@ def check_tools(page, root, user, calls, selected):
     assert {c['path'] for c in review['changes']} == {
         'solution', 'validator', 'validator.invalid', 'generator', 'seeds', 'manual.0', 'trial.ac', 'trial.wa'}
     assert any('2 组非法输入' in check for check in review['checks'])
-    expect(toolkit).to_be_hidden()
-    assert page.request.get(private, max_redirects=0).status == 409
     expect(page.locator('#assist-accept')).to_be_disabled()
     page.check('#assist-confirmed')
     with page.expect_navigation(url=url):
@@ -466,22 +469,106 @@ def check_tools(page, root, user, calls, selected):
     assert result['report']['bounds'] == {'variables': 1, 'min': 1, 'max': 1}
     assert len(result['report']['rows']) == 4
     expect(page.locator('#trial-bounds')).to_contain_text('下界 1/1')
-    expect(toolkit).to_be_visible()
-    expect(page.locator('#trial-download')).to_be_visible()
+    expect(page.locator('#trial-release a')).to_have_text('下载验题包')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    response = page.request.get(root + toolkit.get_attribute('href'))
-    assert response.ok and 'no-store' in response.headers['cache-control']
-    with ZipFile(BytesIO(response.body())) as archive:
-        assert set(archive.namelist()) == {'README.txt', 'solution.py', 'validator.cpp', 'generator.cpp',
-                                          'generator-args.txt', 'trial-1.py', 'trial-2.py', 'manual/0001.in',
-                                          'manual/0001.ans'}
-        assert archive.read('manual/0001.in') == b'1\n' and archive.read('manual/0001.ans') == b'2\n'
-        assert archive.read('generator-args.txt') == b'2\n100'
-        assert b'/68f9f300b6abebec82d2a68d8ca04394f2664fb6/testlib.h' in archive.read('README.txt')
     public = page.request.get(root + page.locator('#trial-download').get_attribute('href'))
     with ZipFile(BytesIO(public.body())) as archive:
         assert not any(name.endswith(('.py', '.cpp')) or name.startswith('manual/') for name in archive.namelist())
         assert len([name for name in archive.namelist() if name.endswith('.in')]) == 4
+
+
+def checker_reply(round_number):
+    checker = '''#include <fstream>
+#include <iostream>
+int main(int argc, char **argv) {
+    std::ifstream in(argv[1]);
+    int n, x, y;
+    std::string extra;
+    return in >> n && std::cin >> x >> y && !(std::cin >> extra)
+        && x >= 1 && x < n && y == n - x ? 42 : 43;
+}'''
+    changes = {'checker': checker if round_number > 1 else 'int main() { return 42; }',
+               'validator': '#include <iostream>\nint main(){ int n; return !(std::cin >> n) || n < 4 || n > 100; }',
+               'generator': '#include <iostream>\nint main(){ int n; std::cin >> n; std::cout << n << std::endl; }',
+               'seeds': '15',
+               'trial.ac': 'print(3, int(input()) - 3)', 'trial.wa': 'print(0, int(input()))'}
+    return {
+        'comparison': {'mode': 'custom', 'reason': '允许任意正整数拆分。'},
+        'changes': [{'path': path, 'value': code, 'reason': '核对两项为正且和正确。'} for path, code in changes.items()],
+        'invalidInputs': [{'input': '3', 'reason': '低于下界。'}, {'input': '101', 'reason': '超过上界。'}],
+        'extraTests': [{'input': '100\n', 'output': '1 99\n', 'reason': '上界。'}],
+        'checkerTests': [{'input': '7\n', 'answer': '1 6\n', 'alternative': '2 5\n', 'wrong': '0 7\n',
+                          'reason': '零不是正整数。'}],
+    }
+
+
+def check_checker(page, root, user, calls, checks):
+    sql = preview_database(root)
+    pid, title = create_example(page, root, user, sql, split=True)
+    url = f'{root}/team/p/{pid}/trial'
+    page.goto(url)
+    page.locator('[data-source=solution] [data-language]').select_option('py3')
+    page.locator('[data-source=solution] .monaco-editor').click()
+    page.keyboard.insert_text('print(2, int(input()) - 2)')
+    inputs = page.locator('#trial-inputs')
+    if not inputs.evaluate('el => el.open'):
+        inputs.locator('summary').click()
+    fields = page.locator('#trial-manual textarea')
+    fields.first.fill('6')
+    fields.last.fill('1 5')
+    page.click('[data-add=manual]')
+    fields.nth(2).fill('8')
+
+    def submit():
+        page.click('#trial-run')
+        dialog = page.locator('#assist-confirm')
+        expect(dialog.locator('#assist-generate, select, input[type=checkbox]')).to_have_count(0)
+        with page.expect_response(lambda r: r.url == url + '/assist' and r.request.method == 'POST') as sent:
+            dialog.locator('[value=run]').click()
+        assert sent.value.ok
+        assert all(field not in sent.value.request.post_data_buffer for field in [b'name="generate"', b'name="checker_mode"'])
+        return sent.value.json()['id']
+
+    accept = page.locator('#assist-accept')
+    submit()
+    expect(page.locator('#assist-result')).to_contain_text('判题器自测', timeout=30000)
+    failed = page.request.get(url + '/assist').json()['review']
+    assert not failed['trialPassed'] and not failed['approval']
+    expect(accept).to_be_hidden()
+    task = submit()
+    expect(accept).to_be_visible(timeout=30000)
+    expect(accept).to_be_disabled()
+    review = page.request.get(url + '/assist').json()['review']
+    assert review['comparison']['mode'] == 'custom' and review['checkerTests'] == 1
+    assert review['trialPassed'] and 'checker' in review['confirmations']
+    page.check('#assist-confirmed')
+    with page.expect_navigation(url=url):
+        accept.click()
+    result = wait_for_build(page, url, task)
+    report = result['report']
+    assert result['state'] == 'ready' and report['privateChecker'] and report['checkerTests'] == 1
+    assert report['reportOnly'] and not report['currentData'] and 'digest' not in report
+    assert len(report['rows']) == 5 and calls.count(title) == 2
+    for row in report['rows']:
+        assert [cell['verdict'] for cell in row['results']] == ['AC', 'AC', 'WA']
+    page.reload()
+    expect(page.locator('#trial-comparison')).to_have_text('草稿特判')
+    expect(page.locator('#trial-state')).to_have_text('草稿通过')
+    for item in ['#trial-download', '#trial-apply']:
+        expect(page.locator(item)).to_be_hidden()
+    assert page.request.get(url + f"?download={result['version']}", max_redirects=0).status == 302
+    assert sql(f'''SELECT package IS NULL, special_compare IS NULL, special_compare_args IS NULL
+                   FROM xmu_problem_build JOIN problem USING(probid) WHERE probid={pid}''').split() == ['1', '1', '1']
+    expect(page.locator('#trial-toolkit, a[href*="/trial/toolkit"]')).to_have_count(0)
+    page.locator('#trial-checker > summary').click()
+    page.locator('#trial-checker-tests summary').click()
+    expect(page.locator('#trial-checker-code')).to_have_text(checker_reply(2)['changes'][0]['value'])
+    expect(page.locator('#trial-checker-tests')).to_contain_text('零不是正整数')
+    task = submit()
+    assert wait_for_build(page, url, task)['report']['privateChecker']
+    assert [req['checkerMode'] for req in checks] == ['auto', 'auto', 'existing']
+    assert checks[-1]['checkerSource'] == 'draft' and 'checker' not in checks[-1]['draft']
+    assert calls.count(title) == 3
 
 
 if __name__ == '__main__':

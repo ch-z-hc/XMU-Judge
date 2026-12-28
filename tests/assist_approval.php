@@ -10,6 +10,7 @@ $accept = (new ReflectionMethod(XmuAssistJobs::class, 'approvedCandidate'))->get
 $id = str_repeat('a', 32);
 $base = [
     'policy' => XmuProblemReview::POLICY, 'passed' => true, 'trialPassed' => true,
+    'comparison' => ['mode' => 'standard', 'reason' => '答案唯一。'], 'missing' => '',
     'canEdit' => true, 'lint' => [], 'questions' => [], 'pauseReason' => '', 'statement' => false,
     'changes' => [['label' => '标程', 'before' => '', 'after' => 'print(5)']],
     'candidate' => ['draft' => ['solution' => ['code' => 'print(5)']], 'statement' => [], 'bodyHash' => null],
@@ -48,18 +49,20 @@ $check($issue($legacy, $id) === null && !XmuAssistJobs::canRevise(['questions' =
     '旧版结果仍可采纳或复用');
 $reject(fn() => $accept($legacy, $id, $token, true), 409);
 $reject(fn() => $accept(['policy' => 2] + $base, $id, $token, true), 409);
-$selection = ['validator', 'generator', 'tests', 'trial.wa', 'trial.ac'];
-$check(XmuAssistJobs::generation('[]') === [] && XmuAssistJobs::generation(json_encode($selection)) === $selection,
-    '生成项选择不完整');
-foreach (['', 'null', '{}', '["validator","validator"]', '["solution"]', '["trial.tle"]', '["checker"]',
-          '["trials.0"]', '[true]', '["tests",[]]', '["validator","tests","generator","trial.wa","trial.ac","extra"]'] as $invalid) {
-    $reject(fn() => XmuAssistJobs::generation($invalid));
-}
+$reject(fn() => $accept(['policy' => 3] + $base, $id, $token, true), 409);
+$check(!$issue(['comparison' => null] + $base, $id), '无判题依据的旧建议获得审批');
 
 $ai = ['passed' => false, 'evidence' => 'self_consistent_only', 'confirmations' => ['answers']] + $base;
 $reference = ['passed' => false, 'evidence' => 'reference', 'confirmations' => ['reference']] + $base;
 $tools = ['passed' => false, 'confirmations' => ['generator', 'validator']] + $base;
-foreach ([$ai, $reference, $tools,
+$custom = ['passed' => false, 'confirmations' => ['checker'], 'checkerTests' => 1,
+    'comparison' => ['mode' => 'custom', 'reason' => '允许任意排列。'],
+    'changes' => [['path' => 'checker', 'after' => 'cpp'], ['path' => 'checker.tests', 'after' => '自测']]] + $base;
+$custom['candidate']['draft']['checker'] = ['lang' => 'cpp', 'code' => 'cpp', 'tests' => [[
+    'input' => "2\n", 'answer' => '1 2', 'alternative' => '2 1', 'wrong' => '2 2', 'reason' => '排列不能重复。',
+]]];
+$custom['changes'][1]['after'] = XmuProblemReview::checkerExamples($custom['candidate']['draft']['checker']['tests']);
+foreach ([$ai, $reference, $tools, $custom,
           ['statement' => true, 'confirmations' => ['statement'], 'candidate' => ['bodyHash' => str_repeat('f', 64)]
               + $base['candidate']] + $base] as $review) {
     $confirmation = $issue($review, $id);
@@ -68,15 +71,26 @@ foreach ([$ai, $reference, $tools,
     $reject(fn() => $accept($review, $id, $token, true));
     $check($accept($review, $id, $confirmation, true) === $review['candidate'], '核对后不能采纳');
 }
-foreach ([$base, $ai, $reference, $tools] as $review) {
+foreach ([$base, $ai, $reference, $tools, $custom] as $review) {
     foreach ([['evidence' => 'none'], ['trialPassed' => false], ['questions' => [['question' => '边界如何处理？']]],
               ['questions' => [['question' => '仍有疑问']], 'canEdit' => false], ['pauseReason' => '已暂停'],
               ['changes' => []], ['candidate' => null], ['lint' => ['公式错误']], ['confirmations' => ['unknown']],
-              ['passed' => !$review['passed']]] as $blocked) {
+              ['passed' => !$review['passed']], ['missing' => '未完成对拍正解。'],
+              ['comparison' => ['mode' => 'uncertain']], ['comparison' => ['mode' => 'unsupported']]] as $blocked) {
         $check($issue($blocked + $review, $id) === null, '不符合条件的候选稿获得了采纳授权');
         $reject(fn() => $accept($blocked + $review, $id, $token, true));
     }
 }
+foreach ([['checkerTests' => 0], ['changes' => [$custom['changes'][0]]], ['candidate' => $base['candidate']],
+          ['confirmations' => []], ['comparison' => ['mode' => 'standard']]] as $blocked) {
+    $check(!$issue($blocked + $custom, $id), '缺少特判自测、审核或依据，仍能签发采纳凭据');
+}
+$other = $custom;
+$other['candidate']['draft']['checker']['tests'][0]['wrong'] = '1 1';
+$reject(fn() => $accept($other, $id, $issue($custom, $id), true));
+$other = $custom;
+$other['comparison']['reason'] = '不同依据';
+$reject(fn() => $accept($other, $id, $issue($custom, $id), true));
 $check($issue(['confirmations' => []] + $ai, $id) === null, '仅 AI 补点时未要求核对答案');
 $check(!$issue(['confirmations' => []] + $reference, $id) && !$issue(['evidence' => 'reference'] + $base, $id),
     '仅有原正解时未要求确认独立性');

@@ -94,7 +94,11 @@ final class XmuBuildCommand extends Command
             $draft = XmuBuildJobs::draft($text);
             unset($text);
             $snapshot = $this->files->snapshot($pid, $job['fingerprint']);
-            $report['reportOnly'] = $snapshot['reportOnly'];
+            $report['reportOnly'] = $snapshot['reportOnly'] || isset($draft['checker']);
+            if (isset($draft['checker'])) {
+                $report['privateChecker'] = true;
+                $report['currentData'] = false;
+            }
             $problem = $snapshot['problem'];
             $statement = $this->files->statement($pid, $problem);
             $report['lint'] = $this->lint->lint($problem['problemstatement_type'], $statement);
@@ -124,7 +128,7 @@ final class XmuBuildCommand extends Command
                 }
             };
             $result = $this->files->trial($snapshot, $pid, $draft, $linked, $this->sandbox, $this->trial, $progress);
-            $report += $result['report'];
+            $report = $result['report'] + $report;
             if ($report['passed']) {
                 $this->files->snapshot($pid, $job['fingerprint']);
                 if (!$report['reportOnly']) {
