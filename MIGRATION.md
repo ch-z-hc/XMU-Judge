@@ -21,18 +21,19 @@ mariadb -u xmu_admin -p domjudge < scripts/feedback.sql
 mariadb -u xmu_admin -p domjudge < scripts/members.sql
 mariadb -u xmu_admin -p domjudge < scripts/email.sql
 mariadb -u xmu_admin -p domjudge < scripts/sessions.sql
+mariadb -u xmu_admin -p domjudge < scripts/awards.sql
 mariadb -u xmu_admin -p domjudge < scripts/practice.sql
+mariadb -u xmu_admin -p domjudge < scripts/contest_registration.sql
 mariadb -u xmu_admin -p domjudge < scripts/virtual_participation.sql
 mariadb -u xmu_admin -p domjudge < scripts/authors.sql
 mariadb -u xmu_admin -p domjudge < scripts/build.sql
+mariadb -u xmu_admin -p domjudge < scripts/assist.sql
 mariadb -u xmu_admin -p domjudge < scripts/qoj.sql
 mariadb -u xmu_admin -p domjudge < scripts/divisions.sql
 mariadb -u xmu_admin -p domjudge < scripts/display.sql
-mariadb -u xmu_admin -p domjudge < scripts/contest_registration.sql
-mariadb -u xmu_admin -p domjudge < scripts/virtual_participation.sql
 ```
 
-`contest_registration.sql` 建立比赛报名表 `xmu_contest_registration`；`virtual_participation.sql` 建立虚拟参赛记录表 `xmu_virtual_participation` 和虚拟提交表 `xmu_virtual_submission`。
+`contest_registration.sql` 创建比赛报名表 `xmu_contest_registration`。迁移时保留已有报名记录，并核对比赛和参赛者的对应关系。
 
 `virtual_participation.sql` 同时创建虚拟参赛与历史赛果表。已有实例也需执行。迁移带外站回放的个人赛时，一起备份 `xmu_history_player`、`xmu_history_submission` 和 `xmu_history_detail`，按目标比赛和题目映射 `cid`、`probid`。保留原站提交编号、相对秒数及通过后的提交。重评前备份原判，核对代码和题包，在独立队列按本站配置评测。按题库顺序保存测试点记录，以 `input` 存输入文件名。核对结果后在同一事务中更新判定和详情，评测列表、原榜与虚拟参赛共用这一份结果。学号仅用来匹配个人资料，未匹配时榜单只展示末 4 位。备份和导入文件不得放入仓库或公开目录。
 
@@ -48,17 +49,21 @@ mariadb -u xmu_admin -p domjudge < scripts/virtual_participation.sql
 
 新表 `xmu_rated_contest` 只记录赛前选定的比赛及选定时间，通过外键关联 `contest` 表。删除比赛时对应记录一并删除。已经开赛的比赛不会补计积分。
 
-`xmu_team_image` 按 `teamid` 保存 96 × 72 的 PNG 缩略图。比赛榜单、赛季积分榜和资料页共用同一张图片。未上传时显示本地默认头像。登录后打开右上角账号菜单中的「修改资料」，点击「更换榜单图片」或「恢复默认」。旧版的国家代码不再读取，已有学校资料保留在后台。
+`xmu_team_image` 按 `teamid` 保存 96 × 72 的 PNG 缩略图。比赛榜单、赛季积分榜和资料页共用同一张图片。未上传时显示本地默认头像。登录后从右上角账号菜单打开「修改资料」，在「榜单图片」中更换图片或恢复默认。旧版的国家代码不再读取，已有学校资料保留在后台。
 
-`members.sql` 创建两张表。`xmu_person` 按登录账号保存学号、学院、姓名和性别，学号唯一并保留前导零。`xmu_roster` 将个人账号绑定到参赛队伍，席位 1 是队长，席位 2 和 3 是队员。旧版升级时也要执行该脚本，数据库账号需要 ALTER 权限。脚本把登录账号的唯一索引改为账号与队伍的联合唯一索引，保留原有名单。删除登录账号会同时移除其资料与所有队伍绑定。请限制数据库及备份的访问权限。
+`members.sql` 创建或升级个人资料表 `xmu_person`、名单表 `xmu_roster` 和邀请表 `xmu_team_invite`。旧版也要执行，需有 ALTER 权限。学号唯一并保留前导零，年级按入学年份保存。老账号的年级可为空，下一次保存资料时再填写。账号与队伍联合唯一，席位 1 是队长，2 和 3 是队员。后台变更名单会撤回原队长发出的待确认邀请。删除账号会移除其资料、名单绑定和关联邀请。请限制数据库及备份的访问权限。
 
-`authors.sql` 建立 `xmu_contest_author` 和 `xmu_problem_author`，记录训练赛作者、首次发布时间和私有题归属。个人账号可在「题库 → 添加题目」中导入题目；管理员和评委可在「比赛 → 添加比赛」创建并管理训练赛。上传限制为 8 MB。反向代理和 PHP 的请求体限制应为 multipart 表单预留空间。
+更新赛季奖项功能前执行 `awards.sql`。旧版升级需要 ALTER 权限，原有手动关联保留。表 `xmu_season_award` 只保存管理员对赛站、队名和参赛姓名的决定。指定个人账号 ID 表示手动确认，`userid` 为空表示不关联。改回「自动匹配」时清除这条决定。每个账号在同一站只占一个席位，删除账号时关联随之删除。
 
-`build.sql` 建立私有试判草稿与题包表 `xmu_problem_build`。升级前使用受限权限备份数据库和 DOMserver。先建表再部署扩展，按[题库试判](docs/problem-building.md)安装校验过的 testlib、独立运行套接字和后台进程。备份中的代码和测试数据只允许维护人员访问。
+系统读取成绩时按 `xmu_person.full_name` 与当站参赛姓名精确匹配，不写入自动结果。仅限独立、启用、可公开展示且只有选手角色的个人账号。出现重名时暂停自动关联，改名后重新匹配。人工指定的账号不随姓名变动。更正 `extension/resources/seasons.json` 中的队名或参赛姓名前，先在「人员 → 赛季奖项」清除相应的人工决定，更新快照后再核对。
+
+`authors.sql` 建立 `xmu_contest_author` 和 `xmu_problem_author`，记录比赛的创建者、首次发布时间和私有题归属。个人账号在「题库 → 添加题目」中导入私有题目。管理员或评委在「比赛 → 新建比赛」选题。上传限制为 8 MB。反向代理和 PHP 的请求体限制应为 multipart 表单预留空间。
+
+`build.sql` 建立私有试判草稿与题包表 `xmu_problem_build`。升级前使用受限权限备份数据库和 DOMserver。先建表再部署扩展，按[题库试判](docs/problem-building.md)安装校验过的 testlib、独立运行套接字和后台进程。备份中的代码和测试数据只允许维护人员访问。 `assist.sql` 创建 AI 检查任务表，须在部署前一并执行。
 
 `qoj.sql` 建立自动造题队列和服务心跳表。部署扩展后，按 [QOJ 自动造题](docs/qoj.md) 安装本机沙箱和后台服务，核对 Codex 登录状态。未启动后台服务时，排队任务保留在数据库中。
 
-公开题在所有关联的启用比赛结束并解冻后，已登录普通用户仅可在本人提交详情页查看并下载首个未通过测试点的输入和标准答案（非赛时）；全部测试数据与完整 ZIP 下载仅对管理员和评委（及仍可编辑的私有题作者）开放。访客不能查看提交详情或下载测试数据，有正式比赛进行时非管理员仅可查看本人提交。正式比赛请使用独立的未公开数据。
+使用该题的所有启用比赛结束并解冻后，普通选手可从符合条件的本人提交详情逐个下载公开测试点。正式比赛进行期间，或本人、所在队伍正在虚拟参赛且该场包含这道题时，普通选手暂时无法查看或下载对应数据。完整 ZIP 仅限管理员和有该题管理权限的作者下载。正式比赛请使用独立的未公开数据。
 
 `display.sql` 会隐藏学校名称和校徽，关闭 DOMjudge 原生赛时提交详情中的样例运行反馈，仅在编译失败时提供编译日志。题面样例不受影响。首次安装或从旧版升级时执行一次即可。之后如需保留自定义显示设置，跳过此脚本。
 
@@ -71,12 +76,15 @@ WEBAPP=/opt/domjudge/domserver/webapp
 ARCHIVE=/opt/src/domjudge-9.0.2.tar.gz
 bash scripts/extension.sh "$WEBAPP" "$ARCHIVE"
 php tests/rating.php
+php tests/awards.php
 php tests/images.php "$WEBAPP"
 ```
 
+首页使用根路径 `/`，比赛列表保留在 `/contests`。比赛、题库、评测、积分榜及相关下载和数据接口均需登录。匿名访问页面会跳到登录页，相关 API 返回 HTTP 401。请用首页检查站点是否就绪。升级已有实例时，若 Nginx 仍将根路径重定向至比赛列表，请参考 `scripts/lan-nginx.conf` 的 `location = /`，让根路径交由 DOMserver 处理。保留本机的监听配置和 FastCGI 参数，验证配置后再重载。
+
 导航扩展通过 `config/packages/xmu_navigation.yaml` 加载公开页和参赛页的菜单，原生菜单文件保留。升级脚本仅清理与已发布版本内容一致的旧扩展文件。登录后可从右上角账号菜单进入「修改资料」，在「比赛」选择比赛或打开「积分榜」。点击比赛名进入 **Problemset**，通过 **Home** 和 **Scoreboard** 查看赛时提交与榜单。
 
-安装时，`scripts/branding.php` 和 `scripts/jury.php` 从原版 9.0.2 模板生成 `templates/xmu/` 下的 XMU Judge 模板，保留上游模板。普通页面与独立题面沿用白鹭图标 `images/xmu-egret-small.svg` 和 `public/favicon.ico`。若部署在子路径，请同时检查域名根目录的 `/favicon.ico`。
+安装时，`scripts/branding.php` 和 `scripts/jury.php` 从原版 9.0.2 模板生成 `templates/xmu/` 下的 XMU Judge 模板，保留上游模板。普通页面与独立题面共用终端图标 `public/images/xmu-icon.svg` 和 `public/favicon.ico`。若部署在子路径，请同时检查域名根目录的 `/favicon.ico`。
 
 **已有 XMU 专用实例请跳过初始化。** 升级后，已启用的 Team 登录账号恢复提交权限。上线前请核对 **人员 → 登录账号** 中的队伍账号，收回不用的登录权限。曾经共享过的密码应当重新设置。没有登录账号的队伍可在队伍详情中点击 **添加账号** 补建。原有名单、提交和成绩保留。
 
@@ -100,6 +108,32 @@ php fixtures/seed.php --webapp "$WEBAPP" --type=team --start='2027-03-01 13:00:0
 
 默认赛长 5 小时，最后 1 小时封榜，比赛结束时解冻。只有最终通过的题目才计罚时。首次通过前，每次计罚的错误提交增加 20 分钟，编译错误不计罚时。
 
+## 校园网站点的 HTTPS
+
+[校内入口](https://xmuxcpc.cn/)使用 Nginx 和 Let's Encrypt。校园网限制公网入站，当前通过 Certbot 手动验证 DNS。**续签需要更新 TXT 记录**，仅开启 `certbot.timer` 无法完成验证。到期前一个月在服务器执行以下命令。
+
+```bash
+sudo certbot certonly --manual --preferred-challenges dns --cert-name xmuxcpc.cn -d xmuxcpc.cn \
+    --deploy-hook /etc/letsencrypt/renewal-hooks/deploy/xmu-judge
+```
+
+在域名解析中添加本次命令要求的 TXT 记录。按提示核对 `_acme-challenge` 的新值，生效后回车。签发成功后可以删除本次记录。部署钩子会核验证书、更新 Nginx 读取的文件并重载服务。用以下命令确认线上证书和旧入口跳转。
+
+```bash
+for family in -4 -6; do
+    openssl s_client "$family" -connect xmuxcpc.cn:443 -servername xmuxcpc.cn -verify_hostname xmuxcpc.cn -verify_return_error </dev/null | openssl x509 -noout -dates
+    curl "$family" -fsSI 'http://xmuxcpc.cn:8080/register?from=test'
+    curl "$family" -fsSI https://xmuxcpc.cn/register
+done
+```
+
+恢复本机配置时，先备份 `/var/lib/xmu-judge/lan/nginx.conf` 和 `/etc/xmu-judge`，核对在赛情况。以下配置仅适用于 `xmuxcpc.cn` 的 systemd 服务，开发预览保持原样。
+
+1. 创建专用系统组 `xmu-judge-tls`，将 [credentials.conf](scripts/https/credentials.conf) 安装到 `/etc/systemd/system/xmu-judge-nginx.service.d/`。执行 `sudo systemctl daemon-reload` 并单独重启 `xmu-judge-nginx`，使附加组生效。
+2. 将 [deploy-certificate.sh](scripts/https/deploy-certificate.sh) 安装为 `/etc/letsencrypt/renewal-hooks/deploy/xmu-judge`，属主 `root:root`，模式 `0750`。首次签发或恢复证书后，执行 `sudo env RENEWED_LINEAGE=/etc/letsencrypt/live/xmuxcpc.cn /etc/letsencrypt/renewal-hooks/deploy/xmu-judge`。不要将证书私钥放进仓库或迁移包。
+3. 将 [tls.conf](scripts/https/tls.conf) 和 [redirect.conf](scripts/https/redirect.conf) 安装到 `/etc/xmu-judge/`。已配置 [QOJ 桌面](docs/qoj.md) 时，保留本机的 `include /etc/xmu-judge/qoj-desktop.conf;`。在应用的 `server` 块加入 `include /etc/xmu-judge/tls.conf;`，保留 `listen 127.0.0.1:3188;` 和所有 FastCGI 参数。用本机 Nginx 校验配置后重载。验证 HTTPS 成功后，将原有的 `include /etc/xmu-judge/listen.conf;` 从应用块移除，在 `http` 块加入 `include /etc/xmu-judge/redirect.conf;`。端口 80 和 8080 统一跳转至 HTTPS。
+4. 每次修改后用 `sudo /var/lib/xmu-judge/lan/dist/usr/sbin/nginx -p /var/lib/xmu-judge/lan/ -c /var/lib/xmu-judge/lan/nginx.conf -t -e stderr` 检查，再执行 `sudo systemctl reload xmu-judge-nginx`。复查两个地址族、登录跳转、本机入口与评测进程。若接入失败，恢复备份配置并重新检查、重载。
+
 ## 通过 Tailscale 访问校内站点
 
 连入同一 Tailscale 网络后，仍用 [xmuxcpc.cn](https://xmuxcpc.cn/) 访问。Nginx 按域名选择证书，直接用 IP 访问 HTTPS 会握手失败。评委后台仍走 SSH 隧道。
@@ -110,6 +144,20 @@ php fixtures/seed.php --webapp "$WEBAPP" --type=team --start='2027-03-01 13:00:0
 2. 在 [Tailscale 管理台](https://login.tailscale.com/admin/machines) 选择 `xmuoj`，在 Subnets → Review 中批准这两条路由并保存。Linux 客户端默认不接收子网路由，如需接收，在客户端执行 `sudo tailscale set --accept-routes`。
 3. 从校外客户端分别运行 `curl -4fsSI https://xmuxcpc.cn/` 和 `curl -6fsSI https://xmuxcpc.cn/`，检查证书及响应。若失败，在服务器上运行 `tailscale ip -4`，将结果代入客户端的 `curl --resolve 'xmuxcpc.cn:443:<Tailscale IPv4>' -fsSI https://xmuxcpc.cn/`，直接检查站点。
 4. 校园网地址变更时同步更新域名解析和主机路由，重新审批。回退时将 `--advertise-routes` 恢复为原值，原值为空时执行 `sudo tailscale set --advertise-routes=''`。
+
+## 开放自助注册
+
+新实例通过 `fixtures/seed.php` 创建 Individual 和 Team 时默认开放注册。已有实例先备份，执行 `scripts/members.sql` 和 `scripts/email.sql`，配置发信后再部署扩展。确认 `/register` 由 `xmu_register` 处理后，在后台的参赛组别设置中启用对应的 self-registration，也可以执行以下 SQL。
+
+```sql
+UPDATE team_category SET allow_self_registration = 1 WHERE externalid IN ('xmu-solo', 'xmu-team');
+```
+
+设为 0 即可暂停相应组别的新注册，不影响已有账号。回退到原版 DOMjudge 表单前先关闭两个开关。保留新增列和邀请表，避免丢失上线后填写的资料。生产入口应配置 HTTPS。参考 `scripts/lan-nginx.conf` 对两个注册路径的 POST 请求限速，保留现网监听地址。
+
+个人账号在 `/register` 注册。已登录的个人选手在 `/register/team` 创建队伍，自动成为队长，在 `/team/teams` 管理邀请。队长按个人用户名邀请队员，队员登录个人账号确认。注册只授予普通选手角色。个人账号可在题库创建私有题目。只有管理员或评委可以办赛。个人注册先验证邮箱，不核验学籍。
+
+在隔离测试库部署扩展并开启两个组别后，可用 `python3 tests/registration.py --isolated-url http://127.0.0.1:54982 --maildir /path/to/test-inbox` 检查注册、资料和邀请。端口换成隔离实例的实际端口。此脚本会创建模拟账号和队伍，切勿指向生产库。
 
 ## 保持登录
 
@@ -139,10 +187,10 @@ python3 tests/email_accounts.py --isolated-url http://127.0.0.1:54982 --maildir 
 
 ## 创建账号与开赛
 
-1. 在 **人员 → 选手与队伍** 中为每名选手选择「个人组」，为每支队伍选择「团队组」。分别选择 「创建新账号」，保存后在 **人员 → 登录账号** 中设置独立的用户名和密码。每名选手或每支队伍只允许一个启用的参赛账号。
-2. 在队伍详情中点击「管理团队成员」，或从评委后台打开「人员 → 绑定队员」（`/jury/xmu-members`）。从个人账号中指定 1 名队长和最多 2 名队员。同一人可以同时加入多支队伍，每队只能占一个席位。
-3. 个人赛用 Individual 账号登录，首次提交前填写学号、学院、姓名和性别。姓名、学院和性别对游客公开，学号仅本人和管理员可见。升级后，已有资料也按此范围展示。网站仅检查资料是否完整及学号是否唯一，未对接校方学籍系统。
-4. 团队赛用 Team 账号登录。打开右上角账号菜单中的「修改资料」或点击团队榜单中的队名查看名单，显示队内角色和比赛昵称。更改名单不改变登录权限。要限定队长操作，请只向队长发放队伍密码，换队长时更新密码。
+1. 需要手动开通时，在 **人员 → 选手与队伍** 中为每名选手选择「个人组」，为每支队伍选择「团队组」。勾选「创建新账号」，保存后在 **人员 → 登录账号** 中设置独立的用户名和密码。每名选手或每支队伍只允许一个启用的参赛账号。
+2. 在队伍详情中点击「管理团队成员」，或从评委工作台打开「人员 → 绑定队员」（`/jury/xmu-members`）。从个人账号中指定 1 名队长和最多 2 名队员。同一人可以同时加入多支队伍，每队只能占一个席位。
+3. 个人赛用个人账号登录，尚无资料的选手首次提交前填写学号、年级、学院、姓名和性别。升级后核对本人、管理员及其他访问者可见的资料范围。网站仅检查资料是否完整及学号是否唯一，未对接校方学籍系统。
+4. 团队赛用队伍账号登录。从右上角账号菜单打开「修改资料」或点击团队榜单中的队名查看名单，显示队内角色和比赛昵称。更改名单不改变登录权限。要限定队长操作，请只向队长发放队伍密码，换队长时更新密码。
 5. 更换账号需先退出，再用另一个账号登录。检查个人账号和队伍账号各自只能提交到同组比赛，且不能打开对方的私有提交。原生 DOMjudge 提交 API 也使用对应账号，`team_id` 如有填写，必须与当前账号的参赛者外部 ID 一致。
 
 ## 比赛设置
@@ -151,7 +199,7 @@ python3 tests/email_accounts.py --isolated-url http://127.0.0.1:54982 --maildir 
 - 「计入赛季积分」默认不勾选。可在开赛前勾选或取消并保存。开赛时间必须晚于指定为积分赛的时间。到达开赛时间后，后台表单会锁定此选项，也不能再将开赛时间改到未来。
 - 在新服务器上按[官方 Judgehost 文档](https://www.domjudge.org/docs/manual/9.0/install-judgehost.html)部署评测机，逐种试判开放的语言。正式开赛前，请验证两种账号的参赛权限，以及提交、评测、重判、封榜和解冻流程。
 
-如果测试机上已有 Python Playwright 和 Chromium，可在有归档示例题的实例上运行 `python3 tests/preview.py http://127.0.0.1:3188`。把地址换成目标入口。脚本以访客身份检查导航、筛选、搜索和题号查询，不写入测试提交。
+用 Python Playwright 和 Chromium 运行 `python3 tests/preview.py http://127.0.0.1:3188`，可检查访客导航、赛季成绩、登录跳转和 API 访问限制。在有归档示例题的隔离实例上，追加 `--username xmu-solo` 并按提示输入测试密码，检查登录回跳、筛选、题库、下载、评测查询和退出。脚本不会提交代码。
 
 ## 赛后训练
 
@@ -163,7 +211,7 @@ python3 tests/email_accounts.py --isolated-url http://127.0.0.1:54982 --maildir 
 
 在 **Scoreboard** 中点击其他选手或队伍已通过的题格，可查看赛时通过的源码。同一题格有多份通过记录时，点击提交号切换。只有保存了源文件的有效通过提交可供查看。
 
-非赛时，只有与比赛同组且有提交权限的账号才能查看对手源码；有正式比赛进行时暂不开放。关闭 `show_teams_submissions` 后，榜单不再提供对手的源码链接，已有链接也无法打开。
+非赛时，只有与比赛同组且有提交权限的账号才能查看对手源码。有正式比赛进行时暂不开放。关闭 `show_teams_submissions` 后，榜单不再提供对手的源码链接，已有链接也无法打开。
 
 上线前，用已结束并解冻的练习赛确认补题通过后原排名不变。分别用 Individual 和 Team 账号进入同组比赛，从 **Scoreboard** 查看对手的通过代码并切换提交号。再用访客和跨组账号打开同一链接，确认无法查看源码。
 

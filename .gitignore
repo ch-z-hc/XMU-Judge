@@ -12,3 +12,4 @@ mysql.sock
 /node_modules/
 /XMU-Judge-transfer.zip
 /XMU-DOMjudge-transfer.zip
+__pycache__/

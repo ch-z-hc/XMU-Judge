@@ -121,7 +121,7 @@ cd XMU-Judge
 .\Start.cmd
 ```
 
-浏览器会打开[比赛列表](http://127.0.0.1:3188/contests)。**首次启动时列表为空**，此时已导入 10 道示例题，并创建了个人账号 `xmu-solo` 和队伍账号 `xmu-team`。
+浏览器会打开[比赛列表](http://127.0.0.1:3188/contests)，未登录时先显示登录页。**首次启动时列表为空**，此时已导入 10 道示例题，并创建了个人账号 `xmu-solo` 和队伍账号 `xmu-team`。
 
 ### 开一场团队训练赛
 
@@ -166,7 +166,7 @@ wsl -d Ubuntu-24.04 -- bash -lc 'source scripts/env.sh && php fixtures/seed.php 
 
 比赛、题库和积分榜的实现集中在 `extension/`。修改后重新运行 `Start.cmd` 或 `Start-LAN.cmd` 安装更新。页面和资源的对应关系见[界面说明](../DESIGN.md)。
 
-用 `py -3 tests/problems.py` 离线核对示例题包和初始化数据。已创建并归档示例赛的实例可用 `py tests/preview.py http://127.0.0.1:3188` 做只读检查，需要 Python Playwright 和 Chromium。测试赛前检查时，在运行本机预览的 WSL 中依次执行 `source scripts/env.sh` 和 `php tests/preflight.php "$SERVER/webapp"`，脚本用连接内的临时表模拟试判。运行 `py -3 tests/jury.py`，按提示输入本机管理员密码，可检查后台导航、列切换和表单联动，不提交管理表单。积分与图片测试、生产部署步骤见[迁移指南](../MIGRATION.md)。
+用 `py -3 tests/problems.py` 离线核对示例题包和初始化数据。用 `py tests/preview.py http://127.0.0.1:3188` 检查访客访问权限，需要 Python Playwright 和 Chromium。在有归档示例赛的隔离实例中，追加 `--username xmu-solo` 可检查登录后的功能。测试赛前检查时，在运行本机预览的 WSL 中依次执行 `source scripts/env.sh` 和 `php tests/preflight.php "$SERVER/webapp"`，脚本用连接内的临时表模拟试判。运行 `py -3 tests/jury.py`，按提示输入本机管理员密码，可检查后台导航、列切换和表单联动，不提交管理表单。积分与图片测试、生产部署步骤见[迁移指南](../MIGRATION.md)。
 
 在仓库根目录运行 `py -3 scripts/package.py`，Linux 下运行 `python3 scripts/package.py`。脚本读取当前工作区，生成并校验 `XMU-Judge-transfer.zip`，包含扩展、示例题、安装脚本及测试，不含账号、比赛记录或运行目录。已有比赛的实例请跳过初始化。只需题包时，可[单独导入试题](../MIGRATION.md#单独导入试题)。
 

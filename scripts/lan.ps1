@@ -58,7 +58,7 @@ if ($LASTEXITCODE) { throw 'Public/Campus web backend failed to start.' }
 [void][IO.Directory]::CreateDirectory($runtime)
 $bridge = Start-Process -FilePath $node -WorkingDirectory $project -ArgumentList @('scripts/lan-bridge.cjs', '80', '8080') -WindowStyle Hidden -PassThru
 
-$probeUrl = if ($ipv4List.Count -gt 0) { "http://$($ipv4List[0])/contests" } else { "http://[$($ipv6List[0])]/contests" }
+$probeUrl = if ($ipv4List.Count -gt 0) { "http://$($ipv4List[0])/" } else { "http://[$($ipv6List[0])]/" }
 $ok = $false
 for ($i = 0; $i -lt 25; $i++) {
     if ($bridge.HasExited) { throw 'lan-bridge exited unexpectedly. See runtime/lan-error.log.' }

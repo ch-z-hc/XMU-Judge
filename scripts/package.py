@@ -20,6 +20,7 @@ FILES = (
     'scripts/qoj/xmu-judge-qoj-desktop.service', 'scripts/qoj/xmu-judge-qoj-seat.socket',
     'scripts/qoj/xmu-judge-qoj-seat@.service', 'scripts/qoj/install-desktop.sh',
     'scripts/extension.sh', 'scripts/lan-nginx.conf', 'scripts/branding.php', 'scripts/jury.php', 'scripts/jury_views.php', 'scripts/render-rating.cjs',
+    'scripts/https/tls.conf', 'scripts/https/redirect.conf', 'scripts/https/credentials.conf', 'scripts/https/deploy-certificate.sh',
     'scripts/judgehost-9.0.2.patch', 'scripts/judge-languages.php', 'scripts/judge-cpp23.php',
     'scripts/sessions.sql', 'tests/login_session.py',
     'scripts/email.sql', 'scripts/configure-mail.py', 'tests/email_accounts.py',
