@@ -13,6 +13,77 @@ from playwright.sync_api import expect, sync_playwright
 from trial_fixture import mock_worker, preview_database, wait_for_build
 
 
+def check_retry(page, url, job):
+    reason = '建议未通过隐藏数据检查，请重新验题。'
+    review = dict(policy=job['review']['policy'], pauseReason=reason, trialPassed=False, changes=[], questions=[],
+                  comparison={'mode': 'uncertain', 'reason': reason})
+    response = dict(state='ready', id=job['id'], version=job['version'], review=review)
+    sent = []
+
+    def intercept(route):
+        if route.request.method == 'POST':
+            sent.append(route.request.post_data_buffer)
+            route.fulfill(status=409, json={'error': '题目已更新'})
+        else:
+            route.fulfill(json=response)
+
+    page.route(url + '/assist', intercept)
+    page.goto(url)
+    retry = page.locator('#assist-restart')
+    modal = page.locator('#assist-confirm')
+    run = modal.locator('[value=run]')
+    expect(page.locator('#assist-comparison')).to_contain_text('判题规则待确认')
+    expect(retry).to_be_hidden()
+    review['canRetry'] = True
+    response['stale'] = True
+    page.dispatch_event('#trial', 'trial-samples-saved')
+    expect(page.locator('#assist-progress')).to_have_text('检查已失效')
+    expect(retry).to_be_hidden()
+    response['stale'] = False
+    page.dispatch_event('#trial', 'trial-samples-saved')
+    expect(retry).to_have_text('重新验题')
+    expect(page.locator('#assist-result')).to_have_text(reason)
+    expect(page.locator('#assist-comparison')).to_be_hidden()
+    expect(page.locator('#assist-accept')).to_be_hidden()
+    retry.click()
+    expect(page.locator('#assist-confirm-title')).to_have_text('AI 检查并验题？')
+    expect(page.locator('#assist-feedback')).to_be_hidden()
+    expect(page.locator('#assist-replace')).to_be_hidden()
+    modal.locator('[value=cancel]').click()
+    expect(modal).to_be_hidden()
+    assert not sent
+
+    def confirm_once(seeds):
+        run.dblclick()
+        expect(page.locator('#assist-progress')).to_have_text('题目已更新')
+        assert len(sent) == 1
+        body = sent.pop()
+        assert set(re.findall(rb'name="([^"]+)"', body)) == {
+            b'_token', b'action', b'confirm', b'draft', b'fingerprint', b'version', b'request_id'}
+        assert b'name="action"\r\n\r\nstart\r\n' in body and b'name="confirm"\r\n\r\nyes\r\n' in body
+        assert json.loads(re.search(rb'name="draft"\r\n\r\n([^\r]+)', body)[1])['seeds'] == seeds
+
+    retry.click()
+    confirm_once(job['original']['seeds'])
+    page.reload()
+    page.click('#assist-fold')
+    seeds = page.locator('#trial-seeds')
+    seeds.evaluate("el => el.closest('details').open = true")
+    seeds.fill('17')
+    page.click('#assist-fold')
+    expect(page.locator('#assist-notice')).to_contain_text('有未保存的修改')
+    expect(retry).to_be_hidden()
+    page.click('#assist-fold')
+    page.click('#trial-run')
+    expect(modal).to_be_visible()
+    seeds.evaluate("el => { el.value = '18'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+    run.click()
+    expect(page.locator('#trial-error')).to_have_text('内容已变化，未发送。请核对后重试。')
+    assert not sent
+    page.click('#trial-run')
+    confirm_once('18')
+
+
 def check_review_states(page, url, job):
     # 所有检查请求均由浏览器拦截。
     submitted = []
@@ -364,11 +435,12 @@ def check_candidate(page, root, user, password, calls):
     pair.first.fill('9')
     page.click('#assist-fold')
     verify()
-    preview = page.context.new_page()
-    try:
-        check_review_states(preview, url, job)
-    finally:
-        preview.close()
+    for check_ui in (check_review_states, check_retry):
+        preview = page.context.new_page()
+        try:
+            check_ui(preview, url, job)
+        finally:
+            preview.close()
     # 刷新后恢复本轮原稿和建议，不自动采纳。
     page.reload()
     expect(page.locator('#assist-restore')).to_be_hidden()

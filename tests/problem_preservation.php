@@ -5,7 +5,7 @@ use App\Command\XmuAssistCommand;
 use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
 use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuAssistJobs, XmuBuildFiles, XmuBuildJobs,
-    XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuReviewEvidence, XmuReviewStatement, XmuStatementLint};
+    XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuProblemReview, XmuReviewEvidence, XmuReviewStatement, XmuStatementLint};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Symfony\Component\Dotenv\Dotenv;
@@ -628,6 +628,28 @@ foreach ([['checks' => ['复测未通过']], ['questions' => [['question' => '�
     $db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($blocked + $oldReport)], ['probid' => 2]);
     expect(empty($assist->status(2, 7)['review']['approval']), '不能恢复未通过复测、含待确认项、混合修改或未修正的建议');
 }
+// 本机拒收后只能经本人确认重新开始，不能采纳、修复或带回被拒回复。
+$rejected = ['policy' => XmuProblemReview::POLICY, 'passed' => false, 'trialPassed' => false, 'statement' => false,
+    'canEdit' => false, 'questions' => [], 'changes' => [], 'checks' => [], 'confirmations' => [], 'repair' => [],
+    'evidence' => 'none', 'missing' => '', 'pauseReason' => XmuProblemReview::PRIVACY_REJECTED,
+    'comparison' => ['mode' => 'uncertain', 'reason' => XmuProblemReview::PRIVACY_REJECTED]];
+$db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($rejected)], ['probid' => 2]);
+$status = $assist->status(2, 7);
+expect(!$status['stale'] && $status['review']['canRetry'] === true && !$status['review']['approval']
+    && !$status['review']['canRevise'] && !$status['review']['canRepair'] && !isset($status['original'])
+    && $db->fetchOne('SELECT review FROM xmu_problem_assist WHERE probid = 2') === XmuAssistJobs::encode($rejected),
+    '隐私拒收后缺少重新验题入口，或状态查询改变了建议');
+foreach ([['comparison' => ['mode' => 'uncertain', 'reason' => '输出要求不明确。']], ['changes' => [$change]],
+          ['questions' => [['question' => '请确认。']]], ['trialPassed' => true], ['repair' => ['source' => 'validator']],
+          ['missing' => '缺少标程。'], ['candidate' => []], ['policy' => 3]] as $other) {
+    $db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($other + $rejected)], ['probid' => 2]);
+    expect(empty($assist->status(2, 7)['review']['canRetry']), '将其他建议误判为本机拒收');
+}
+$db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($rejected), 'version' => 1], ['probid' => 2]);
+$status = $assist->status(2, 7);
+expect($status['stale'] && empty($status['review']['canRetry']), '过期的隐私拒收仍显示重新验题入口');
+$db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($oldReport), 'version' => 0], ['probid' => 2]);
+
 // 验题标识仅属于当前用户。列表、题目和报告页必须使用相同的版本及旧报告兼容规则。
 $db->update('problem', ['types' => 1, 'special_run' => null, 'special_compare' => 'test-cmp'], ['probid' => 1]);
 $db->insert('executable_file', ['immutable_execid' => 2, 'filename' => 'check.cc', 'ranknumber' => 1, 'file_content' => 'v1']);

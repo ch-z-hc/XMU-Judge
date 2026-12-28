@@ -11,6 +11,7 @@ use DomainException;
 final class XmuProblemReview
 {
     public const POLICY = 4;
+    public const PRIVACY_REJECTED = '建议未通过隐藏数据检查，请重新验题。';
     private const MAX_EXTRA_TESTS = 10;
     public const SECTIONS = ['description' => '题目描述', 'input_format' => '输入格式',
         'output_format' => '输出格式', 'limit_and_hint' => '数据范围与提示'];
@@ -602,7 +603,7 @@ final class XmuProblemReview
             if ($error->getCode() !== XmuReviewPrivacy::MATCHED) {
                 throw $error;
             }
-            return self::pauseComparison($current, '建议未通过隐藏数据检查，请重新验题。');
+            return self::pauseComparison($current, self::PRIVACY_REJECTED);
         }
         $summary = is_string($reply['summary'] ?? null) ? trim($reply['summary']) : '';
         $risk = preg_match('/^(疑似原题数据冲突|疑似比较器冲突|时空限制冲突|程序可能无法运行|程序与样例不符)/u', $summary, $match)
@@ -623,6 +624,10 @@ final class XmuProblemReview
         }
         $comparison = ['mode' => $decision, 'reason' => trim($reason)];
         if (in_array($decision, ['uncertain', 'unsupported'], true)) {
+            // 本机拒收原因不能由模型声称。
+            if ($comparison['reason'] === self::PRIVACY_REJECTED) {
+                $comparison['reason'] = '请先明确题面的输出要求。';
+            }
             $questions = [];
             if (!empty($reply['questions'])) {
                 try {

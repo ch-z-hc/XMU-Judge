@@ -25,6 +25,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const onlyAI = review => review.evidence === 'self_consistent_only';
     const pauseReason = () => job.state === 'ready' ? (job.review?.pauseReason || job.review?.missing || '').trim() : '';
     const reviewing = () => job.state === 'ready' && !stale() && !!job.review;
+    const canRetry = () => reviewing() && job.review.canRetry === true && !canRevise() && !job.review.approval
+        && !job.review.changes?.length && !job.review.questions?.length;
     const candidate = () => reviewing() && !!job.review.changes?.length && !!job.review.approval && job.review.trialPassed
         && !pauseReason() && !job.review.questions?.length
         && (onlyAI(job.review) ? job.review.confirmations?.includes('answers') : job.review.passed || needsCheck());
@@ -150,7 +152,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     function reviewResult(review) {
         const result = get('result');
         result.replaceChildren();
-        const comparison = review?.comparison;
+        const comparison = canRetry() ? null : review?.comparison;
         const decision = {standard: '普通判题', existing: '沿用已有判题规则', custom: '需要特判',
             uncertain: '判题规则待确认', unsupported: '暂不支持此判题方式'}[comparison?.mode];
         const why = comparison?.reason?.trim();
@@ -167,6 +169,10 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         changes.hidden = !review?.changes?.length;
         changes.open = false;
         if (!review) return;
+        if (canRetry()) {
+            result.append(node('p', pauseReason()));
+            return;
+        }
         const list = values => {
             const ul = node('ul');
             for (const value of values) ul.append(node('li', value));
@@ -233,12 +239,14 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         get('dismiss').textContent = candidate() ? '不采纳' : job.review?.changes?.length || canRevise() ? '放弃建议' : '关闭';
         get('dismiss').disabled = !!writing;
         const revise = canRevise() && matches;
-        restart.hidden = (!revise && !conflict) || !get('retry').hidden;
+        const retry = canRetry();
+        const primary = (revise || retry) && !candidate();
+        restart.hidden = !(revise || conflict || (retry && !dirty())) || !get('retry').hidden;
         restart.disabled = conflict ? !!writing : disabled;
         restart.textContent = conflict ? dirty() || locked() ? '新标签页打开最新版' : '刷新题目'
-            : canRepair() ? '让 AI 修复' : '生成改稿';
-        restart.classList.toggle('primary', !!revise && !candidate());
-        restart.classList.toggle('basic', !revise || !!candidate());
+            : retry ? '重新验题' : canRepair() ? '让 AI 修复' : '生成改稿';
+        restart.classList.toggle('primary', primary);
+        restart.classList.toggle('basic', !primary);
         const recover = hasDraft() && job.original && !matches && !dirty();
         get('restore').hidden = !recover;
         get('restore').disabled = disabled;
@@ -251,7 +259,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         if (stale()) {
             get('progress').dataset.state = 'warning';
             text(get('progress'), '检查已失效');
-        } else if (recover) note = '可恢复检查时未保存的输入。';
+        } else if (retry && dirty()) note = '有未保存的修改，请在「编辑原稿」中核对后重新验题。';
+        else if (recover) note = '可恢复检查时未保存的输入。';
         else if (hasDraft() && !matches) note = '当前输入与检查时不同，请撤销修改或重新验题。';
         else if (canRepair()) note = job.review.retryNotice;
         else if (candidate() && !changes.open) note = '展开修改清单后可核对并采纳。';
@@ -269,7 +278,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         controls();
     }
     function onEdit() {
-        if (job.state === 'conflict' || stale()) return controls();
+        if (job.state === 'conflict' || stale() || canRetry()) return controls();
         if (!hasDraft()) return;
         if (confirmed.checked && (locked() || collect() !== checkedDraft)) confirmed.checked = false;
         accept.disabled = true;
@@ -311,7 +320,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const review = job.state === 'ready' && !stale() ? job.review : null;
         let progress = job.message;
         let state = job.state === 'conflict' ? 'warning' : job.state;
-        if (review) {
+        if (canRetry()) {
+            progress = '已暂停';
+        } else if (review) {
             const {trialPassed, rounds, questions, lint, canEdit} = review;
             if (questions?.length) {
                 progress = canEdit ? '题意待确认' : '题意待核对（题面只读）';
@@ -516,15 +527,31 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
 
     function ask(revise = false) {
         if (!available() || running() || confirm.open) return;
-        if (revise && (!canRevise() || !matches || collect() !== checkedDraft)) return compareDraft();
+        const reviewed = job;
+        const wasFolded = folded;
+        const input = collect();
+        if (revise && (!canRevise() || !matches || input !== checkedDraft)) return compareDraft();
+        const retry = canRetry() && !folded;
+        if (retry && dirty()) return controls();
         const repair = revise && canRepair();
         get('confirm-title').textContent = repair ? '让 AI 修复并复测？' : revise ? '按建议生成改稿？' : 'AI 检查并验题？';
         get('context').textContent = repair ? '，以及上次建议、失败类型和补充要求' : '，以及上次建议、本次选择和补充要求';
         confirm.querySelector('details').open = false;
         get('context').hidden = get('feedback').hidden = !revise;
         confirm.querySelector('[value=run]').textContent = repair ? '修复并复测' : revise ? '生成并复测' : '开始验题';
-        get('replace').hidden = repair || !job.review;
+        get('replace').hidden = repair || !job.review || canRetry();
         confirm.returnValue = '';
+        confirm.onclose = () => {
+            if (confirm.returnValue !== 'run') return;
+            if (job !== reviewed || folded !== wasFolded || collect() !== input || (retry && (!canRetry() || dirty()))) {
+                if (canRetry() && !folded) get('fold').click();
+                const error = root.querySelector('#trial-error');
+                text(error, '内容已变化，未发送。请核对后重试。');
+                error.scrollIntoView({block: 'nearest'});
+                return;
+            }
+            post(revise ? 'revise' : 'start');
+        };
         confirm.showModal();
     }
     get('fold').onclick = () => {
@@ -538,9 +565,6 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             get('fold').focus();
         }
     });
-    confirm.onclose = () => {
-        if (confirm.returnValue === 'run') post(get('feedback').hidden ? 'start' : 'revise');
-    };
     get('restore').onclick = () => {
         if (!available() || dirty() || stale() || !job.original) return;
         restore(job.original);
@@ -549,7 +573,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         reveal();
     };
     restart.onclick = () => {
-        if (job.state !== 'conflict') return ask(true);
+        if (job.state !== 'conflict') return ask(!canRetry());
         if (dirty() || locked()) window.open(location.href, '_blank', 'noopener');
         else location.reload();
     };

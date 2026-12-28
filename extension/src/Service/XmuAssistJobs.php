@@ -388,6 +388,21 @@ final class XmuAssistJobs
         }
     }
 
+    /** 兼容旧报告。仅本机拒收整份建议时提供重新开始入口。 */
+    private static function privacyRejected(array $review): bool
+    {
+        return ($review['pauseReason'] ?? null) === XmuProblemReview::PRIVACY_REJECTED
+            && ($review['comparison']['mode'] ?? null) === 'uncertain'
+            && ($review['comparison']['reason'] ?? null) === XmuProblemReview::PRIVACY_REJECTED
+            && ($review['passed'] ?? null) === false && ($review['trialPassed'] ?? null) === false
+            && ($review['statement'] ?? null) === false && ($review['missing'] ?? null) === ''
+            && ($review['evidence'] ?? null) === 'none'
+            && ($review['questions'] ?? null) === [] && ($review['changes'] ?? null) === []
+            && ($review['checks'] ?? null) === [] && ($review['confirmations'] ?? null) === []
+            && ($review['repair'] ?? null) === [] && !isset($review['candidate'])
+            && !$review['canRevise'] && $review['approval'] === null;
+    }
+
     public function status(int $pid, int $uid): array
     {
         $row = $this->db->fetchAssociative("SELECT request_id AS id, version, state, message, fingerprint, impact,
@@ -405,6 +420,7 @@ final class XmuAssistJobs
             $row['review'] = $this->previous($pid, $uid, $row);
         }
         if ($row['review']) {
+            unset($row['review']['canRetry']);
             if ($row['state'] !== 'ready') {
                 $row['state'] = 'ready';
                 $row['message'] = '仍需检查';
@@ -416,6 +432,9 @@ final class XmuAssistJobs
                 $row['review']['approval'] = self::approval($row['review'], $row['id']);
                 $row['review']['canRepair'] = self::canRepair($row['review']);
                 $row['review']['canRevise'] = self::canRevise($row['review']);
+                if (self::privacyRejected($row['review'])) {
+                    $row['review']['canRetry'] = true;
+                }
                 if (!empty($row['review']['trialPassed']) && !empty($row['review']['canEdit']) && !empty($row['review']['lint'])
                     && empty($row['review']['pauseReason']) && !$row['review']['canRevise'] && !isset($row['review']['candidate'])) {
                     $row['review']['pauseReason'] = '旧建议未保存完整草稿。请核对题面后重新验题。';

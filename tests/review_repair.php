@@ -117,7 +117,11 @@ $private = $repair(static function ($req) use ($guard, $marker, &$attempts) {
     throw new RuntimeException('包含隐藏数据的建议未被拒收');
 }, $never);
 checkRepair($attempts === 1 && !str_contains(serialize($private), $marker) && !$private['eligible']
-    && $private['pauseReason'] && $private['draft'] === $draft, '拒收后重复发送、暴露隐藏数据或没有保留原稿');
+    && $private['pauseReason'] === XmuProblemReview::PRIVACY_REJECTED && $private['draft'] === $draft,
+    '拒收后重复发送、暴露隐藏数据或没有保留原稿');
+$lookalike = $repair(static fn() => ['comparison' => $private['comparison']], $never);
+checkRepair($lookalike['pauseReason'] !== $private['pauseReason'] && !$lookalike['eligible'],
+    '模型的判题提示不能冒充本机隐私检查结果');
 $cancel = new DomainException('取消', 409);
 try {
     $repair(static fn() => throw $cancel, $never);
