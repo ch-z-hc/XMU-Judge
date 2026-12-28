@@ -9,7 +9,12 @@
 }
 .xmu-season-summary :is(th, td) { padding: .7rem .25rem; text-align: center; }
 .xmu-season-summary th:first-child { text-align: left; padding-left: .7rem; }
-.xmu-season-summary thead th { background: #f4f7fa; color: #475a6d; font-weight: 500; }
+.xmu-season-summary thead th {
+    background: #f4f7fa;
+    color: #475a6d;
+    font-weight: 600;
+    border-bottom: 1px solid #dde5ec;
+}
 .xmu-season-summary tbody tr { border-bottom: 1px solid #dde5ec; }
 .xmu-season-summary tbody th { font-weight: 600; }
 .xmu-season-summary [data-medal] {
@@ -20,9 +25,9 @@
     border-radius: 50%;
     vertical-align: .05em;
 }
-.xmu-season-summary [data-medal="金牌"] { background: #dfaa2c; }
-.xmu-season-summary [data-medal="银牌"] { background: #9cabbc; }
-.xmu-season-summary [data-medal="铜牌"] { background: #bb7e53; }
+.xmu-season-summary :is([data-medal="金牌"], [data-medal="国一"]) { background: #dfaa2c; }
+.xmu-season-summary :is([data-medal="银牌"], [data-medal="国二"]) { background: #9cabbc; }
+.xmu-season-summary :is([data-medal="铜牌"], [data-medal="国三"]) { background: #bb7e53; }
 .xmu-season-summary tbody tr:hover { background: #f7f9fb; }
 .xmu-season-summary a {
     display: inline-flex;
@@ -41,9 +46,8 @@
 .xmu-season-summary a { scroll-margin-top: 7rem; }
 .season-overview thead th { white-space: nowrap; padding-block: .45rem; }
 .season-overview thead tr + tr th:first-child { text-align: center; padding-left: .25rem; }
-.season-overview [scope="colgroup"] { border-bottom: 1px solid #dde5ec; }
 .season-overview .ladder-start { border-left: 1px solid #dde5ec; }
-@media (max-width: 459.98px), (min-width: 768px) and (max-width: 991.98px) {
+@media (max-width: 519.98px), (min-width: 768px) and (max-width: 991.98px) {
     .season-overview { font-size: .9rem; }
     .season-overview th [data-medal] { display: none; }
     .season-overview tr :is(th, td), .season-overview th:first-child { padding-inline: .12rem; }

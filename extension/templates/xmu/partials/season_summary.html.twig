@@ -16,7 +16,7 @@
         <th scope="col"><span data-medal="{{ medal }}" aria-hidden="true"></span>{{ medal }}</th>
       {% endfor %}
       {% for tier in tiers %}
-        <th scope="col"{% if loop.first %} class="ladder-start"{% endif %}>{{ tier }}</th>
+        <th scope="col"{% if loop.first %} class="ladder-start"{% endif %}><span data-medal="{{ tier }}" aria-hidden="true"></span>{{ tier }}</th>
       {% endfor %}
     </tr>
   </thead>

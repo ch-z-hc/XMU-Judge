@@ -90,7 +90,7 @@
                     <tr>
                         <th scope="row" data-label="赛站">{{ award.site }} <time class="d-block text-muted" datetime="{{ award.date }}">{{ award.date }}</time></th>
                         <td data-label="队伍或个人" class="text-break">{{ award.team }}{% if not award.individual %} <small class="d-block text-muted">{{ award.members|join('、') }}</small>{% endif %}</td>
-                        <td data-label="奖项">{% if not award.individual %}<span data-medal="{{ award.award }}" aria-hidden="true"></span>{% endif %}{{ award.award }}</td>
+                        <td data-label="奖项"><span data-medal="{{ award.award }}" aria-hidden="true"></span>{{ award.award }}</td>
                         <td data-label="个人账号">
                             <select class="form-select{{ pending[member][anchor] is defined ? ' is-pending' }}"
                                     name="player[{{ anchor }}]" aria-label="{{ award.date }} {{ award.site }} {{ award.team }} 的个人账号">

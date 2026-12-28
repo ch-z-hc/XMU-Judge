@@ -55,7 +55,6 @@
 .xmu-teams .team-inbox > div { margin-left: auto; }
 .xmu-teams .team-inbox + .team-inbox { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid #e1e6eb; }
 .xmu-teams .ui.table { table-layout: fixed; }
-.xmu-teams .ui.table thead th { color: #495461; font-weight: 600; }
 .xmu-teams .ui.table th:nth-child(3) { width: 6rem; }
 .xmu-teams .ui.table th:last-child { width: 39%; }
 .xmu-teams .ui.table td { padding-block: 1rem; vertical-align: top; line-height: 1.8; }
