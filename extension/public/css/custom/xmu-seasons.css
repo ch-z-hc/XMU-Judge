@@ -70,7 +70,7 @@
     padding-inline: .45rem;
 }
 .xmu-seasons .season-winners a { min-width: 3em; }
-.xmu-seasons .season-winners a:target { outline: 2px solid #3979ab; outline-offset: 2px; }
+.xmu-seasons .season-winners a:target { outline: 2px solid #3979ab; outline-offset: 2px; border-radius: 2px; }
 .xmu-seasons .season-header :is(h1, h2) {
     margin: 0;
     font: 600 1.24rem/1.4 var(--xmu-font);
@@ -213,7 +213,7 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
     .xmu-seasons thead .season-site { z-index: 3; }
 }
 @media (max-width: 1199.98px) {
-    .xmu-seasons .season-site {
+    .xmu-seasons .season-scroll .season-site {
         box-shadow: 2px 0 6px -2px rgba(34, 36, 38, .12);
     }
 }
