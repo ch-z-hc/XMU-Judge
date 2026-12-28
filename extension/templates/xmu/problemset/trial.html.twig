@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
     <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=13">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=9">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=10">
     {% endif %}
 {% endblock %}
 
@@ -280,6 +280,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=15" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=16" defer></script>
 {% endif %}
 {% endblock %}

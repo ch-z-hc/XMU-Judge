@@ -220,9 +220,9 @@ final class XmuProblemTrial
                         ['source' => 'validator'], ['kind' => $accepted ? 'invalid_accepted' : 'invalid_failed', 'invalidIndex' => $index]);
                 }
             }
-            if (in_array($spec['lang'], ['cpp', 'cpp23'], true)
-                && preg_match('/^\h*#\h*include\h*(?:"testlib\.h"|<testlib\.h>)/m', $spec['code'])
-                && preg_match('/\bvalidator\s*\.\s*setTestOverviewLogFileName\s*\(\s*"stdout"\s*\)/', $spec['code'])) {
+            $testlib = in_array($spec['lang'], ['cpp', 'cpp23'], true)
+                && preg_match('/^\h*#\h*include\h*(?:"testlib\.h"|<testlib\.h>)/m', $spec['code']);
+            if ($testlib && preg_match('/\bvalidator\s*\.\s*setTestOverviewLogFileName\s*\(\s*"stdout"\s*\)/', $spec['code'])) {
                 $bounds = [];
             }
             foreach ($checkerTests as $i => $test) {
@@ -243,8 +243,12 @@ final class XmuProblemTrial
                         default => '',
                     };
                     $detail = self::brief($result['detail'] ?? '');
+                    $diagnostics = self::diagnostics('validator_rejected', $result, $rows[$i]);
+                    if ($testlib && ($reason = self::validatorReason($case['input'], $result))) {
+                        $diagnostics['validatorReason'] = $reason;
+                    }
                     throw new XmuTrialException("{$label}{$origin} 的输入未通过校验器检查。"
-                        . ($detail === '' ? '' : "\n{$detail}"), $target, self::diagnostics('validator_rejected', $result, $rows[$i]));
+                        . ($detail === '' ? '' : "\n{$detail}"), $target, $diagnostics);
                 }
                 self::requireSuccess($result, "{$label} 的校验器", ['source' => 'validator'], $rows[$i]);
                 if ($bounds !== null && !$case['sample']) {
@@ -568,6 +572,32 @@ final class XmuProblemTrial
     public static function excerpt(string $text): string
     {
         return $text === '' ? '（空）' : (strlen($text) <= 640 ? $text : mb_strcut($text, 0, 640, 'UTF-8') . '…');
+    }
+
+    /** 仅识别 testlib 的单行报错。错误中的变量、数值和行号留在本机。 */
+    private static function validatorReason(string $input, array $result): ?string
+    {
+        if ($result['exitCode'] !== 3
+            || !preg_match('/^FAIL ([^\r\n]+) \(stdin, line [1-9]\d*\)$/D', $result['detail'] ?? '', $match)) {
+            return null;
+        }
+        $reason = $match[1];
+        if ($reason === 'Expected EOLN') {
+            return match (true) {
+                str_contains($input, "\r\n") => 'crlf',
+                !str_ends_with($input, "\n") => 'missing_final_newline',
+                preg_match('/[ \t]\n/', $input) === 1 => 'whitespace',
+                default => 'format',
+            };
+        }
+        return match (true) {
+            $reason === 'Unexpected white-space - token expected',
+            str_starts_with($reason, 'Unexpected character ') && str_ends_with($reason, ", but ' ' expected") => 'whitespace',
+            preg_match('/^(?:Integer|Unsigned integer|Double|Strict double) .+ violates the range \[.+\]$/D', $reason) === 1 => 'range',
+            $reason === 'Expected EOF', $reason === 'Expected line',
+            preg_match('/^Expected (?:unsigned integer|integer|int32|double|strict double), but ".+" found$/D', $reason) === 1 => 'format',
+            default => null,
+        };
     }
 
     private static function diagnostics(string $kind, array $result, array $row): array

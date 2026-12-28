@@ -13,6 +13,9 @@ final class XmuAssistModel
     public static function preview(array $request): array
     {
         unset($request['trial'], $request['retry'], $request['draft']['checker'], $request['checkerTests']);
+        if (isset($request['repair'])) {
+            $request['repair'] = XmuReviewEvidence::diagnostic($request['repair'], $request['draft']);
+        }
         foreach ($request['draft']['trials'] as $index => $trial) {
             if ($trial['expected'] === 'ac') {
                 unset($request['draft']['trials'][$index]['code']);

@@ -170,6 +170,10 @@ REGEX;
         $source = self::caseSource(['source' => $diagnostics['caseSource'] ?? $e->target['source'],
             'index' => $diagnostics['caseIndex'] ?? $e->target['index'] ?? null], $manualCount);
         $label = $diagnostics['label'] ?? '';
+        if ($source === 'extraTests' && isset($diagnostics['caseIndex'])) {
+            $number = $diagnostics['caseIndex'];
+            $label = "新增手填数据 {$number}（{$label}）";
+        }
         $probe = !empty($diagnostics['invalidIndex']) ? "非法样例 {$diagnostics['invalidIndex']}" : '空输入';
         $message = match ($kind) {
             'invalid_accepted' => "输入校验器未拒绝{$probe}。",
@@ -182,6 +186,59 @@ REGEX;
         };
         return ['passed' => false, 'error' => trim($message), 'target' => $e->target,
             'kind' => $kind, 'caseSource' => $source] + $diagnostics;
+    }
+
+    /** 只保留可枚举的失败原因和可见草稿内的定位。 */
+    public static function diagnostic(array $trial, array $draft): array
+    {
+        $kind = $trial['kind'] ?? '';
+        $target = $trial['target'] ?? [];
+        $source = $target['source'] ?? $trial['source'] ?? '';
+        if ($kind === 'plan' && in_array($source, ['seeds', 'generator'], true) && trim($draft['generator']['code'] ?? '') !== '') {
+            $kind = 'generator_invalid';
+        }
+        if ($kind === 'WA' && in_array($source, ['sample', 'keep', 'manual', 'seeds'], true)) {
+            $source = 'solution';
+        }
+        if (in_array($source, ['trial', 'data'], true)) {
+            $index = $target['trialIndex'] ?? $target['index'] ?? 0;
+            $source = 'trial.' . ($draft['trials'][$index - 1]['expected'] ?? '');
+        }
+        $source = match ($kind) {
+            'invalid_accepted', 'invalid_failed', 'validator_rejected' => 'validator',
+            'checker_failed', 'checker_invalid' => 'checker',
+            'unstable', 'generator_invalid' => 'generator',
+            'reference_conflict' => 'trial.ac',
+            'missing_reference' => 'tests',
+            'incomplete' => 'materials',
+            'missed_verdict' => $source === 'trial.wa' ? $source : 'tests',
+            'CE', 'RE', 'TLE', 'OLE', 'WA' => $source,
+            default => '',
+        };
+        if (!in_array($source, ['validator', 'generator', 'checker', 'solution', 'trial.ac', 'trial.wa', 'tests', 'materials'], true)) {
+            return [];
+        }
+        $phase = ($trial['phase'] ?? '') === 'original' ? 'original' : 'draft';
+        $result = compact('kind', 'source', 'phase');
+        $case = $trial['caseSource'] ?? $trial['example']['caseSource'] ?? '';
+        if (in_array($case, ['manual', 'extraTests', 'keep', 'sample', 'seeds', 'generator'], true)) {
+            $result['caseSource'] = $case;
+        }
+        $index = $trial['manualIndex'] ?? $trial['caseIndex'] ?? $trial['example']['target']['index'] ?? null;
+        if ($case === 'extraTests' && is_int($index) && $index > 0 && isset($draft['manual'][$index - 1])) {
+            $result['manualIndex'] = $index;
+        }
+        if ($kind === 'generator_invalid' && $case === 'seeds') {
+            $index = $trial['seedIndex'] ?? $target['index'] ?? null;
+            if (is_int($index) && $index > 0 && trim(preg_split('/\r\n?|\n/', $draft['seeds'])[$index - 1] ?? '') !== '') {
+                $result['seedIndex'] = $index;
+            }
+        }
+        $reason = $trial['validatorReason'] ?? '';
+        if ($kind === 'validator_rejected' && in_array($reason, ['crlf', 'missing_final_newline', 'whitespace', 'range', 'format'], true)) {
+            $result['validatorReason'] = $reason;
+        }
+        return $result;
     }
 
     public static function failureKey(array $trial, array $lint, string $invalid): string

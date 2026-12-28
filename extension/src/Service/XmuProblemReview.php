@@ -146,6 +146,20 @@ final class XmuProblemReview
         return max(1, preg_match_all('/^[^\r\n]*\S[^\r\n]*$/m', str_replace("\r", "\n", $seeds)));
     }
 
+    /** 只允许更换出错行的一个临时参数，保留其他行和参数结构。 */
+    private static function repairSeed(string $old, string $new, int $index): void
+    {
+        $lines = preg_split('/\r\n?|\n/', $old);
+        $updated = preg_split('/\r\n?|\n/', $new);
+        $args = static fn($line) => preg_split('/\s+/u', $line, -1, PREG_SPLIT_NO_EMPTY);
+        $before = $args($lines[$index - 1]);
+        $after = $args($updated[$index - 1] ?? '');
+        unset($lines[$index - 1], $updated[$index - 1]);
+        if ($lines !== $updated || count($before) !== count($after) || count(array_diff_assoc($after, $before)) !== 1) {
+            throw new DomainException('只能更换出错行的一个参数。');
+        }
+    }
+
     /** 仅在验题时使用非法样例。原稿、正式点和下载的题包不接收它们。 */
     private static function invalidInputs(mixed $items): array
     {
@@ -172,12 +186,16 @@ final class XmuProblemReview
 
     /** 语言、预期判定、沿用范围和已有输入输出不能被模型修改。 */
     public static function propose(array $reply, array $text, array $draft, bool $canEdit,
-                                   array $trial = [], array $decisions = [], ?array $generate = null, bool $custom = false): array
+                                   array $trial = [], array $decisions = [], ?array $generate = null, bool $custom = false,
+                                   array $repair = []): array
     {
         $generate ??= array_keys(self::GENERATE);
         $editable = self::editable($draft, $canEdit, $trial, $decisions, $generate);
         if ($custom && !isset($draft['checker'])) {
             $editable[] = 'checker';
+        }
+        if ($repair) {
+            $editable = $repair['editable'];
         }
         $validText = static fn($s, int $max) => is_string($s) && strlen($s) <= $max && !str_contains($s, "\0");
         if (!$validText($reply['summary'] ?? null, 3000) || !is_array($reply['questions'] ?? null)
@@ -238,11 +256,15 @@ final class XmuProblemReview
                 if (trim($change['reason']) === '') {
                     throw new DomainException('请说明特判依据。');
                 }
-                $draft['checker'] = ['lang' => 'cpp', 'code' => $value, 'tests' => $reply['checkerTests'] ?? []];
+                $draft['checker'] = ['lang' => 'cpp', 'code' => $value,
+                    'tests' => $draft['checker']['tests'] ?? $reply['checkerTests'] ?? []];
             } elseif ($path === 'seeds') {
+                if (isset($repair['seedIndex'])) {
+                    self::repairSeed($draft['seeds'], $value, $repair['seedIndex']);
+                }
                 $draft['seeds'] = $value;
             } elseif (str_starts_with($path, 'trial.')) {
-                $i = self::trialSlot($draft, $path) ?? throw new DomainException('对拍程序已存在或没有空位。');
+                $i = $repair['slots'][$path] ?? self::trialSlot($draft, $path) ?? throw new DomainException('对拍程序已存在或没有空位。');
                 $draft['trials'][$i] = ['lang' => $draft['trials'][$i]['lang'] ?? $draft['solution']['lang'],
                     'code' => $value, 'expected' => substr($path, 6)];
                 if ($path === 'trial.ac') {
@@ -266,7 +288,9 @@ final class XmuProblemReview
         }
         $invalidInputs = [];
         if (isset($reasons['validator'])) {
-            if (($reply['invalidInputs'] ?? []) === []) {
+            if (!empty($repair['invalidInputs'])) {
+                $invalidInputs = self::invalidInputs($repair['invalidInputs']);
+            } elseif (($reply['invalidInputs'] ?? []) === []) {
                 $draft['validator'] = $originalDraft['validator'];
                 unset($reasons['validator']);
             } else {
@@ -279,7 +303,12 @@ final class XmuProblemReview
             $draft['seeds'] = $originalDraft['seeds'];
             unset($reasons['generator'], $reasons['seeds']);
         }
-        if ($reply['extraTests'] && !in_array('tests', $generate, true)) {
+        $replacement = $repair['manualIndex'] ?? null;
+        if ($reply['extraTests'] && $replacement !== null) {
+            if (count($reply['extraTests']) !== 1 || in_array('validator', array_column($reply['changes'], 'path'), true)) {
+                throw new DomainException('一次只能修正出错的新增手填点或输入校验器。');
+            }
+        } elseif ($reply['extraTests'] && !in_array('tests', $generate, true)) {
             throw new DomainException('没有可新增的边界数据。');
         }
         if (isset($reference) && !XmuReviewEvidence::different($reference, $draft['solution'])) {
@@ -291,8 +320,9 @@ final class XmuProblemReview
                     throw new DomainException('新增测试点需要小规模输入、独立答案及说明。');
                 }
             }
-            $reasons['manual.' . count($draft['manual'])] = $case['reason'];
-            $draft['manual'][] = ['input' => $case['input'], 'output' => $case['output'], 'sample' => false];
+            $i = $replacement !== null ? $replacement - 1 : count($draft['manual']);
+            $reasons['manual.' . $i] = $case['reason'];
+            $draft['manual'][$i] = ['input' => $case['input'], 'output' => $case['output'], 'sample' => false];
         }
         $draft = XmuBuildJobs::draft(XmuAssistJobs::encode($draft));
         return compact('text', 'draft', 'reasons', 'questions', 'invalidInputs');
@@ -391,6 +421,9 @@ final class XmuProblemReview
     /** 判题规则未确认时，原稿也不能交给普通比较器。 */
     private static function pauseComparison(array $current, string $message, array $comparison = [], array $questions = []): array
     {
+        if (isset($current['repair'])) {
+            throw new DomainException('修复未能确认判题规则，已保留上次建议。');
+        }
         return [
             'comparison' => $comparison ?: ['mode' => 'uncertain', 'reason' => $message],
             'trial' => ['passed' => false, 'kind' => 'comparison'], 'passed' => false, 'eligible' => false,
@@ -398,6 +431,99 @@ final class XmuProblemReview
             'text' => $current['original'] ?? $current['text'], 'draft' => $current['before'] ?? $current['draft'],
             'reasons' => [], 'confirmations' => [], 'bodyHash' => null, 'invalidInputs' => [],
         ] + $current;
+    }
+
+    /** 只有本机定位的字段可重写。已经采纳的特判、生成器和对拍程序不在修复范围内。 */
+    public static function repairTarget(array $trial, array $before, array $draft, string $missing = ''): array
+    {
+        $repair = XmuReviewEvidence::diagnostic($trial, $draft);
+        if (!$repair) {
+            return $missing ? XmuReviewEvidence::diagnostic(['kind' => 'incomplete'], $draft) : [];
+        }
+        $key = $repair['source'];
+        if (trim($before['seeds']) !== '') {
+            unset($repair['seedIndex']);
+        }
+        if (isset($repair['manualIndex'])) {
+            if ($repair['manualIndex'] <= count($before['manual']) || $repair['phase'] !== 'draft'
+                || !in_array($repair['kind'], ['validator_rejected', 'WA', 'reference_conflict'], true)) {
+                unset($repair['manualIndex']);
+            }
+        }
+        if (($repair['caseSource'] ?? '') === 'extraTests' && !isset($repair['manualIndex'])
+            && in_array($key, ['solution', 'trial.ac'], true)) {
+            return [];
+        }
+        if (($key === 'checker' && (isset($before['checker']) || !isset($draft['checker'])))
+            || ($key === 'generator' && trim($before['generator']['code']) !== '')) {
+            return [];
+        }
+        if (str_starts_with($key, 'trial.') && !isset($repair['manualIndex'])) {
+            foreach ($draft['trials'] as $i => $program) {
+                if ('trial.' . $program['expected'] === $key && trim($before['trials'][$i]['code'] ?? '') === '') {
+                    return $repair;
+                }
+            }
+            if ($repair['kind'] !== 'missed_verdict') {
+                return [];
+            }
+            $repair['source'] = 'tests';
+        }
+        return $repair;
+    }
+
+    private static function repairPlan(array $current, array &$input, array &$generate, int &$remaining): array
+    {
+        $draft = $current['draft'];
+        $before = $current['before'];
+        $repair = self::repairTarget($current['repair'], $before, $draft);
+        if (!$repair) {
+            throw new DomainException('未能确认可修复的失败原因，请重新验题。');
+        }
+        $input['repair'] = $repair;
+        $key = $repair['source'];
+        $plan = ['invalidInputs' => $current['invalidInputs'] ?? []];
+        if (isset($repair['manualIndex'])) {
+            $plan['manualIndex'] = $repair['manualIndex'];
+            $remaining = 1;
+        } elseif ($key !== 'tests' && !str_contains($current['missing'] ?? '', self::GENERATE['tests'])) {
+            $remaining = 0;
+        }
+        if (!$remaining || isset($plan['manualIndex'])) {
+            $generate = array_values(array_diff($generate, ['tests']));
+        }
+        $input['generate'] = $generate;
+        $editable = self::editable($draft, false, [], [], $generate);
+        if (trim($draft['solution']['code']) !== '') {
+            $editable = array_diff($editable, ['solution']);
+        }
+        if ($key === 'validator') {
+            $editable[] = 'validator';
+            if (in_array($repair['caseSource'] ?? '', ['seeds', 'generator'], true)
+                && trim($before['generator']['code']) === '') {
+                $editable[] = 'generator';
+            }
+        } elseif (!isset($plan['manualIndex']) && !in_array($key, ['materials', 'tests'], true)) {
+            $editable[] = $key;
+            if (isset($repair['seedIndex'])) {
+                $editable[] = 'seeds';
+                $plan['seedIndex'] = $repair['seedIndex'];
+            }
+            if (str_starts_with($key, 'trial.')) {
+                foreach ($draft['trials'] as $i => $program) {
+                    if ('trial.' . $program['expected'] === $key && trim($before['trials'][$i]['code'] ?? '') === '') {
+                        $plan['slots'][$key] = $i;
+                        $input['trialLanguages'][$key] = $program['lang'];
+                        break;
+                    }
+                }
+            }
+        }
+        if (!$editable && !$remaining) {
+            throw new DomainException('没有可修改的字段或可追加的测试点。');
+        }
+        $input['editable'] = $plan['editable'] = array_values(array_unique($editable));
+        return $plan;
     }
 
     /** 每次用户确认只发送一次。原稿直接交普通验题，有差异或待确认问题才在临时稿上验证。 */
@@ -424,6 +550,16 @@ final class XmuProblemReview
         if ($mode !== 'existing') {
             $input['editable'][] = 'checker';
         }
+        $plan = [];
+        if (isset($current['repair'])) {
+            $plan = self::repairPlan($current, $input, $generate, $remaining);
+            $input['allowExtraTests'] = $remaining > 0;
+            $input['extraTestLimit'] = $remaining;
+            if ($input['repair']['source'] === 'checker') {
+                $mode = $input['checkerMode'] = 'auto';
+                $input['checkerSource'] = 'standard';
+            }
+        }
         try {
             $reply = $ask($input);
         } catch (DomainException $error) {
@@ -436,8 +572,11 @@ final class XmuProblemReview
         $risk = preg_match('/^(疑似原题数据冲突|疑似比较器冲突|时空限制冲突|程序可能无法运行|程序与样例不符)/u', $summary, $match)
             ? $match[1] . '，请核对。' : '';
         if ($reply['readOnly'] ?? false) {
+            if ($plan) {
+                throw new DomainException('当前资料仅可只读检查，已保留上次建议。');
+            }
             $notice = in_array('text', $reply['omitted'] ?? [], true) ? 'AI 未检查题面正文。' : 'AI 仅检查了部分内容。';
-            return self::original($before, $notice . '未补全程序或核对判题方式，沿用原规则。' . $risk);
+            return ['readOnly' => true] + self::original($before, $notice . '未补全程序或核对判题方式，沿用原规则。' . $risk);
         }
         $decision = $reply['comparison']['mode'] ?? null;
         $reason = $reply['comparison']['reason'] ?? null;
@@ -462,6 +601,12 @@ final class XmuProblemReview
         if (($mode === 'existing') !== ($decision === 'existing')) {
             return self::pauseComparison($current, '建议与当前判题配置不符，请核对。');
         }
+        if ($plan && $custom !== ($input['repair']['source'] === 'checker')) {
+            throw new DomainException('修复不能切换判题方式。');
+        }
+        if ($plan && !$custom && isset($draft['checker']) && !isset($before['checker'])) {
+            $comparison = $current['comparison'];
+        }
         if (!$custom && (($reply['checkerTests'] ?? null) !== [] || (is_array($reply['changes'] ?? null)
             && in_array('checker', array_column($reply['changes'], 'path'), true)))) {
             return self::pauseComparison($current, '判题依据与建议不符，请重新验题。');
@@ -471,7 +616,14 @@ final class XmuProblemReview
         }
         $warning = '';
         try {
-            $proposal = self::propose($reply, $current['text'], $draft, $canEdit, [], $decisions, $generate, $custom);
+            $proposal = self::propose($reply, $current['text'], $draft, $canEdit, [], $decisions, $generate, $custom, $plan);
+            if ($plan && (($proposal['draft'] === $draft && !$proposal['questions'])
+                || ($proposal['questions'] && !$canEdit)
+                || (isset($plan['seedIndex'], $proposal['reasons']['seeds'], $proposal['reasons']['generator']))
+                || (isset($proposal['reasons']['generator'], $proposal['reasons']['validator'])
+                    && $input['repair']['kind'] === 'validator_rejected'))) {
+                throw new DomainException('未收到可用的针对性修复。');
+            }
             if ($risk) {
                 throw new DomainException($risk);
             }
@@ -486,6 +638,9 @@ final class XmuProblemReview
                 $validateExtra($proposal['draft']);
             }
         } catch (DomainException $error) {
+            if ($plan) {
+                throw new DomainException('修复建议未通过检查，已保留上次建议。');
+            }
             if ($custom) {
                 $message = $error instanceof XmuTrialException && ($error->target['source'] ?? '') === 'checker'
                     ? $error->getMessage() : '未生成完整可用的特判方案，请核对后重新验题。';
@@ -508,7 +663,7 @@ final class XmuProblemReview
             array_unshift($labels, '标程');
         }
         $missing = $labels ? '未完成' . implode('、', $labels) . '。' : '';
-        if (!$missing && !$questions && $proposal['draft'] === $before
+        if (!$plan && !$missing && !$questions && $proposal['draft'] === $before
             && $proposal['text'] === ($current['original'] ?? $current['text'])) {
             return self::original($before, $warning . $notice);
         }
@@ -525,7 +680,7 @@ final class XmuProblemReview
         $confirmations = self::draftChecks($before, $proposal['draft'], $evidence);
         $passed = $eligible && XmuAssistJobs::independentlyVerified($evidence, $confirmations);
         return compact('trial', 'passed', 'eligible', 'summary', 'pauseReason', 'confirmations', 'missing', 'comparison', 'notice')
-            + ['rounds' => 1] + $proposal + $current;
+            + ['rounds' => ($current['rounds'] ?? 0) + 1] + $proposal + $current;
     }
 
     private static function original(array $draft, string $message = ''): array
@@ -573,15 +728,24 @@ final class XmuProblemReview
             $tests));
     }
 
-    private function changes(array $original, array $text, array $before, array $draft, array $reasons, array $invalidInputs): array
+    private static function changes(array $original, array $text, array $before, array $draft, array $reasons, array $invalidInputs,
+                                    ?array $previous = null): array
     {
         $changes = [];
         $reasons['validator.invalid'] = '仅用于检查校验器能否拒绝非法输入。';
         $reasons['checker.tests'] = '仅用于验证判题器，不计入正式点。';
-        $record = static function (string $path, string $label, string $old, string $new) use (&$changes, $reasons): void {
+        $last = $previous === null ? null : array_column($previous, 'after', 'path');
+        $record = static function (string $path, string $label, string $old, string $new) use (&$changes, $reasons, $last): void {
             if ($old !== $new) {
-                $changes[] = ['path' => $path, 'label' => $label, 'before' => $old, 'after' => $new,
+                $entry = ['path' => $path, 'label' => $label, 'before' => $old, 'after' => $new,
                     'reason' => $reasons[$path], 'prose' => isset(self::SECTIONS[$path])];
+                if ($last !== null && ($last[$path] ?? $old) !== $new) {
+                    $entry['repaired'] = true;
+                    if ($old === '' && ($last[$path] ?? '') !== '') {
+                        $entry['previous'] = $last[$path];
+                    }
+                }
+                $changes[] = $entry;
             }
         };
         foreach (self::SECTIONS as $key => $label) {
@@ -615,6 +779,51 @@ final class XmuProblemReview
         return $changes;
     }
 
+    /** 早期规则 4 未保留失败候选。仅从服务器保存的改动恢复可逆字段，再逐项核对完整差异。 */
+    public static function legacyCandidate(array $review, array $before): array
+    {
+        $error = '旧建议无法完整恢复，请保留原稿并重新验题。';
+        if (($review['policy'] ?? null) !== self::POLICY || ($review['statement'] ?? true)
+            || ($review['trialPassed'] ?? true) || ($review['questions'] ?? null) !== [] || empty($review['changes'])
+            || !in_array($review['comparison']['mode'] ?? '', ['standard', 'existing'], true)) {
+            throw new DomainException($error);
+        }
+        $changes = $extraTests = $invalidInputs = [];
+        foreach ($review['changes'] as $change) {
+            $path = $change['path'];
+            $value = $change['after'];
+            $reason = $change['reason'];
+            if ($path === 'validator.invalid') {
+                if (!str_ends_with($value, "\n")) {
+                    throw new DomainException($error);
+                }
+                foreach (explode("\n\n", substr($value, 0, -1)) as $pair) {
+                    $fields = explode("\n", $pair, 2);
+                    if (count($fields) !== 2) {
+                        throw new DomainException($error);
+                    }
+                    $invalidInputs[] = ['reason' => $fields[0], 'input' => $fields[1] . "\n"];
+                }
+            } elseif (str_starts_with($path, 'manual.')) {
+                $fields = explode("\n预期输出\n", $value);
+                if (count($fields) !== 2 || !str_starts_with($fields[0], "输入\n")) {
+                    throw new DomainException($error);
+                }
+                $extraTests[] = ['input' => substr($fields[0], strlen("输入\n")), 'output' => $fields[1], 'reason' => $reason];
+            } else {
+                $changes[] = compact('path', 'value', 'reason');
+            }
+        }
+        $text = array_fill_keys(array_keys(self::SECTIONS), '');
+        $proposal = self::propose(compact('changes', 'extraTests', 'invalidInputs') + ['summary' => '', 'questions' => []],
+            $text, $before, false);
+        $restored = self::changes($text, $text, $before, $proposal['draft'], $proposal['reasons'], $proposal['invalidInputs']);
+        if ($restored !== $review['changes']) {
+            throw new DomainException($error);
+        }
+        return array_intersect_key($proposal, array_flip(['draft', 'reasons', 'invalidInputs']));
+    }
+
     public function run(array $task, callable $progress): array
     {
         $pid = (int)$task['probid'];
@@ -635,15 +844,17 @@ final class XmuProblemReview
         $bodyHash = null;
         $reasons = [];
         $revision = json_decode($task['review'] ?? 'null', true, flags: JSON_THROW_ON_ERROR);
+        $resume = $revision['resume'] ?? null;
         if ($revision !== null && (($revision['policy'] ?? null) !== self::POLICY
-            || (isset($revision['base']) && ($revision['base']['policy'] ?? null) !== self::POLICY))) {
+            || (isset($revision['base']) && ($revision['base']['policy'] ?? null) !== self::POLICY)
+            || ($resume && !XmuAssistJobs::canRepair($resume)))) {
             throw new DomainException('检查规则已更新，请重新检查。');
         }
-        if (isset($revision['base'])) {
-            $base = $revision['base'];
+        $base = $resume['candidate'] ?? $revision['base'] ?? null;
+        if ($base) {
             $draft = XmuBuildJobs::draft(XmuAssistJobs::encode($base['draft']));
             $reasons = $base['reasons'];
-            if ($base['statement'] !== $original) {
+            if (($base['statement'] ?? $original) !== $original) {
                 if (!$canEdit) {
                     throw new DomainException('题面已不可修改，请重新检查。');
                 }
@@ -681,7 +892,22 @@ final class XmuProblemReview
         $state = compact('text', 'original', 'draft', 'before', 'lint', 'reasons', 'bodyHash', 'manualLimit', 'capacity', 'decisions');
         $state['originalTests'] = $secretCount;
         $state['checkerSource'] = $snapshot['checker'] === null ? 'standard' : 'problem';
-        $state['invalidInputs'] = $revision['base']['invalidInputs'] ?? [];
+        $state['invalidInputs'] = $base['invalidInputs'] ?? [];
+        if ($resume) {
+            $repair = $resume['repair'] ?? [];
+            if (!empty($resume['legacy'])) {
+                $progress('正在复现上次验题问题', true);
+                $trial = $this->verify($pid, $snapshot, $draft + ['invalidInputs' => $state['invalidInputs']], $before, $linked, $progress);
+                $repair = $trial['passed'] ? [] : self::repairTarget($trial, $before, $draft);
+                if (!$repair) {
+                    throw new DomainException('无法复现上次可修复的问题，未发送给 AI。');
+                }
+            }
+            $state['repair'] = $repair;
+            $state['rounds'] = $resume['rounds'];
+            $state['missing'] = $resume['missing'] ?? '';
+            $state['comparison'] = $resume['comparison'] ?? null;
+        }
         $result = self::repair($state, $canEdit,
             function (array $input) use ($context, $progress, $privacy, $existing): array {
                 $progress('正在检查题目', true);
@@ -690,6 +916,11 @@ final class XmuProblemReview
                     $request['lintLocations'] = $this->lint->locations($input['text'], $input['lint']);
                 }
                 $request = XmuAssistModel::preview($request);
+                if (isset($input['repair']) && (!empty($request['readOnly'])
+                    || (isset($input['repair']['manualIndex'])
+                        && !empty($request['draft']['manual'][$input['repair']['manualIndex'] - 1]['truncated'])))) {
+                    throw new DomainException('题面或待修复数据无法完整送审，未发送给 AI。');
+                }
                 $reply = $this->model->review($request, $progress);
                 if ($request['readOnly'] ?? false) {
                     return ['readOnly' => true, 'omitted' => $request['omitted'], 'summary' => $reply['summary'] ?? ''];
@@ -702,7 +933,8 @@ final class XmuProblemReview
                     unset($reply['boundary']);
                 }
                 $extra = $reply['extraTests'] ?? [];
-                if (is_array($extra) && $extra && array_is_list($extra) && count($extra) <= $input['extraTestLimit']) {
+                if (!isset($input['repair']['manualIndex']) && is_array($extra) && $extra
+                    && array_is_list($extra) && count($extra) <= $input['extraTestLimit']) {
                     $reply['extraTests'] = self::reusePoints($extra, $existing, $progress);
                     $reply['reused'] = count($reply['extraTests']) < count($extra);
                 }
@@ -762,7 +994,7 @@ final class XmuProblemReview
         if ($missing && $missing !== $pauseReason) {
             $checks[] = $missing;
         }
-        $changes = $this->changes($original, $text, $before, $draft, $reasons, $invalidInputs);
+        $changes = self::changes($original, $text, $before, $draft, $reasons, $invalidInputs, $resume['changes'] ?? null);
         if (!$statement && $lint && $passed) {
             $checks[] = '程序复测通过，原题面仍需处理。';
         }
@@ -773,7 +1005,14 @@ final class XmuProblemReview
         if (isset($trial['checkerTests'])) {
             $result['checkerTests'] = $trial['checkerTests'];
         }
-        if ($changes && ($eligible || ($canEdit && $questions))) {
+        if (!$questions && (!$trialPassed || $missing)) {
+            $result['repair'] = self::repairTarget($trial, $before, $draft, $missing);
+            if (($result['repair']['source'] ?? '') === 'tests'
+                && (count($draft['manual']) >= $manualLimit || self::newPoints($draft) >= $capacity)) {
+                $result['repair'] = [];
+            }
+        }
+        if (!empty($result['repair']) || ($changes && ($eligible || ($canEdit && $questions)))) {
             $result['candidate'] = ['statement' => $text, 'draft' => $draft, 'reasons' => $reasons, 'invalidInputs' => $invalidInputs,
                 'bodyHash' => $statement ? $bodyHash : null];
         }

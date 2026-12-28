@@ -145,7 +145,7 @@ final class XmuAssistCommand extends Command
             $result = $this->review->run($task, $progress);
             $progress('', true);
             if ($result['runOriginal'] ?? false) {
-                $this->jobs->runOriginal($task, $result['message']);
+                $this->jobs->runOriginal($task, $result['message'], $result['readOnly'] ?? false);
                 return;
             }
             $this->db->update('xmu_problem_assist', [

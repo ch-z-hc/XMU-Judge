@@ -911,6 +911,7 @@
         if (last !== previous && current()) {
             get('report').focus({preventScroll: true});
             get('report').scrollIntoView({block: 'start'});
+            if (last.state === 'failed') queueMicrotask(() => assist?.checkFailure());
         }
     }
     const confirmed = (sent, result) => result.version === sent.version + 1 && result.lastRequest === sent.id;

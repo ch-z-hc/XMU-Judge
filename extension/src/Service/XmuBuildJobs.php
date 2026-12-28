@@ -115,14 +115,11 @@ final class XmuBuildJobs
         $pending = array_filter($jobs, static fn(array $job) => in_array($job['state'], ['draft', 'ready', 'failed'], true));
         $blocked = XmuAssistJobs::blockedVersions($this->db, $uid, array_keys($pending));
         foreach ($jobs as $pid => $job) {
-            $state = $job['state'];
-            if (($blocked[$pid]['version'] ?? null) === (int)$job['version'] && $blocked[$pid]['state'] !== 'ready') {
-                $state = $blocked[$pid]['state'];
-            }
+            $state = ($blocked[$pid]['version'] ?? null) === (int)$job['version'] ? $blocked[$pid]['state'] : $job['state'];
             if (in_array($state, ['queued', 'running'], true)) {
                 $states[$pid] = $state;
                 unset($jobs[$pid]);
-            } elseif ($state === 'draft') {
+            } elseif ($job['state'] === 'draft') {
                 unset($jobs[$pid]);
             }
         }

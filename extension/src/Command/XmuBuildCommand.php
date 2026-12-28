@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuContestCheck, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuStatementLint, XmuTrialException};
+use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuContestCheck, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuReviewEvidence, XmuStatementLint, XmuTrialException};
 use Doctrine\DBAL\Connection;
 use DomainException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -141,18 +141,25 @@ final class XmuBuildCommand extends Command
             } else {
                 $state = 'failed';
                 $message = $report['message'] ?? '对拍结果与预期不符。';
+                $failure = XmuReviewEvidence::assessment($report, $draft, 0, $draft);
             }
         } catch (\Throwable $e) {
             $state = 'failed';
             $message = $e instanceof DomainException ? $e->getMessage() : '验题中断，请稍后重试。';
             if ($e instanceof XmuTrialException) {
                 $report['target'] = $e->target;
+                if (isset($draft)) {
+                    $failure = XmuReviewEvidence::failure($e, count($draft['manual']));
+                }
             } elseif (!$e instanceof DomainException) {
                 $output->writeln(sprintf('验题中断，%s（%s 第 %d 行）', $e::class, basename($e->getFile()), $e->getLine()));
             }
         }
         if (!$this->mayContinue($key)) {
             return;
+        }
+        if (isset($failure) && ($repair = XmuReviewEvidence::diagnostic($failure, $draft))) {
+            $report['repair'] = $repair;
         }
         $this->db->update('xmu_problem_build', compact('state', 'message', 'package') + [
             'report' => json_encode($report, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),

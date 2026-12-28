@@ -262,6 +262,18 @@ $rejected = rejects(fn() => trial($invalid, [], ['v' => fn(string $input) => tri
 check($rejected->diagnostics['kind'] === 'validator_rejected' && $rejected->diagnostics['caseSource'] === 'seeds'
     && $rejected->diagnostics['caseIndex'] === 4 && !str_contains(json_encode($rejected->diagnostics), 'bad value'),
     '校验器拒绝应保留位置，但不能复制其错误输出到诊断字段');
+$strict = ['lang' => 'cpp', 'code' => '#include "testlib.h"'];
+foreach ([["21\r\n", 'Expected EOLN', 'crlf'], ['21', 'Expected EOLN', 'missing_final_newline'],
+          ["21 \n", 'Expected EOLN', 'whitespace'], [" 21\n", 'Unexpected white-space - token expected', 'whitespace'],
+          ["21\n", 'Integer parameter [name=secret] equals to 21, violates the range [1, 10]', 'range'],
+          ["secret\n", 'Expected integer, but "secret" found', 'format'],
+          ["21\n", 'secret', null], ["21\r\n", "secret\nFAIL Expected EOLN", null]] as [$input, $reason, $expected]) {
+    $error = rejects(fn() => trial(['validator' => $strict], [point($input)], [
+        $strict['code'] => fn() => ['status' => 're', 'exitCode' => 3, 'detail' => "FAIL {$reason} (stdin, line 1)"],
+    ]), '未通过校验器检查', ['source' => 'keep']);
+    check(($error->diagnostics['validatorReason'] ?? null) === $expected
+        && !str_contains(json_encode($error->diagnostics), 'secret'), '校验失败的分类不准确或泄露了原始诊断');
+}
 rejects(fn() => trial($invalid, [], ['v' => fn() => ['status' => 're', 'exitCode' => 1]]), '未通过校验器检查',
     ['source' => 'manual', 'index' => 1, 'field' => 'input']);
 rejects(fn() => trial($invalid, [], ['v' => fn() => ['status' => 're', 'exitCode' => -11]]), '校验器运行失败',

@@ -762,6 +762,8 @@ $reject(fn() => $jobs->change($problem, 7, 11, 'save', json_encode($private), $f
 
 $db->update('xmu_problem_assist', ['version' => 10, 'state' => 'queued'], $key);
 expect($jobs->indicators(7, [2]) === [], '过期任务给未验题的草稿新增了标识');
+$db->update('xmu_problem_assist', ['version' => 11, 'state' => 'failed', 'review' => '{"resume":{}}'], $key);
+expect($jobs->indicators(7, [2]) === [], '修复中断时未验过的草稿显示了失效标识');
 foreach (['queued', 'running'] as $state) {
     $db->update('xmu_problem_assist', ['version' => 11, 'state' => $state], $key);
     expect($jobs->indicators(7, [2]) === [2 => $state], '首次检查未进入列表轮询');
@@ -771,6 +773,8 @@ $db->update('xmu_problem_build', ['state' => 'ready', 'package' => 'old',
 expect($jobs->indicators(7, [2]) === [2 => 'running'] && $jobs->status(2, 7)['blockPrevious'],
     '同版本重新检查时仍展示旧结果');
 $reject(fn() => $jobs->download(2, 7, 11), '核对');
+$db->update('xmu_problem_assist', ['state' => 'failed', 'review' => '{"resume":{}}'], $key);
+expect($jobs->indicators(7, [2]) === [2 => 'review'], '修复中断后不应恢复上次绿勾');
 foreach (['custom', 'uncertain', 'unsupported'] as $mode) {
     $db->update('xmu_problem_assist', ['state' => 'ready', 'version' => 11,
         'review' => json_encode(['comparison' => ['mode' => $mode]])], $key);
@@ -782,6 +786,27 @@ expect($jobs->indicators(7, [2]) === [2 => 'verified'] && $jobs->download(2, 7, 
 $db->update('xmu_problem_assist', ['version' => 11, 'state' => 'ready',
     'review' => json_encode(['comparison' => ['mode' => 'standard'], 'missing' => '未完成对拍正解。'])], $key);
 expect($jobs->indicators(7, [2]) === [2 => 'review'], '必需项目未完成仍展示旧绿勾');
+$reject(fn() => $jobs->download(2, 7, 11), '核对');
+$db->update('xmu_problem_assist', ['review' => json_encode([
+    'policy' => 4, 'trialPassed' => false, 'passed' => false, 'canEdit' => false, 'questions' => [],
+    'pauseReason' => '正式点 1 的输入未通过校验器检查。', 'comparison' => ['mode' => 'standard'], 'missing' => '',
+    'changes' => [['path' => 'validator', 'before' => '', 'after' => 'test']],
+])], $key);
+expect($jobs->indicators(7, [2]) === [2 => 'review'] && $jobs->status(2, 7)['blockPrevious'],
+    '旧版未保留候选稿的失败报告仍显示原绿勾');
+$reject(fn() => $jobs->download(2, 7, 11), '核对');
+$reject(fn() => $jobs->change($problem, 7, 11, 'apply', '', $fingerprint), '核对');
+foreach (['applied', 'failed'] as $state) {
+    $db->update('xmu_problem_build', ['state' => $state], $key);
+    expect($jobs->indicators(7, [2]) === [2 => $state], '复测建议覆盖了已应用或未通过的真实状态');
+}
+$db->update('xmu_problem_build', ['state' => 'ready'], $key);
+$db->update('xmu_problem_assist', ['version' => 10], $key);
+expect($jobs->indicators(7, [2]) === [2 => 'verified'], '旧版失败报告遮挡了新版通过结果');
+$db->update('xmu_problem_assist', ['version' => 11, 'review' => json_encode([
+    'policy' => 4, 'trialPassed' => true, 'rounds' => 2, 'comparison' => ['mode' => 'standard'], 'missing' => '',
+])], $key);
+expect($jobs->indicators(7, [2]) === [2 => 'review'], '复测通过但未采纳时恢复了旧绿勾');
 $reject(fn() => $jobs->download(2, 7, 11), '核对');
 $db->delete('xmu_problem_assist', $key);
 expect($jobs->indicators(7, [2]) === [2 => 'verified'] && !$jobs->status(2, 7)['blockPrevious'], '放弃建议未恢复原结果');

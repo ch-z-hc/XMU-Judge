@@ -34,7 +34,7 @@
   <h2 id="assist-confirm-title">AI 检查并验题？</h2>
   <details>
     <summary id="assist-disclosure">将题目和草稿发给 OpenAI，使用本站 Codex 额度。</summary>
-    <p>可读题面、评测限制、公开样例、测试点统计、草稿预览和题面检查结果<span id="assist-context" hidden>，以及上次建议、本次选择和补充要求</span>。不发送原题隐藏测试点、对拍正解和已有判题器源码。</p>
+    <p>可读题面、评测限制、公开样例、测试点统计、草稿预览和题面检查结果<span id="assist-context" hidden></span>。不发送原题隐藏测试点、对拍正解、已有判题器源码或原始日志。</p>
   </details>
   <label id="assist-feedback" hidden>补充要求（选填）<textarea id="assist-note" rows="2" maxlength="500"></textarea></label>
   <p id="assist-replace" hidden>将替换上次建议。</p>
@@ -43,4 +43,4 @@
     <button type="submit" value="run" class="ui small primary button">开始验题</button>
   </form>
 </dialog>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=12"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=13"></script>

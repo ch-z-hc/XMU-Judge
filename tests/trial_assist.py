@@ -105,8 +105,8 @@ def check_review_states(page, url, job):
            confirmations=['validator', 'generator', 'reference'])
     expect(page.locator('#assist-verify-label')).to_contain_text('原有正解的独立性')
     expect(progress).to_contain_text('已与原有正解对拍，独立性待核对')
-    expect(page.locator('#assist-diffs')).to_contain_text('原校验器编译失败')
-    expect(page.locator('#assist-diffs')).to_contain_text('原生成器编译失败')
+    expect(page.locator('#assist-diffs')).not_to_contain_text('编译失败')
+    expect(page.locator('#assist-diffs article p')).to_have_text([change['reason']] * 3)
     expect(confirmed).not_to_be_checked()
     expect(accept).to_be_disabled()
     confirmed.check()
@@ -169,6 +169,7 @@ def check(page, root, user, password):
         check_candidate(page, root, user, password, calls)
         check_tools(page, root, user, calls, selected)
         check_checker(page, root, user, calls, checks)
+    check_repair(page, root, user)
 
 
 def create_example(page, root, user, sql, split=False):
@@ -475,6 +476,109 @@ def check_tools(page, root, user, calls, selected):
     with ZipFile(BytesIO(public.body())) as archive:
         assert not any(name.endswith(('.py', '.cpp')) or name.startswith('manual/') for name in archive.namelist())
         assert len([name for name in archive.namelist() if name.endswith('.in')]) == 4
+
+
+def check_repair(page, root, user):
+    sql = preview_database(root)
+    pid, title = create_example(page, root, user, sql)
+    url = f'{root}/team/p/{pid}/trial'
+    endpoint = url + '/assist'
+    # 旧题面只读，9 个沿用点之后的第 12 个正式点由 AI 新增。
+    sql(f'UPDATE problem_statement_content SET content=CONCAT(content,CHAR(10)) WHERE probid={pid}')
+    for rank, n in enumerate(range(21, 30), 2):
+        sql(f"""SET @i=CONCAT('{n}', CHAR(10)), @o=CONCAT('{2*n}', CHAR(10));
+                INSERT INTO testcase(probid,ranknumber,sample,deleted,md5sum_input,md5sum_output)
+                VALUES({pid},{rank},0,0,MD5(@i),MD5(@o));
+                INSERT INTO testcase_content(testcaseid,input,output) VALUES(LAST_INSERT_ID(),@i,@o)""")
+    snapshot = f"""SELECT MD5(content) FROM problem_statement_content WHERE probid={pid};
+                   SELECT t.testcaseid,t.deleted,MD5(c.input),MD5(c.output) FROM testcase t
+                   JOIN testcase_content c USING(testcaseid) WHERE t.probid={pid} ORDER BY t.ranknumber"""
+    before = sql(snapshot)
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        if len(requests) == 1:
+            proposal = tools_reply(False)
+            proposal['changes'] = [c for c in proposal['changes'] if c['path'] != 'solution']
+            proposal['extraTests'] += [{'input': '3\n', 'output': '6\n', 'reason': '奇数。'},
+                                       {'input': '102\n', 'output': '204\n', 'reason': '检查上界。'}]
+            return proposal
+        return {'extraTests': [{'input': '99\n', 'output': '198\n', 'reason': '改为范围内最大的奇数。'}]}
+
+    with mock_worker(root, reply) as calls:
+        page.goto(url)
+        page.locator('[data-source=solution] [data-language]').select_option('py3')
+        page.locator('[data-source=solution] .monaco-editor').click()
+        page.keyboard.insert_text('print(2 * int(input()))')
+        page.click('#trial-run')
+        dialog = page.locator('#assist-confirm')
+        dialog.locator('[value=run]').click()
+        restart = page.locator('#assist-restart')
+        expect(restart).to_have_text('让 AI 修复', timeout=60000)
+        expect(page.locator('#assist-result')).to_contain_text('正式点 12')
+        expect(page.locator('#assist-changes summary')).to_have_text('查看 9 处修改')
+        expect(page.locator('#assist-diffs')).to_be_hidden()
+        accept = page.locator('#assist-accept')
+        expect(accept).to_be_hidden()
+        first = page.request.get(endpoint).json()
+        assert not first['review']['canEdit'] and not first['review']['approval']
+        assert first['review']['canRepair'] and 'candidate' not in first['review']
+        restart.click()
+        expect(dialog.locator('[value=run]')).to_have_text('修复并复测')
+        dialog.locator('[value=cancel]').click()
+        page.reload()
+        expect(restart).to_be_enabled()
+        assert calls == [title] and page.request.get(endpoint).json()['id'] == first['id']
+        restart.click()
+        with page.expect_response(lambda r: r.url == endpoint and r.request.method == 'POST') as revised:
+            dialog.locator('[value=run]').click()
+        assert revised.value.ok and b'name="action"\r\n\r\nrevise\r\n' in revised.value.request.post_data_buffer
+        expect(accept).to_be_visible(timeout=120000)
+        expect(accept).to_be_disabled()
+        assert calls == [title, title]
+        request = requests[-1]
+        assert request['repair'] == {'source': 'validator', 'kind': 'validator_rejected', 'phase': 'draft',
+                                     'caseSource': 'extraTests', 'manualIndex': 3, 'validatorReason': 'range'}
+        assert 'trial' not in request and 'retry' not in request and 'FAIL Integer' not in json.dumps(request)
+        assert all('code' not in p for p in request['draft']['trials'] if p['expected'] == 'ac')
+        assert [m['input'].strip() for m in request['draft']['manual']] == ['1', '3', '102']
+        second = page.request.get(endpoint).json()
+        assert second['id'] == revised.value.json()['id'] != first['id']
+        assert second['original'] == first['original'] and second['review']['trialPassed']
+        changes = second['review']['changes']
+        old = {c['path']: c['after'] for c in first['review']['changes']}
+        assert len(changes) == 9 and [c['path'] for c in changes if c.get('repaired')] == ['manual.2']
+        assert all(c['after'] == old[c['path']] for c in changes if c['path'] != 'manual.2')
+        diff = page.locator('#assist-diffs article').first
+        expect(diff).to_contain_text('上轮建议')
+        expect(diff).to_contain_text('本轮修复')
+        expect(diff.locator('pre').first).to_contain_text('204')
+        expect(diff.locator('pre').last).to_contain_text('198')
+        expect(diff.locator('pre mark')).to_have_text(['102', '204', '99', '198'])
+        expect(page.locator('#assist-progress')).to_have_text('复测通过，待确认')
+        expect(page.locator('#assist-dismiss')).to_have_text('不采纳')
+        expect(accept).to_have_text('采纳全部 9 处修改')
+        expect(page.locator('#assist-changes > summary')).to_have_text('本轮修复 1 处')
+        other = page.locator('#assist-other > summary')
+        expect(other).to_have_text('其余 8 处修改')
+        visible = page.locator('#assist-changes article:visible')
+        expect(visible).to_have_count(1)
+        assert sql(snapshot) == before
+        assert sql(f'SELECT JSON_LENGTH(draft,"$.manual") FROM xmu_problem_build WHERE probid={pid}') == '0'
+        page.check('#assist-confirmed')
+        other.press('Enter')
+        expect(visible).to_have_count(9)
+        other.press('Enter')
+        expect(visible).to_have_count(1)
+        expect(page.locator('#assist-confirmed')).to_be_checked()
+        expect(accept).to_be_enabled()
+        with page.expect_navigation(url=url):
+            accept.click()
+        result = wait_for_build(page, url, second['id'])
+        assert result['state'] == 'ready' and result['report']['passed']
+        assert len(result['report']['rows']) == 15 and sql(snapshot) == before
+        assert calls == [title, title]
 
 
 def checker_reply(round_number):

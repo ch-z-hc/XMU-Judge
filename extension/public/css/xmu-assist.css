@@ -148,6 +148,8 @@
     gap: .85rem;
     margin-top: .55rem;
 }
+.xmu-assist #assist-other { margin: 0; }
+.xmu-assist #assist-other article { margin-top: .6rem; }
 .xmu-assist article {
     padding: .85rem 1rem;
     background: #fff;
