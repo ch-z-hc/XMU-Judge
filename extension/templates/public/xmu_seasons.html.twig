@@ -110,7 +110,7 @@
                     {{ _self.badge(team.award) }}
                   {% endif %}
                 </td>
-                <td>{{ team.solved }}/{{ team.penalty }}</td>
+                <td>{{ team.solved is not null and team.penalty is not null ? team.solved ~ '/' ~ team.penalty : '—' }}</td>
                 {% if team.award == '打星' %}
                   {{ _self.projected(team.projectedRank ?? null, '队排') }}
                   {{ _self.projected(team.projectedSchoolRank ?? null, '校排') }}

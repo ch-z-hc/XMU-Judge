@@ -83,4 +83,12 @@ $table = XmuSeasonSummary::table([['teams' => [$another, $official, $star, $offi
 if (array_column($table['events'][0]['teams'], 'schoolRankSpan') !== [2, 1]) {
     throw new RuntimeException('校排只能合并相邻正式队，打星队独立显示预计名次。');
 }
+$upcomingTeam = ['anchor' => 'upcoming-a', 'name' => '待赛队', 'members' => ['甲'], 'solved' => null, 'penalty' => null, 'rank' => null, 'award' => null, 'status' => '待定'];
+$upcoming = ['year' => 2026, 'key' => 'icpc2026ecfinal', 'site' => 'EC Final', 'schoolRank' => null, 'lines' => null, 'teams' => [$upcomingTeam, ['anchor' => 'upcoming-b', 'name' => '待赛二队'] + $upcomingTeam]];
+$upcomingTable = XmuSeasonSummary::table([$upcoming]);
+if ($upcomingTable['sites'] !== 1 || $upcomingTable['teamCount'] !== 2 || $upcomingTable['awards'] !== []
+    || array_column($upcomingTable['events'][0]['teams'], 'schoolRankSpan') !== [2]
+    || XmuSeasonSummary::profileEntries([2026 => [$upcoming]], includeStarred: true) !== []) {
+    throw new RuntimeException('待赛赛站应合并校排、不计入奖牌，且不进入个人历史成绩。');
+}
 echo "获奖名单汇总检查通过。\n";

@@ -121,12 +121,13 @@ function supplement(seasons) {
             throw new Error('缺少本场队员名单来源 ' + key);
         }
         const event = index.get(key);
-        if (!event && extra.standingsUrl) {
-            // RankLand 暂未收录的赛站直接链接赛事原榜。
-            seasons[key.slice(4, 8)].push({ key, ...extra });
+        const standalone = Boolean(extra.standingsUrl || extra.teams.every(t => t.status === '待定'));
+        if (!event && standalone) {
+            // RankLand 暂未收录或尚未开赛的赛站直接按公开资料补录。
+            (seasons[key.slice(4, 8)] ??= []).push({ key, ...extra });
             continue;
         }
-        if (!event || extra.standingsUrl) throw new Error('需要核对赛站 ' + key);
+        if (!event || standalone) throw new Error('需要核对赛站 ' + key);
         if (extra.lines) {
             if (event.lines && event.lines.join() !== extra.lines.join()) throw new Error('需要核对奖牌线 ' + key);
             event.lines ??= extra.lines;

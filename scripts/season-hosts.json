@@ -4,6 +4,7 @@
     "ccpc2026leshan": {"host": "乐山师范学院", "source": "https://lus-jlu.github.io/xcpc"},
     "ccpc2026xiamen": {"host": "厦门大学", "source": "https://lus-jlu.github.io/xcpc"},
     "icpc2026chengdu": {"host": "电子科技大学", "source": "https://lus-jlu.github.io/xcpc"},
+    "icpc2026ecfinal": {"host": "杭州师范大学、浙江大学", "source": "https://icpc.pku.edu.cn/tzgg/3be35975229f4d53b71cbac30afff16a.htm"},
     "icpc2026nanchang": {"host": "江西师范大学", "source": "https://icpc.pku.edu.cn/tzgg/bd2cec641fa04d9884104c6509261186.htm"},
     "icpc2026nanjing": {"host": "南京航空航天大学", "source": "https://lus-jlu.github.io/xcpc"},
     "icpc2026shanghai": {"host": "上海大学", "source": "https://lus-jlu.github.io/xcpc"},

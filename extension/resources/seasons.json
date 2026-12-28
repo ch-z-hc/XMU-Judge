@@ -5369,6 +5369,44 @@
           "award": "银牌"
         }
       ]
+    },
+    {
+      "key": "icpc2026ecfinal",
+      "site": "EC Final",
+      "date": "2027-01-28",
+      "host": "杭州师范大学、浙江大学",
+      "schoolRank": null,
+      "lines": null,
+      "teams": [
+        {
+          "name": "这一刻请万物都倒回无关爱恨的岁月",
+          "members": [
+            "戴思杰",
+            "谢舜天",
+            "甘君阳"
+          ],
+          "coaches": [],
+          "solved": null,
+          "penalty": null,
+          "rank": null,
+          "award": null,
+          "status": "待定"
+        },
+        {
+          "name": "厦大银魔王",
+          "members": [
+            "杨晟明",
+            "季裕杰",
+            "陈浩泽"
+          ],
+          "coaches": [],
+          "solved": null,
+          "penalty": null,
+          "rank": null,
+          "award": null,
+          "status": "待定"
+        }
+      ]
     }
   ]
 }

@@ -643,5 +643,48 @@
         "award": "银牌"
       }
     ]
+  },
+  "icpc2026ecfinal": {
+    "rosterSource": "https://icpc.pku.edu.cn/docs/2026-12/ff4d21a7cb4640da8863e0ed391bcc99.pdf",
+    "sources": [
+      "https://icpc.pku.edu.cn/tzgg/92f0fd6f200f483aa038285627410acf.htm",
+      "https://icpc.pku.edu.cn/tzgg/3be35975229f4d53b71cbac30afff16a.htm",
+      "https://icpc.pku.edu.cn/docs/2026-12/ee41b6b974ed4360a2cc480a2ef6141a.pdf"
+    ],
+    "site": "EC Final",
+    "date": "2027-01-28",
+    "host": "杭州师范大学、浙江大学",
+    "schoolRank": null,
+    "lines": null,
+    "teams": [
+      {
+        "name": "这一刻请万物都倒回无关爱恨的岁月",
+        "members": [
+          "戴思杰",
+          "谢舜天",
+          "甘君阳"
+        ],
+        "coaches": [],
+        "solved": null,
+        "penalty": null,
+        "rank": null,
+        "award": null,
+        "status": "待定"
+      },
+      {
+        "name": "厦大银魔王",
+        "members": [
+          "杨晟明",
+          "季裕杰",
+          "陈浩泽"
+        ],
+        "coaches": [],
+        "solved": null,
+        "penalty": null,
+        "rank": null,
+        "award": null,
+        "status": "待定"
+      }
+    ]
   }
 }
