@@ -4,20 +4,18 @@ namespace App\Service;
 
 final class XmuSeasonSummary
 {
-    /** 赛站、网络赛和天梯赛分别统计，网络赛不占奖牌赛站，个人奖不计队次。 */
+    /** 网络赛与其他赛站按日期合并统计，天梯赛个人奖不计入队次和奖牌。 */
     private static function groups(array $events): array
     {
-        $sites = $online = $ladder = [];
+        $sites = $ladder = [];
         foreach ($events as $event) {
             if ($event['individual'] ?? false) {
                 $ladder[] = $event;
-            } elseif ($event['preliminary'] ?? false) {
-                $online[] = $event;
             } else {
                 $sites[] = $event;
             }
         }
-        return [$sites, $online, $ladder];
+        return [$sites, $ladder];
     }
 
     private static function teamTotals(array $events): array
@@ -33,11 +31,10 @@ final class XmuSeasonSummary
 
     public static function totals(array $events): array
     {
-        [$sites, $online, $ladder] = self::groups($events);
+        [$sites, $ladder] = self::groups($events);
         $winners = array_merge(...array_column($ladder, 'teams'));
         return [
             ...self::teamTotals($sites),
-            'online' => count($online),
             'ladder' => $ladder ? array_count_values(array_column($winners, 'award')) : null,
         ];
     }
@@ -65,7 +62,7 @@ final class XmuSeasonSummary
 
     public static function table(array $events): array
     {
-        [$sites, $online, $ladder] = self::groups($events);
+        [$sites, $ladder] = self::groups($events);
         foreach ($ladder as $i => $event) {
             foreach ($event['teams'] as $winner) {
                 $ladder[$i]['winners'][$winner['award']][] = $winner;
@@ -73,7 +70,6 @@ final class XmuSeasonSummary
         }
         return [
             ...self::teamTable($sites),
-            'online' => self::teamTable($online),
             'ladder' => $ladder,
         ];
     }

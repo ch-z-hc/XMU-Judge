@@ -57,13 +57,8 @@ def check(page, root, username=None, password=None):
     page.set_viewport_size({'width': 390, 'height': 844})
     recent = page.locator('.home-details tbody tr').all_inner_texts()
     assert page.locator('.home-season-heading a').get_attribute('href') == '/seasons'
-    for fragment in ['online', 'gplt-1']:
-        shortcut = page.locator(f'.season-overview a[href$="#{fragment}"]').first
-        target = shortcut.get_attribute('href')
-        shortcut.press('Enter')
-        page.wait_for_url(root + target)
-        assert page.locator(':target').get_attribute('id') == fragment
-        page.go_back()
+    assert '网络赛' not in page.locator('.season-overview thead').inner_text()
+    assert not page.locator('.season-overview td a').count()
     season = page.locator('.home-details tbody th a').first
     target = season.get_attribute('href')
     assert target.startswith('/seasons?year=')
@@ -98,10 +93,11 @@ def check(page, root, username=None, password=None):
     assert page.locator('#season-title').evaluate("h => h.offsetWidth <= 1 && getComputedStyle(h).position === 'absolute'")
     summary = page.get_by_role('table', name='赛季成绩', exact=True)
     assert summary.locator('thead th').all_inner_texts() == [
-        '赛季', 'ICPC / CCPC', '天梯赛个人奖', '赛站', '金牌', '银牌', '铜牌', '网络赛', '国一', '国二', '国三']
+        '赛季', 'ICPC / CCPC', '天梯赛个人奖', '赛站', '金牌', '银牌', '铜牌', '国一', '国二', '国三']
     assert not page.locator('main select, .season-scroll').count()
     assert summary.locator('tbody tr').all_inner_texts()[:3] == recent
-    links = summary.locator('tbody th a')
+    assert not summary.locator('td a').count()
+    links = summary.get_by_role('link')
     years = links.evaluate_all("items => items.map(a => Number(new URL(a.href).searchParams.get('year')))")
     assert years == sorted(set(years), reverse=True) and years[-1] == 2019
     assert links.all_inner_texts() == [f'{y}–{str(y + 1)[-2:]}' for y in years]
@@ -122,43 +118,44 @@ def check(page, root, username=None, password=None):
             page.go_forward()
         assert not page.locator('main select').count()
         assert page.title() == page.locator('#season-title').inner_text() == f'{year}–{str(year + 1)[-2:]} 赛季成绩'
-        regional = page.locator('table[aria-labelledby="season-title"]')
-        online = page.locator('table[aria-labelledby="online"]')
-        assert counts[0] == str(regional.locator('tbody').count())
+        results = page.locator('table[aria-labelledby="season-title"]')
+        assert page.locator('.xmu-seasons table').count() == 1
+        online = results.locator('tbody[id*="preliminary"]')
+        assert counts[0] == str(results.locator('tbody').count())
         assert counts[1:4] == [str(page.locator(f'td[data-award="{medal}"]').count())
                               for medal in ['金牌', '银牌', '铜牌']]
-        assert counts[4] == str(online.locator('tbody').count() or '—')
-        assert not online.locator('td[data-award]').count()
-        if online.count():
-            assert online.locator('thead th').all_inner_texts() == [
-                '赛站', '参赛队伍', '成绩', '队排', '校排'] + (['队员'] if online.locator('.season-members').count() else [])
-            assert all('网络赛' in site for site in online.locator('tbody .season-site').all_inner_texts())
+        dates = results.locator('tbody time').all_inner_texts()
+        assert dates == sorted(dates)
+        assert all('网络赛' in site for site in online.locator('.season-site').all_inner_texts())
+        assert online.evaluate_all('''groups => groups.every(group =>
+            [...group.querySelectorAll('[data-award]')].every(cell => cell.innerText.trim() === '—') &&
+            group.querySelector('tr').cells[6].innerText.trim() === '—')''')
         if page.locator('#gplt').count():
-            assert counts[5:] == [str(page.locator(f'#gplt-{tier} a').count()) for tier in range(1, 4)]
+            assert counts[4:] == [str(page.locator(f'#gplt-{tier} a').count()) for tier in range(1, 4)]
             assert page.locator('.season-ladder dt').all_inner_texts() == [
-                f'{award} {count} 人' for award, count in zip(['国一', '国二', '国三'], counts[5:])]
+                f'{award} {count} 人' for award, count in zip(['国一', '国二', '国三'], counts[4:])]
         else:
-            assert counts[5:] == ['—'] * 3
+            assert counts[4:] == ['—'] * 3
         if year == 2025:
-            assert counts[4:] == ['3', '13', '8', '6'] and online.locator('tbody tr').count() == 33
+            assert counts[4:] == ['13', '8', '6'] and counts[0] == '15'
+            assert online.count() == 3 and online.locator('tr').count() == 33
         if year == 2020:
-            assert counts[4:] == ['2', '0', '9', '12']
+            assert counts[4:] == ['0', '9', '12'] and online.count() == 2
         if year not in [years[0], 2020, 2019]:
             continue
         totals = page.locator('.season-header:has(#season-title) .season-totals')
         assert totals.locator(':scope > span b').all_inner_texts() == [
-            str(regional.locator('tbody').count()), str(regional.locator('tbody tr').count())]
+            str(results.locator('tbody').count()), str(results.locator('tbody tr').count())]
         for medal in ['金牌', '银牌', '铜牌']:
             count = page.locator(f'td[data-award="{medal}"]').count()
             badge = totals.locator(f'[data-award="{medal}"]')
             assert badge.locator('b').all_inner_texts() == ([str(count)] if count else []), (year, medal)
             assert badge.locator('svg use').count() == int(count > 0)
         assert all('·' not in text for text in page.locator('.season-header').all_inner_texts())
-        assert page.locator('.xmu-seasons table').count() == 1 + online.count()
         columns = ['赛站', '参赛队伍', '奖牌', '成绩', '队排', '校排', '奖牌线']
-        if regional.locator('.season-members').count():
+        if results.locator('.season-members').count():
             columns.append('队员')
-        assert regional.locator('thead th').all_inner_texts() == columns
+        assert results.locator('thead th').all_inner_texts() == columns
         assert not page.locator('.xmu-seasons .season-note, .season-site a, .xmu-seasons a[href*="rl.algoux.cn"]').count()
         assert page.locator('tbody .season-site span').count() == page.locator('.xmu-seasons tbody').count()
         assert page.locator('.season-members a').evaluate_all('''links => links.every(a =>

@@ -95,19 +95,20 @@ if ($upcomingTable['sites'] !== 1 || $upcomingTable['teamCount'] !== 2 || $upcom
 $archive = XmuSeasonResults::all();
 $season = XmuSeasonSummary::totals($archive[2025]);
 $details = XmuSeasonSummary::table($archive[2025]);
-if ($season['sites'] !== 12 || $season['teamCount'] !== 26 || $season['online'] !== 3
+$online = array_values(array_filter($details['events'], static fn($event) => $event['preliminary'] ?? false));
+if ($season['sites'] !== 15 || $season['teamCount'] !== 59 || count($online) !== 3
     || $season['ladder'] !== ['国一' => 13, '国二' => 8, '国三' => 6]
-    || $details['online']['teamCount'] !== 33 || $details['online']['awards'] !== []
+    || $details['teamCount'] !== 59 || $details['events'][0]['key'] !== 'icpc2025preliminary-1'
     || $details['awards'] !== $season['awards'] || $season['awards']['金牌'] !== 3
     || $details['ladder'][0]['date'] !== '2026-04-18') {
-    throw new RuntimeException('赛站、网络赛和天梯赛个人奖应按赛季分别统计。');
+    throw new RuntimeException('网络赛应计入赛站和队次，天梯赛个人奖不能混入奖牌。');
 }
 if (XmuSeasonSummary::totals($archive[2019])['ladder'] !== null
     || XmuSeasonSummary::totals($archive[2020])['ladder'] !== ['国二' => 9, '国三' => 12]) {
     throw new RuntimeException('缺少天梯赛记录与某个奖项无人获得应当区分。');
 }
 $winner = $details['ladder'][0]['winners']['国一'][0];
-$preliminary = $details['online']['events'][0]['teams'][0];
+$preliminary = $online[0]['teams'][0];
 $person = $winner['name'];
 $anchor = $winner['anchor'];
 $awards = XmuSeasonResults::awards($archive);
@@ -125,7 +126,8 @@ if ($recipient['ladder'] !== 1 || $recipient['linked'] !== 1 || array_sum($recip
     || $record['teamCount'] !== 0 || $record['ladder'][0]['teams'] !== [$winner]) {
     throw new RuntimeException('个人奖应能独立关联账号，同奖项的其他选手不能出现在该账号的成绩里。');
 }
-$season2021 = XmuSeasonSummary::table($archive[2021])['online'];
+$season2021 = XmuSeasonSummary::table(array_filter($archive[2021],
+    static fn($event) => $event['preliminary'] ?? false));
 if (array_column($season2021['events'], 'schoolRank') !== [8, 72] || $season2021['teamCount'] !== 5
     || $season2021['showMembers']) {
     throw new RuntimeException('2021 年 ICPC 两场网络赛按原榜记录校排，不跨场补队员。');

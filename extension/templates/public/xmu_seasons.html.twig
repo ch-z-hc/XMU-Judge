@@ -74,42 +74,31 @@
       {% endif %}
     </div>
     {% set history = personId is defined or member %}
-    {% for section in [{events:events, showMembers:showMembers}, online] %}
-    {% if section.events %}
-    {% set preliminary = loop.last %}
-    {% set heading = preliminary ? 'online' : 'season-title' %}
-    {% if preliminary %}
-      <div class="season-header">
-        <h2 id="online">网络赛</h2>
-        <div class="season-totals">
-          <span><b>{{ section.sites }}</b> 场</span>
-          <span><b>{{ section.teamCount }}</b> 队次</span>
-        </div>
-      </div>
-    {% endif %}
-    <div class="season-scroll" role="region" aria-labelledby="{{ heading }}" tabindex="0">
-      <table aria-labelledby="{{ heading }}">
+    {% if events %}
+    <div class="season-scroll" role="region" aria-labelledby="season-title" tabindex="0">
+      <table aria-labelledby="season-title">
         <thead>
           <tr>
             <th scope="col" class="season-site">赛站</th>
             <th scope="col">参赛队伍</th>
-            {% if not preliminary %}<th scope="col">奖牌</th>{% endif %}
+            <th scope="col">奖牌</th>
             <th scope="col">成绩</th>
             <th scope="col">队排</th>
             <th scope="col">校排</th>
-            {% if not preliminary %}<th scope="col">奖牌线</th>{% endif %}
-            {% if section.showMembers %}<th scope="col">队员</th>{% endif %}
+            <th scope="col">奖牌线</th>
+            {% if showMembers %}<th scope="col">队员</th>{% endif %}
           </tr>
         </thead>
-        {% for event in section.events %}
+        {% for event in events %}
           {% set series = event.key|slice(0, 4)|upper %}
+          {% set preliminary = event.preliminary|default(false) %}
           {% set count = event.teams|length %}
           <tbody id="{{ event.key }}" data-series="{{ series }}">
             {% for team in event.teams %}
               <tr id="{{ team.anchor }}">
                 {% if loop.first %}
                   <th scope="rowgroup" rowspan="{{ count }}" class="season-site">
-                    <span>{{ series }} {{ event.site }}</span>
+                    <span>{{ series }} {% if preliminary and event.site ends with '场' %}{{ event.site|slice(0, -3) }}<wbr>{{ event.site|slice(-3) }}{% else %}{{ event.site }}{% endif %}</span>
                     <time datetime="{{ event.date }}">{{ event.date }}</time>
                   </th>
                 {% endif %}
@@ -117,16 +106,14 @@
                   {{ team.name }}
                   {% if team.alias is defined %}<small>{{ team.alias }}</small>{% endif %}
                 </th>
-                {% if not preliminary %}
                 <td data-award="{{ team.award }}">
-                  {% if personId is defined or (member and team.award in ['金牌', '银牌', '铜牌']) %}
+                  {% if not preliminary and (personId is defined or (member and team.award in ['金牌', '银牌', '铜牌'])) %}
                     <a href="{{ path('xmu_seasons', {year: event.year, _fragment: team.anchor}) }}"
                        aria-label="{{ series }} {{ event.site }} {{ team.award }}，查看该队赛季成绩">{{ _self.badge(team.award) }}</a>
                   {% else %}
                     {{ _self.badge(team.award) }}
                   {% endif %}
                 </td>
-                {% endif %}
                 {% set score = team.solved is not null and team.penalty is not null ? team.solved ~ '/' ~ team.penalty : '—' %}
                 <td>
                   {% if preliminary and history %}
@@ -143,10 +130,10 @@
                     <td rowspan="{{ team.schoolRankSpan }}">{{ event.schoolRank ?? '—' }}</td>
                   {% endif %}
                 {% endif %}
-                {% if loop.first and not preliminary %}
+                {% if loop.first %}
                   <td rowspan="{{ count }}">{{ event.lines ? event.lines|join('/') : '—' }}</td>
                 {% endif %}
-                {% if section.showMembers %}
+                {% if showMembers %}
                   <td class="season-members">
                     {%- for name in team.members -%}
                       {%- if not loop.first %}、{% endif -%}
@@ -170,7 +157,6 @@
       </table>
     </div>
     {% endif %}
-    {% endfor %}
     {% if ladder %}
       <div class="season-header">
         <h2 id="gplt">天梯赛个人奖</h2>
@@ -205,7 +191,7 @@
         {% endfor %}
       </dl>
     {% endif %}
-    {% if not events and not online.events and not ladder %}
+    {% if not events and not ladder %}
       <div class="ui placeholder segment">
         <div class="ui icon header"><i class="trophy icon" aria-hidden="true"></i>暂无参赛记录</div>
       </div>
