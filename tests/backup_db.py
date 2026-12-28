@@ -12,7 +12,7 @@ def check():
     assert script.count(dump) == 1
     script = script.replace(dump, 'dump_fixture')
     fixture = r"""dump_fixture() {
-        [[ " $* " == *" --max-allowed-packet=64M "* ]] || return 1
+        [[ " $* " == *" --max-allowed-packet=128M "* ]] || return 1
         for table in problem submission user xmu_person; do
             printf 'CREATE TABLE `%s` ();\n' "$table"
         done

@@ -8,8 +8,8 @@ final class XmuProblemTrial
     private const FILE_LIMIT = 8 * 1024 * 1024;
     private const PACKAGE_LIMIT = 32 * 1024 * 1024;
     public const OUTPUT_LIMIT = 64 * 1024 * 1024;
-    // 增量包和验题报告在同一条 SQL 中保存，给 64 MiB 的数据库包预留空间。
-    public const GENERATED_LIMIT = 60 * 1024 * 1024;
+    // 增量包和验题报告在同一条 SQL 中保存，配套 128 MiB 的数据库包限额。
+    public const GENERATED_LIMIT = 64 * 1024 * 1024;
 
     public static function checkerSpec(mixed $spec): array
     {

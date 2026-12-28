@@ -528,7 +528,7 @@ $reject(static fn() => $repair(static fn() => $newReply(['generator' => 'print(1
 $reject(static fn() => $repair(static fn() => $newReply(['seeds' => "5\n8"]), $verified,
     ['before' => $existingTools] + $recheck));
 $batch = ['kind' => 'generator_invalid', 'source' => 'generator', 'caseSource' => 'seeds', 'phase' => 'draft',
-    'seedIndex' => 2, 'batchLimitBytes' => 62914560];
+    'seedIndex' => 2, 'batchLimitBytes' => 67108864];
 $oldLimit = '复测未通过，生成正式点 17 的答案后，测试数据总计超过 32 MiB。';
 $oldBatch = array_diff_key($batch, ['batchLimitBytes' => true]);
 $oldReview = ['repair' => $oldBatch, 'checks' => ['题面检查通过', $oldLimit]] + $stopped;
@@ -541,20 +541,20 @@ $localInputs = $repair($never, static fn() => $ok, ['repair' => $inputReview['re
 checkRepair($localInputs['eligible'] && !$localInputs['passed'] && $localInputs['draft'] === $prior['draft'],
     '复测通过应保留建议，等待本人核对');
 foreach ([str_replace('67', '0', $oldInputs), str_replace('67', '101', $oldInputs),
-          str_replace('正式点', '样例', $oldInputs), str_replace('32 MiB', '60 MiB', $oldInputs),
+          str_replace('正式点', '样例', $oldInputs), str_replace('32 MiB', '64 MiB', $oldInputs),
           $oldInputs . "\n"] as $invalidCheck) {
     checkRepair(!XmuAssistJobs::recheckFirst(['checks' => ['', $invalidCheck]] + $inputReview),
         '旧版生成输入上限仅识别本机写入的固定诊断');
 }
 foreach ([['checks' => [], 'summary' => $oldLimit], ['checks' => ['', $oldLimit . "\n"]],
-          ['checks' => ['', str_replace('32 MiB', '60 MiB', $oldLimit)]], ['repair' => $batch],
+          ['checks' => ['', str_replace('32 MiB', '64 MiB', $oldLimit)]], ['repair' => $batch],
           ['repair' => ['phase' => 'original'] + $oldBatch], ['repair' => ['source' => 'solution'] + $oldBatch],
           ['repair' => ['seedIndex' => 3] + $oldBatch], ['repair' => ['caseSource' => 'keep'] + $oldBatch]] as $bad) {
     checkRepair(!XmuAssistJobs::recheckFirst($bad + $oldReview), '非旧版批次故障误触发本机优先复测');
 }
 $large = ['repair' => $batch, 'recheckFirst' => false] + $recheck;
 $updated = $repair(static function ($input) use ($newReply) {
-    checkRepair($input['editable'] === ['generator', 'seeds'] && $input['repair']['batchLimitBytes'] === 62914560
+    checkRepair($input['editable'] === ['generator', 'seeds'] && $input['repair']['batchLimitBytes'] === 67108864
         && $input['repair']['seedIndex'] === 2, '整批超限时只允许修正生成器或出错参数');
     return $newReply(['generator' => 'print(21)']);
 }, static fn() => $ok, $large);

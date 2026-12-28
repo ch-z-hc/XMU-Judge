@@ -1190,7 +1190,7 @@ expect(count($final) === 5 && array_slice($final, 0, 4) === $after && $final[4][
     && $final[4]['output'] === "10\n" && $history() === $oldHistory && $snapshot() === $meta,
     '从普通验题包追加时覆盖了原题或历史记录');
 
-// 生成输入本身超过 32 MiB，补齐答案后恰好 60 MiB，只走内部增量包。
+// 生成输入本身超过 32 MiB，补齐答案后恰好 64 MiB，只走内部增量包。
 $source = $files->snapshot(1);
 $large = [];
 $report['reportOnly'] = $report['incremental'] = true;
@@ -1203,7 +1203,7 @@ for ($i = 1; $i <= 5; ++$i) {
         'output' => "1\n"] + $row('seeds', $i, $i);
 }
 $reject(fn() => $files->package($source, 'demo', array_slice($large, 0, 2)), '压缩包超过 8 MiB');
-$large[5]['output'] = $large[6]['output'] = str_repeat("7\n", 5 * 1024 * 1024) . "1\n";
+$large[5]['output'] = $large[6]['output'] = str_repeat("7\n", 6 * 1024 * 1024) . "1\n";
 $package = XmuBuildFiles::additionPackage($source, $large, true);
 expect(strlen($package) > 40 * 1024 * 1024, '未覆盖 ZIP 开销大于剩余额度的情形');
 $report['additionDigest'] = hash('sha256', $package);
@@ -1222,7 +1222,7 @@ $reject(fn() => $files->additionPairs($source, $addition, $report, 'broken'), '�
 $report['additionDigest'] = hash('sha256', 'broken');
 $reject(fn() => $files->additionPairs($source, $addition, $report, 'broken'), '已损坏');
 $large[5]['output'] .= '!';
-$reject(fn() => XmuBuildFiles::additionPackage($source, $large, true), '60 MiB');
+$reject(fn() => XmuBuildFiles::additionPackage($source, $large, true), '64 MiB');
 unset($large, $input);
 $bigAnswer = str_repeat("7\n", 7 * 1024 * 1024);
 $db->beginTransaction();

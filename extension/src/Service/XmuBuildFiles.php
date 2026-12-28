@@ -511,16 +511,16 @@ final class XmuBuildFiles
         }
         foreach ($cases as $case) {
             if (!self::fitsSqlPacket($case['input'], $case['output'])) {
-                throw new DomainException('单个正式点转义后超出数据库 64 MiB 包限制，请缩小该点的数据。', 413);
+                throw new DomainException('单个正式点转义后超出数据库 128 MiB 包限制，请缩小该点的数据。', 413);
             }
         }
         return self::archive($snapshot, $cases);
     }
 
-    /** PDO 模拟预处理和备份还原都要转义整行，64 MiB 包中给 SQL 和固定字段预留 64 KiB。 */
+    /** PDO 模拟预处理和备份还原都要转义整行，128 MiB 包中给 SQL 和固定字段预留 64 KiB。 */
     public static function fitsSqlPacket(string ...$values): bool
     {
-        $limit = 64 * self::MIB - 64 * 1024;
+        $limit = 128 * self::MIB - 64 * 1024;
         $bytes = array_sum(array_map('strlen', $values));
         if ($bytes * 2 <= $limit) {
             return true;
@@ -550,7 +550,7 @@ final class XmuBuildFiles
         if ($incremental) {
             if ($size < 0 || (!str_ends_with($name, '.ans') && $size > 8 * self::MIB)
                 || $bytes > XmuProblemTrial::GENERATED_LIMIT) {
-                throw new DomainException('新增输入单文件限 8 MiB，新增数据合计限 60 MiB。', 413);
+                throw new DomainException('新增输入单文件限 8 MiB，新增数据合计限 64 MiB。', 413);
             }
             return;
         }

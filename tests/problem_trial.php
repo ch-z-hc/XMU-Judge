@@ -552,25 +552,25 @@ foreach ([['status' => 'ole'], $answer] as $failure) {
         '原题复核不能把隐藏点定位成生成参数');
 }
 unset($testOutput, $overFull, $failure, $answer);
-$seeds = ['seeds' => "1\n2\n\n3"] + $oneSeed;
-$answer = str_repeat('x', 20 * $mib - 2);
+$seeds = ['seeds' => "1\n2\n3\n\n4"] + $oneSeed;
+$answer = str_repeat('x', 16 * $mib - 2);
 $largeBatch = trial($seeds, $full, ['echo' => fn($s) => strlen($s) > 2 ? $s : $answer], limit: 32 * $mib);
-check(count($largeBatch['additions']) === 3 && $largeBatch['report']['passed'], '应能完整保存 60 MiB 的新增数据');
-$error = rejects(fn() => trial($seeds, [], ['echo' => fn($s) => $s === "3\n" ? $answer . 'x' : $answer], limit: 32 * $mib),
-    '60 MiB', ['source' => 'seeds', 'index' => 4]);
+check(count($largeBatch['additions']) === 4 && $largeBatch['report']['passed'], '应能完整保存 64 MiB 的新增数据');
+$error = rejects(fn() => trial($seeds, [], ['echo' => fn($s) => $s === "4\n" ? $answer . 'x' : $answer], limit: 32 * $mib),
+    '64 MiB', ['source' => 'seeds', 'index' => 5]);
 $diagnosis = XmuReviewEvidence::diagnostic(XmuReviewEvidence::failure($error, 0), $seeds);
-check($diagnosis['kind'] === 'generator_invalid' && $diagnosis['seedIndex'] === 4
-    && $diagnosis['batchLimitBytes'] === 60 * $mib, '批次超限应指向实际生成行');
+check($diagnosis['kind'] === 'generator_invalid' && $diagnosis['seedIndex'] === 5
+    && $diagnosis['batchLimitBytes'] === 64 * $mib, '批次超限应指向实际生成行');
 unset($answer, $largeBatch);
 
 // 原始内容可容纳时，SQL 转义和同一行的其余字段仍可能超过数据库包限制。
-$block = str_repeat('x', 21 * $mib);
-$escapes = str_repeat("\0\n\r\\'\"\x1a", 70 * 1024);
+$block = str_repeat('x', 42 * $mib);
+$escapes = str_repeat("\0\n\r\\'\"\x1a", 150 * 1024);
 check(XmuBuildFiles::fitsSqlPacket($block, $block, $block)
     && !XmuBuildFiles::fitsSqlPacket($block, $block, $block, $escapes), '未合计同一行所有字段及其转义字节');
 unset($block, $escapes);
 rejects(static fn() => XmuBuildFiles::additionPackage(['reportOnly' => true],
-    [point("1\n", false, str_repeat("0\n", 22 * $mib))]), '单个正式点');
+    [point("1\n", false, str_repeat("\n", 64 * $mib))]), '单个正式点');
 
 unset($full, $large);
 
@@ -589,12 +589,12 @@ check($generated['report']['passed'] && $generated['report']['reusedSeeds'] === 
 check(XmuBuildFiles::additionPackage(['reportOnly' => true, 'testBytes' => 88 * $mib, 'problem' => ['outputlimit' => 8192]],
     $generated['additions']) !== '', '超过普通题包上限的新增输入未能单独打包');
 unset($generated);
-$oversized = ['seeds' => implode("\n", range(1, 8))] + $oneSeed;
+$oversized = ['seeds' => implode("\n", range(1, 9))] + $oneSeed;
 $error = rejects(fn() => trial($oversized, [], ['generate' =>
-    fn($s) => str_pad($s, $s === "8\n" ? 4 * $mib + 1 : 8 * $mib, 'g')]), '60 MiB', ['source' => 'seeds', 'index' => 8]);
+    fn($s) => $s === "9\n" ? "9\n" : str_pad($s, 8 * $mib, 'g')]), '64 MiB', ['source' => 'seeds', 'index' => 9]);
 $diagnosis = XmuReviewEvidence::diagnostic(XmuReviewEvidence::failure($error, 0), $oversized);
-check($diagnosis['kind'] === 'generator_invalid' && $diagnosis['seedIndex'] === 8
-    && $diagnosis['batchLimitBytes'] === 60 * $mib, '输入超限应与生成答案超限一样定位到参数行');
+check($diagnosis['kind'] === 'generator_invalid' && $diagnosis['seedIndex'] === 9
+    && $diagnosis['batchLimitBytes'] === 64 * $mib, '输入超限应与生成答案超限一样定位到参数行');
 unset($error);
 
 // 大题按点读取，HTTP 预检和报告均不得持有完整原数据。

@@ -442,7 +442,7 @@ final class XmuProblemArchive
             $size += strlen($input) + strlen($output);
         }
         if ($size > ($generated ? XmuProblemTrial::GENERATED_LIMIT : self::MAX_DATA_BYTES)) {
-            throw new DomainException($generated ? '单次追加的验题数据不能超过 60 MiB。' : '单次追加的测试数据不能超过 32 MiB。');
+            throw new DomainException($generated ? '单次追加的验题数据不能超过 64 MiB。' : '单次追加的测试数据不能超过 32 MiB。');
         }
         [$samples, $sampleBytes] = $this->checkCaseLimits($problem, count($pairs), $size);
         if (!$sample) {

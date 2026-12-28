@@ -232,7 +232,7 @@ final class XmuBuildCommand extends Command
         if ($package !== null && !XmuBuildFiles::fitsSqlPacket($storedDraft, $json, $package)) {
             $package = null;
             unset($report['additionDigest'], $report['digest']);
-            $report['prepareError'] = '草稿、报告和验题包合计超出数据库 64 MiB 包限制，请减少本次新增数据。';
+            $report['prepareError'] = '草稿、报告和验题包合计超出数据库 128 MiB 包限制，请减少本次新增数据。';
             $json = json_encode($report, $flags);
         }
         $this->db->update('xmu_problem_build', compact('state', 'message', 'package') + ['report' => $json], $key);

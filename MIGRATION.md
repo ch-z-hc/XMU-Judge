@@ -65,7 +65,7 @@ mariadb -u xmu_admin -p domjudge < scripts/display.sql
 
 `build.sql` 建立私有验题表 `xmu_problem_build`。**旧库的 `package` 仍为 `MEDIUMBLOB` 时，即使以前执行过脚本也要重跑。** 先限制备份访问权限并验证数据库和 DOMserver 备份。待无比赛、验题或 AI 任务时，用具备 ALTER 权限的账号执行。脚本只将该列扩为 `LONGBLOB`，可重复执行。核对升级前后的记录数和草稿、报告、包的 SHA-256，再部署扩展。回退应用时保留宽列，避免截断新包。
 
-MariaDB 的 `max_allowed_packet` 至少设为 64 MiB。校内机同步用 `scripts/backup-db.sh` 更新 `/usr/local/sbin/xmu-judge-backup`，保留原属主和执行权限。导出与恢复客户端均加 `--max-allowed-packet=64M`，为增量包、同一行的草稿和报告及 SQL 转义留足空间。核对压缩包校验和后，在独立库试恢复，例如 `gzip -dc backup.sql.gz | mariadb --max-allowed-packet=64M -u xmu_admin -p domjudge_restore`。再次核对表结构、行数和摘要。备份中的代码与测试数据仅限维护人员访问。
+MariaDB 的 `max_allowed_packet` 至少设为 128 MiB。校内机同步用 `scripts/backup-db.sh` 更新 `/usr/local/sbin/xmu-judge-backup`，保留原属主和执行权限。导出与恢复客户端均加 `--max-allowed-packet=128M`，为增量包、同一行的草稿和报告及 SQL 转义留足空间。核对压缩包校验和后，在独立库试恢复，例如 `gzip -dc backup.sql.gz | mariadb --max-allowed-packet=128M -u xmu_admin -p domjudge_restore`。再次核对表结构、行数和摘要。备份中的代码与测试数据仅限维护人员访问。
 
 `private_submission.sql` 创建私有题的个人提交表 `xmu_private_submission`，可重复执行。旧站升级前先验证受限备份，确认比赛和队列空闲，再建表、部署扩展并重启 `xmu-judge-build`。提交源码和结果仅供本人查看，删除题目或账号时一并删除。备份须限制访问。回退前等私有提交处理完，保留新表与已有记录。
 
