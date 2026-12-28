@@ -1,4 +1,3 @@
-/* AI 检查面板：独立审查卡片，清晰隔离于编辑区与验题报告 */
 .xmu-assist {
     margin-bottom: 1.4rem;
     padding: 1.05rem 1.2rem 1.15rem;
@@ -11,7 +10,7 @@
     line-height: 1.6;
     outline: 0;
 }
-.xmu-assist > header {
+.xmu-assist:has(#assist-body:not([hidden])) > header {
     padding-bottom: .7rem;
     margin-bottom: .75rem;
     border-bottom: 1px solid #dde9f5;
@@ -32,8 +31,16 @@
     background: #fff;
 }
 .xmu-assist #assist-fold:hover { text-decoration: none; background: var(--blue-soft); border-color: #8cc0e6; }
-.xmu-trial .xmu-assist:not([hidden]) ~ .trial-actions,
-.xmu-trial .xmu-assist:not([hidden]) ~ #trial-report #trial-release { display: none; }
+.xmu-assist:has(#assist-body[hidden]) { padding-block: .65rem; }
+.xmu-assist:has(#assist-body:not([hidden])) ~ .trial-actions { position: static; box-shadow: none; }
+.xmu-trial #trial-review-warning {
+    margin: 0 0 1rem;
+    padding: .55rem .8rem;
+    color: var(--warn);
+    background: var(--warn-soft);
+    border: 1px solid var(--warn-line);
+    border-radius: .35rem;
+}
 .xmu-assist :is(p, ul) { margin: .45rem 0; white-space: pre-wrap; }
 .xmu-assist ul { padding-left: 1.35rem; }
 .xmu-assist li + li { margin-top: .28rem; }
@@ -49,11 +56,7 @@
     color: var(--subtle);
 }
 .xmu-assist #assist-progress:empty { display: none; }
-.xmu-assist #assist-progress[data-state="passed"] {
-    color: var(--ok);
-    background: var(--ok-soft);
-    border-color: var(--ok-line);
-}
+.xmu-assist #assist-progress[data-state="review"] { color: var(--blue); background: var(--blue-soft); }
 .xmu-assist #assist-progress[data-state="warning"] {
     color: var(--warn);
     background: var(--warn-soft);

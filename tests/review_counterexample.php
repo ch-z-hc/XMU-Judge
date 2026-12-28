@@ -71,31 +71,26 @@ foreach ([$tamper, $rewrite] as $change) {
     }
     throw new RuntimeException('允许改坏错解或擅自改题意');
 }
-$blocked = $repair($original, static function ($request, $round) use ($wrong, $tamper, $rewrite) {
-    if ($round === 1) {
-        return $wrong;
-    }
-    check($request['trial']['kind'] === 'missed_verdict' && isset($request['retry']), '错解意外通过后未反馈');
-    return $round === 2 ? $tamper : $rewrite;
+$calls = 0;
+$blocked = $repair($original, static function () use ($wrong, &$calls) {
+    ++$calls;
+    return $wrong;
 });
-check(!$blocked['eligible'] && !$blocked['passed'] && $blocked['pauseReason'] && $blocked['text'] === $text
-    && $blocked['draft']['trials'] === $original['trials'], '改坏错解或改题意后误通过');
+check($calls === 1 && !$blocked['eligible'] && !$blocked['passed'] && $blocked['trial']['kind'] === 'missed_verdict'
+    && $blocked['text'] === $text && $blocked['draft']['trials'] === $original['trials'],
+    '错解未命中时自动重试、改坏错解或篡改题意');
 
 $solo = $repair(['trials' => []] + $original, static fn() => $wrong);
 check($solo['eligible'] && !$solo['passed'] && $solo['trial']['passed']
     && $solo['trial']['evidence'] === 'self_consistent_only', 'AI 自填错误答案被当成独立依据');
 
 $manual = ['manual' => [compact('input') + ['output' => '5', 'sample' => false]]] + $original;
-$fixed = $repair($manual, static function ($request, $round) use ($reply) {
-    if ($round === 1) {
-        return $reply('solution', 'at_most_one');
-    }
-    $case = $request['trial']['example'];
-    check($case['caseSource'] === 'manual' && $case['output'] === '5' && $case['result']['detail'] === '6',
-        '未用手填答案识别出错误标程');
-    return $reply('solution', 'exactly_one');
-});
-check($fixed['eligible'] && $fixed['passed'] && $fixed['rounds'] === 2 && $fixed['trial']['evidence'] === 'manual'
+$failed = $repair($manual, static fn() => $reply('solution', 'at_most_one'));
+$case = $failed['trial']['example'];
+check(!$failed['eligible'] && $case['caseSource'] === 'manual' && $case['output'] === '5' && $case['result']['detail'] === '6',
+    '未用手填答案识别出错误标程');
+$fixed = $repair($manual, static fn() => $reply('solution', 'exactly_one'));
+check($fixed['eligible'] && $fixed['passed'] && $fixed['rounds'] === 1 && $fixed['trial']['evidence'] === 'manual'
     && $fixed['draft']['manual'] === $manual['manual'] && $fixed['draft']['trials'] === $original['trials'],
     '修正标程后未通过人工答案和原错解的核对');
 echo "恰好删除一个元素的 AI 补点、错解保护与人工答案复测通过。\n";

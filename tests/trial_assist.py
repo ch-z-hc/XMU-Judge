@@ -1,4 +1,4 @@
-"""在专用预览站用合成题验证真实模型检查、核对修改、采纳和常规验题。"""
+"""在专用预览站验证检查、采纳和验题。默认使用本地模拟模型，仅 XMU_ASSIST_TEST_MODEL=1 使用外部模型。"""
 import argparse
 from getpass import getpass
 import json
@@ -8,12 +8,13 @@ from secrets import token_hex
 
 from playwright.sync_api import expect, sync_playwright
 
-from trial_comparators import preview_database
+from trial_fixture import mock_worker, preview_database
 
 
 def check_review_states(page, url, job):
     # 所有检查请求均由浏览器拦截。
     submitted = []
+    original = dict(job['original'], solution={'lang': 'py3', 'code': 'print(1)'})
     change = {'path': 'solution', 'label': '标程', 'before': 'print(0)', 'after': 'print(2 * int(input()))',
               'reason': '按定义计算。', 'prose': False}
     point = {'path': 'manual.0', 'label': '新增手填数据 1', 'before': '', 'after': '输入\n3\n预期输出\n6',
@@ -27,7 +28,7 @@ def check_review_states(page, url, job):
             submitted.append(route.request.post_data_buffer)
             route.fulfill(status=409, json={'error': '题目已更新，请刷新后重新检查。', 'stale': True})
         else:
-            route.fulfill(json=dict(job, review=review))
+            route.fulfill(json=dict(job, review=review, original=original))
 
     page.route(url + '/assist', intercept)
     page.set_viewport_size({'width': 320, 'height': 650})
@@ -50,7 +51,8 @@ def check_review_states(page, url, job):
     confirmed.press('Space')
     expect(accept).to_be_enabled()
     page.click('#assist-fold')
-    page.click('#trial-assist')
+    expect(page.locator('#assist-body')).to_be_hidden()
+    page.click('#assist-fold')
     expect(confirmed).not_to_be_checked()
     expect(accept).to_be_disabled()
     confirmed.check()
@@ -82,7 +84,7 @@ def check_review_states(page, url, job):
         page.dispatch_event('#trial', 'trial-samples-saved')
 
     update(canEdit=True, lint=[])
-    expect(progress).to_have_attribute('data-state', 'passed')
+    expect(progress).to_have_attribute('data-state', 'review')
     expect(page.locator('#assist-diffs article')).to_be_visible()
     expect(confirmed).to_be_hidden()
     expect(accept).to_be_enabled()
@@ -140,14 +142,23 @@ def check_review_states(page, url, job):
     expect(accept).to_be_hidden()
     update(summary=' ' + reason + ' ')
     expect(messages).to_have_text([reason])
-    update(summary=' ', pauseReason='三次修复后仍出现相同错误。')
-    expect(messages).to_have_text(['三次修复后仍出现相同错误。'])
+    update(summary=' ', pauseReason='请核对数据。')
+    expect(messages).to_have_text(['请核对数据。'])
     assert len(submitted) == 1
 
 
 def check(page, root, user, password):
-    if os.environ.get('XMU_ASSIST_TEST_MODEL') != '1':
-        raise RuntimeError('调用真实模型需显式设置 XMU_ASSIST_TEST_MODEL=1。')
+    if os.environ.get('XMU_ASSIST_TEST_MODEL') == '1':
+        return check_candidate(page, root, user, password, None)
+
+    def reply(request):
+        return {'changes': [{'path': 'solution', 'value': 'print(2 * int(input()))', 'reason': '按定义计算。'}]}
+
+    with mock_worker(root, reply) as calls:
+        check_candidate(page, root, user, password, calls)
+
+
+def check_candidate(page, root, user, password, calls):
     sql = preview_database(root)
     page.set_default_timeout(12000)
     page.goto(root + '/login')
@@ -160,7 +171,7 @@ def check(page, root, user, password):
     page.fill('#title', title)
     page.evaluate('fields => monaco.editor.getModels().forEach((m, i) => m.setValue(fields[i]))', [
         '给定一个整数 $n$，求它的两倍。', '一行一个整数 $n$。',
-        '输出一个整数，表示 $2n$。', r'对于所有输入，$1 \le n \le 100$。',
+        '输出一个整数，表示 $2n$。', r'对于所有输入，$1 \leq n \leq 100$。',
     ])
     page.fill('[name="sample_input[]"]', '4')
     page.fill('[name="sample_output[]"]', '8')
@@ -169,16 +180,16 @@ def check(page, root, user, password):
     pid = int(page.url.rsplit('/', 1)[1])
     url = f'{root}/team/p/{pid}/trial'
     endpoint = url + '/assist'
-    if sql(f"""SELECT COUNT(*) FROM problem p JOIN xmu_problem_author a USING (probid)
-               JOIN userrole ur USING (userid) JOIN role r USING (roleid)
-               WHERE p.probid={pid} AND HEX(p.name)='{title.encode().hex().upper()}' AND r.role='admin';
+    if sql(f"""SELECT COUNT(*) FROM problem p JOIN xmu_problem_author a USING (probid) JOIN user u USING (userid)
+               WHERE p.probid={pid} AND HEX(p.name)='{title.encode().hex().upper()}'
+                 AND HEX(u.username)='{user.encode().hex().upper()}';
                SELECT COUNT(*),SUM(t.sample AND HEX(c.input) IN ('34','340A','340D0A')
                                    AND HEX(c.output) IN ('38','380A','380D0A'))
                FROM testcase t JOIN testcase_content c USING (testcaseid) WHERE t.probid={pid};
                SELECT COUNT(*) FROM xmu_problem_build WHERE probid={pid};
                SELECT COUNT(*) FROM xmu_problem_assist WHERE probid={pid};
                SELECT COUNT(*) FROM submission WHERE probid={pid}""").split() != ['1', '1', '1', '0', '0', '0']:
-        raise RuntimeError('仅允许检查本轮管理员新建的合成题。')
+        raise RuntimeError('仅允许检查本轮登录账号新建的合成题。')
 
     def snapshot():
         return sql(f"""SELECT t.testcaseid,t.ranknumber,t.sample,t.deleted,MD5(c.input),MD5(c.output)
@@ -196,10 +207,11 @@ def check(page, root, user, password):
     original = sql(statement)
     count = f'SELECT COUNT(*) FROM xmu_problem_assist WHERE probid={pid}'
     page.goto(url)
-    button = page.locator('#trial-assist')
+    button = page.locator('#trial-run')
     panel = page.locator('#assist-panel')
     dialog = page.locator('#assist-confirm')
-    expect(button).to_be_visible()
+    expect(button).to_have_text('开始验题')
+    expect(page.locator('#trial-save, #trial-assist')).to_have_count(0)
     expect(panel).to_be_hidden()
     expect(panel).to_have_attribute('data-url', f'/team/p/{pid}/trial/assist')
     block = page.locator('[data-source="solution"]')
@@ -238,7 +250,7 @@ def check(page, root, user, password):
         expect(details).to_be_hidden()
         dialog.locator('summary').press('Enter')
         expect(details).to_be_visible()
-        expect(details).to_contain_text('测试点统计和脱敏验题结果')
+        expect(details).to_contain_text('测试点统计')
         expect(dialog.locator('#assist-context')).to_be_hidden()
         expect(dialog).not_to_contain_text('含隐藏数据')
         dialog.locator('[value=cancel]').click()
@@ -257,15 +269,16 @@ def check(page, root, user, password):
     task = started.value.json()['id']
     expect(panel).to_be_visible()
     progress = page.locator('#assist-progress')
-    expect(progress).to_have_attribute('data-state', re.compile('^(passed|warning|ready|failed)$'), timeout=930000)
+    expect(progress).to_have_attribute('data-state', re.compile('^(review|warning|ready|failed)$'), timeout=930000)
     job = status(endpoint)
     assert job['id'] == task and job['state'] == 'ready' and not job['stale']
     review = job['review']
     assert review['trialPassed'] and review['changes'] and review['approval'] and 'candidate' not in review
-    assert review['policy'] == 3 and review['evidence'] == 'manual'
+    assert review['policy'] == 3 and review['evidence'] == 'manual' and review['rounds'] == 1
     needs_check = bool(review['confirmations'])
     assert review['passed'] or needs_check
-    expect(progress).to_have_attribute('data-state', 'warning' if needs_check else 'passed')
+    expect(progress).to_have_attribute('data-state', 'warning' if needs_check else 'review')
+    expect(page.locator('#trial-state')).to_be_hidden()
     accept = page.locator('#assist-accept')
     expect(accept).to_have_text('采纳题面和草稿' if review['statement'] else '采纳到草稿')
     expect(page.locator('#assist-diffs article').first).to_be_visible()
@@ -281,11 +294,15 @@ def check(page, root, user, password):
             confirmed.check()
         expect(accept).to_be_enabled()
 
-    expect(page.locator('#trial-run')).to_be_hidden()
+    expect(button).to_be_visible()
     page.click('#assist-fold')
-    expect(panel).to_be_hidden()
-    expect(page.locator('#trial-run')).to_be_visible()
+    expect(panel).to_be_visible()
+    expect(page.locator('#assist-body')).to_be_hidden()
     button.click()
+    expect(dialog).to_be_visible()
+    dialog.locator('[value=cancel]').click()
+    expect(dialog).to_be_hidden()
+    page.click('#assist-fold')
     expect(panel).to_be_visible()
     diffs = page.locator('#assist-diffs article')
     expect(diffs).to_have_count(len(review['changes']))
@@ -301,7 +318,9 @@ def check(page, root, user, password):
     expect(page.locator('#assist-notice')).to_contain_text('当前输入')
     expect(accept).to_be_disabled()
     assert snapshot() == before and original and sql(statement) == original
-    assert sql(count) == '1' and status(url + '?status=1')['state'] == 'new'
+    saved = status(url + '?status=1')
+    assert sql(count) == '1' and saved['state'] == 'draft' and saved['lastRequest'] == task
+    assert saved['version'] == job['version'] == 1
     pair.first.fill('9')
     verify()
     preview = page.context.new_page()
@@ -309,13 +328,10 @@ def check(page, root, user, password):
         check_review_states(preview, url, job)
     finally:
         preview.close()
-    # 发起时尚未保存验题草稿。重新打开仍可恢复本轮原始输入，但不会自动保存或采纳。
-    page.once('dialog', lambda dialog: dialog.accept())
+    # 刷新后恢复本轮原稿和建议，不自动采纳。
     page.reload()
-    restore = page.locator('#assist-restore')
-    expect(restore).to_be_visible()
-    expect(accept).to_be_hidden()
-    restore.click()
+    expect(page.locator('#assist-restore')).to_be_hidden()
+    assert json.loads(page.locator('#trial-job').text_content())['draft']['solution']['code'] == 'print(0)'
     expect(pair.first).to_have_value('9')
     expect(pair.last).to_have_value('18')
     expect(block.locator('[data-language]')).to_have_value('py3')
@@ -326,7 +342,7 @@ def check(page, root, user, password):
             'draft': json.dumps(job['original']), 'approval': approval,
         })
         assert rejected.status == 422 and status(endpoint)['review']['approval'] == review['approval']
-    assert status(url + '?status=1')['state'] == 'new' and sql(statement) == original
+    assert status(url + '?status=1')['state'] == 'draft' and sql(statement) == original
     with page.expect_navigation(url=url, timeout=30000), page.expect_response(posted) as adopted:
         accept.click()
     assert adopted.value.ok
@@ -339,6 +355,8 @@ def check(page, root, user, password):
     assert any(row['sample'] for row in rows) and any(not row['sample'] for row in rows)
     assert all(row['results'][0]['verdict'] == 'AC' for row in rows)
     assert snapshot() == before
+    if calls is not None:
+        assert calls == [title]
 
 
 if __name__ == '__main__':

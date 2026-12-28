@@ -7,7 +7,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
 
-/** 检查期间不写题目、验题草稿或测试点。只有确认采纳才将同一版本的候选稿交给原有保存流程。 */
+/** 确认检查时保存本人的原稿。候选稿只有在明确采纳后才能替换原稿。 */
 final class XmuAssistJobs
 {
     public function __construct(
@@ -24,12 +24,9 @@ final class XmuAssistJobs
         return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
-    private function isAdmin(int $uid): bool
+    public function canReview(int $pid, int $uid): bool
     {
-        return (bool)$this->db->fetchOne("SELECT MAX(r.role IN ('admin', 'super_admin')) AND NOT MAX(r.role = 'judgehost')
-            FROM user u JOIN userrole ur USING (userid) JOIN role r USING (roleid)
-            LEFT JOIN team t ON t.teamid = u.teamid
-            WHERE u.userid = ? AND u.enabled = 1 AND (u.teamid IS NULL OR t.enabled = 1)", [$uid]);
+        return in_array($this->access->trialMode($pid, $uid), ['admin', 'author'], true);
     }
 
     private function online(): bool
@@ -40,17 +37,17 @@ final class XmuAssistJobs
     /** 可选服务未安装时隐藏入口。工作进程离线时仍可查看和撤销本人的任务。 */
     public function available(int $pid, int $uid): bool
     {
-        return $this->isAdmin($uid) && ($this->online() || (
+        return $this->online() || (
             $this->db->fetchOne("SELECT 1 FROM information_schema.tables
                 WHERE table_schema = DATABASE() AND table_name = 'xmu_problem_assist'")
             && $this->db->fetchOne('SELECT 1 FROM xmu_problem_assist WHERE probid = ? AND userid = ?', [$pid, $uid])
-        ));
+        );
     }
 
-    public function checkPermission(int $uid): void
+    public function checkPermission(int $pid, int $uid): void
     {
-        if (!$this->isAdmin($uid)) {
-            throw new DomainException('管理员权限已变化。');
+        if (!$this->canReview($pid, $uid)) {
+            throw new DomainException('题目或账号权限已变化，检查已停止。');
         }
         if (XmuContestCheck::shouldPauseProblemJobs($this->db)) {
             throw new DomainException('比赛进行中，暂不发送题目或执行复测。');
@@ -112,20 +109,29 @@ final class XmuAssistJobs
         return ['decisions' => $decisions, 'note' => trim($note)];
     }
 
-    public function enqueue(int $pid, int $uid, int $version, string $fingerprint, string $text, ?array $revision = null): void
+    public function enqueue(int $pid, int $uid, int $version, string $fingerprint, string $text, ?array $revision = null,
+                            ?string $requestId = null): void
     {
+        $requestId ??= bin2hex(random_bytes(16));
+        if (!preg_match('/^[a-f0-9]{32}$/D', $requestId)) {
+            throw new DomainException('检查请求编号无效，请刷新后重试。');
+        }
         $draft = self::encode(XmuBuildJobs::draft($text));
-        $this->db->transactional(function () use ($pid, $uid, $version, $fingerprint, $draft, $revision): void {
+        $this->db->transactional(function () use ($pid, $uid, $version, $fingerprint, $draft, $revision, $requestId): void {
             $this->db->fetchOne('SELECT probid FROM problem WHERE probid = ? FOR UPDATE', [$pid]);
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
-            $this->checkPermission($uid);
+            $this->checkPermission($pid, $uid);
             if (!$this->online()) {
                 throw new DomainException('检查服务暂时离线，请稍后重新发起。');
             }
             $this->verifyVersion($pid, $uid, $version);
-            if ($this->db->fetchOne("SELECT 1 FROM xmu_problem_assist WHERE probid = ? AND userid = ?
-                    AND state IN ('queued', 'running') FOR UPDATE", [$pid, $uid])) {
+            $last = $this->db->fetchAssociative('SELECT state, request_id FROM xmu_problem_assist
+                WHERE probid = ? AND userid = ? FOR UPDATE', [$pid, $uid]);
+            if (in_array($last['state'] ?? '', ['queued', 'running'], true)) {
                 throw new DomainException('本题已在检查中。');
+            }
+            if (($last['request_id'] ?? null) === $requestId) {
+                throw new DomainException('这次检查已提交，请查看结果。');
             }
             $this->verifySnapshot($pid, $fingerprint);
             $impact = $this->access->impact($pid, false)['token'];
@@ -146,9 +152,17 @@ final class XmuAssistJobs
                     $context['base'] = ['policy' => XmuProblemReview::POLICY] + $review['candidate'];
                 }
             }
+            $saved = json_decode($this->db->fetchOne('SELECT draft FROM xmu_problem_build WHERE probid = ? AND userid = ?',
+                [$pid, $uid]) ?: '{}', true, flags: JSON_THROW_ON_ERROR);
+            unset($saved['lastRequest']);
+            if (self::encode($saved) !== $draft) {
+                $problem = $this->em->find(Problem::class, $pid) ?? throw new DomainException('题目已不存在。');
+                $this->build->change($problem, $uid, $version, 'save', $draft, $fingerprint, $requestId);
+                ++$version;
+            }
             $this->db->delete('xmu_problem_assist', ['probid' => $pid, 'userid' => $uid]);
             $this->db->insert('xmu_problem_assist', [
-                'probid' => $pid, 'userid' => $uid, 'request_id' => bin2hex(random_bytes(16)), 'version' => $version,
+                'probid' => $pid, 'userid' => $uid, 'request_id' => $requestId, 'version' => $version,
                 'state' => 'queued', 'fingerprint' => $fingerprint, 'impact' => $impact,
                 'draft' => $draft, 'message' => $context ? '等待改稿' : '等待检查',
                 'review' => $context ? self::encode($context) : null,
@@ -265,6 +279,8 @@ final class XmuAssistJobs
                 $row['review']['approval'] = null;
                 $row['review']['canRevise'] = false;
             }
+        } elseif ($row['state'] === 'started') {
+            $row['warning'] = $row['message'];
         } elseif (in_array($row['state'], ['queued', 'running'], true) && !$this->online()) {
             $row['message'] = '检查服务离线，可取消本次检查。';
         }
@@ -274,7 +290,32 @@ final class XmuAssistJobs
 
     public function discard(int $pid, int $uid, string $id): void
     {
-        $this->db->delete('xmu_problem_assist', ['probid' => $pid, 'userid' => $uid, 'request_id' => $id]);
+        $this->db->executeStatement("DELETE FROM xmu_problem_assist
+            WHERE probid = ? AND userid = ? AND request_id = ? AND state <> 'started'", [$pid, $uid, $id]);
+    }
+
+    /** 在同一事务里核对取消、版本和权限，原稿只入本地验题队列一次。 */
+    public function runOriginal(array $task, string $message = ''): void
+    {
+        $pid = (int)$task['probid'];
+        $uid = (int)$task['userid'];
+        $id = $task['request_id'];
+        $this->db->transactional(function () use ($pid, $uid, $id, $task, $message): void {
+            $this->access->lockForApply($pid, $this->access->contests($pid), $task['impact']);
+            $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
+            if (!$this->db->fetchOne("SELECT 1 FROM xmu_problem_assist
+                    WHERE probid = ? AND userid = ? AND request_id = ? AND state = 'running' FOR UPDATE", [$pid, $uid, $id])) {
+                return;
+            }
+            $this->checkPermission($pid, $uid);
+            $this->checkSource($task);
+            $version = (int)$task['version'];
+            $problem = $this->em->find(Problem::class, $pid) ?? throw new DomainException('题目已不存在。');
+            $this->build->change($problem, $uid, $version, 'run', $task['draft'], $task['fingerprint'], $id, true);
+            $this->db->update('xmu_problem_assist', ['state' => 'started', 'version' => $version + 1,
+                'review' => null, 'message' => $message ? $message . '已按原稿提交验题。' : ''],
+                ['probid' => $pid, 'userid' => $uid, 'request_id' => $id]);
+        });
     }
 
     public function accept(int $pid, int $uid, string $id, string $text, string $approval, bool $confirmed = false): void
@@ -294,7 +335,7 @@ final class XmuAssistJobs
                 throw new DomainException($e->getMessage(), 409, $e);
             }
             $this->db->fetchOne('SELECT userid FROM user WHERE userid = ? FOR UPDATE', [$uid]);
-            $this->checkPermission($uid);
+            $this->checkPermission($pid, $uid);
             $row = $this->db->fetchAssociative("SELECT version, fingerprint, draft, review FROM xmu_problem_assist
                 WHERE probid = ? AND userid = ? AND request_id = ? AND state = 'ready' FOR UPDATE", $key);
             if (!$row || $row['draft'] !== self::encode(XmuBuildJobs::draft($text))) {
@@ -315,7 +356,7 @@ final class XmuAssistJobs
             $problem = $this->em->find(Problem::class, $pid);
             if ($review['statement']) {
                 $editable = XmuReviewStatement::editable($problem, $this->editor->fields($problem),
-                    $this->access->permissions($pid, $uid, true)[2]);
+                    $this->access->permissions($pid, $uid, $this->access->trialMode($pid, $uid) === 'admin')[2]);
                 if (!$editable) {
                     throw new DomainException('当前题面不允许写入，请核对关联比赛和提交。', 409);
                 }
@@ -328,7 +369,7 @@ final class XmuAssistJobs
             }
             // 使用服务端保留的候选稿启动常规验题，客户端不能替换其中的程序或扩大写入范围。
             $this->build->change($problem, $uid, $version, 'run', self::encode($candidate['draft']),
-                $this->files->snapshot($pid)['fingerprint'], $id);
+                $this->files->snapshot($pid)['fingerprint'], $id, true);
             $this->discard($pid, $uid, $id);
         });
     }

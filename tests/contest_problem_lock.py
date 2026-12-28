@@ -5,7 +5,7 @@ from getpass import getpass
 from playwright.sync_api import expect, sync_playwright
 
 from contest_draft import import_problem
-from trial_comparators import preview_database
+from trial_fixture import preview_database
 
 
 def check(page, root, user, password):

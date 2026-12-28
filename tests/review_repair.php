@@ -55,166 +55,58 @@ foreach (['sample', 'manual', 'extraTests', 'generator', 'seeds', 'keep', 'unkno
 }
 
 foreach (['validator' => 'validator_rejected', 'generator' => 'RE'] as $role => $kind) {
-    $repairTool = $repair(static function ($req, $n) use ($role, $reply) {
-        checkRepair($n <= 2 && in_array($role, $req['editable'], true), "AI 新建的 $role 无法修复");
-        return $reply([$role => $n === 1 ? 'broken' : 'fixed']);
-    }, static fn($d) => $d[$role]['code'] === 'fixed' ? $ok : [
+    $calls = 0;
+    $repairTool = $repair(static function ($req) use ($role, $reply, &$calls) {
+        checkRepair(++$calls === 1 && in_array($role, $req['editable'], true), "AI 无法补充 $role 或发生重复请求");
+        return $reply([$role => 'broken']);
+    }, static fn() => [
         'kind' => $kind, 'target' => ['source' => $role === 'validator' ? 'sample' : 'generator'],
     ] + $failure);
-    checkRepair($repairTool['eligible'] && !$repairTool['passed'] && $repairTool['confirmations'] === [$role]
-        && $repairTool['rounds'] === 2, "AI 新建的 $role 修复后未要求人工核对");
-}
-$seeded = array_replace($draft, ['generator' => ['lang' => 'py3', 'code' => 'print(input())'], 'seeds' => '1']);
-foreach (['plan', 'validator_rejected', 'RE', 'TLE'] as $kind) {
-    $retry = $repair(static function ($req, $n) use ($reply) {
-        checkRepair($n <= 2 && in_array('seeds', $req['editable'], true), '未归还生成参数容量');
-        if ($n === 2) {
-            checkRepair(isset($req['retry']) && $req['draft']['seeds'] === '1', '坏参数未撤回或原有参数已变');
-        }
-        return $reply(['seeds' => $n === 1 ? "1\n2" : "1\n3"]);
-    }, static fn($d) => $d['seeds'] === "1\n3" ? $ok : [
-        'kind' => $kind, 'caseSource' => 'seeds', 'caseIndex' => 2,
-        'target' => in_array($kind, ['RE', 'TLE'], true) ? ['source' => 'generator'] : ['source' => 'seeds', 'index' => 2],
-    ] + $failure, ['capacity' => 3, 'draft' => $seeded]);
-    checkRepair($retry['eligible'] && $retry['draft']['seeds'] === "1\n3", "未能纠正 $kind 的新增参数");
+    checkRepair(!$repairTool['eligible'] && !$repairTool['passed'] && $repairTool['rounds'] === 1,
+        "新建的 $role 未通过时不得采纳或自动重试");
+    $fixed = $repair(static fn() => $reply([$role => 'fixed']), static fn() => $ok);
+    checkRepair($fixed['eligible'] && !$fixed['passed'] && $fixed['confirmations'] === [$role],
+        "新建的 $role 未要求人工核对");
+    $locked = $repair(static fn() => $reply([$role => 'rewrite']), $never,
+        ['draft' => [$role => ['lang' => 'py3', 'code' => 'existing']] + $draft]);
+    checkRepair($locked['runOriginal'] && $locked['message'], '不能用旧诊断解锁用户已有的程序');
 }
 
-$ce = ['kind' => 'CE', 'target' => ['source' => 'validator']] + $failure;
-$brokenTool = $draft;
-$brokenTool['validator']['code'] = 'assert 1 <= int(input() <= 3';
-$weak = $repair(static function ($req, $n) use ($reply, $point) {
-    if ($n === 1) {
-        return $reply(['validator' => 'assert int(input()) <= 3']);
-    }
-    checkRepair($n === 2 && !in_array('validator', $req['editable'], true), '修改后原有校验器未重新锁定');
-    return $reply([], [['input' => '-1', 'output' => '-2'] + $point]);
-}, static fn($d) => count($d['manual']) === 1 ? ['kind' => 'missed_verdict'] + $failure : $ok,
-    ['trial' => $ce, 'draft' => $brokenTool]);
-checkRepair($weak['eligible'] && !$weak['passed'] && $weak['confirmations'] === ['answers', 'validator'],
-    '校验器跨轮被弱化后仍可自动通过');
-
-$later = $repair(static function ($req, $n) use ($reply) {
-    return match ($n) {
-        1 => $reply(['seeds' => "1\n2"]),
-        2 => $reply(['solution' => 'fix']),
-        3 => $req['draft']['seeds'] === '1' ? $reply(['seeds' => "1\n3"]) : throw new RuntimeException('遗漏上轮坏参数'),
-        default => throw new RuntimeException('坏参数导致反复重试'),
-    };
-}, static fn($d) => $d['solution']['code'] !== 'fix' ? ['kind' => 'CE'] + $failure
-    : ($d['seeds'] === "1\n2" ? ['kind' => 'validator_rejected', 'caseSource' => 'seeds', 'caseIndex' => 2] + $failure : $ok),
-    ['draft' => $seeded]);
-checkRepair($later['eligible'] && !$later['passed'] && $later['draft']['seeds'] === "1\n3", '未能回退编译失败后才发现的坏参数');
-
-$rollback = $repair(static fn($req, $n) => $n === 1 ? $reply(['solution' => 'fix']) : $reply(),
-    static fn($d) => $d['seeds'] === '1' ? $ok
-        : ['kind' => 'validator_rejected', 'caseSource' => 'seeds', 'caseIndex' => 2] + $failure,
-    ['before' => $seeded, 'draft' => array_replace($seeded, ['seeds' => "1\n2"]), 'reasons' => ['seeds' => '上一轮追加']]);
-checkRepair($rollback['eligible'] && $rollback['draft']['seeds'] === '1' && !isset($rollback['reasons']['seeds']),
-    '撤回至原参数后保留了旧理由');
-$cycle = $repair(static fn($req, $n) => $n === 1 ? $reply(['solution' => 'CE', 'seeds' => "1\n2"])
-    : $reply(['solution' => 'print(0)']),
-    static fn($d) => $d['solution']['code'] === 'CE' ? ['kind' => 'CE'] + $failure
-        : ['kind' => 'validator_rejected', 'caseSource' => 'seeds', 'caseIndex' => 2] + $failure,
-    ['draft' => $seeded]);
-checkRepair(!$cycle['eligible'] && isset($cycle['reasons']['seeds']) === ($cycle['draft']['seeds'] !== $seeded['seeds']),
-    '触发循环保护后，保留的生成参数与理由不匹配');
-
-$badGenerated = $repair(static function ($req, $n) use ($reply) {
-    if ($n === 1) {
-        return $reply(['generator' => 'print(-1)']);
-    }
-    checkRepair($n === 2 && $req['editable'] === ['generator'] && !$req['allowExtraTests'], '生成数据不合法时放开了校验器');
-    return $reply(['generator' => 'print(1)']);
-}, static fn($d) => $d['generator']['code'] === 'print(1)' ? $ok
-    : ['kind' => 'validator_rejected', 'caseSource' => 'generator'] + $failure,
-    ['draft' => ['validator' => ['lang' => 'py3', 'code' => 'assert int(input())>0']] + $draft]);
-checkRepair($badGenerated['eligible'] && !$badGenerated['passed'] && $badGenerated['rounds'] === 2, '生成器被误锁');
-
-foreach (['seeds' => '1', 'generator' => ''] as $source => $seeds) {
-    $rejected = ['kind' => 'validator_rejected', 'caseSource' => $source, 'caseIndex' => 1] + $failure;
-    $generated = $seeded;
-    $generated['seeds'] = $seeds;
-    $generated['generator']['code'] = $seeds === '' ? 'print(1)' : 'print(input())';
-    $fixedValidator = 'assert int(input()) >= 1';
-    foreach ([true, false] as $existing) {
-        $fixed = $repair(static function ($req, $n) use ($reply, $generated, $existing, $fixedValidator) {
-            if (!$existing && $n === 1) {
-                return $reply(array_filter(['generator' => $generated['generator']['code'], 'seeds' => $generated['seeds']]));
-            }
-            if ($req['draft']['validator']['code'] === '') {
-                return $reply(['validator' => 'assert int(input()) > 1']);
-            }
-            $roles = $existing ? ['validator'] : ['generator', 'validator'];
-            checkRepair($req['editable'] === $roles && !$req['allowExtraTests'] && $req['draft']['seeds'] === $generated['seeds'],
-                '生成数据被拒时修复范围不正确或撤回了之前通过的参数');
-            return $reply(['validator' => $fixedValidator]);
-        }, static fn($d) => match ($d['validator']['code']) {
-            '' => $failure, $fixedValidator => $ok, default => $rejected,
-        }, ['draft' => $existing ? $generated : $draft]);
-        checkRepair($fixed['eligible'] && !$fixed['passed'] && $fixed['draft']['validator']['code'] === $fixedValidator
-            && $fixed['confirmations'] === ($existing ? ['validator'] : ['validator', 'generator']),
-            "$source 被误拒时未能修复新建校验器并要求人工核对");
-    }
-    $generated['validator']['code'] = 'assert int(input()) > 1';
-    $locked = $repair($never, $never, ['draft' => $generated, 'trial' => $rejected]);
-    checkRepair(!$locked['rounds'] && $locked['pauseReason'], '生成数据被拒时放开了原有工具');
+$unfilled = ['draft' => array_replace($draft, ['solution' => $empty, 'manual' => []])];
+$calls = [];
+$created = $repair(static function ($request) use (&$calls, $reply, $point) {
+    checkRepair($request['draft']['solution']['code'] === '' && !isset($request['trial']), '空标程不能伪造失败报告');
+    $calls[] = 'model';
+    return $reply(['solution' => 'print(2*int(input()))'], [$point]);
+}, static function ($next) use (&$calls) {
+    $calls[] = 'verify';
+    checkRepair(count($next['manual']) === 1 && $next['solution']['code'] !== '', '没有复测补全的候选稿');
+    return ['passed' => true, 'evidence' => 'self_consistent_only'];
+}, $unfilled);
+checkRepair($calls === ['model', 'verify'] && $created['eligible'] && !$created['passed']
+    && $created['confirmations'] === ['answers'], '空输入补全后必须验题，答案仍需本人核对');
+try {
+    $repair(static fn() => $reply(), $never, $unfilled);
+    throw new RuntimeException('仍缺标程却启动了验题');
+} catch (DomainException $e) {
+    checkRepair(str_contains($e->getMessage(), '标程'), '缺少明确的空标程提示');
 }
 
 $conflict = ['example' => ['caseSource' => 'extraTests', 'target' => ['source' => 'manual', 'index' => 2]]] + $failure;
-$fix = static function ($req, $n) use ($reply, $point) {
-    if ($n === 1) {
-        return $reply([], [$point]);
-    }
-    checkRepair($n === 2 && !$req['allowExtraTests'] && $req['editable'] === ['solution']
-        && count($req['draft']['manual']) === 2 && str_contains($req['retry'], '核算'), '补点冲突未限制到重新核算标程');
-    return $reply(['solution' => 'print(2*int(input()))']);
-};
-$fixed = $repair($fix, static fn($d) => $d['solution']['code'] === 'print(0)' ? $conflict
-    : ['passed' => true, 'evidence' => 'self_consistent_only']);
-checkRepair($fixed['eligible'] && !$fixed['passed'] && $fixed['rounds'] === 2, '复核后误将 AI 自拟答案视为独立依据');
-$blocked = $repair($fix, static fn() => $conflict);
-checkRepair(!$blocked['eligible'] && $blocked['rounds'] === 2 && $blocked['pauseReason'] !== '', '连续补点冲突未暂停');
-$blocked = $repair($fix, static fn() => $conflict, ['originalTests' => 3]);
-checkRepair(!$blocked['eligible'] && $blocked['rounds'] === 1, '已有独立依据时仍迎合 AI 自拟答案修改标程');
-
-$explanation = '按定义重新核算，新增点的预期答案有误。';
-$disputed = $repair(static fn($req, $n) => $n === 1 ? $reply([], [$point]) : ['summary' => $explanation] + $reply(),
-    static fn() => $conflict);
-checkRepair($disputed['rounds'] === 2 && $disputed['pauseReason'] && $disputed['summary'] === $explanation
-    && !$disputed['eligible'] && $disputed['draft']['solution'] === $draft['solution'], '保留标程时丢失了复核分歧');
-$stopped = $repair(static fn($req, $n) => $n === 1 ? $reply(['solution' => 'first'])
-    : ['summary' => '疑似原题数据冲突，需核对边界。'] + $reply(), static fn() => $failure);
-checkRepair(str_starts_with($stopped['pauseReason'], '疑似原题数据冲突') && $stopped['summary'] === '',
-    '模型主动报告冲突时不应附带前一轮的说明');
-
-$attempts = 0;
-$repeated = $repair(static fn($r, $n) => $n === 1 ? $reply(['solution' => 'next']) :
-    $reply(['solution' => 'print(0)'], [['input' => '2'] + $point]),
-    static function () use (&$attempts, $failure) {
-        ++$attempts;
-        return $failure;
-    });
-checkRepair($attempts === 1 && !$repeated['eligible'] && str_contains($repeated['pauseReason'], '之前'), '撤回后重复运行失败版本');
+$blocked = $repair(static fn() => $reply([], [$point]), static fn() => $conflict);
+checkRepair(!$blocked['eligible'] && $blocked['pauseReason'] && $blocked['draft']['solution'] === $draft['solution'],
+    '补点与标程冲突后不能倒改原稿或自动重试');
 
 $marker = 'DO_NOT_DISPLAY_2b94a02';
-foreach ([false, true] as $twice) {
-    $guard = new XmuReviewPrivacy([['input' => $marker, 'output' => '2', 'sample' => false]]);
-    $private = $repair(static function ($req, $n) use ($reply, $guard, $marker, $twice) {
-        checkRepair(!str_contains(serialize($req), $marker), '拒收内容出现在重试请求中');
-        if ($n === 1) {
-            return $reply(['solution' => 'first']);
-        }
-        if ($n === 2 || $twice) {
-            $guard->inspect(['summary' => $marker], $req);
-            throw new RuntimeException('包含隐藏数据的建议未被拒收');
-        }
-        checkRepair($n === 3 && isset($req['retry']) && $req['draft']['solution']['code'] === 'first', '重试丢失上轮修改');
-        return $reply(['solution' => 'next']);
-    }, static fn($d) => $d['solution']['code'] === 'next' ? $ok : $failure);
-    checkRepair($private['rounds'] === 3 && !str_contains(serialize($private), $marker) && (!$twice || $private['summary'] === '')
-        && $private['eligible'] === !$twice && $private['draft']['solution']['code'] === ($twice ? 'first' : 'next'),
-        '拒收未能正确重试或暴露隐藏数据');
-}
+$guard = new XmuReviewPrivacy([['input' => $marker, 'output' => '2', 'sample' => false]]);
+$attempts = 0;
+$private = $repair(static function ($req) use ($guard, $marker, &$attempts) {
+    ++$attempts;
+    $guard->inspect(['summary' => $marker], $req);
+    throw new RuntimeException('包含隐藏数据的建议未被拒收');
+}, $never);
+checkRepair($attempts === 1 && !str_contains(serialize($private), $marker) && $private['runOriginal']
+    && $private['message'], '拒收后重复发送、暴露隐藏数据或没有保留原稿');
 $cancel = new DomainException('取消', 409);
 try {
     $repair(static fn() => throw $cancel, $never);
@@ -246,4 +138,34 @@ checkRepair(strlen(XmuAssistJobs::encode($preview)) < 220 * 1024 && count($previ
     && $preview['text'] === $context['text'] && $preview['draft']['solution'] === $draft['solution'],
     '大量转义字符的预览没有适应请求限制');
 
-echo "AI 诊断、工具重试、补点复核、循环保护、隐私拒收与大草稿预览测试通过。\n";
+$pdf = ['type' => 'pdf', 'text' => ['description' => "%PDF-1.4\n\x00PRIVATE_PDF"],
+    'samples' => [['input' => '1', 'output' => '2']], 'retry' => 'OLD_DIAGNOSTIC'] + $context;
+$limited = XmuAssistModel::preview($pdf);
+checkRepair($limited['readOnly'] && !$limited['editable'] && !$limited['allowExtraTests']
+    && in_array('text', $limited['omitted'], true) && $limited['samples'] === $pdf['samples']
+    && !preg_match('/PRIVATE_PDF|PRIVATE_REFERENCE|OLD_DIAGNOSTIC/', serialize($limited)), '只读检查外发原件或旧诊断');
+$unchecked = $repair(static fn() => $limited + $reply(['solution' => '猜测题意']), $never);
+checkRepair($unchecked['runOriginal'] && str_contains($unchecked['message'], '正文'), '无可读题面时仍接受了 AI 修改');
+foreach (['疑似比较器冲突', '时空限制冲突', '程序可能无法运行', '程序与样例不符'] as $risk) {
+    $warning = $repair(static fn() => ['summary' => "{$risk}，$marker"] + $limited + $reply(['solution' => '猜测题意']), $never);
+    checkRepair($warning['runOriginal'] && $warning['message'] === "AI 未检查题面正文。{$risk}，请核对。"
+        && !str_contains(serialize($warning), $marker), '只读检查必须保留风险类别并丢弃模型原话');
+}
+try {
+    $repair(static fn() => $limited + $reply(['solution' => '猜测题意']), $never, $unfilled);
+    throw new RuntimeException('缺少正文和标程时仍启动了验题');
+} catch (DomainException $e) {
+    checkRepair(str_contains($e->getMessage(), '标程'), '缺少正文和标程时未提示补充');
+}
+
+$large = $draft;
+$large['solution']['code'] = str_repeat('a', 120000);
+$large['generator']['code'] = str_repeat('b', 120000);
+$before = $large;
+$compact = XmuAssistModel::preview(['samples' => [], 'draft' => $large, 'text' => ['description' => '求两倍。']]);
+checkRepair($compact['readOnly'] && strlen(XmuAssistJobs::encode($compact)) + 1 <= 220 * 1024
+    && $compact['draft']['solution'] === $large['solution'] && !isset($compact['draft']['generator'])
+    && in_array('generator', $compact['omitted'], true) && $before === $large, '只读检查截断程序或更改了本地原稿');
+$handoff = $repair(static fn() => $compact, $never, ['draft' => $large]);
+checkRepair($handoff['runOriginal'] && str_contains($handoff['message'], '部分'), '部分预览不能修改完整原稿');
+echo "AI 单次确认、空标程补全、补点冲突、隐私拒收与只读检查测试通过。\n";

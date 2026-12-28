@@ -123,70 +123,43 @@ $run = static fn(callable $ask, callable $verify, array $start = []) => XmuProbl
 $answer = static fn(string $code) => ['changes' => [$edit('solution', $code)]] + $reply;
 $solved = ['passed' => true, 'evidence' => 'original'];
 $never = static fn() => throw new RuntimeException('不应复测未改变的程序或重复的失败版本');
-$repair = $run(static function (array $input, int $round) use ($answer, $reply, $edit, $review): array {
-    ensure(!array_intersect(['reasons', 'bodyHash', 'manualLimit'], array_keys($input))
-        && ($round === 1) === !isset($input['retry']), '修复上下文不正确');
-    switch ($round) {
-        case 1:
-            return $answer('编译错误的版本');
-        case 2:
-            ensure($input['draft']['solution']['code'] === '编译错误的版本'
-                && $input['trial']['error'] === '编译失败', '未回传最新编译错误');
-            return $answer('待修复的版本');
-        case 3:
-            ensure($input['trial'] === $review && $input['draft']['solution']['code'] === '待修复的版本',
-                '未回传最近一次失败测试点');
-            return ['changes' => [$edit('description', '共有$2^n$种选法'), $edit('solution', '正确版本')]] + $reply;
-        case 4:
-            ensure($input['trial']['passed'] && $input['lint'] === ['公式缺少空格'], '未继续修复题面');
-            return ['changes' => [$edit('description', '共有 $2^n$ 种选法。')]] + $reply;
-        default:
-            throw new RuntimeException('已通过检查仍在调用模型');
-    }
-}, static fn(array $draft, int $round) => match ($round) {
-    1 => ['passed' => false, 'error' => '编译失败'], 2 => $review, 3 => $solved,
-}, ['text' => ['description' => '共有 $2^n$ 种选法'] + $text]);
-ensure($repair['passed'] && $repair['rounds'] === 4 && !$repair['pauseReason']
-    && $repair['draft']['solution']['code'] === '正确版本' && $repair['text']['description'] === '共有 $2^{n}$ 种选法。'
+$steps = [];
+$repair = $run(static function (array $input) use (&$steps, $answer, $edit): array {
+    ensure(!array_intersect(['reasons', 'bodyHash', 'manualLimit', 'trial', 'retry'], array_keys($input)),
+        '不应附带旧诊断、候选原因或内部校验字段');
+    $steps[] = '检查';
+    $proposal = $answer('修正标程');
+    $proposal['changes'][] = $edit('description', '原文。');
+    return $proposal;
+}, static function (array $candidate) use (&$steps, $solved) {
+    ensure($candidate['solution']['code'] === '修正标程', '验题没有使用候选程序');
+    $steps[] = '验题';
+    return $solved;
+});
+ensure($steps === ['检查', '验题'] && $repair['passed'] && $repair['rounds'] === 1 && !$repair['pauseReason']
     && $repair['bodyHash'] === hash('sha256', $repair['text']['description']) && $state['draft'] === $draft,
-    '多轮复测丢失已修复内容、题面版本或原稿');
+    '每次确认只能先检查一次再验题，原稿必须保留');
 
-$stopped = $run(static fn() => $reply, $never);
-ensure(!$stopped['passed'] && $stopped['rounds'] === 2 && $stopped['pauseReason'], '没有改动时应停止重复调用');
-$stopped = $run(static fn($input, $round) => $answer($round === 1 ? '新程序' : 'print(0)'),
-    static fn($draft, $round) => $round === 1 ? $review : $never());
-ensure(!$stopped['passed'] && $stopped['rounds'] === 2 && $stopped['pauseReason'], '未识别循环修改');
-$stopped = $run(static fn($input, $round) => $answer("版本 $round"), static fn() => $review);
-ensure(!$stopped['passed'] && $stopped['rounds'] === 3 && $stopped['pauseReason'], '相同错误不应耗尽所有轮次');
-$stopped = $run(static fn($input, $round) => $answer("版本 $round"),
-    static fn($draft, $round) => ['passed' => false, 'error' => "正式点 $round 不通过"]);
-ensure(!$stopped['passed'] && $stopped['rounds'] === XmuProblemReview::MAX_ROUNDS && $stopped['pauseReason'], '检查轮次超限');
+$original = $run(static fn() => $reply, $never);
+ensure($original['runOriginal'] && !$original['message'], '无改动应只交本地验题一次');
+$invalid = $run(static fn() => ['changes' => [$edit('manual.0.output', '改答案')]] + $reply, $never);
+ensure($invalid['runOriginal'] && $invalid['message'], '无效建议不能覆盖原稿或静默丢弃');
 $stopped = $run(static fn() => ['questions' => [$question]] + $answer('部分修复'), static fn() => $review);
-ensure(!$stopped['passed'] && $stopped['rounds'] === 1 && $stopped['questions'] && $stopped['draft']['solution']['code'] === '部分修复',
+ensure(!$stopped['passed'] && $stopped['questions'] && $stopped['draft']['solution']['code'] === '部分修复',
     '需要确认题意时应保留临时稿并暂停');
-$stopped = $run(static fn() => ['changes' => [$edit('manual.0.output', '改答案')]] + $reply, $never);
-ensure(!$stopped['passed'] && $stopped['draft'] === $draft && $stopped['pauseReason'], '连续无效建议不能覆盖原稿');
-$stopped = $run(static fn() => $reply, $never, ['trial' => $solved, 'lint' => ['公式未闭合']]);
-ensure(!$stopped['passed'] && $stopped['pauseReason'], '可编辑的题面未通过时不能采纳');
+$linted = $run(static fn() => $answer('新程序'), static fn() => $solved, ['lint' => ['公式未闭合']]);
+ensure(!$linted['eligible'], '可编辑的题面未通过时不能采纳');
 
-$fixed = $run(static function ($input, $round) use ($reply, $answer, $point) {
-    if ($round === 1) {
-        return ['extraTests' => [['input' => '2'] + $point]] + $answer('修正标程');
-    }
-    ensure($round === 2 && str_contains($input['retry'], '重复') && count($input['draft']['manual']) === 1
-        && $input['draft']['solution']['code'] === '修正标程', '新增点重复时应保留原数据和已修正的程序');
-    return ['extraTests' => [$point]] + $reply;
-}, static fn() => $solved);
-ensure($fixed['passed'] && $fixed['rounds'] === 2 && $fixed['draft']['manual'][1]['input'] === '3'
-    && !$fixed['draft']['manual'][1]['sample'], '未正确复测替代的正式点');
-$limited = $run(static function ($input, $round) use ($reply, $point) {
-    ensure($input['allowExtraTests'] === ($round === 1), '跨轮新增测试点数量限制失效');
-    return ['extraTests' => [['input' => (string)($round + 3)] + $point]] + $reply;
-}, static fn() => $review);
-ensure(!$limited['passed'] && count($limited['draft']['manual']) === 2 && $limited['pauseReason'], '多轮增加了过多测试点');
+$duplicate = $run(static fn() => ['extraTests' => [['input' => '2'] + $point]] + $answer('新标程'), $never);
+ensure($duplicate['runOriginal'] && $duplicate['message'], '重复数据不能随提案提交');
+$fixed = $run(static fn() => ['extraTests' => [$point]] + $answer('修正标程'), static fn() => $solved);
+ensure($fixed['passed'] && $fixed['rounds'] === 1 && $fixed['draft']['manual'][1]['input'] === '3'
+    && !$fixed['draft']['manual'][1]['sample'] && $fixed['confirmations'] === ['answers'], '新增正式点未按要求核对');
+$limited = $run(static fn() => ['extraTests' => [$point, ['input' => '4'] + $point]] + $reply, $never);
+ensure($limited['runOriginal'] && $limited['message'], '不可超过手填点上限');
 $failure = new DomainException('验题服务中断');
 try {
-    $run(static fn($input, $round) => $round === 1 ? $answer('修复') : $never(), static fn() => throw $failure);
+    $run(static fn() => $answer('修复'), static fn() => throw $failure);
     throw new RuntimeException('未中止服务异常');
 } catch (DomainException $e) {
     ensure($e === $failure, '验题服务失败时不应重发请求');
@@ -282,21 +255,24 @@ ensure($failureKey(['ms' => 1001]) === $failureKey(['ms' => 1079])
     && $failureKey([]) !== $failureKey(['label' => '正式点 2'])
     && $failureKey(['phase' => 'original']) !== $failureKey(['phase' => 'draft']), '重复错误归并受噪声影响或丢失阶段');
 foreach (['validator_rejected', 'missed_verdict', 'unstable'] as $kind) {
-    $stop = $run($never, $never, ['trial' => ['passed' => false, 'kind' => $kind, 'error' => '失败'], 'capacity' => 1]);
-    ensure(!$stop['passed'] && $stop['pauseReason'] && !$stop['rounds'], '固定数据冲突或无补点空间时不应调用模型');
+    $stop = $run(static function ($input) use ($reply) {
+        ensure(!isset($input['trial']), '外发请求复用了已过期的错误信息');
+        return $reply;
+    }, $never, ['trial' => ['passed' => false, 'kind' => $kind, 'error' => '失败'], 'capacity' => 1]);
+    ensure($stop['runOriginal'], '上次验题错误不能跳过本次 AI 检查');
 }
-$stop = $run(static fn() => ['summary' => '疑似原题数据冲突，需核对边界。'] + $answer('迎合错误数据'), $never);
-ensure(!$stop['passed'] && $stop['rounds'] === 1 && $stop['draft'] === $draft, '报告冲突后仍运行改稿');
-$generator = ['draft' => $locked, 'manualLimit' => 1, 'capacity' => 22,
-    'trial' => ['passed' => false, 'kind' => 'missed_verdict']];
-$append = $run(static function ($input, $round) use ($reply, $locked, $edit) {
+$stop = $run(static fn() => ['summary' => '疑似原题数据冲突，未经核实的正文。'] + $answer('迎合错误数据'), $never);
+ensure($stop['runOriginal'] && $stop['message'] === '疑似原题数据冲突，请核对。', '应保留原稿且只提示冲突类别');
+$generator = ['draft' => $locked, 'manualLimit' => 1, 'capacity' => 22];
+$append = $run(static function ($input) use ($reply, $locked, $edit) {
     ensure(!$input['allowExtraTests'] && $input['freeSlots'] === 1 && in_array('seeds', $input['editable']),
         '不能因手填耗尽禁止有效的生成器');
-    return ['changes' => [$edit('seeds', $locked['seeds'] . ($round === 1 ? "\n21\n22" : "\n21"))]] + $reply;
+    return ['changes' => [$edit('seeds', $locked['seeds'] . "\n21")]] + $reply;
 }, static fn() => $solved, $generator);
 ensure($append['eligible'] && !$append['passed'] && $append['confirmations'] === ['generator']
-    && $append['rounds'] === 2 && $append['draft']['seeds'] === $locked['seeds'] . "\n21",
-    '无效参数占用了仅余的生成名额');
-$stop = $run(static fn() => ['questions' => [$question]] + $reply, $never, ['trial' => $solved]);
+    && $append['draft']['seeds'] === $locked['seeds'] . "\n21", '追加参数后需人工核对');
+$excess = $run(static fn() => ['changes' => [$edit('seeds', $locked['seeds'] . "\n21\n22")]] + $reply, $never, $generator);
+ensure($excess['runOriginal'] && $excess['message'], '不可超过生成点上限');
+$stop = $run(static fn() => ['questions' => [$question]] + $reply, static fn() => $solved);
 ensure(!$stop['passed'] && $stop['questions'] && !$stop['eligible'], '有待裁决的选项时不应通过');
-echo "单题检查的修改范围、多轮修复、核对依据、隐藏数据保护、错误分流与反例定位测试通过。\n";
+echo "单次发送、候选稿验题、原稿交接、修改范围和隐藏数据保护测试通过。\n";

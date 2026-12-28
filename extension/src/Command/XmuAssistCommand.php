@@ -77,7 +77,7 @@ final class XmuAssistCommand extends Command
                         $this->db->update('xmu_problem_assist', self::INTERRUPTED, $key + ['state' => 'queued']);
                         break;
                     }
-                    $children[$key['request_id']] = [$child, $key];
+                    $children[self::childKey($key)] = [$child, $key];
                     @fwrite($pipes[0], XmuAssistJobs::encode($key));
                     fclose($pipes[0]);
                 }
@@ -91,6 +91,11 @@ final class XmuAssistCommand extends Command
         return Command::SUCCESS;
     }
 
+    private static function childKey(array $key): string
+    {
+        return $key['probid'] . ':' . $key['userid'] . ':' . $key['request_id'];
+    }
+
     private function pending(array $children): array
     {
         $free = self::CONCURRENCY - count($children);
@@ -100,7 +105,7 @@ final class XmuAssistCommand extends Command
         // 刚分派的任务在子进程启动前仍在队列中，按请求编号排除。
         $keys = $this->db->fetchAllAssociative("SELECT probid, userid, request_id FROM xmu_problem_assist
             WHERE state = 'queued' ORDER BY updated_at, probid, userid LIMIT " . self::CONCURRENCY);
-        return array_slice(array_filter($keys, static fn($key) => !isset($children[$key['request_id']])), 0, $free);
+        return array_slice(array_filter($keys, static fn($key) => !isset($children[self::childKey($key)])), 0, $free);
     }
 
     private function process(array $key, OutputInterface $output): void
@@ -127,7 +132,7 @@ final class XmuAssistCommand extends Command
                 [$key['probid'], $key['userid'], $key['request_id']])) {
                 throw new DomainException('已取消检查。');
             }
-            $this->jobs->checkPermission((int)$key['userid']);
+            $this->jobs->checkPermission((int)$key['probid'], (int)$key['userid']);
             if ($force) {
                 $this->jobs->checkSource($task);
             }
@@ -139,6 +144,10 @@ final class XmuAssistCommand extends Command
             $progress('', true);
             $result = $this->review->run($task, $progress);
             $progress('', true);
+            if ($result['runOriginal'] ?? false) {
+                $this->jobs->runOriginal($task, $result['message']);
+                return;
+            }
             $this->db->update('xmu_problem_assist', [
                 'state' => 'ready', 'review' => XmuAssistJobs::encode($result),
                 'message' => $result['passed'] ? '复测通过' : '仍需检查',

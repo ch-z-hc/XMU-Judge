@@ -6,11 +6,12 @@ use App\Entity\User;
 use App\Service\XmuAssistJobs;
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-#[IsGranted('ROLE_ADMIN')]
+#[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY') or is_granted('ROLE_ADMIN')"))]
 final class XmuProblemAssistController extends AbstractController
 {
     #[Route('/team/p/{pid<\d+>}/trial/assist', name: 'xmu_problemset_assist', methods: ['GET', 'POST'])]
@@ -22,10 +23,13 @@ final class XmuProblemAssistController extends AbstractController
             throw $this->createAccessDeniedException();
         }
         $uid = $user->getUserid();
+        if (!$jobs->canReview($pid, $uid)) {
+            throw $this->createAccessDeniedException();
+        }
         $headers = ['Cache-Control' => 'private, no-store'];
         try {
             if (!$jobs->available($pid, $uid)) {
-                throw new DomainException('检查服务未就绪，普通验题仍可使用。');
+                throw new DomainException('AI 检查服务暂时离线，请稍后重试。');
             }
             if ($request->isMethod('POST')) {
                 $form = $request->request;
@@ -38,7 +42,7 @@ final class XmuProblemAssistController extends AbstractController
                         $form->getString('draft'), $action === 'revise' ? [
                             'id' => $form->getString('id'), 'selection' => $form->getString('selection'),
                             'note' => $form->getString('note'),
-                        ] : null);
+                        ] : null, $form->getString('request_id'));
                 } elseif ($action === 'discard') {
                     $jobs->discard($pid, $uid, $form->getString('id'));
                 } elseif ($action === 'accept' && $form->getString('confirm') === 'yes') {

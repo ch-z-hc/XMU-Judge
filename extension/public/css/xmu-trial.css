@@ -53,26 +53,11 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     border-left: 1px solid var(--line-strong);
 }
 
-/* 题面检查独立占行，折叠/展开都不再挤歪页头 */
 .xmu-trial #trial-issues { font-size: .92rem; min-width: 0; }
 .xmu-trial #trial-issues:empty { display: none; }
 .xmu-trial #trial-issues > .trial-pass {
-    display: inline-flex;
-    align-items: center;
-    gap: .4rem;
-    padding: .24rem .65rem;
-    border-radius: 999px;
-    background: var(--ok-soft);
-    border: 1px solid var(--ok-line);
+    color: var(--subtle);
     font-size: .88rem;
-    font-weight: 500;
-}
-.xmu-trial #trial-issues > .trial-pass::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--ok);
 }
 .xmu-trial #trial-issues details {
     background: var(--warn-soft);
@@ -582,10 +567,9 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     html:has(#trial) { scroll-padding-block: 7.2rem 8rem; }
     .xmu-trial h1.ui.header { font-size: 1.18rem; }
     .ui.main.xmu-trial .trial-heading { gap: .55rem .75rem; }
-    .xmu-trial .trial-heading h1 { flex: 1 1 calc(100% - 5rem); }
-    .xmu-trial .trial-heading .trial-limits { order: 2; }
-    .xmu-trial .trial-heading #trial-issues { order: 3; }
-    .xmu-trial .trial-heading #trial-issues:has(.trial-pass) { margin-left: auto; }
+    .xmu-trial .trial-heading h1, .xmu-trial .trial-heading .xmu-page-actions { flex-basis: 100%; }
+    .xmu-trial .trial-heading .xmu-page-actions { order: 1; }
+    .xmu-trial .trial-heading #trial-issues:has(details) { order: 2; }
     .xmu-trial #trial-fields { grid-template-columns: minmax(0, 1fr); }
     .xmu-trial .trial-panel, .xmu-trial #trial-report { padding: .8rem .85rem; }
     .xmu-trial :is(.trial-fold, .trial-samples) { padding: 0 .65rem; }

@@ -25,7 +25,7 @@ $db = DriverManager::getConnection([
     'driver' => 'pdo_mysql', 'dbname' => 'domjudge', 'charset' => 'utf8mb4',
     'unix_socket' => $socket, 'user' => $user,
 ]);
-foreach (['user', 'userrole', 'role', 'team', 'problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
+foreach (['user', 'userrole', 'role', 'team', 'team_category', 'problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
           'executable', 'executable_file', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
           'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
@@ -629,31 +629,96 @@ expect($concurrency === 4 && (string)$concurrency === $model['Socket']['MaxConne
 $db->insert('user', ['userid' => 7, 'username' => 'reviewer', 'name' => 'Reviewer', 'enabled' => 1]);
 $db->insert('role', ['roleid' => 1, 'role' => 'admin', 'description' => 'Admin']);
 $db->insert('userrole', ['userid' => 7, 'roleid' => 1]);
+$db->executeStatement("INSERT INTO team_category (categoryid, externalid, name, sortorder, visible)
+    VALUES (1, 'xmu-solo', 'Solo', 1, 1), (2, 'xmu-team', 'Team', 2, 1)");
+$db->executeStatement("INSERT INTO team (teamid, externalid, name, categoryid, enabled)
+    VALUES (10, 'solo', 'Solo', 1, 1), (11, 'shared', 'Shared', 2, 1)");
+$db->executeStatement("INSERT INTO user (userid, username, name, enabled, teamid) VALUES
+    (8, 'author', 'Author', 1, 10), (9, 'jury', 'Jury', 1, NULL), (10, 'shared', 'Team', 1, 11)");
+$db->executeStatement("INSERT INTO role (roleid, role, description) VALUES
+    (2, 'team', 'Team'), (3, 'jury', 'Jury'), (4, 'judgehost', 'Judgehost')");
+$db->executeStatement('INSERT INTO userrole (userid, roleid) VALUES (8, 2), (9, 3), (10, 2)');
+$db->insert('xmu_problem_author', ['probid' => 2, 'userid' => 8]);
+expect($assist->canReview(2, 8) && !$assist->canReview(1, 8) && !$assist->canReview(2, 9)
+    && $access->trialMode(2, 9) === 'local' && $access->trialMode(2, 10) === null, '作者、评委、团队的验题权限混淆');
+$db->insert('userrole', ['userid' => 8, 'roleid' => 4]);
+expect(!$assist->canReview(2, 8), '评测机账号不应开启 AI 检查');
+$db->delete('userrole', ['userid' => 8, 'roleid' => 4]);
 $draft = $db->fetchOne('SELECT draft FROM xmu_problem_assist WHERE probid = 2');
 $versions = $files->fingerprints([1, 2]);
 $lock = $db->fetchOne("SELECT GET_LOCK('xmu_assist_worker', 0)");
 try {
-    $assist->enqueue(1, 7, 1, $versions[1], $draft);
+    $id = str_repeat('b', 32);
+    $assist->enqueue(1, 7, 1, $versions[1], $draft, requestId: $id);
     $first = $assist->status(1, 7);
-    expect($first['state'] === 'queued', '首题未正常排队');
-    expect($assist->claim(1, 7, $first['id'])['state'] === 'running' && $assist->claim(1, 7, $first['id']) === null,
-        '同一检查请求只能领取一次');
-    $assist->enqueue(2, 7, 1, $versions[2], $draft);
+    expect($first['state'] === 'queued' && $first['version'] === 2 && $first['id'] === $id, '首题未保存并入队');
+    $task = $assist->claim(1, 7, $id);
+    expect($task['state'] === 'running' && $assist->claim(1, 7, $id) === null, '同一检查请求只能领取一次');
+    $assist->enqueue(2, 7, 1, $versions[2], $draft, requestId: $id);
     $second = $assist->status(2, 7);
-    expect($second['state'] === 'queued' && $first['id'] !== $second['id'], '不同题目未独立排队');
+    expect($second['state'] === 'queued' && $second['id'] === $id, '不同题目未独立排队');
+    $childKey = (new ReflectionMethod(XmuAssistCommand::class, 'childKey'))->getClosure(null);
+    expect($childKey($task) !== $childKey(['probid' => 2] + $task)
+        && $childKey($task) !== $childKey(['userid' => 8] + $task), '同名请求覆盖了其他题目或用户的进程');
     foreach ([1 => $first, 2 => $second] as $pid => $job) {
         try {
-            $assist->enqueue($pid, 7, 1, $versions[$pid], $draft);
+            $assist->enqueue($pid, 7, $job['version'], $versions[$pid], $draft);
             throw new RuntimeException('重复请求覆盖了进行中的检查');
         } catch (DomainException) {
             expect($assist->status($pid, 7)['id'] === $job['id'], '重复提交后检查编号变化');
         }
     }
-    $assist->discard(1, 7, $first['id']);
+    $assist->discard(1, 7, $id);
+    $assist->runOriginal($task);
     expect($assist->status(1, 7)['state'] === 'none' && $assist->status(2, 7) === $second, '取消检查影响其他题目');
-    $assist->enqueue(1, 7, 1, $versions[1], $draft);
-    expect($assist->claim(1, 7, $first['id']) === null && $assist->status(1, 7)['state'] === 'queued',
-        '旧请求领取了取消后新发起的检查');
+    $saved = $jobs->status(1, 7, true);
+    expect($saved['state'] === 'draft' && $saved['lastRequest'] === $id && $saved['draft'] === XmuBuildJobs::draft($draft),
+        '取消后丢失输入或迟到的回复启动了验题');
+    $assist->enqueue(1, 7, $saved['version'], $versions[1], $draft);
+    $new = $assist->status(1, 7);
+    expect($assist->claim(1, 7, $id) === null && $new['state'] === 'queued' && $new['version'] === $saved['version'],
+        '旧请求领取了新检查或相同输入覆盖了原稿');
+    foreach ([1 => $new['id'], 2 => $id] as $pid => $requestId) {
+        $original = $assist->claim($pid, 7, $requestId);
+        $assist->runOriginal($original);
+        $assist->runOriginal($original);
+        $assist->discard($pid, 7, $requestId);
+        $running = $jobs->status($pid, 7);
+        $handoff = $assist->status($pid, 7);
+        expect($handoff['state'] === 'started' && $handoff['version'] === $running['version']
+            && $running['version'] === (int)$original['version'] + 1 && $running['lastRequest'] === $requestId
+            && $running['state'] === 'queued', '自动交接没有且仅有一次，或被另一题阻止');
+    }
+
+    $assist->enqueue(2, 8, 0, $versions[2], $draft, requestId: $id);
+    $author = $assist->claim(2, 8, $id);
+    $db->update('team', ['enabled' => 0], ['teamid' => 10]);
+    try {
+        $assist->runOriginal($author);
+        throw new RuntimeException('账号停用后仍交接了验题任务');
+    } catch (DomainException) {
+        expect($jobs->status(2, 8)['state'] === 'draft', '账号停用后覆盖了作者原稿');
+    }
+    $db->update('team', ['enabled' => 1], ['teamid' => 10]);
+    $db->delete('xmu_problem_author', ['probid' => 2]);
+    try {
+        $assist->checkPermission(2, 8);
+        throw new RuntimeException('撤销出题关系后仍能继续检查');
+    } catch (DomainException) {
+        expect(!$assist->canReview(2, 8), '撤销作者权限后仍可以重新发起');
+    }
+    $db->insert('xmu_problem_author', ['probid' => 2, 'userid' => 9]);
+    expect($access->trialMode(2, 9) === 'author' && $access->trialMode(1, 9) === 'local',
+        '独立评委仅能对自己有编辑权的题目使用 AI 检查');
+    $assist->enqueue(2, 9, 0, $versions[2], $draft);
+    $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (1, 2, 'B', 0)");
+    expect($access->trialMode(2, 9) === null, '题目锁定后不能回退到评委本地验题');
+    try {
+        $assist->checkPermission(2, 9);
+        throw new RuntimeException('题目发布后仍可向模型发送评委的草稿');
+    } catch (DomainException) {
+        expect(!$assist->canReview(2, 9), '题目锁定后仍可以重新发起');
+    }
 } finally {
     if ($lock) {
         $db->fetchOne("SELECT RELEASE_LOCK('xmu_assist_worker')");

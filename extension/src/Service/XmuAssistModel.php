@@ -12,13 +12,10 @@ final class XmuAssistModel
     /** 只裁剪送审副本中的数据预览。对拍正解仅在本机运行，避免模型照抄它生成标程。 */
     public static function preview(array $request): array
     {
+        unset($request['trial'], $request['retry']);
         foreach ($request['draft']['trials'] as $index => $trial) {
             if ($trial['expected'] === 'ac') {
                 unset($request['draft']['trials'][$index]['code']);
-                if (($request['trial']['target']['source'] ?? '') === 'trial'
-                    && ($request['trial']['target']['index'] ?? 0) === $index + 1) {
-                    unset($request['trial']['stderr']);
-                }
             }
         }
         $manual = $request['draft']['manual'];
@@ -38,11 +35,43 @@ final class XmuAssistModel
             };
             $request['draft']['manual'] = array_map($preview, $manual);
             $request['samples'] = array_map($preview, $samples);
-            if ($limit === 0 || strlen(XmuAssistJobs::encode($request)) + 1 <= self::REQUEST_BYTES) {
+            if (($request['type'] ?? '') === 'pdf' || trim(implode('', $request['text'] ?? [])) === '') {
+                unset($request['text'], $request['lint']);
+                return self::readOnly($request);
+            }
+            if (strlen(XmuAssistJobs::encode($request)) + 1 <= self::REQUEST_BYTES) {
                 return $request;
             }
+            if ($limit === 0) {
+                return self::readOnly($first);
+            }
+            $first ??= $request;
             $limit = $limit > 64 ? intdiv($limit, 2) : 0;
         } while (true);
+    }
+
+    /** 只读检查逐项加入完整字段，模型不能根据截断的源码改稿。 */
+    private static function readOnly(array $request): array
+    {
+        $fields = ['solution', 'text', 'samples', 'manual', 'generator', 'seeds', 'validator', 'trials', 'lint'];
+        $result = ['readOnly' => true, 'editable' => [], 'allowExtraTests' => false, 'omitted' => $fields, 'draft' => []]
+            + array_intersect_key($request, array_flip(['title', 'type', 'timeMs', 'memoryMiB', 'outputKiB',
+                'caseCount', 'secretCount', 'linkedSamples']));
+        foreach ($fields as $field) {
+            $next = $result;
+            if (isset($request['draft'][$field])) {
+                $next['draft'][$field] = $request['draft'][$field];
+            } elseif (isset($request[$field])) {
+                $next[$field] = $request[$field];
+            } else {
+                continue;
+            }
+            $next['omitted'] = array_values(array_diff($result['omitted'], [$field]));
+            if (strlen(XmuAssistJobs::encode($next)) + 1 <= self::REQUEST_BYTES) {
+                $result = $next;
+            }
+        }
+        return $result;
     }
 
     public function review(array $context, callable $progress): array
@@ -55,7 +84,7 @@ final class XmuAssistModel
         $socket = @stream_socket_client('unix://' . (getenv('XMU_ASSIST_SOCKET') ?: '/run/xmu-judge-assist-model.sock'),
             $errno, $error, 4);
         if (!$socket) {
-            throw new DomainException('无法连接 Codex，本次没有改动题目或草稿。');
+            throw new DomainException('无法连接 AI 服务，已保留本次输入。');
         }
         try {
             stream_set_timeout($socket, 5);

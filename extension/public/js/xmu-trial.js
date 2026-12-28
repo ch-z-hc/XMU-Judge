@@ -20,6 +20,9 @@
         get('error').textContent = message;
     };
     const fields = get('fields');
+    const run = get('run');
+    const localTrial = run.dataset.local === '1';
+    const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     const badge = get('state');
     const labels = JSON.parse(badge.dataset.labels);
     let samples = Number(root.dataset.samples);
@@ -30,12 +33,13 @@
     const roles = {AC: '正解', WA: '错解', TLE: '慢解'};
     let job = JSON.parse(get('job').textContent);
     let draft = job.draft ?? {};
-    let last, saved, poll, verify, recheck;
+    let last, saved, poll, verify, recheck, assist, reviewWarning;
     let pending = false;
     let dirty = false;
     let sampleDirty = false;
     let conflict = false;
     const busy = () => ['running', 'queued'].includes(job.state);
+    const checking = () => assist?.running() || assist?.writing();
     const current = () => last && !dirty && !sampleDirty && !conflict && !job.stale && last.version === job.version;
     const valid = () => current() && ['ready', 'applied'].includes(job.state);
 
@@ -238,7 +242,7 @@
         };
         form.onsubmit = event => {
             event.preventDefault();
-            if (pending || !sampleDirty || conflict || busy() || verify || dialog.open) return;
+            if (pending || !sampleDirty || conflict || busy() || checking() || verify || dialog.open) return;
             const removed = original.filter(row => !row.isConnected ||
                 [...row.querySelectorAll('textarea')].every(area => !area.value.trim())
                 && [...row.querySelectorAll('textarea')].some(area => area.defaultValue.trim())).length;
@@ -253,7 +257,7 @@
     }
 
     async function saveSamples() {
-        if (pending || !sampleDirty || conflict || busy() || verify) return;
+        if (pending || !sampleDirty || conflict || busy() || checking() || verify) return;
         const form = get('samples');
         const body = new FormData(form);
         body.set('action', 'samples');
@@ -467,11 +471,10 @@
         warning.textContent = kept?.tests === '' ? '上次沿用的数据已变化，请重新选择范围。'
             : sampleCount + testCount > limit ? '样例和正式点合计不能超过 ' + limit + ' 组。'
             : seeds && !generator ? '已填写生成参数，请补充生成器代码。'
-            : !testCount ? '请至少提供一个正式点。'
+            : localTrial && !testCount ? '请至少提供一个正式点。'
             : get('keep')?.value === 'all' && added && (job.state === 'applied' || draft.base)
                 ? '若原有数据已包含本次手填或生成的测试点，请调整沿用范围，避免重复。' : '';
         warning.hidden = !warning.textContent;
-        return generator;
     }
 
     function renderLint(items) {
@@ -691,7 +694,7 @@
     };
 
     function controls() {
-        const locked = pending || busy();
+        const locked = pending || busy() || !!checking();
         const active = current();
         const ready = valid();
         const release = ready && !job.report?.reportOnly && !!get('release');
@@ -707,17 +710,13 @@
             fields.setAttribute('aria-busy', String(locked));
             for (const editor of editors.values()) editor.updateOptions({readOnly: locked});
         }
-        const disabled = pending || !!verify || conflict || sampleDirty;
-        const generator = counts();
-        const run = get('run');
-        if (get('assist')) get('assist').disabled = !window.xmuTrialAssist || disabled || busy();
-        if (get('save-samples')) get('save-samples').disabled = pending || !!verify || conflict;
-        get('save').disabled = disabled || !dirty;
-        get('save').hidden = busy() || ready;
-        run.disabled = get('cancel').disabled = disabled;
-        run.hidden = busy() || (release && fields.hidden);
-        run.textContent = last ? '重新验题' : generator ? '生成并验题' : '开始验题';
-        get('cancel').hidden = !busy();
+        const disabled = pending || !!verify || conflict || sampleDirty || !!checking();
+        counts();
+        if (get('save-samples')) get('save-samples').disabled = locked || !!verify || conflict;
+        run.disabled = disabled || busy() || (!localTrial && !assist?.available());
+        run.hidden = busy() || !!assist?.running() || (release && fields.hidden);
+        get('cancel').hidden = !busy() && !assist?.running();
+        get('cancel').disabled = busy() ? disabled : !!assist?.writing();
         if (get('release')) {
             get('release').hidden = disabled || !release;
             if (get('apply')) {
@@ -725,6 +724,12 @@
             }
             if (release && !disabled) get('download').href = url('download', job.version);
             else get('download').removeAttribute('href');
+        }
+        const warning = get('review-warning');
+        if (warning) {
+            warning.hidden = !reviewWarning || reviewWarning.id !== job.lastRequest || reviewWarning.version !== job.version
+                || !!job.stale || conflict || dirty || sampleDirty || !!checking();
+            warning.textContent = warning.hidden ? '' : reviewWarning.warning;
         }
 
         if (last) {
@@ -735,9 +740,9 @@
             get('report-title').textContent = active ? '验题结果' : '上次验题（已失效）';
             get('edit-sample').hidden = fix !== 'sample';
             get('edit-sample').textContent = get('save-samples') ? '修改样例' : '查看样例';
-            get('edit-sample').disabled = pending || sampleDirty;
+            get('edit-sample').disabled = locked || sampleDirty;
             const change = get('change');
-            change.disabled = pending || sampleDirty;
+            change.disabled = locked || sampleDirty;
             change.hidden = fix === 'sample' || busy();
             change.setAttribute('aria-expanded', String(!fields.hidden));
             change.textContent = fix ? ({data: '修改数据', manual: '修改数据', keep: '调整沿用范围',
@@ -747,10 +752,12 @@
         const msg = get('message');
         msg.dataset.state = dirty || sampleDirty || conflict || job.stale ? 'draft' : job.state;
         if (verify) msg.textContent = '正在核对操作结果…';
-        else if (pending) msg.textContent = '正在提交…';
+        else if (pending || assist?.writing()) msg.textContent = '正在提交…';
         else if (busy()) msg.textContent = job.message;
+        else if (assist?.running()) msg.textContent = 'AI 检查中…';
         else if (conflict) msg.textContent = '请保留当前修改再刷新。';
         else if (sampleDirty) msg.textContent = '样例未保存';
+        else if (!localTrial && !assist) msg.textContent = run.dataset.reason || 'AI 检查暂不可用。';
         else if (job.stale) msg.textContent = last ? '题目已更改，请重新验题。' : '题目已更改，请核对草稿。';
         else if (dirty) msg.textContent = last ? '内容已变更，请重新验题。' : '有未保存的修改';
         else if (job.state === 'applied') msg.textContent = '数据已应用';
@@ -811,6 +818,18 @@
             // 无法核实时也不能继续使用旧结果。
         }
         conflict = true;
+    }
+    async function rejected(result, content) {
+        pending = true;
+        if (result.state === 'conflict') conflict = true;
+        else await checkVersion();
+        pending = false;
+        error(result.error || result.message);
+        controls();
+        if (result.target && content === collect()) {
+            showFields(true);
+            focusCorrection(result.target);
+        } else get('error').scrollIntoView({block: 'nearest'});
     }
     function accept(result, sent) {
         verify = null;
@@ -873,14 +892,15 @@
         }
     }
     async function post(action) {
-        if (pending || sampleDirty || verify || conflict || (action === 'apply' && (!valid() || job.report?.reportOnly || job.state !== 'ready'))) return;
+        if (pending || sampleDirty || verify || conflict || checking() || (action === 'run' && !localTrial)
+            || (action === 'apply' && (!valid() || job.report?.reportOnly || job.state !== 'ready'))) return;
         if (action === 'run' && !code(src('solution')).trim()) {
             error('请先填写标程。');
             showFields(true);
             focusCode(src('solution'));
             return;
         }
-        const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        const id = requestId();
         const sent = {id, action, version: job.version};
         const body = new FormData();
         body.set('_token', root.dataset.token);
@@ -892,7 +912,7 @@
             body.set('confirm', 'yes');
             body.set('impact', root.dataset.impact);
         }
-        if (action === 'run' || action === 'save') {
+        if (action === 'run') {
             sent.content = collect();
             body.set('draft', sent.content);
         }
@@ -907,15 +927,9 @@
         } catch {
             // 连接中断也可能发生在数据库已写入之后。
         }
-        if (result?.error) await checkVersion();
         pending = false;
         if (result?.error) {
-            error(result.error);
-            controls();
-            if (result.target && sent.content === collect()) {
-                showFields(true);
-                focusCorrection(result.target);
-            }
+            await rejected(result, sent.content);
             if (busy()) poll = setTimeout(refresh, 1000);
         } else if (result && confirmed(sent, result)) {
             accept(result, sent);
@@ -979,9 +993,8 @@
         if (event.target.matches('[data-expected]')) numberBlocks();
         changed();
     });
-    get('save').onclick = () => post('save');
-    get('run').onclick = () => post('run');
-    get('cancel').onclick = () => post('cancel');
+    run.onclick = () => localTrial ? post('run') : assist?.start();
+    get('cancel').onclick = () => busy() ? post('cancel') : assist?.cancel();
     function setupApply() {
         if (!get('apply')) return;
         const dialog = get('confirm');
@@ -1004,11 +1017,18 @@
     display();
     if (!fields.hidden) all('[data-source]').forEach(mount);
     if (location.hash === '#trial-issues') get('issues').scrollIntoView({block: 'center'});
-    if (get('assist') && !window.xmuTrialAssist) {
-        get('assist').textContent = 'AI 暂不可用';
-    } else if (get('assist')) window.xmuTrialAssist(root, {
-        collect, serialize, restore, version: () => job.version, dirty: () => dirty,
-        locked: () => pending || sampleDirty || !!verify || conflict || busy(),
-        adopted: () => { dirty = false; location.reload(); },
-    });
+    if (root.querySelector('#assist-panel') && window.xmuTrialAssist) {
+        assist = window.xmuTrialAssist(root, {
+            collect, serialize, restore, version: () => job.version, dirty: () => dirty || sampleDirty,
+            locked: () => pending || sampleDirty || !!verify || conflict || busy(),
+            requestId, rejected, clearError: () => error(''),
+            updated: (warning = reviewWarning) => { reviewWarning = warning; controls(); },
+            synced: (status, content) => accept(status ?? job, {content}),
+            adopted: () => { dirty = false; location.reload(); },
+            cancelStarted: result => {
+                if (busy() && result.version === job.version && job.lastRequest === result.id) return post('cancel');
+            },
+        });
+        controls();
+    }
 })();

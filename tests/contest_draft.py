@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime, timedelta
 from getpass import getpass
 from io import BytesIO
+import json
 import re
 from urllib.parse import urlsplit
 from zipfile import ZipFile
@@ -87,8 +88,17 @@ def check(page, root, username, password):
         'name': 'sample.py', 'mimeType': 'text/plain', 'buffer': b'print(input())\n',
     })
     expect(source.locator('[data-code-state]')).to_contain_text('行')
-    page.click('#trial-save')
-    expect(page.locator('#trial-message')).to_contain_text('已保存')
+    expect(page.locator('#trial-save')).to_have_count(0)
+    # 构造旧版已保存的私人草稿，不启动验题。
+    blank = {'lang': 'py3', 'code': ''}
+    saved = {'keep': 'all', 'manual': [], 'seeds': '', 'trials': [], 'generator': blank, 'validator': blank,
+             'solution': {**blank, 'code': page.evaluate('monaco.editor.getModels()[0].getValue()')}}
+    response = page.request.post(trial, form={
+        'action': 'save', '_token': page.locator('#trial').get_attribute('data-token'),
+        'version': '0', 'draft': json.dumps(saved),
+    })
+    assert response.ok and response.json()['state'] == 'draft'
+    page.once('dialog', lambda dialog: dialog.accept())
     page.goto(draft)
     older = [page.context.new_page() for _ in range(3)]
     try:

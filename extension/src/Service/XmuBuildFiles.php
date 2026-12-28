@@ -185,6 +185,7 @@ final class XmuBuildFiles
     {
         $p = $snapshot['problem'];
         $existing = $this->existing($snapshot, $pid, $draft, $linked);
+        XmuProblemTrial::validatePlan($draft, $existing);
         $checker = null;
         if ($snapshot['checker'] !== null) {
             $sources = array_values(array_filter($snapshot['checker'], static fn(array $f) => $f['filename'] !== 'build'));

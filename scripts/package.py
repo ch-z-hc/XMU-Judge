@@ -38,7 +38,7 @@ FILES = (
     'scripts/assist.sql', 'scripts/build/assist.py', 'scripts/build/xmu-judge-assist.service',
     'scripts/build/xmu-judge-assist-model.socket', 'scripts/build/xmu-judge-assist-model@.service',
     'scripts/env.sh', 'tests/trial_diagnostics.py', 'tests/statement_isolation.php', 'tests/problem_download.php',
-    'tests/trial_comparators.py', 'tests/trial_assist.py', 'tests/problem_review.php',
+    'tests/trial_fixture.py', 'tests/trial_comparators.py', 'tests/trial_assist.py', 'tests/problem_review.php',
     'tests/review_counterexample.php', 'tests/review_repair.php', 'tests/review_privacy.php',
     'tests/review_statement.php', 'tests/assist_approval.php',
     'extension/src/Controller/XmuProblemsetController.php',

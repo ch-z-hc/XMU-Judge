@@ -6,9 +6,9 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=10">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=11">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=6">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=7">
     {% endif %}
 {% endblock %}
 
@@ -236,9 +236,10 @@
       <span id="trial-message" role="status"></span>
       <div>
         <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消验题</button>
-        {% if agentEnabled|default(false) %}<button type="button" class="ui small basic blue button" id="trial-assist">AI 检查</button>{% endif %}
-        <button class="ui small basic button" type="button" id="trial-save" disabled>保存草稿</button>
-        <button class="ui small primary button" type="button" id="trial-run">开始验题</button>
+        <button class="ui small primary button" type="button" id="trial-run" disabled
+                {% if agentEnabled|default(false) %}aria-haspopup="dialog"
+                {% elseif localTrial|default(false) %}data-local="1"
+                {% else %}data-reason="{{ agentDisabledReason|default('暂时无法验题。') }}"{% endif %}>开始验题</button>
       </div>
     </div>
     {% if canApply and not reportOnly %}
@@ -267,6 +268,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=12" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=13" defer></script>
 {% endif %}
 {% endblock %}

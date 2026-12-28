@@ -1241,6 +1241,7 @@ final class XmuProblemsetController extends AbstractController
         if (!$canEdit) {
             return $this->myPrograms($request, $problem, $uid, $lockReason, $jobs, $cid);
         }
+        $directLogin = $this->isGranted('IS_AUTHENTICATED_FULLY') && !$this->isGranted('IS_IMPERSONATOR');
         try {
             if ($request->isMethod('POST')) {
                 $form = $request->request;
@@ -1257,6 +1258,11 @@ final class XmuProblemsetController extends AbstractController
                         $this->access->lockForApply($pid, $contests, $form->getString('impact'));
                     }
                     [$problem, , , $mayReplace] = $this->checkOwnedEditable($request, $pid, true);
+                    if ($action === 'run' && (!$this->isGranted('IS_AUTHENTICATED_FULLY')
+                        || $this->isGranted('IS_IMPERSONATOR') || !$this->isGranted('ROLE_JURY')
+                        || $this->access->trialMode($pid, $uid) !== 'local')) {
+                        throw new DomainException('请先确认 AI 检查，再开始验题。');
+                    }
                     if ($action === 'apply' && (!$mayReplace || $form->getString('confirm') !== 'yes')) {
                         throw new DomainException('请确认替换。已发布或已有提交的题目不能在这里替换数据。');
                     }
@@ -1286,7 +1292,9 @@ final class XmuProblemsetController extends AbstractController
             $canApply = $canApply && !$snapshot['reportOnly'];
             $job = $jobs->status($pid, $uid, true);
             $job['stale'] = isset($job['fingerprint']) && $job['fingerprint'] !== $snapshot['fingerprint'];
-            // 只检查现有题面时，不必先提供标程，也不占用验题队列。
+            $mode = $directLogin ? $this->access->trialMode($pid, $uid) : null;
+            $localTrial = $mode === 'local' && $this->isGranted('ROLE_JURY');
+            $agentEnabled = in_array($mode, ['admin', 'author'], true) && $assist->available($pid, $uid);
             if ($job['stale'] || !isset($job['report']['lint'])) {
                 $job['initialLint'] = $lint->lintProblem($problem);
             }
@@ -1306,8 +1314,9 @@ final class XmuProblemsetController extends AbstractController
                 'samples' => $snapshot['samples'], 'tests' => count($snapshot['cases']) - $snapshot['samples'],
                 'canApply' => $canApply, 'reportOnly' => $snapshot['reportOnly'], 'contestId' => $cid,
                 'linkedSamples' => XmuProblemArchive::linkedSamples($problem),
-                'agentEnabled' => $this->isGranted('ROLE_ADMIN') && $this->isGranted('IS_AUTHENTICATED_FULLY')
-                    && !$this->isGranted('IS_IMPERSONATOR') && $assist->available($pid, $uid),
+                'localTrial' => $localTrial, 'agentEnabled' => $agentEnabled,
+                'agentDisabledReason' => $agentEnabled || $localTrial ? '' : (!$directLogin
+                    ? '请使用本人账号重新登录。' : ($mode ? 'AI 检查服务暂时离线，请稍后重试。' : '当前账号无权发起验题。')),
                 'impact' => $impact, 'sampleFields' => $fields,
                 'lockReason' => $lockReason,
                 'previousTests' => $previousTests, 'previousSamples' => $previousSamples,

@@ -69,16 +69,42 @@ final class XmuProblemAccess
     }
 
     /** 后台任务没有 HTTP 会话，领取和执行时重新核对账号状态与角色。 */
-    public function canRun(int $pid, int $uid): bool
+    private function actor(int $uid): array|false
     {
-        $user = $this->db->fetchAssociative(
-            "SELECT MAX(r.role IN ('admin', 'super_admin', 'jury')) AS jury, MAX(r.role = 'team' AND tc.externalid = 'xmu-solo') AS solo
+        return $this->db->fetchAssociative(
+            "SELECT MAX(r.role IN ('admin', 'super_admin')) AS admin, MAX(r.role = 'jury') AS jury,
+                    MAX(r.role = 'team' AND tc.externalid = 'xmu-solo') AS solo, MAX(tc.externalid = 'xmu-team') AS shared,
+                    MAX(u.teamid IS NULL OR tc.externalid = 'xmu-solo') AS personal
                FROM user u JOIN userrole ur USING (userid) JOIN role r USING (roleid)
                LEFT JOIN team t ON t.teamid = u.teamid LEFT JOIN team_category tc ON tc.categoryid = t.categoryid
               WHERE u.userid = ? AND u.enabled = 1 AND (u.teamid IS NULL OR t.enabled = 1)
               HAVING MAX(r.role = 'judgehost') = 0", [$uid]
         );
-        return $user && ($user['jury'] || $user['solo']) && $this->permissions($pid, $uid, (bool)$user['jury'])[0];
+    }
+
+    public function canRun(int $pid, int $uid): bool
+    {
+        $user = $this->actor($uid);
+        return $user && ($user['admin'] || $user['jury'] || $user['solo'])
+            && $this->permissions($pid, $uid, $user['admin'] || $user['jury'])[0];
+    }
+
+    /** 评委处理他人的题目时只能本地验题。 */
+    public function trialMode(int $pid, int $uid): ?string
+    {
+        $user = $this->actor($uid);
+        if (!$user || $user['shared']) {
+            return null;
+        }
+        if ($user['admin']) {
+            return 'admin';
+        }
+        if (($user['solo'] || ($user['jury'] && $user['personal'])) && $this->permissions($pid, $uid, false)[0]) {
+            return 'author';
+        }
+        return $user['jury'] && !$this->db->fetchOne(
+            'SELECT 1 FROM (' . self::AUTHORED . ') a WHERE a.probid = ?', [$uid, $uid, $pid]
+        ) ? 'local' : null;
     }
 
     public function contests(int $pid): array

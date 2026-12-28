@@ -1,4 +1,4 @@
-"""仅在本机隔离实例创建私有题，检查出题、验题与重新导入。需单独运行验题进程。"""
+"""在专用预览站使用模拟 AI 检查出题、验题与重新导入。需单独运行本地验题进程。"""
 import argparse
 from getpass import getpass
 from io import BytesIO
@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+
+from trial_fixture import mock_worker, wait_for_build
 
 
 def isolated(root):
@@ -26,6 +28,18 @@ def check_list_mark(page, root, pid, state, *, hidden):
             [mark.dataset.buildPid, mark.dataset.state, mark.hasAttribute('hidden')])
     }""", [results.text(), pid])
     assert marks == [[str(pid), state, hidden]], marks
+
+
+def confirm_run(page, expected=200):
+    endpoint = page.url + '/assist'
+    page.click('#trial-run')
+    dialog = page.locator('#assist-confirm')
+    expect(dialog).to_be_visible()
+    expect(dialog.locator('summary')).to_contain_text('OpenAI')
+    with page.expect_response(lambda r: r.request.method == 'POST' and r.url == endpoint) as response:
+        dialog.locator('[value=run]').click()
+    assert response.value.status == expected and 'no-store' in response.value.headers['cache-control']
+    return response.value.json()
 
 
 def check_replacement(page, root, pid, official):
@@ -67,9 +81,7 @@ def check_replacement(page, root, pid, official):
     assert download() == original
     expect(page.locator('.xmu-page-heading .xmu-build-state')).to_have_text('需重新验题')
     check_list_mark(page, root, pid, 'stale', hidden=True)
-    with trial.expect_response(target + '/trial') as rejected:
-        trial.click('#trial-run')
-    assert rejected.value.status == 422
+    assert confirm_run(trial, 409)['stale']
     expect(trial.locator('#trial-error')).to_contain_text('已更改')
     expect(trial.locator('#trial-state')).to_have_text('需重新验题')
     expect(trial.locator('#trial-run')).to_be_disabled()
@@ -116,6 +128,12 @@ def check_replacement(page, root, pid, official):
 
 def check(page, root, user, password, work=None):
     isolated(root)
+    replies = iter([{'error': 'timeout'}])
+    with mock_worker(root, lambda _: next(replies, {})) as calls:
+        return check_build(page, root, user, password, work, calls)
+
+
+def check_build(page, root, user, password, work, calls):
     page.set_default_timeout(12000)
     page.goto(root + '/login')
     page.fill('#username', user)
@@ -197,6 +215,8 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial .monaco-editor')).to_have_count(1)
     token = page.locator('#trial').get_attribute('data-token')
     assert page.request.post(url, form={'action': 'run', '_token': 'bad'}).status == 403
+    denied = page.request.post(url, form={'action': 'run', '_token': token})
+    assert denied.status == 422 and 'AI' in denied.json()['error']
     sample_form = {
         'action': 'samples', '_token': token, 'count': '1', 'confirm': 'yes', 'version': '0',
         'fingerprint': page.locator('#trial').get_attribute('data-fingerprint'),
@@ -229,12 +249,13 @@ def check(page, root, user, password, work=None):
         assert not editor.evaluate('el => el.contains(document.activeElement)')
 
     def run(state):
-        with page.expect_response(lambda r: r.request.method == 'POST' and r.url == url) as response:
-            page.click('#trial-run')
-        assert response.value.ok and 'no-store' in response.value.headers['cache-control']
+        count = len(calls)
+        task = confirm_run(page)
         if work:
             work()
-        expect(page.locator('#trial-message')).to_have_attribute('data-state', state, timeout=90000)
+        assert wait_for_build(page, url, task['id'])['state'] == state
+        expect(page.locator('#trial-message')).to_have_attribute('data-state', state, timeout=12000)
+        assert len(calls) == count + 1
 
     def layout():
         for width in (320, 390, 768, 1440):
@@ -276,12 +297,16 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial-inputs')).to_have_js_property('open', True)
     expect(page.locator('#trial-manual .trial-pair')).to_have_count(1)
     expect(page.locator('#trial-manual input[type=checkbox]')).to_have_count(0)
-    expect(page.locator('#trial-data-warning')).to_contain_text('正式点')
+    expect(page.locator('#trial-data-warning')).to_be_hidden()
     expect(page.locator('#trial-seeds')).to_be_hidden()
     expect(page.locator('#trial-program-files')).to_have_count(0)
+    expect(page.locator('#trial-save, #trial-assist')).to_have_count(0)
+    expect(page.locator('#trial-run')).to_have_text('开始验题')
     page.click('#trial-run')
-    expect(page.locator('#trial-error')).to_contain_text('标程')
-    expect(page.locator('[data-source=solution] .monaco-editor textarea')).to_be_focused()
+    expect(page.locator('#assist-confirm [value=cancel]')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(page.locator('#trial-run')).to_be_focused()
+    assert not calls and page.request.get(url + '?status=1').json()['state'] == 'new'
     code('solution', 'print(sum(map(int, input().split())))')
     expect(page.locator('#trial-error')).to_be_hidden()
     fold('[data-source=generator]', True)
@@ -344,37 +369,44 @@ def check(page, root, user, password, work=None):
     expect(manual_input).to_have_value('20 1')
     manual_input.fill('')
     expect(page.locator('#trial-data-summary')).to_contain_text('1 组样例、3 个正式点')
-    expect(page.locator('#trial-save')).to_be_enabled()
-    # 已写入，但浏览器丢失了响应。版本和请求标识必须能安全核实这次操作。
+    # 起始回包丢失，首次补查仍返回旧状态。只可继续查询，不可重发。
+    attempts = []
+
     def drop_success(route):
-        assert route.fetch().ok
-        route.abort()
+        attempts.append(route.request.method)
+        if len(attempts) == 1:
+            assert route.fetch().ok
+            route.abort()
+        else:
+            route.fulfill(json={'state': 'none'})
 
     other = page.context.new_page()
     other.route('**/vs/loader.js*', lambda route: route.abort())
     other.goto(url)
     local = other.locator('[data-source=solution] .trial-fallback')
     local.fill('print(42)')
-    page.route(url, drop_success, times=1)
-    page.click('#trial-save')
-    expect(page.locator('#trial-message')).to_contain_text('已保存')
+    page.route(url + '/assist', drop_success, times=2)
+    page.click('#trial-run')
+    page.click('#assist-confirm [value=run]')
+    expect(page.locator('#assist-progress')).to_have_attribute('data-state', 'failed', timeout=20000)
+    assert attempts == ['POST', 'GET']
     expect(page.locator('#trial-program-files, #trial a[href*="programs=1"]')).to_have_count(0)
     assert 'id="trial-fields"' in page.request.get(url + '?programs=1').text()
-    assert page.request.get(url + '?status=1').json()['version'] == 1
-    with other.expect_response(url) as previous:
-        other.click('#trial-save')
-    assert previous.value.status == 422 and '另一页' in previous.value.json()['error']
-    expect(other.locator('#trial-error')).to_contain_text('另一页')
+    status = page.request.get(url + '?status=1').json()
+    assert status['version'] == 1 and status['state'] == 'draft' and len(calls) == 1
+    assert confirm_run(other, 409)['stale']
+    expect(other.locator('#trial-error')).to_contain_text('草稿')
     expect(other.locator('#trial-state')).to_be_hidden()
-    expect(other.locator('#trial-save')).to_be_disabled()
     expect(other.locator('#trial-run')).to_be_disabled()
     expect(local).to_have_value('print(42)')
     other.close()
-    # 仅保存过草稿时，版本冲突仍要阻止写入，但没有验题结果可标为失效。
-    page.route(url, lambda route: route.abort(), times=1)
-    page.route(url + '?status=1', lambda route: route.fulfill(json={'version': 2}), times=1)
-    page.click('#trial-run')
-    expect(page.locator('#trial-error')).to_contain_text('另一页')
+    page.reload()
+    job = json.loads(page.locator('#trial-job').text_content())
+    assert job['draft']['seeds'] == '5\n11\n15'
+    previous = page.request.post(url, form={'action': 'save', '_token': token, 'version': '1',
+                                           'draft': json.dumps(job['draft'])})
+    assert previous.ok and previous.json()['version'] == 2
+    assert confirm_run(page, 409)['stale'] and len(calls) == 1
     expect(page.locator('#trial-run')).to_be_disabled()
     expect(page.locator('#trial-state')).to_be_hidden()
     page.goto(f'{root}/team/p/{pid}/manage')
@@ -494,14 +526,15 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#trial-state')).to_have_text('验题通过')
     # 普通校验错误保留结果，无法核实版本时则暂停旧页操作。
     page.click('#trial-change')
-    page.route(url, lambda route: route.fulfill(status=422, json={'error': '暂时无法验题。'}), times=2)
-    page.click('#trial-run')
+    page.route(url + '/assist', lambda route: route.fulfill(status=422, headers={'Cache-Control': 'no-store'},
+                                                            json={'error': '暂时无法验题。'}), times=2)
+    confirm_run(page, 422)
     expect(page.locator('#trial-error')).to_have_text('暂时无法验题。')
     expect(page.locator('#trial-state')).to_have_text('验题通过')
     expect(page.locator('#trial-release')).to_be_visible()
     expect(page.locator('#trial-run')).to_be_enabled()
     page.route(url + '?status=1', lambda route: route.abort(), times=1)
-    page.click('#trial-run')
+    confirm_run(page, 422)
     expect(page.locator('#trial-message')).to_contain_text('刷新')
     expect(page.locator('#trial-run')).to_be_disabled()
     expect(page.locator('#trial-release')).to_be_hidden()
@@ -558,11 +591,11 @@ def check(page, root, user, password, work=None):
     fold('#trial-inputs', True)
     expect(page.locator('#trial-manual .trial-pair')).to_have_count(1)
     fold('#trial-inputs', False)
-    expect(page.locator('#trial-save')).to_be_disabled()
+    expect(page.locator('#trial-message')).not_to_contain_text('未保存')
     page.select_option('#trial-keep', 'none')
-    expect(page.locator('#trial-data-warning')).to_contain_text('正式点')
+    expect(page.locator('#trial-data-warning')).to_be_hidden()
     page.select_option('#trial-keep', 'all')
-    expect(page.locator('#trial-save')).to_be_disabled()
+    expect(page.locator('#trial-message')).not_to_contain_text('未保存')
     # 资源中断时，原生输入框可独立保存和验题。
     page.route('**/vs/loader.js*', lambda route: route.abort(), times=1)
     page.reload()
@@ -611,9 +644,8 @@ def check(page, root, user, password, work=None):
     fold('#trial-inputs', False)
     code('generator', "print('15 2')")
     page.fill('#trial-seeds', '15 2')
-    with page.expect_response(lambda r: r.request.method == 'POST' and r.url == url) as response:
-        page.click('#trial-run')
-    assert response.value.status == 422
+    run('failed')
+    page.click('#trial-change')
     expect(manual.nth(2)).to_be_focused()
     page.keyboard.insert_text('12 2')
     expect(page.locator('#trial-seeds')).to_have_value('15 2')
@@ -648,11 +680,9 @@ def check(page, root, user, password, work=None):
     manual.nth(6).fill('13 2')
     cases.append({'input': '13 2', 'output': '', 'sample': False})
     expect(page.locator('#trial-data-summary')).to_contain_text('9 组样例、4 个正式点')
-    page.click('#trial-save')
-    expect(page.locator('#trial-message')).to_contain_text('已保存')
+    run('ready')
     page.reload()
     assert json.loads(page.locator('#trial-job').text_content())['draft']['manual'] == cases
-    run('ready')
     page.click('#trial-apply')
     assert page.locator('#trial-confirm tbody td').all_text_contents() == ['8', '9', '0', '4']
     with page.expect_navigation():

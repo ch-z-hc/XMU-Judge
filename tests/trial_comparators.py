@@ -2,20 +2,14 @@
 import argparse
 from getpass import getpass
 import json
-import os
-from pathlib import Path
 import re
 from secrets import token_hex
-import subprocess
-from time import monotonic
 
 from playwright.sync_api import expect, sync_playwright
 
-from problem_build import isolated
+from trial_fixture import mock_worker, preview_database, wait_for_build
 
 
-ROOT = 'http://127.0.0.1:54982'
-PROJECT = Path(__file__).resolve().parents[1]
 MIB = 1024 * 1024
 CHECKER = b"""
 #include <fstream>
@@ -33,32 +27,12 @@ int main(int argc, char **argv) {
 """
 
 
-def preview_database(root):
-    isolated(root)
-    base = Path(os.environ['XMU_BASE'])
-    sock = base / 'mysql.sock'
-    if (root != ROOT or os.environ.get('DJ_URL') != root or base.resolve() != base
-            or not base.is_dir() or base.stat().st_uid != os.getuid() or (base / 'lan').exists()
-            or str(sock) != os.environ.get('MYSQL_UNIX_PORT') or not sock.is_socket() or sock.is_symlink()):
-        raise ValueError('请加载专用预览站的 scripts/env.sh。')
-    subprocess.run(['bash', '-c', 'source scripts/env.sh && managed web && managed db'],
-                   cwd=PROJECT, env={**os.environ, 'XMU_PORT': '54982'}, check=True)
-
-    def sql(query):
-        # SQL 通过标准输入传入，不在进程参数或失败日志中打印测试程序。
-        result = subprocess.run(['mariadb', '--no-defaults', '--protocol=socket', '--socket=' + str(sock),
-                                 '--batch', '--skip-column-names', 'domjudge'],
-                                input=query, capture_output=True, text=True, timeout=30)
-        if result.returncode:
-            raise RuntimeError('隔离库读写失败。')
-        return result.stdout.strip()
-
-    if sql('SELECT @@socket') != str(sock):
-        raise RuntimeError('预览库套接字不匹配。')
-    return sql
-
-
 def check(page, root, user, password):
+    with mock_worker(root) as calls:
+        check_reports(page, root, user, password, calls)
+
+
+def check_reports(page, root, user, password, calls):
     sql = preview_database(root)
     page.set_default_timeout(12000)
     page.goto(root + '/login')
@@ -133,19 +107,18 @@ def check(page, root, user, password):
         draft = {'keep': 'all', 'manual': [], 'seeds': '', 'solution': {**blank, 'code': code},
                  'generator': blank, 'validator': blank,
                  'trials': [{**blank, 'code': wrong, 'expected': 'wa'}] if wrong else []}
-        response = page.request.post(url, form={**fields, 'action': 'run', 'version': str(version),
-                                                'request_id': token_hex(16), 'draft': json.dumps(draft)},
-                                     max_redirects=0)
+        old_count = len(calls)
+        request_id = token_hex(16)
+        data = {**fields, 'version': str(version), 'request_id': request_id, 'draft': json.dumps(draft)}
+        denied = page.request.post(url, form={**data, 'action': 'run'}, max_redirects=0)
+        assert denied.status == 422 and 'AI' in denied.json()['error']
+        data.update(_token=page.locator('#assist-panel').get_attribute('data-token'), action='start', confirm='yes')
+        response = page.request.post(url + '/assist', form=data, max_redirects=0)
         assert response.ok and 'no-store' in response.headers['cache-control']
-        end = monotonic() + 90
-        while True:
-            status = page.request.get(url + '?status=1', max_redirects=0).json()
-            assert status['version'] == version + 1
-            if status['state'] not in ('queued', 'running'):
-                break
-            if monotonic() > end:
-                raise TimeoutError('等待隔离验题超时。')
-            page.wait_for_timeout(250)
+        assert response.json()['id'] == request_id
+        status = wait_for_build(page, url, request_id)
+        assert len(calls) == old_count + 1 and status['version'] > version
+        version = status['version']
         report = status['report']
         assert report['reportOnly'] and 'digest' not in report
         assert sql(f'SELECT package IS NULL FROM xmu_problem_build WHERE probid={pid}') == '1'
@@ -160,10 +133,10 @@ def check(page, root, user, password):
             # 只读报告不提供应用按钮。使用编辑页同一版本的有效关联令牌，确保确实被只读检查拒绝。
             page.goto(f'{root}/team/p/{pid}/edit')
             impact = page.input_value('#problem_edit_form [name=impact]')
-            denied = page.request.post(url, form={**fields, 'action': 'apply', 'version': str(version + 1),
+            denied = page.request.post(url, form={**fields, 'action': 'apply', 'version': str(version),
                                                    'confirm': 'yes', 'impact': impact}, max_redirects=0)
             assert denied.status == 422 and '仅生成验题报告' in denied.json()['error']
-            assert page.request.get(url + f'?download={version + 1}', max_redirects=0).status == 302
+            assert page.request.get(url + f'?download={version}', max_redirects=0).status == 302
         assert snapshot(pid) == before
         page.goto(f'{root}/jury/problems/{pid}')
         expect(page.locator('.xmu-build-state')).to_have_text(

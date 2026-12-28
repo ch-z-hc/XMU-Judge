@@ -1,4 +1,4 @@
--- 每个管理员每道题仅保留最近一份临时审查。采纳或放弃后清除，正式数据不存入本表。
+-- 每位作者每道题仅保留最近一份临时审查。采纳或放弃后清除，正式数据不存入本表。
 CREATE TABLE IF NOT EXISTS xmu_problem_assist (
     probid INT UNSIGNED NOT NULL,
     userid INT UNSIGNED NOT NULL,

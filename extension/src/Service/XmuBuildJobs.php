@@ -220,7 +220,7 @@ final class XmuBuildJobs
 
     /** 调用方已在同一事务中锁定题目并复核编辑权限。 */
     public function change(Problem $problem, int $uid, int $version, string $action, string $text, string $fingerprint,
-                           string $requestId = ''): void
+                           string $requestId = '', bool $reviewed = false): void
     {
         if ($requestId !== '' && !preg_match('/\A[a-zA-Z0-9_-]{16,64}\z/', $requestId)) {
             throw new DomainException('请求标识无效，请刷新页面。');
@@ -291,12 +291,13 @@ final class XmuBuildJobs
         if ($run && trim($draft['solution']['code']) === '') {
             throw new XmuTrialException('请先填写标程。', ['source' => 'solution']);
         }
-        if ($run && $this->db->fetchOne("SELECT 1 FROM xmu_problem_build
+        if ($run && !$reviewed && $this->db->fetchOne("SELECT 1 FROM xmu_problem_build
                 WHERE userid = ? AND state IN ('queued','running') LIMIT 1 FOR UPDATE", [$uid])) {
             throw new DomainException('你已有题目在验题，请等它完成后再试。');
         }
         $snapshot = $this->files->snapshot($pid, $run ? $fingerprint : null);
-        if ($run) {
+        // AI 在后台交接，计划错误由验题进程写入报告，保留出错的字段和序号。
+        if ($run && !$reviewed) {
             $existing = $this->files->existing($snapshot, $pid, $draft, XmuProblemArchive::linkedSamples($problem));
             XmuProblemTrial::validatePlan($draft, $existing);
         }
