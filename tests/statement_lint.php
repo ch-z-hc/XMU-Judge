@@ -117,4 +117,8 @@ foreach ([['txt', $goodMd], ['txt', ''], ['pdf', 'bad'], ['html', "\xff"]] as [$
     assertLint(!$styleOnly, '无格式提醒或文件损坏时保留了上次的状态');
 }
 
-echo "题面规范 Lint 单元测试全部通过（" . count($cases) . " 项拦截 + 5 项放行）。\n";
+$fencedMd = $goodMd . "\n\n```text\n~~~\nn <= 10\n```\n";
+$res = $lint->lint('txt', $fencedMd);
+assertLint($res === [], '代码块内出现不同围栏字符不应提前闭合：' . implode('；', $res));
+
+echo "题面规范 Lint 单元测试全部通过（" . count($cases) . " 项拦截 + 6 项放行）。\n";

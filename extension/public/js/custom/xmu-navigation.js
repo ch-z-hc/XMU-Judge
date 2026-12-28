@@ -120,7 +120,7 @@ document.addEventListener('change', event => {
     if (copyBtn) {
         clearTimeout(copyBtn._copyTimer);
         copyBtn.classList.remove('is-copied');
-        copyBtn.querySelector('span').textContent = '复制';
+        if (copyBtn._copyLabel) copyBtn.querySelector('span').textContent = copyBtn._copyLabel;
     }
 });
 

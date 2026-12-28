@@ -236,7 +236,7 @@ final class XmuStatementLint
         $blocks = [];
         $unclosedMath = false;
 
-        $inFence = false;
+        $fence = null;
         $inDisplayMath = false;
         $mathBuf = [];
         $inSampleSection = false;
@@ -261,13 +261,18 @@ final class XmuStatementLint
 
         foreach ($lines as $line) {
             $trimmed = trim($line);
-            if (!$inDisplayMath && preg_match('/^(```|~~~)/', $trimmed)) {
-                $flushPara();
-                $inFence = !$inFence;
-                continue;
-            }
-            if ($inFence) {
-                continue;
+            if (!$inDisplayMath) {
+                if ($fence === null && preg_match('/^(`{3,}|~{3,})/', $trimmed, $m)) {
+                    $flushPara();
+                    $fence = $m[1];
+                    continue;
+                }
+                if ($fence !== null) {
+                    if (preg_match('/^(' . preg_quote($fence[0], '/') . '{' . strlen($fence) . ',})$/', $trimmed)) {
+                        $fence = null;
+                    }
+                    continue;
+                }
             }
             if ($trimmed === '$$') {
                 $flushPara();
