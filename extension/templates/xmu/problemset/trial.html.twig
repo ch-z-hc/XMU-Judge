@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
     <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=10">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=5">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=6">
     {% endif %}
 {% endblock %}
 
@@ -121,7 +121,8 @@
   <div class="padding">
     <header class="xmu-page-heading trial-heading">
       <h1 class="ui small header">验题 {% if contest %}<a href="{{ topic }}">{% endif %}#{{ problem.probid }}. {{ problem.name }}{% if contest %}</a>{% endif %}
-        {% set state = job.stale ? 'stale' : (job.state == 'ready' and job.report.currentData|default(false) ? 'verified' : job.state) %}
+        {% set state = job.stale and job.state in ['ready', 'applied', 'failed'] ? 'stale'
+            : (job.state == 'ready' and job.report.currentData|default(false) ? 'verified' : job.state) %}
         {% include 'xmu/partials/build_state.html.twig' with {state:state, live:true} only %}
       </h1>
       <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
@@ -266,6 +267,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=10" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=11" defer></script>
 {% endif %}
 {% endblock %}

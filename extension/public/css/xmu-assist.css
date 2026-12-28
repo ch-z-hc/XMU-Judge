@@ -115,6 +115,9 @@
     border: 1px solid var(--line);
     border-radius: .3rem;
 }
+#assist-confirm details { margin-top: .5rem; color: var(--subtle); font-size: .92rem; line-height: 1.6; }
+#assist-disclosure { margin-inline-start: 1.1em; list-style-position: outside; text-wrap: balance; cursor: pointer; }
+#assist-disclosure:hover { color: var(--blue); }
 #assist-feedback { display: block; margin-top: .8rem; }
 #assist-note {
     display: block;

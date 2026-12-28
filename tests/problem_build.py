@@ -16,6 +16,18 @@ def isolated(root):
         raise ValueError('请使用本机隔离实例。')
 
 
+def check_list_mark(page, root, pid, state, *, hidden):
+    results = page.request.get(root + f'/p?q=%23{pid}', headers={'X-Requested-With': 'XMLHttpRequest'})
+    assert results.ok and 'no-store' in results.headers['cache-control']
+    marks = page.evaluate("""([html, pid]) => {
+        const doc = new DOMParser().parseFromString(html, 'text/html')
+        const selector = `[data-xmu-prob-row="${pid}"] [data-build-check]`
+        return Array.from(doc.querySelectorAll(selector), mark =>
+            [mark.dataset.buildPid, mark.dataset.state, mark.hasAttribute('hidden')])
+    }""", [results.text(), pid])
+    assert marks == [[str(pid), state, hidden]], marks
+
+
 def check_replacement(page, root, pid, official):
     isolated(root)
     target = f'{root}/team/p/{pid}'
@@ -34,6 +46,7 @@ def check_replacement(page, root, pid, official):
             return {name: archive.read(name) for name in archive.namelist()}
 
     page.goto(target + '/manage')
+    check_list_mark(page, root, pid, 'verified', hidden=False)
     original = download()
     assert len(original) == 2 * (official + 1)
     assert not page.locator('input[type=file]').count()
@@ -49,6 +62,7 @@ def check_replacement(page, root, pid, official):
     expect(page.locator('#time_limit')).to_have_value('1501')
     assert download() == original
     expect(page.locator('.xmu-page-heading .xmu-build-state')).to_have_text('需重新验题')
+    check_list_mark(page, root, pid, 'stale', hidden=True)
     expect(page.locator('.xmu-page-heading a')).to_have_count(1)
     page.get_by_role('link', name='返回题目', exact=True).click()
     page.get_by_role('link', name='测试数据', exact=True).click()
@@ -102,7 +116,7 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#public-samples')).to_be_visible()
     assert not page.locator('#sample-notes, [name=example], [name=link_samples], #samples .statement-notice').count()
     page.fill('#title', '整数求和')
-    page.fill('#time_limit', '1357')
+    page.fill('#time_limit', '1300')
     page.fill('#memory_limit', '384')
     page.evaluate('fields => monaco.editor.getModels().forEach((m,i) => m.setValue(fields[i]))',
                   ['给定两个整数，求它们的和。子任务 1 占 30% 分数。', '输入两个整数。', '输出它们的和。',
@@ -132,6 +146,7 @@ def check(page, root, user, password, work=None):
     page.wait_for_url(re.compile('/team/p/[0-9]+/trial$'))
     url = page.url
     pid = int(url.split('/')[-2])
+    check_list_mark(page, root, pid, '', hidden=True)
     assert not page.locator('#trial-keep').count()
     assert page.locator('#trial').get_attribute('data-linked') == '1'
     expect(page.locator('.trial-samples')).to_contain_text('1 2')
@@ -159,7 +174,7 @@ def check(page, root, user, password, work=None):
     expect(page.locator('#public-samples')).to_be_visible()
     expect(page.locator('[name="sample_input[]"]')).to_have_value('1 2\n')
     expect(page.locator('[name="sample_output[]"]')).to_have_value('3\n')
-    assert page.input_value('#time_limit') == '1357' and page.input_value('#memory_limit') == '384'
+    assert page.input_value('#time_limit') == '1300' and page.input_value('#memory_limit') == '384'
     assert not page.locator('#sample-notes, [name=example], [name=link_samples], #samples .statement-notice').count()
     page.get_by_role('button', name='保存并返回验题').click()
     page.wait_for_url(url)
@@ -330,7 +345,22 @@ def check(page, root, user, password, work=None):
     assert page.request.get(url + '?status=1').json()['version'] == 1
     previous = page.request.post(url, form={'action': 'save', '_token': token, 'version': '0'})
     assert previous.status == 422 and '另一页' in previous.json()['error']
-    page.reload()
+    # 仅保存过草稿时，版本冲突仍要阻止写入，但没有验题结果可标为失效。
+    page.route(url, lambda route: route.abort(), times=1)
+    page.route(url + '?status=1', lambda route: route.fulfill(json={'version': 2}), times=1)
+    page.click('#trial-run')
+    expect(page.locator('#trial-error')).to_contain_text('另一页')
+    expect(page.locator('#trial-run')).to_be_disabled()
+    expect(page.locator('#trial-state')).to_be_hidden()
+    page.goto(f'{root}/team/p/{pid}/manage')
+    page.fill('#time_limit', '1357')
+    page.locator('form[action$="/manage"] button[type=submit]').click()
+    response = page.goto(url)
+    assert page.evaluate("""html => new DOMParser().parseFromString(html, 'text/html')
+        .querySelector('#trial-state').hidden""", response.text())
+    expect(page.locator('#trial-message')).to_have_text('题目已更改，请核对草稿。')
+    expect(page.locator('#trial-state')).to_be_hidden()
+    expect(page.locator('#trial-run')).to_be_enabled()
     expect(page.locator('#trial [data-source]')).to_have_count(4)
     expect(page.locator('.trial-heading')).to_contain_text('整数求和')
     expect(page.locator('.trial-limits')).to_contain_text('1357 ms 384 MiB')
@@ -379,6 +409,7 @@ def check(page, root, user, password, work=None):
     code('trial', 'a,b = map(int,input().split())\nprint(a+b if a!=b else a)')
     run('ready')
     expect(page.locator('#trial-state')).to_have_text('草稿通过')
+    check_list_mark(page, root, pid, 'ready', hidden=True)
     expect(only_errors).to_be_hidden()
     expect(page.locator('#trial-report #trial-release')).to_be_visible()
     expect(page.locator('.trial-actions #trial-release')).to_have_count(0)
@@ -455,18 +486,21 @@ def check(page, root, user, password, work=None):
     expect(more).to_be_focused()
     expect(page.get_by_role('button', name='删除题目')).to_be_hidden()
     page.goto(root + f'/p?q=%23{pid}')
-    expect(page.locator(f'[data-xmu-prob-row="{pid}"] .xmu-build-state')).to_have_text('验题通过')
-    results = page.request.get(root + f'/p?q=%23{pid}', headers={'X-Requested-With': 'XMLHttpRequest'})
-    assert results.ok and '验题通过' in results.text() and 'no-store' in results.headers['cache-control']
+    assert page.locator('.xmu-problemset-page th').all_inner_texts()[-3:] == ['验题', '通过', '提交']
+    row = page.locator(f'[data-xmu-prob-row="{pid}"]')
+    expect(row.locator('.xmu-problem-link')).not_to_contain_text('验题通过')
+    badge = row.locator('td:nth-last-child(3) [data-build-check]')
+    expect(badge).to_have_accessible_name('验题通过')
+    expect(badge.locator('.checkmark.icon')).to_be_visible()
+    check_list_mark(page, root, pid, 'applied', hidden=False)
     # 恢复旧的浏览器快照时只刷新标识，不能覆盖搜索框或导致整页重新加载。
-    badge = page.locator(f'[data-build-pid="{pid}"]')
     badge.evaluate("""el => {
-        el.textContent = '';
+        el.dataset.state = 'stale';
         el.hidden = true;
         window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
     }""")
-    expect(badge).to_be_visible()
-    expect(badge).to_have_text('验题通过')
+    expect(badge.locator('.checkmark.icon')).to_be_visible()
+    expect(badge).to_have_attribute('data-state', 'applied')
     expect(page.locator('.xmu-problem-tools input[type=search]')).to_have_value(f'#{pid}')
     page.goto(root + '/team/p/new?mode=zip')
     page.locator('.ui.form input[type=file]').set_input_files({

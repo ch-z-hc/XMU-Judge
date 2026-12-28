@@ -1,7 +1,7 @@
 /* XMU Judge 的比赛筛选、题库搜索、题面编辑和文件选择。 */
 (() => {
     // 只更新验题标识。浏览器恢复快照或切换标签页时，保留代码、题单和未保存的表单。
-    const buildBadge = '.xmu-build-state[data-build-pid]';
+    const buildBadge = '[data-build-pid]';
     const waiting = buildBadge + ':is([data-state="queued"], [data-state="running"])';
     let buildTimer, buildRequest;
     function pauseBuilds() {
@@ -31,9 +31,15 @@
                 if (!response.ok) throw new Error();
                 const states = await response.json();
                 for (const el of group) {
-                    const entry = states[el.dataset.buildPid];
-                    el.hidden = !entry;
-                    [el.dataset.state, el.textContent, el.title] = entry ?? ['', '', ''];
+                    const [state, label, title] = states[el.dataset.buildPid] ?? ['', '', ''];
+                    el.dataset.state = state;
+                    if (el.hasAttribute('data-build-check')) {
+                        el.hidden = state !== 'verified' && state !== 'applied';
+                    } else {
+                        el.hidden = !state;
+                        el.textContent = label;
+                        el.title = title;
+                    }
                 }
             }
         } catch {

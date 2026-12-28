@@ -409,7 +409,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     function ask() {
         if (!available() || running() || confirm.open) return;
         const revise = !!canRevise() && matches && !stale();
-        get('confirm-title').textContent = revise ? '按建议生成改稿？' : '检查并修复这道题？';
+        get('confirm-title').textContent = revise ? '按建议生成改稿？' : '检查并修复题目？';
+        confirm.querySelector('details').open = false;
         get('context').hidden = get('feedback').hidden = !revise;
         confirm.querySelector('[value=run]').textContent = revise ? '生成并复测' : '开始检查';
         get('replace').hidden = !job.id;

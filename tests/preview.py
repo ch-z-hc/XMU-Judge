@@ -465,8 +465,11 @@ def check(page, root, username=None, password=None):
     page_size = int(page.locator('.xmu-problemset-page').get_attribute('data-page-size'))
     first_count = rows.count()
     assert 0 < first_count <= page_size, '需要至少一道公开的归档题，且只应渲染当前页'
-    assert page.locator('.xmu-problemset-page th').all_inner_texts() == ['状态', '编号', '题目名称', '通过', '提交']
-    assert rows.first.locator('td').count() == 5
+    authored = page.locator('[data-xmu-prob-filter=mine], [data-xmu-prob-row][data-xmu-mine="1"]').count()
+    headers = ['状态', '编号', '题目名称'] + (['验题'] if authored else []) + ['通过', '提交']
+    assert page.locator('.xmu-problemset-page th').all_inner_texts() == headers
+    assert rows.first.locator('td').count() == len(headers)
+    assert not page.locator('[data-xmu-mine="0"] [data-build-check]').count()
     first = rows.first.locator('a').first
     problem_id = first.get_attribute('href').split('/')[-1]
     title = first.evaluate('a => a.firstChild.textContent.trim()')

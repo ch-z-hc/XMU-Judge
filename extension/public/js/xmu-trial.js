@@ -694,7 +694,7 @@
         const active = current();
         const ready = valid();
         const release = ready && !job.report?.reportOnly && !!get('release');
-        const state = conflict || job.stale || (last && (dirty || sampleDirty)) ? 'stale'
+        const state = last && (conflict || job.stale || dirty || sampleDirty) ? 'stale'
             : job.state === 'ready' && job.report?.currentData ? 'verified' : job.state;
         if (badge.dataset.state !== state) {
             badge.dataset.state = state;
@@ -750,7 +750,7 @@
         else if (busy()) msg.textContent = job.message;
         else if (conflict) msg.textContent = '请保留当前修改再刷新。';
         else if (sampleDirty) msg.textContent = '样例未保存';
-        else if (job.stale) msg.textContent = '题目已更改，请重新验题。';
+        else if (job.stale) msg.textContent = last ? '题目已更改，请重新验题。' : '题目已更改，请核对草稿。';
         else if (dirty) msg.textContent = last ? '内容已变更，请重新验题。' : '有未保存的修改';
         else if (job.state === 'applied') msg.textContent = '数据已应用';
         else if (ready) msg.textContent = '样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'

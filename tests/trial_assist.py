@@ -123,7 +123,10 @@ def check_review_states(page, url, job):
     update(canEdit=True, canRevise=True, pauseReason='需要先确定题意。', summary=question['question'])
     expect(page.locator('#assist-result > p')).to_have_count(0)
     page.get_by_role('button', name='生成改稿').click()
-    expect(page.get_by_label('代码实现或插入位置（选填）')).to_be_visible()
+    expect(page.get_by_label('补充要求（选填）')).to_be_visible()
+    expect(page.locator('#assist-confirm details p')).to_be_hidden()
+    page.locator('#assist-disclosure').press('Enter')
+    expect(page.locator('#assist-context')).to_be_visible()
     page.locator('#assist-note').press('Escape')
     expect(page.locator('#assist-confirm')).to_be_hidden()
 
@@ -229,7 +232,14 @@ def check(page, root, user, password):
     try:
         button.click()
         expect(dialog).to_be_visible()
-        expect(dialog).to_contain_text('测试点统计和脱敏验题结果')
+        expect(dialog.locator('summary')).to_contain_text('OpenAI')
+        expect(dialog.locator('summary')).to_contain_text('Codex 额度')
+        details = dialog.locator('details p')
+        expect(details).to_be_hidden()
+        dialog.locator('summary').press('Enter')
+        expect(details).to_be_visible()
+        expect(details).to_contain_text('测试点统计和脱敏验题结果')
+        expect(dialog.locator('#assist-context')).to_be_hidden()
         expect(dialog).not_to_contain_text('含隐藏数据')
         dialog.locator('[value=cancel]').click()
         expect(dialog).to_be_hidden()
@@ -237,6 +247,7 @@ def check(page, root, user, password):
         assert status(endpoint)['state'] == 'none' and sql(count) == '0'
         button.click()
         expect(dialog).to_be_visible()
+        expect(details).to_be_hidden()
         assert not premature
     finally:
         page.unroute(endpoint, guard)

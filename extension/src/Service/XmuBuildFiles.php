@@ -204,7 +204,7 @@ final class XmuBuildFiles
         }
         $result = $trial->run($draft, $existing, (float)$p['timelimit'], (int)ceil($p['memlimit'] / 1024),
             $sandbox->compile(...), $progress, (int)$p['outputlimit'] * 1024, $checker, $snapshot['reportOnly']);
-        $progress('正在核对评测结果结果');
+        $progress('正在核对评测结果');
         $result['report']['reportOnly'] = $snapshot['reportOnly'];
         // 仅全量沿用当前测试点、没有增补数据时，直接认定当前版本已经过验题。
         $result['report']['currentData'] = count($existing) === count($snapshot['cases'])
