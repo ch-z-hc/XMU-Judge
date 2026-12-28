@@ -210,6 +210,45 @@ $ids = static fn() => array_column(array_filter($rows(), static fn(array $r) => 
 $originalIds = array_column(array_filter($repaired, static fn(array $r) => !$r['sample']), 'testcaseid');
 expect($ids() === $originalIds, '编辑公开样例重建了正式点');
 $sampleIds = static fn() => array_column(array_filter($rows(), static fn(array $r) => $r['sample']), 'testcaseid');
+// 在临时事务里填满整题额度，后续仍用原样例和原正式点。
+$db->beginTransaction();
+try {
+    $archive->appendCases($load(), array_map(static fn(int $n) => [(string)$n, 'y'], range(1, 252)), false);
+    $sameCount = [['a', 'b'], $pairs[1]];
+    $archive->replaceSamples($load(), $sameCount);
+    $full = $rows();
+    expect(count($full) === 256 && array_column(array_filter($full, static fn(array $r) => $r['sample']), 'input')
+        === ['a', $pairs[1][0]], '达到上限后无法原位替换样例');
+    try {
+        $archive->replaceSamples($load(), [...$sameCount, ['c', 'd']]);
+        throw new RuntimeException('允许通过编辑样例突破 256 组上限');
+    } catch (DomainException $e) {
+        expect(str_contains($e->getMessage(), '256 组') && $rows() === $full, '超限时原样例或正式点被改写');
+    }
+    // 用实际正式点总量计算剩余额度，不分配 256 MiB 的字符串。
+    $capacity = XmuProblemArchive::MAX_TOTAL_BYTES;
+    foreach ($full as $case) {
+        if (!$case['sample']) {
+            $capacity -= strlen($case['input']) + strlen($case['output']);
+        }
+    }
+    $limits = (new ReflectionMethod(XmuProblemArchive::class, 'checkCaseLimits'))->getClosure($archive);
+    $limits($load(), count($sameCount), $capacity, true);
+    try {
+        $limits($load(), count($sameCount), $capacity + 1, true);
+        throw new RuntimeException('允许替换样例时超出整题上限一个字节');
+    } catch (DomainException $e) {
+        expect(str_contains($e->getMessage(), '256 MiB') && $rows() === $full, '样例总量校验错误');
+    }
+    $db->insert('testcase', ['probid' => 1, 'ranknumber' => 257, 'sample' => 0,
+        'md5sum_input' => md5('z'), 'md5sum_output' => md5('z')]);
+    $db->insert('testcase_content', ['testcaseid' => $db->lastInsertId(), 'input' => 'z', 'output' => 'z']);
+    $archive->replaceSamples($load(), $sameCount);
+    $archive->replaceSamples($load(), [$pairs[1]]);
+    expect(count($rows()) === 256 && count($sampleIds()) === 1, '存量超限时不能保留或减少样例');
+} finally {
+    $db->rollBack();
+}
 $keep = $sampleIds()[1];
 $problem = $load();
 $db->transactional(static fn() => $archive->replaceSamples($problem, [$pairs[1]]));
@@ -959,6 +998,30 @@ try {
     }
 }
 expect($previous() === $initial && !$status()['blockPrevious'], '批次回滚后原建议丢失或仍在排队');
+
+// 旧失败建议无候选。按实际沿用范围和复测顺序定位，不能根据报错文字开放修复。
+$legacyPoint = static fn(int $index, string $input) => ['path' => 'manual.' . ($index - 1),
+    'label' => "新增手填数据 {$index}", 'before' => '', 'after' => "输入\n{$input}\n预期输出\n4",
+    'reason' => '独立推导', 'prose' => false];
+$legacy = ['policy' => 4, 'rounds' => 1, 'statement' => false, 'trialPassed' => false, 'passed' => false,
+    'repair' => [], 'questions' => [], 'comparison' => ['mode' => 'existing'], 'pauseReason' => '输入重复',
+    'changes' => [$legacyPoint(2, "2\n"), $legacyPoint(3, "1\t\n")]];
+$db->update('xmu_problem_assist', ['version' => 24, 'review' => XmuAssistJobs::encode($legacy)], $key);
+$paused = $assist->status(1, 7);
+expect(!$paused['stale'] && $paused['review']['canRepair'] && !$paused['review']['approval']
+    && !isset($paused['review']['candidate']) && $paused['review']['repair']['manualIndex'] === 3
+    && $previous()['review'] === XmuAssistJobs::encode($legacy), '优先选择了后命中的摘要、暴露候选或读取时改写了报告');
+$db->update('xmu_problem_assist', ['version' => 23], $key);
+expect(!$assist->status(1, 7)['review']['canRepair'], '草稿版本已变仍可修复');
+$db->update('xmu_problem_assist', ['version' => 24], $key);
+$db->update('user', ['enabled' => 0], ['userid' => 7]);
+expect(!$assist->status(1, 7)['review']['canRepair'], '账号停用后仍能修复旧建议');
+$db->update('user', ['enabled' => 1], ['userid' => 7]);
+foreach (["4\n", "8\n"] as $other) {
+    $db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode(['changes' => [$legacyPoint(2, $other)]] + $legacy)], $key);
+    expect(!$assist->status(1, 7)['review']['canRepair'], '未沿用的原点或没有依据的重复提示开放了修复');
+}
+expect($rows() === $after && $status()['version'] === 24 && $history() === $oldHistory, '旧建议检查影响正式题目或历史数据');
 $db->delete('xmu_problem_assist', $key);
 
 // 普通题仍有完整验题包。已发布时只允许管理员取出新增正式点。

@@ -405,6 +405,28 @@ final class XmuProblemArchive
         $this->em->persist($case);
     }
 
+    /** @return array{int, int} 现有样例组数和字节数 */
+    private function checkCaseLimits(Problem $problem, int $groups, int $size, bool $replaceSamples = false): array
+    {
+        [$count, $bytes, $samples, $sampleBytes] = $this->db->fetchNumeric(
+            'SELECT COUNT(*), SUM(bytes), SUM(sample), SUM(sample * bytes)
+               FROM (SELECT t.sample, COALESCE(OCTET_LENGTH(c.input), 0) + COALESCE(OCTET_LENGTH(c.output), 0) AS bytes
+                       FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
+                      WHERE t.probid = ? AND t.deleted = 0) AS sizes', [$problem->getProbid()]
+        );
+        if ($replaceSamples) {
+            $groups -= $samples;
+            $size -= $sampleBytes;
+        }
+        // 已超限的存量数据仍可删减，但不能继续扩大超限项。
+        if (($groups > 0 && ($count + $groups) * 2 > self::MAX_DATA_FILES)
+            || ($size > 0 && $bytes + $size > self::MAX_TOTAL_BYTES)) {
+            throw new DomainException($replaceSamples ? '替换样例后测试数据不能超过 256 组或 256 MiB。'
+                : '追加后测试数据不能超过 256 组或 256 MiB。');
+        }
+        return [(int)$samples, (int)$sampleBytes];
+    }
+
     /** 核对和写入时分别检查本批文件与整题累计大小。 */
     public function checkAppendCases(Problem $problem, array $pairs, bool $sample): void
     {
@@ -418,18 +440,10 @@ final class XmuProblemArchive
             }
             $size += strlen($input) + strlen($output);
         }
-        [$count, $bytes, $samples, $sampleBytes] = $this->db->fetchNumeric(
-            'SELECT COUNT(*), SUM(bytes), SUM(sample), SUM(sample * bytes)
-               FROM (SELECT t.sample, COALESCE(OCTET_LENGTH(c.input), 0) + COALESCE(OCTET_LENGTH(c.output), 0) AS bytes
-                       FROM testcase t LEFT JOIN testcase_content c USING (testcaseid)
-                      WHERE t.probid = ? AND t.deleted = 0) AS sizes', [$problem->getProbid()]
-        );
         if ($size > self::MAX_DATA_BYTES) {
             throw new DomainException('单次追加的测试数据不能超过 32 MiB。');
         }
-        if (($count + count($pairs)) * 2 > self::MAX_DATA_FILES || $bytes + $size > self::MAX_TOTAL_BYTES) {
-            throw new DomainException('追加后测试数据不能超过 256 组或 256 MiB。');
-        }
+        [$samples, $sampleBytes] = $this->checkCaseLimits($problem, count($pairs), $size);
         if (!$sample) {
             return;
         }
@@ -495,6 +509,11 @@ final class XmuProblemArchive
         $cases = $problem->getTestcases()->filter(static fn(Testcase $case) => $case->getSample())->getValues();
         $old = array_map(static fn(Testcase $case) => $case->getMd5sumInput() . $case->getMd5sumOutput(), $cases);
         $new = array_map(static fn(array $pair) => md5($pair[0]) . md5($pair[1]), $samples);
+        if ($old === $new) {
+            return;
+        }
+        $size = array_sum(array_map(static fn(array $pair) => strlen($pair[0]) + strlen($pair[1]), $samples));
+        $this->checkCaseLimits($problem, count($samples), $size, true);
         $changes = [];
         $index = 0;
         foreach ($cases as $offset => $case) {

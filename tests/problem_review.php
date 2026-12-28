@@ -170,7 +170,9 @@ $linted = $run(static fn() => $answer('新程序'), static fn() => $solved, ['li
 ensure(!$linted['eligible'], '可编辑的题面未通过时不能采纳');
 
 $duplicate = $run(static fn() => ['extraTests' => [['input' => '2'] + $point]] + $answer('新标程'), $never);
-ensure($duplicate['runOriginal'] && $duplicate['message'], '重复数据不能随提案提交');
+ensure(!$duplicate['eligible'] && !$duplicate['passed'] && $duplicate['trial']['kind'] === 'duplicate_input'
+    && $duplicate['trial']['manualIndex'] === 2 && $duplicate['draft']['manual'][0] === $ready['manual'][0],
+    '手填重复时只能保留待修复建议，不能随提案提交');
 $fixed = $run(static fn() => ['extraTests' => [$point]] + $answer('修正标程'), static fn() => $solved);
 ensure($fixed['review']['boundary'] === ['source' => 'manual', 'indices' => [2]], '新补边界不得引用原有手填点');
 ensure($fixed['passed'] && $fixed['rounds'] === 1 && $fixed['draft']['manual'][1]['input'] === '3'

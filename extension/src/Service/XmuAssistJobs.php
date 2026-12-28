@@ -130,10 +130,33 @@ final class XmuAssistJobs
             }
             return ['retryNotice' => '本次修改未完成，已保留上次建议。'] + $review['resume'];
         }
-        if ($review && !array_key_exists('repair', $review)
+        if ($review && (!array_key_exists('repair', $review)
+                || ($review['repair'] === [] && isset($review['rounds']) && ($review['passed'] ?? null) === false))
             && !isset($review['candidate']) && !empty($review['changes']) && ($review['trialPassed'] ?? true) === false) {
             try {
-                $review['candidate'] = XmuProblemReview::legacyCandidate($review, XmuBuildJobs::draft($row['draft']));
+                $before = XmuBuildJobs::draft($row['draft']);
+                $candidate = XmuProblemReview::legacyCandidate($review, $before);
+                if (isset($review['repair'])) {
+                    $draft = $candidate['draft'];
+                    $count = count($before['manual']);
+                    if (count($draft['manual']) <= $count || !$this->canReview($pid, $uid)) {
+                        return $review;
+                    }
+                    $snapshot = $this->verifySnapshot($pid, $row['fingerprint']);
+                    $problem = $this->em->find(Problem::class, $pid);
+                    $index = $problem ? $this->files->retainedDuplicate($snapshot, $draft, $count,
+                        XmuProblemArchive::linkedSamples($problem)) : null;
+                    if ($index === null) {
+                        return $review;
+                    }
+                    $review['repair'] = XmuProblemReview::repairTarget([
+                        'kind' => 'duplicate_input', 'caseSource' => 'extraTests', 'manualIndex' => $index,
+                    ], $before, $draft);
+                    if (!$review['repair']) {
+                        return $review;
+                    }
+                }
+                $review['candidate'] = $candidate;
                 $review['legacy'] = true;
             } catch (DomainException) {
                 // 无法无损恢复的旧建议仍可查阅，但不能从展示文本推断程序或数据。

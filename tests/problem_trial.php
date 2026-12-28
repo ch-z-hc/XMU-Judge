@@ -448,6 +448,23 @@ rejects(fn() => trial(['seeds' => "10\n10"] + $reuse, [$previous]), '重复', ['
 rejects(fn() => trial($reuse, [point("10 \n", false, "10\n")]), '重复');
 rejects(fn() => trial($reuse, [point("10\n", true, "10\n")]), '重复');
 rejects(fn() => trial(['manual' => [point("10\n")]], [$previous]), '重复');
+$baseline = ['generator' => program(''), 'manual' => [point("2\n")], 'seeds' => ''];
+$candidate = ['manual' => [...$baseline['manual'], point("3\n"), point("10 \n")], 'aiReview' => true] + $baseline;
+$expected = ['kind' => 'duplicate_input', 'source' => 'tests', 'phase' => 'draft', 'caseSource' => 'extraTests',
+    'manualIndex' => 3];
+foreach ([[$candidate, [$previous]], [$candidate, [$lazy]], [$candidate, [point("10\n", true, '10')]],
+          [['manual' => [point('2'), point('10'), point("10\t")]] + $candidate, []],
+          [['generator' => program('gen'), 'seeds' => '10'] + $candidate, []]] as [$proposal, $points]) {
+    $error = rejects(fn() => trial($proposal, $points), '重复');
+    $duplicate = XmuReviewEvidence::failure($error, 1);
+    check(XmuProblemReview::repairTarget($duplicate, $baseline, $proposal) === $expected
+        && XmuReviewEvidence::pause($duplicate, 0) === '新增手填数据 3 的输入重复。'
+        && XmuProblemReview::repairTarget($duplicate, $proposal, $proposal) === [],
+        '输入与沿用原点、同批输入或生成点重复时未准确锁定新增点');
+}
+$authored = rejects(fn() => trial($baseline, [point('2', false, '2')]), '重复');
+check(!XmuProblemReview::repairTarget(XmuReviewEvidence::failure($authored, 1), $baseline, $baseline),
+    '原稿手填点重复时不应允许 AI 替换');
 mismatch(trial($reuse, [point("10\n", false, 'wrong')]), '答案与标程输出不一致');
 rejects(fn() => trial($gen, [], ['generate' => fn() => " \r\n\t"]), '不能为空');
 rejects(fn() => trial(['manual' => [point("\0")]]), 'UTF-8');

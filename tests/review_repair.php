@@ -298,9 +298,10 @@ checkRepair($reuse([$point], [$loaded], static fn() => null) === []
     '误删不同答案、样例或不同字节的输入');
 foreach ([$point, $wrong, ['input' => "3\n"] + $point] as $duplicate) {
     $extra = $reuse([$point, $duplicate], [$loaded], $never);
-    $rejected = $repair(static fn() => $reply([], $extra), static fn() => $ok);
-    checkRepair($extra === [$point, $duplicate] && !$rejected['eligible'] && $rejected['draft'] === $draft
-        && str_contains($rejected['missing'], '边界数据'), '重复补点被当作原点复用');
+    $rejected = $repair(static fn() => $reply([], $extra), $never);
+    checkRepair($extra === [$point, $duplicate] && !$rejected['eligible'] && !$rejected['passed']
+        && $rejected['trial']['kind'] === 'duplicate_input' && $rejected['trial']['manualIndex'] === 3
+        && count($rejected['draft']['manual']) === 3, '重复补点被当作原点复用或丢失待修复建议');
 }
 
 $tests = [['input' => "2\n", 'answer' => '1 2', 'alternative' => '2 1', 'wrong' => '1 1', 'reason' => '排列不允许重复。']];
@@ -424,6 +425,53 @@ checkRepair($events === ['model', 'verify'] && $fixed['rounds'] === 2 && $fixed[
     && $fixed['confirmations'] === ['answers', 'validator', 'generator', 'trials'] && count($after) === 9
     && count(array_column($after, 'repaired')) === 1 && $after[8]['previous'] === $entries[8]['after']
     && $after[8]['before'] === '' && $after[8]['reason'] === $last['reason'], '累计改动、对比或核对规则丢失');
+
+$again = ['rounds' => 2, 'changes' => $after, 'repair' => []] + $legacy;
+$restored = XmuProblemReview::legacyCandidate($again, $draft);
+checkRepair($restored['draft'] === $fixed['draft'] && $restored['invalidInputs'] === $fixed['invalidInputs'],
+    '多轮修复后未保留当前候选和自测');
+foreach ([['previous' => $after[8]['after']], ['previous' => '非法格式'], ['previous' => null],
+          ['repaired' => 1], ['unknown' => true]] as $corrupt) {
+    $bad = $again;
+    $bad['changes'][8] = $corrupt + $bad['changes'][8];
+    $reject(static fn() => XmuProblemReview::legacyCandidate($bad, $draft));
+}
+$conflict = ['kind' => 'duplicate_input', 'manualIndex' => 4, 'caseSource' => 'extraTests', 'passed' => false];
+$target = XmuProblemReview::repairTarget($conflict, $draft, $prior['draft']);
+$blocked = ['repair' => $target, 'legacy' => true] + $resume;
+$events = [];
+$resolved = $repair(static function ($request) use (&$events, $target, $last, $reply) {
+    $events[] = 'model';
+    $preview = XmuAssistModel::preview(['text' => ['description' => '两倍'], 'samples' => []] + $request);
+    checkRepair($preview['repair'] === $target && !$preview['editable'] && !$preview['generate']
+        && $preview['draft']['manual'][3] === ['input' => '', 'output' => '', 'sample' => false, 'duplicate' => true]
+        && $preview['extraTestLimit'] === 1 && $preview['freeSlots'] === 0,
+        '重复输入外发、修改权限过宽或满额无法原位替换');
+    return $reply([], [$last]);
+}, static function ($candidate, $legacy = false) use (&$events, $conflict, $prior, $fixed, $ok) {
+    $events[] = $legacy ? 'reproduce' : 'verify';
+    $expected = $legacy ? $prior : $fixed;
+    checkRepair($candidate === $expected['draft'] + ['invalidInputs' => $expected['invalidInputs']],
+        '复现或复验丢失程序、原始点或校验器反例');
+    return $legacy ? $conflict : $ok;
+}, $blocked);
+checkRepair($events === ['reproduce', 'model', 'verify'] && $resolved['eligible'] && !$resolved['passed']
+    && $resolved['confirmations'] === $fixed['confirmations'], '旧版重复修复绕过本地复现、完整复测或人工确认');
+foreach ([$ok, $failed, ['manualIndex' => 3] + $conflict, ['phase' => 'original'] + $conflict] as $other) {
+    $reject(static fn() => $repair($never, static fn() => $other, $blocked));
+}
+foreach ([['manualIndex' => 1], ['manualIndex' => 5], ['caseSource' => 'keep'], ['phase' => 'original']] as $bad) {
+    $reject(static fn() => $repair($never, $never, ['repair' => $bad + $target] + $resume));
+}
+foreach ([$reply(), $reply(['solution' => 'different'], [$last]), $reply([], [$point, $last]), $reply([], [$point]),
+          $reply([], [['input' => "101\t\n"] + $last]), ['invalidInputs' => $invalid] + $reply([], [$last])] as $bad) {
+    $reject(static fn() => $repair(static fn() => $bad, $never, ['repair' => $target] + $resume));
+}
+$another = XmuProblemReview::repair(['repair' => $target, 'text' => [], 'lint' => []] + $resume,
+    false, static fn() => $reply([], [$last]), $never, $never,
+    static fn($d) => XmuProblemTrial::validatePlan($d, [['input' => "4\t\n", 'sample' => false, 'output' => '8']]));
+checkRepair(!$another['eligible'] && $another['trial']['manualIndex'] === 3
+    && $another['draft']['manual'][3]['input'] === '100', '下一处既有冲突导致先前修复丢失');
 $authorized = ['candidate' => $prior, 'repair' => $diagnosis] + $legacy;
 checkRepair(XmuAssistJobs::canRevise($authorized) && XmuAssistJobs::canRepair($authorized)
     && XmuAssistJobs::guidance($authorized, '[]', '') === ['decisions' => [], 'note' => ''], '只读题面不能继续修复程序');

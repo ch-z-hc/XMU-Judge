@@ -163,6 +163,52 @@ final class XmuBuildFiles
         return $cases;
     }
 
+    /** 旧建议没有结构化冲突定位。只与实际沿用的点比对，状态查询不加载整题或答案。 */
+    public function retainedDuplicate(array $snapshot, array $draft, int $manualCount, bool $linked): ?int
+    {
+        $pid = $snapshot['probid'];
+        $existing = $this->existing(['reportOnly' => true] + $snapshot, $pid, $draft, $linked);
+        if (!$existing || count($existing) > 100) {
+            return null;
+        }
+        $indices = $exact = [];
+        foreach (array_slice($draft['manual'], $manualCount, null, true) as $i => $case) {
+            $input = str_replace(["\r\n", "\r"], "\n", $case['input']);
+            $key = XmuProblemTrial::inputKey($input);
+            if (isset($indices[$key]) || $case['sample']) {
+                return null;
+            }
+            $indices[$key] = $i + 1;
+            $exact[md5(str_ends_with($input, "\n") ? $input : $input . "\n")] = $i + 1;
+        }
+        // 按复测顺序，摘要命中前的短输入仍须核对空白差异。
+        usort($existing, static fn($a, $b) => $b['sample'] <=> $a['sample']);
+        $digests = [];
+        $match = null;
+        foreach (array_column($existing, 'inputDigest') as $digest) {
+            if (isset($exact[$digest])) {
+                $match = $exact[$digest];
+                break;
+            }
+            $digests[] = $digest;
+        }
+        if (!$digests) {
+            return $match;
+        }
+        foreach ($this->db->iterateColumn(
+            'SELECT c.input FROM testcase t JOIN testcase_content c USING (testcaseid)
+              WHERE t.probid = ? AND t.deleted = 0 AND t.md5sum_input IN (?)
+                AND OCTET_LENGTH(c.input) <= 65536 ORDER BY t.sample DESC, t.ranknumber',
+            [$pid, $digests], [1 => ArrayParameterType::STRING]
+        ) as $input) {
+            $index = $indices[XmuProblemTrial::inputKey($input)] ?? null;
+            if ($index !== null) {
+                return $index;
+            }
+        }
+        return $match;
+    }
+
     private function readPairs(int $pid, array $selected): array
     {
         $pairs = $this->db->fetchAllAssociativeIndexed(

@@ -187,7 +187,8 @@ final class XmuProblemTrial
                 }
             }
             if (isset($seen[$key])) {
-                throw new XmuTrialException("{$where}，输入与{$rows[$seen[$key]]['label']} 重复。", $target);
+                $other = $rows[$seen[$key]];
+                throw self::duplicate("{$where}，输入与{$other['label']} 重复。", $target, $other['target']);
             }
             $seen[$key] = count($cases);
             $output = $plan['output'] ?? null;
@@ -284,7 +285,7 @@ final class XmuProblemTrial
             if ($seen && isset($cases[$i]['load'])) {
                 $duplicate = $seen[self::inputKey($case['input'])] ?? null;
                 if ($duplicate !== null) {
-                    throw new XmuTrialException("{$rows[$duplicate]['label']}，输入与{$label} 重复。", $rows[$duplicate]['target']);
+                    throw self::duplicate("{$rows[$duplicate]['label']}，输入与{$label} 重复。", $rows[$duplicate]['target']);
                 }
             }
             $result = $execute($solution, "正在用标程核对{$label}", $case['input']);
@@ -469,6 +470,14 @@ final class XmuProblemTrial
         }
     }
 
+    private static function duplicate(string $message, array $target, array $other = []): XmuTrialException
+    {
+        // 生成器排在手填点之后。保留原表单定位，另记可供本机核对的手填序号。
+        $manual = $target['source'] === 'manual' ? $target : $other;
+        $details = ($manual['source'] ?? '') === 'manual' ? ['duplicateManualIndex' => $manual['index']] : [];
+        return new XmuTrialException($message, $target, $details);
+    }
+
     /** 在排队前检查已知输入，生成器的实际输出仍由隔离验题再次核对。 */
     public static function validatePlan(array $draft, array $existing): void
     {
@@ -485,7 +494,7 @@ final class XmuProblemTrial
             }
             $key = self::inputKey($plan['input']);
             if (isset($seen[$key])) {
-                throw new XmuTrialException("{$label} 的输入与{$seen[$key]} 重复。请检查手填数据或调整沿用范围。", $plan['target']);
+                throw self::duplicate("{$label} 的输入与{$seen[$key]} 重复。请检查手填数据或调整沿用范围。", $plan['target']);
             }
             $seen[$key] = $label;
         }

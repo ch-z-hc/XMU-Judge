@@ -251,6 +251,11 @@ REGEX;
     public static function failure(XmuTrialException $e, int $manualCount): array
     {
         $diagnostics = $e->diagnostics;
+        $duplicate = $diagnostics['duplicateManualIndex'] ?? null;
+        if (is_int($duplicate) && $duplicate > $manualCount) {
+            return ['passed' => false, 'kind' => 'duplicate_input', 'caseSource' => 'extraTests', 'manualIndex' => $duplicate,
+                'error' => "新增手填数据 {$duplicate} 的输入重复。", 'target' => ['source' => 'manual', 'index' => $duplicate]];
+        }
         $kind = $diagnostics['kind'] ?? 'plan';
         $source = self::caseSource(['source' => $diagnostics['caseSource'] ?? $e->target['source'],
             'index' => $diagnostics['caseIndex'] ?? $e->target['index'] ?? null], $manualCount);
@@ -294,7 +299,7 @@ REGEX;
             'checker_failed', 'checker_invalid' => 'checker',
             'unstable', 'generator_invalid' => 'generator',
             'reference_conflict' => 'trial.ac',
-            'missing_reference' => 'tests',
+            'missing_reference', 'duplicate_input' => 'tests',
             'incomplete' => 'materials',
             'missed_verdict' => $source === 'trial.wa' ? $source : 'tests',
             'CE', 'RE', 'TLE', 'OLE', 'WA' => $source,
@@ -312,6 +317,10 @@ REGEX;
         $index = $trial['manualIndex'] ?? $trial['caseIndex'] ?? $trial['example']['target']['index'] ?? null;
         if ($case === 'extraTests' && is_int($index) && $index > 0 && isset($draft['manual'][$index - 1])) {
             $result['manualIndex'] = $index;
+        }
+        if ($kind === 'duplicate_input' && ($phase !== 'draft' || !isset($result['manualIndex'])
+            || ($draft['manual'][$index - 1]['sample'] ?? true) !== false)) {
+            return [];
         }
         if ($kind === 'generator_invalid' && $case === 'seeds') {
             $index = $trial['seedIndex'] ?? $target['index'] ?? null;
@@ -346,7 +355,7 @@ REGEX;
     {
         $kind = $trial['kind'] ?? '';
         $source = $trial['target']['source'] ?? '';
-        if (in_array($kind, ['unstable', 'invalid_accepted', 'invalid_failed', 'checker_invalid', 'checker_failed'], true)) {
+        if (in_array($kind, ['duplicate_input', 'unstable', 'invalid_accepted', 'invalid_failed', 'checker_invalid', 'checker_failed'], true)) {
             return $trial['error'];
         }
         if ($source === 'checker') {

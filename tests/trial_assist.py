@@ -170,6 +170,7 @@ def check(page, root, user, password):
         check_tools(page, root, user, calls, selected)
         check_checker(page, root, user, calls, checks)
     check_repair(page, root, user)
+    check_repair(page, root, user, duplicate=True)
 
 
 def create_example(page, root, user, sql, split=False):
@@ -478,13 +479,16 @@ def check_tools(page, root, user, calls, selected):
         assert len([name for name in archive.namelist() if name.endswith('.in')]) == 4
 
 
-def check_repair(page, root, user):
+def check_repair(page, root, user, *, duplicate=False):
     sql = preview_database(root)
     pid, title = create_example(page, root, user, sql)
     url = f'{root}/team/p/{pid}/trial'
     endpoint = url + '/assist'
     # 旧题面只读，9 个沿用点之后的第 12 个正式点由 AI 新增。
     sql(f'UPDATE problem_statement_content SET content=CONCAT(content,CHAR(10)) WHERE probid={pid}')
+    if duplicate:
+        # 逐点读取原数据。新增点与第一个原点输入相同，答案末尾少一个换行，不能直接复用。
+        sql(f"UPDATE problem SET special_compare_args='case_sensitive' WHERE probid={pid}")
     for rank, n in enumerate(range(21, 30), 2):
         sql(f"""SET @i=CONCAT('{n}', CHAR(10)), @o=CONCAT('{2*n}', CHAR(10));
                 INSERT INTO testcase(probid,ranknumber,sample,deleted,md5sum_input,md5sum_output)
@@ -495,6 +499,8 @@ def check_repair(page, root, user):
                    JOIN testcase_content c USING(testcaseid) WHERE t.probid={pid} ORDER BY t.ranknumber"""
     before = sql(snapshot)
     requests = []
+    value = 21 if duplicate else 102
+    ending = '' if duplicate else '\n'
 
     def reply(request):
         requests.append(request)
@@ -502,9 +508,10 @@ def check_repair(page, root, user):
             proposal = tools_reply(False)
             proposal['changes'] = [c for c in proposal['changes'] if c['path'] != 'solution']
             proposal['extraTests'] += [{'input': '3\n', 'output': '6\n', 'reason': '奇数。'},
-                                       {'input': '102\n', 'output': '204\n', 'reason': '检查上界。'}]
+                                       {'input': f'{value}\n', 'output': str(2 * value) + ending,
+                                        'reason': '另一组奇数。' if duplicate else '检查上界。'}]
             return proposal
-        return {'extraTests': [{'input': '99\n', 'output': '198\n', 'reason': '改为范围内最大的奇数。'}]}
+        return {'extraTests': [{'input': '99\n', 'output': '198' + ending, 'reason': '改为范围内最大的奇数。'}]}
 
     with mock_worker(root, reply) as calls:
         page.goto(url)
@@ -516,7 +523,7 @@ def check_repair(page, root, user):
         dialog.locator('[value=run]').click()
         restart = page.locator('#assist-restart')
         expect(restart).to_have_text('让 AI 修复', timeout=60000)
-        expect(page.locator('#assist-result')).to_contain_text('正式点 12')
+        expect(page.locator('#assist-result')).to_contain_text('重复' if duplicate else '正式点 12')
         expect(page.locator('#assist-changes summary')).to_have_text('查看 9 处修改')
         expect(page.locator('#assist-diffs')).to_be_hidden()
         accept = page.locator('#assist-accept')
@@ -528,7 +535,9 @@ def check_repair(page, root, user):
         expect(dialog.locator('[value=run]')).to_have_text('修复并复测')
         dialog.locator('[value=cancel]').click()
         page.reload()
+        expect(restart).to_have_text('让 AI 修复')
         expect(restart).to_be_enabled()
+        expect(accept).to_be_hidden()
         assert calls == [title] and page.request.get(endpoint).json()['id'] == first['id']
         restart.click()
         with page.expect_response(lambda r: r.url == endpoint and r.request.method == 'POST') as revised:
@@ -538,11 +547,19 @@ def check_repair(page, root, user):
         expect(accept).to_be_disabled()
         assert calls == [title, title]
         request = requests[-1]
-        assert request['repair'] == {'source': 'validator', 'kind': 'validator_rejected', 'phase': 'draft',
-                                     'caseSource': 'extraTests', 'manualIndex': 3, 'validatorReason': 'range'}
+        manual = request['draft']['manual']
+        if duplicate:
+            assert request['repair'] == {'source': 'tests', 'kind': 'duplicate_input', 'phase': 'draft',
+                                         'caseSource': 'extraTests', 'manualIndex': 3}
+            assert not request['editable'] and request['extraTestLimit'] == 1
+            assert manual[2]['duplicate'] and not manual[2]['input'] and not manual[2]['output']
+        else:
+            assert request['repair'] == {'source': 'validator', 'kind': 'validator_rejected', 'phase': 'draft',
+                                         'caseSource': 'extraTests', 'manualIndex': 3, 'validatorReason': 'range'}
+            assert manual[2]['input'].strip() == '102'
         assert 'trial' not in request and 'retry' not in request and 'FAIL Integer' not in json.dumps(request)
         assert all('code' not in p for p in request['draft']['trials'] if p['expected'] == 'ac')
-        assert [m['input'].strip() for m in request['draft']['manual']] == ['1', '3', '102']
+        assert len(manual) == 3 and [m['input'].strip() for m in manual[:2]] == ['1', '3']
         second = page.request.get(endpoint).json()
         assert second['id'] == revised.value.json()['id'] != first['id']
         assert second['original'] == first['original'] and second['review']['trialPassed']
@@ -553,9 +570,9 @@ def check_repair(page, root, user):
         diff = page.locator('#assist-diffs article').first
         expect(diff).to_contain_text('上轮建议')
         expect(diff).to_contain_text('本轮修复')
-        expect(diff.locator('pre').first).to_contain_text('204')
+        expect(diff.locator('pre').first).to_contain_text(str(2 * value))
         expect(diff.locator('pre').last).to_contain_text('198')
-        expect(diff.locator('pre mark')).to_have_text(['102', '204', '99', '198'])
+        expect(diff.locator('pre mark')).to_have_text([str(value), str(2 * value), '99', '198'])
         expect(page.locator('#assist-progress')).to_have_text('复测通过，待确认')
         expect(page.locator('#assist-dismiss')).to_have_text('不采纳')
         expect(accept).to_have_text('采纳全部 9 处修改')
@@ -578,6 +595,8 @@ def check_repair(page, root, user):
         result = wait_for_build(page, url, second['id'])
         assert result['state'] == 'ready' and result['report']['passed']
         assert len(result['report']['rows']) == 15 and sql(snapshot) == before
+        saved = json.loads(page.locator('#trial-job').text_content())['draft']['manual']
+        assert [(m['input'].strip(), m['output'].strip()) for m in saved] == [('1', '2'), ('3', '6'), ('99', '198')]
         assert calls == [title, title]
 
 
