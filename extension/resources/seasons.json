@@ -3570,7 +3570,11 @@
       "teams": [
         {
           "name": "Love Cut List Cut Love",
-          "members": [],
+          "members": [
+            "黄凯佳",
+            "陈一鸣",
+            "邱佳伟"
+          ],
           "coaches": [],
           "solved": 2,
           "penalty": 304,

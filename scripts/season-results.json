@@ -538,6 +538,25 @@
       }
     ]
   },
+  "icpc2023macau": {
+    "rosterSource": "https://informatics.xmu.edu.cn/info/1113/168451.htm",
+    "sources": [
+      "https://informatics.xmu.edu.cn/info/1113/168731.htm",
+      "https://icpc.global/regionals/finder/HongKong-City-2024/standings",
+      "https://icpc.global/regionals/finder/HongKong-City-2024/teams/asia-macau-regional-contest"
+    ],
+    "teams": [
+      {
+        "name": "Love Cut List Cut Love",
+        "rank": 45,
+        "members": [
+          "黄凯佳",
+          "陈一鸣",
+          "邱佳伟"
+        ]
+      }
+    ]
+  },
   "icpc2024hongkong": {
     "rosterSource": "https://icpc2024.comp.polyu.edu.hk/resources/files/Guidance.pdf#page=4",
     "sources": [
