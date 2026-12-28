@@ -34,7 +34,7 @@ final class XmuSeasonsController extends AbstractController
             'year' => $year,
             'member' => $member,
             'profiles' => $results->awardProfiles(XmuSeasonSummary::profileEntries($seasons, fullHistory: true)),
-            ...XmuSeasonSummary::table($events),
+            ...XmuSeasonSummary::table($events, history: $member !== ''),
         ]);
     }
 }

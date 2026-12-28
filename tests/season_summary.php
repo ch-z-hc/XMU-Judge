@@ -123,8 +123,18 @@ $matches = XmuSeasonResults::matchAwards([$anchor => $awards[$anchor]], [8 => ['
 $recipient = XmuSeasonSummary::recipients([$anchor => $awards[$anchor]], $matches)[$person];
 $record = XmuSeasonSummary::personHistory($archive, $matches['assigned'], 8);
 if ($recipient['ladder'] !== 1 || $recipient['linked'] !== 1 || array_sum($recipient['awards']) !== 0
-    || $record['teamCount'] !== 0 || $record['ladder'][0]['teams'] !== [$winner]) {
+    || $record['teamCount'] !== 0 || $record['sites'] !== 0 || $record['awards'] || $record['ladder']
+    || !$record['hasIndividualRows'] || $record['events'][0]['teams'] !== [$winner]) {
     throw new RuntimeException('个人奖应能独立关联账号，同奖项的其他选手不能出现在该账号的成绩里。');
+}
+$byName = XmuSeasonResults::byName($archive, $person);
+$mixed = XmuSeasonSummary::table($byName, history: true);
+$teamOnly = XmuSeasonSummary::totals($byName);
+if (!$mixed['hasIndividualRows'] || $mixed['ladder'] || !$mixed['sites']
+    || array_column($mixed['events'], 'key') !== array_column($byName, 'key')
+    || $mixed['sites'] !== $teamOnly['sites'] || $mixed['teamCount'] !== $teamOnly['teamCount']
+    || $mixed['awards'] !== $teamOnly['awards']) {
+    throw new RuntimeException('个人页应按原顺序混排天梯赛与队伍成绩，个人奖不计入队伍统计。');
 }
 $season2021 = XmuSeasonSummary::table(array_filter($archive[2021],
     static fn($event) => $event['preliminary'] ?? false));

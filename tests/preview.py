@@ -119,7 +119,7 @@ def check(page, root, username=None, password=None):
         assert not page.locator('main select').count()
         assert page.title() == page.locator('#season-title').inner_text() == f'{year}–{str(year + 1)[-2:]} 赛季成绩'
         results = page.locator('table[aria-labelledby="season-title"]')
-        assert page.locator('.xmu-seasons table').count() == 1
+        assert page.locator('.season-scroll table').count() == 1
         online = results.locator('tbody[id*="preliminary"]')
         assert counts[0] == str(results.locator('tbody').count())
         assert counts[1:4] == [str(page.locator(f'td[data-award="{medal}"]').count())
@@ -130,18 +130,25 @@ def check(page, root, username=None, password=None):
         assert online.evaluate_all('''groups => groups.every(group =>
             [...group.querySelectorAll('[data-award]')].every(cell => cell.innerText.trim() === '—') &&
             group.querySelector('tr').cells[6].innerText.trim() === '—')''')
-        if page.locator('#gplt').count():
+        ladder = page.get_by_role('table', name='天梯赛个人奖', exact=True)
+        if ladder.count():
+            assert ladder.locator('thead th').all_inner_texts() == ['赛站', '个人奖', '人数', '获奖选手']
+            assert ladder.locator('tbody .season-site span').inner_text() == '天梯赛'
+            assert ladder.locator('tbody .season-site').get_attribute('rowspan') == '3'
+            assert ladder.locator('tbody th[scope="row"]').all_inner_texts() == ['国一', '国二', '国三']
+            assert ladder.locator('tbody th svg use').count() == 3
+            assert not ladder.locator('th a, td:first-of-type a').count()
+            assert ladder.locator('tbody td:first-of-type').all_inner_texts() == counts[4:]
             assert counts[4:] == [str(page.locator(f'#gplt-{tier} a').count()) for tier in range(1, 4)]
-            assert page.locator('.season-ladder dt').all_inner_texts() == [
-                f'{award} {count} 人' for award, count in zip(['国一', '国二', '国三'], counts[4:])]
         else:
             assert counts[4:] == ['—'] * 3
         if year == 2025:
             assert counts[4:] == ['13', '8', '6'] and counts[0] == '15'
             assert online.count() == 3 and online.locator('tr').count() == 33
+            assert ladder.locator('time').inner_text() == '2026-04-18'
         if year == 2020:
             assert counts[4:] == ['0', '9', '12'] and online.count() == 2
-        if year not in [years[0], 2020, 2019]:
+        if year not in [years[0], 2025, 2020, 2019]:
             continue
         totals = page.locator('.season-header:has(#season-title) .season-totals')
         assert totals.locator(':scope > span b').all_inner_texts() == [
@@ -201,6 +208,14 @@ def check(page, root, username=None, password=None):
             assert len(rosters) == 2 and all(len(set(row.split('、'))) == 3 for row in rosters)
         for width in [320, 360, 390, 768, 1440]:
             page.set_viewport_size({'width': width, 'height': 844})
+            if ladder.count():
+                assert ladder.evaluate("""table => {
+                    const first = document.querySelector('.season-scroll thead .season-site');
+                    const site = table.querySelector('thead .season-site');
+                    return Math.abs(site.offsetWidth - first.offsetWidth) <= 1 &&
+                        table.offsetWidth <= table.parentElement.clientWidth + 1 &&
+                        [...table.querySelectorAll('td, th')].every(cell => cell.scrollWidth <= cell.clientWidth + 1);
+                }"""), (year, width)
             assert page.locator('.season-scroll').evaluate_all("""boxes => boxes.every(box => {
                 const site = box.querySelector('tbody .season-site');
                 const left = site.getBoundingClientRect().left;
@@ -241,8 +256,13 @@ def check(page, root, username=None, password=None):
     winner = page.locator('#gplt-1 a').first
     anchor, name = winner.get_attribute('id'), winner.inner_text()
     visit('/seasons?' + urlencode({'year': 2025, 'member': name}))
-    award = page.locator(f'.season-ladder a[href="/seasons?year=2025#{anchor}"]')
+    assert page.locator('.xmu-seasons table').count() == 1 and not page.locator('#gplt').count()
+    assert page.locator('tbody[id*="preliminary"]').count()
+    dates = page.locator('.season-scroll tbody time').all_inner_texts()
+    assert dates == sorted(dates, reverse=True)
+    award = page.locator(f'tbody[data-series="GPLT"] a[href="/seasons?year=2025#{anchor}"]')
     assert award.inner_text() == '国一'
+    assert award.locator('svg use').count() == 1
     award.press('Enter')
     page.wait_for_url(root + '/seasons?year=2025#' + anchor)
     assert page.locator('.season-ladder a:target').inner_text() == name

@@ -39,10 +39,18 @@ final class XmuSeasonSummary
         ];
     }
 
-    private static function teamTable(array $events): array
+    public static function table(array $events, bool $history = false): array
     {
-        // 只合并相邻正式队的校排。打星队各占一格，赛站和奖牌线仍由全站共用。
         foreach ($events as $i => $event) {
+            if ($event['individual'] ?? false) {
+                if (!$history) {
+                    foreach ($event['teams'] as $winner) {
+                        $events[$i]['winners'][$winner['award']][] = $winner;
+                    }
+                }
+                continue;
+            }
+            // 只合并相邻正式队的校排。打星队各占一格，赛站和奖牌线仍由全站共用。
             $first = null;
             foreach ($event['teams'] as $j => $team) {
                 // 部分网络赛名单以同一署名填满多个席位，页面只列一次。
@@ -57,20 +65,13 @@ final class XmuSeasonSummary
                 $events[$i]['teams'][$first]['schoolRankSpan'] = $j - $first + 1;
             }
         }
-        return ['events' => $events, ...self::teamTotals($events)];
-    }
-
-    public static function table(array $events): array
-    {
         [$sites, $ladder] = self::groups($events);
-        foreach ($ladder as $i => $event) {
-            foreach ($event['teams'] as $winner) {
-                $ladder[$i]['winners'][$winner['award']][] = $winner;
-            }
-        }
+        // 个人页沿用参赛记录的时间顺序。赛季页按奖级汇总名单，两处都只统计团体赛站。
         return [
-            ...self::teamTable($sites),
-            'ladder' => $ladder,
+            ...self::teamTotals($sites),
+            'events' => $history ? $events : $sites,
+            'hasIndividualRows' => $history && $ladder,
+            'ladder' => $history ? [] : $ladder,
         ];
     }
 
@@ -94,7 +95,7 @@ final class XmuSeasonSummary
                 }
             }
         }
-        return ['profiles' => $linked, ...self::table($events)];
+        return ['profiles' => $linked, ...self::table($events, history: true)];
     }
 
     /** 资料弹窗仅展示正式赛站成绩和个人奖，历届参赛记录还包含网络赛和打星队伍。 */
