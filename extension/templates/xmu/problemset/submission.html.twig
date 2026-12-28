@@ -100,8 +100,12 @@
     {% endfor %}
 
     {% if submission.output_compile %}
-      <strong>编译信息</strong>
-      <div class="ui existing segment"><pre tabindex="0" aria-label="编译信息"><code>{{ submission.output_compile }}</code></pre></div>
+      <section class="ui existing segment xmu-source xmu-compile-output" aria-label="编译信息">
+        <div class="xmu-source-tools">
+          <span class="xmu-source-name">编译信息</span>
+        </div>
+        <pre tabindex="0" aria-label="编译信息"><code>{{ submission.output_compile }}</code></pre>
+      </section>
     {% endif %}
 
     {% if cases %}
@@ -166,7 +170,7 @@
         <a class="ui button" href="{{ path('xmu_problemset_private_submissions', {pid:submission.probid}) }}">提交记录</a>
       </div>
     {% elseif submission.practice_id %}
-      <div class="xmu-detail-links" style="margin-top: 15px;">
+      <div class="xmu-detail-links">
         <a class="ui button" href="{{ path('xmu_after_view', {cid: submission.practice_id}) }}">返回原比赛</a>
       </div>
     {% endif %}

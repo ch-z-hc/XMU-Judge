@@ -20,8 +20,8 @@
     white-space: pre;
     tab-size: 4;
     line-height: 1.5;
-    background: #f8f9fa;
-    border: 1px solid #dee2e6;
+    background: #fafbfc;
+    border: 1px solid #dde5ec;
     border-radius: .375rem;
 }
 .xmu-source:not(.ui.segment) pre:focus-visible { outline: 2px solid #0d6efd; outline-offset: 2px; }
@@ -33,8 +33,8 @@
 .xmu-source:not(.ui.segment) .hl-code .hl-string { color: #34702e; }
 .xmu-source:not(.ui.segment) .hl-code :is(.hl-storage.hl-type, .hl-support, .hl-entity.hl-name, .hl-meta.hl-function-call) { color: #175fa8; }
 .xmu-source-tools .btn.is-copied {
-    color: #198754;
-    border-color: #198754;
+    color: #167449;
+    border-color: #167449;
     background-color: #edf8f0;
 }
 .xmu-code { font-variant-numeric: tabular-nums; }

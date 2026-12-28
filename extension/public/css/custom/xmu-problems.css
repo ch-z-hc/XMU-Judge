@@ -13,15 +13,6 @@
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
-.xmu-problemset-page .xmu-pagination .ui.pagination.menu .item {
-    transition: background-color .1s ease, color .1s ease;
-}
-.xmu-problemset-page .xmu-pagination .ui.pagination.menu .active.item,
-.xmu-problemset-page .xmu-pagination .ui.pagination.menu .active.item:hover {
-    color: #1465a3;
-    background-color: #e6f3ff;
-    font-weight: 600;
-}
 .xmu-problem-tools .ui.search.xmu-list-search {
     flex: 0 1 20rem;
     min-width: 0;
@@ -96,7 +87,7 @@
     margin-bottom: .85rem;
     padding: .75rem 1rem;
     background: #fafbfc;
-    border-color: rgba(34, 36, 38, .13);
+    border-color: #dde5ec;
     box-shadow: none;
 }
 .xmu-statement-body .ui.existing.segment:last-child { margin-bottom: 0; }
@@ -119,9 +110,9 @@
     font-weight: 500;
     line-height: 1.35;
     padding: .22rem .65rem;
-    color: #424c55;
+    color: #475a6d;
     background: #fff;
-    border: 1px solid rgba(34, 36, 38, .18);
+    border: 1px solid #cfd9e2;
     border-radius: .25rem;
     cursor: pointer;
     transition: background-color .15s ease, border-color .15s ease, color .15s ease;
@@ -130,9 +121,9 @@
     .xmu-sample-copy-btn { min-height: 44px; }
 }
 .xmu-sample-copy-btn:hover {
-    color: #1f2328;
-    background: #f3f5f8;
-    border-color: rgba(34, 36, 38, .3);
+    color: #156da8;
+    background: #eaf1f8;
+    border-color: #a8c7e0;
 }
 .xmu-sample-copy-btn:focus-visible {
     outline: 2px solid #2185d0;
@@ -276,7 +267,7 @@
     display: block;
     width: 100%;
     height: 370px;
-    border: 1px solid #d4d4d5;
+    border: 1px solid #dde5ec;
     border-radius: .35rem;
     overflow: hidden;
 }

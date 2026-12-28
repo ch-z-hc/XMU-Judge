@@ -39,6 +39,11 @@
 .xmu-teams :is(a, button, input):focus-visible { outline: 2px solid #1769aa; outline-offset: 2px; }
 
 .xmu-teams > .padding { overflow-wrap: anywhere; }
+.xmu-teams > .padding > .ui.segment:not(.placeholder) {
+    background: #f7fafd;
+    border-color: #dde5ec;
+    box-shadow: none;
+}
 .xmu-teams .team-toolbar,
 .xmu-teams .team-inbox {
     display: flex;

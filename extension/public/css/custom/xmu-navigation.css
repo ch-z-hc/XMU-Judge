@@ -375,14 +375,24 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 :is(.xmu-problemset-page, .xmu-submission-list) .status:is(.waiting, .skipped) { color: #586a7e; }
 .xmu-submission-list .status:is(.time_limit_exceeded, .memory_limit_exceeded, .output_limit_exceeded) { color: #96520d; }
 .xmu-submission-list pre { overflow: auto; }
-.xmu-submission-list .xmu-detail-links { display: flex; flex-wrap: wrap; gap: .45rem; }
+.xmu-submission-list .xmu-detail-links { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1.25rem; }
 .xmu-submission-list .xmu-pagination {
     margin-block: 1rem;
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
-.xmu-pagination .ui.pagination.menu { box-shadow: none; max-width: 100%; }
-.xmu-pagination .ui.pagination.menu .item { justify-content: center; padding-inline: .7em; }
+.xmu-pagination .ui.pagination.menu { box-shadow: none; border-color: #dde5ec; max-width: 100%; }
+.xmu-pagination .ui.pagination.menu .item {
+    justify-content: center;
+    padding-inline: .7em;
+    transition: background-color .1s ease, color .1s ease;
+}
+.xmu-pagination .ui.pagination.menu .active.item,
+.xmu-pagination .ui.pagination.menu .active.item:hover {
+    color: #1465a3;
+    background-color: #e6f3ff;
+    font-weight: 600;
+}
 .xmu-pagination .ui.pagination.menu a:focus-visible { outline: 2px solid #2185d0; outline-offset: -2px; }
 @media (min-width: 992px) {
     .xmu-pagination .ui.pagination.menu .compact-only { display: none; }
@@ -443,6 +453,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     overflow: hidden;
 }
 .xmu-submission-detail .ui.segment.xmu-source + .ui.segment.xmu-source { margin-top: 1rem; }
+.xmu-submission-detail .xmu-compile-output pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .xmu-submission-detail .xmu-source pre {
     padding: .95rem 1.15rem;
     background: transparent;
@@ -585,7 +596,8 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-case summary .dropdown.icon { transition: transform .15s ease; }
 .xmu-case:not([open]) summary .dropdown.icon { transform: rotate(-90deg); }
 .xmu-case-body { padding: 1rem .5rem; }
-.xmu-case-body .ui.segment { margin: .55rem 0 1.1rem; padding: .75rem 1rem; background: #fafbfc; box-shadow: none; }
+.xmu-case-body .ui.segment { margin: .55rem 0 1.1rem; padding: .75rem 1rem; background: #fafbfc; border-color: #dde5ec; box-shadow: none; }
+.xmu-case-body .ui.segment:last-child { margin-bottom: 0; }
 .xmu-case-body pre { max-height: 15rem; min-height: 1.5rem; line-height: 1.5; }
 .xmu-case-body a[download] {
     display: inline-block;
