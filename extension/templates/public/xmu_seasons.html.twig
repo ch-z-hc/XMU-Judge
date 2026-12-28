@@ -156,7 +156,7 @@
                       {%- set profile = profiles[team.anchor][name]|default(null) -%}
                       {%- if personId is defined and profile == personId -%}
                         <strong>{{ name }}</strong>
-                      {%- elseif profile and (preliminary or personId is defined or team.award in ['金牌', '银牌', '铜牌']) -%}
+                      {%- elseif profile and (preliminary or individual or personId is defined or team.award in ['金牌', '银牌', '铜牌']) -%}
                         <a href="{{ path('public_team', {teamId: profile}) }}" title="查看个人资料">{{ name }}</a>
                       {%- elseif name == member -%}
                         <strong>{{ name }}</strong>

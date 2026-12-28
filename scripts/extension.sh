@@ -148,5 +148,5 @@ dbf94a1cbabd989afcc0b5297944eab09114a920f166ee9c837d3fd68b2083ed templates/xmu/p
 e5fc7c9bd6d497732375d09fd2301bb1baca604188eedbe5c9d4c5d31781826f resources/submit/COPYING
 LEGACY
 composer dump-autoload --no-plugins --no-scripts --no-dev -o -a
-php bin/console cache:clear --no-warmup
+php bin/console cache:clear
 php bin/console debug:router xmu_rating >/dev/null
