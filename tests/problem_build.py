@@ -221,6 +221,10 @@ def check(page, root, user, password, work=None):
             assert page.locator('#trial-inputs').evaluate("""inputs =>
                 inputs.getBoundingClientRect().top > document.querySelector('#trial-samples').getBoundingClientRect().bottom
             """), width
+            assert page.locator('.trial-usage:visible').evaluate_all("""groups => groups.every(group => {
+                const boxes = [...group.children].map(item => item.getBoundingClientRect())
+                return boxes.every((box, i) => !i || boxes[i-1].right < box.left || boxes[i-1].bottom < box.top)
+            })"""), width
             assert page.locator('.trial-pair:visible, #trial-preview .statement-pair:visible').evaluate_all("""pairs => pairs.every(pair => {
                 const [a,b] = [...pair.querySelectorAll('textarea')].map(el => el.getBoundingClientRect())
                 return a.right < b.left && b.right <= pair.getBoundingClientRect().right + 1

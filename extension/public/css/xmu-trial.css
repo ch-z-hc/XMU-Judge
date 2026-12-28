@@ -364,7 +364,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial .trial-pair > div label, .xmu-trial label[for="trial-seeds"] { min-width: 0; color: var(--subtle); font-size: .88rem; }
 .xmu-trial :is(.trial-pair textarea, #trial-seeds) { margin-top: .28rem; }
 .xmu-trial #trial-seeds { white-space: pre; overflow: auto; }
-.xmu-trial :is(#trial-data p, #trial-data small, .trial-readonly, .trial-usage) {
+.xmu-trial #trial-data :is(p, small), .xmu-trial .trial-readonly, .xmu-trial .trial-usage {
     display: block;
     color: var(--subtle);
     font-size: .9rem;
