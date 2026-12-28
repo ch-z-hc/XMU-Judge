@@ -15,6 +15,19 @@ if ! php bin/console doctrine:query:sql "$history_schema" | grep -q 'xmu_history
     echo '请先按 MIGRATION.md 执行 scripts/contest_registration.sql 和 scripts/virtual_participation.sql。' >&2
     exit 1
 fi
+deleted_schema="SELECT 'xmu_problem_deleted_ready' AS status FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'xmu_problem_deleted'
+      AND ((column_name = 'probid' AND column_key = 'PRI')
+        OR (column_name = 'deleted_at' AND column_default LIKE 'current_timestamp%')
+        OR (column_name = 'deleted_by' AND is_nullable = 'YES'))
+    HAVING COUNT(*) = 3 AND (SELECT COUNT(DISTINCT referenced_table_name)
+      FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE()
+        AND table_name = 'xmu_problem_deleted' AND ((referenced_table_name = 'problem' AND delete_rule = 'CASCADE')
+          OR (referenced_table_name = 'user' AND delete_rule = 'SET NULL'))) = 2"
+if ! php bin/console doctrine:query:sql "$deleted_schema" | grep -q 'xmu_problem_deleted_ready'; then
+    echo '请先按 MIGRATION.md 执行 scripts/problem_deleted.sql。' >&2
+    exit 1
+fi
 build_schema="SELECT 'xmu_build_ready' AS status FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'xmu_problem_build'
       AND column_name IN ('probid','userid','version','state','fingerprint','draft','message','report','package','updated_at')

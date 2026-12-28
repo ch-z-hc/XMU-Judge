@@ -17,9 +17,17 @@ final class XmuProblemAccess
         #[Autowire('%kernel.secret%')] private readonly string $secret,
     ) {}
 
-    /** @return array{bool, bool, bool, ?string} 可编辑、可删除、可应用验题、仅作者与评委可见的锁定原因 */
-    public function permissions(int $pid, ?int $uid, bool $admin): array
+    public function isDeleted(int $pid): bool
     {
+        return (bool)$this->db->fetchOne('SELECT 1 FROM xmu_problem_deleted WHERE probid = ?', [$pid]);
+    }
+
+    /** @return array{bool, bool, bool, ?string, bool} 可编辑、可删除、可应用验题、锁定原因、仅从题库移除 */
+    public function permissions(int $pid, ?int $uid, bool $admin, bool $allowRemoval = false): array
+    {
+        if ($this->isDeleted($pid)) {
+            return [false, false, false, null, false];
+        }
         $owned = !$admin && $uid !== null && $this->db->fetchOne(
             'SELECT 1 FROM (' . self::AUTHORED . ') a WHERE a.probid = ?', [$uid, $uid, $pid]
         );
@@ -41,8 +49,12 @@ final class XmuProblemAccess
             default => null,
         };
         $canApply = ($admin || $owned) && $reason === null;
-        return [$admin || $canApply, ($admin || $canApply) && !$hasSubs && !$bindings['n'], $canApply,
-            $admin || $owned ? $reason : null];
+        // 物理删除会级联删除比赛题目和提交。评委的编辑权限不包含移除关联题目的权限。
+        $removeOnly = $hasSubs || $bindings['n'] || $this->db->fetchOne(
+            'SELECT 1 FROM xmu_history_submission WHERE probid = ? LIMIT 1', [$pid]
+        );
+        $canDelete = $removeOnly ? $admin && $allowRemoval : $admin || $canApply;
+        return [$admin || $canApply, $canDelete, $canApply, $admin || $owned ? $reason : null, $removeOnly];
     }
 
     /** 草稿名称仅供有比赛管理权限的用户核对，校验值不暴露其他场次的编号和名称。 */
@@ -93,7 +105,7 @@ final class XmuProblemAccess
     public function trialMode(int $pid, int $uid): ?string
     {
         $user = $this->actor($uid);
-        if (!$user || $user['shared']) {
+        if (!$user || $user['shared'] || $this->isDeleted($pid)) {
             return null;
         }
         if ($user['admin']) {

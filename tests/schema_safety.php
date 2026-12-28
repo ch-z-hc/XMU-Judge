@@ -42,6 +42,7 @@ foreach ($sqlFiles as $path) {
 }
 check(count($customTables) >= 16, '解析到的 xmu_* 自定义表数量异常');
 check(isset($customTables['xmu_private_submission']), '缺少私有题提交表');
+check(isset($customTables['xmu_problem_deleted']), '缺少题库移除标记表');
 foreach (array_keys($customTables) as $table) {
     check(preg_match($filter, $table) === 0, "schema_filter 未排除自定义表 $table");
 }
@@ -53,8 +54,11 @@ foreach (['contest', 'problem', 'submission', 'team', 'user', 'testcase'] as $na
 // 2. 核对 scripts/install.sh 的 extension_hash 包含 branding/jury 依赖的所有 PHP 脚本。
 $install = file_get_contents($root . '/scripts/install.sh');
 check($install !== false, '无法读取 scripts/install.sh');
-foreach (['scripts/install.sh', 'scripts/package.py', '.github/workflows/ci.yml'] as $path) {
-    check(str_contains(file_get_contents("$root/$path"), 'private_submission.sql'), "$path 未包含私有题提交迁移");
+foreach (['scripts/install.sh', 'scripts/package.py', 'scripts/extension.sh', '.github/workflows/ci.yml', 'MIGRATION.md'] as $path) {
+    $contents = file_get_contents("$root/$path");
+    foreach (['private_submission.sql', 'problem_deleted.sql'] as $migration) {
+        check(str_contains($contents, $migration), "$path 未包含 $migration");
+    }
 }
 foreach (['scripts/extension.sh', 'scripts/branding.php', 'scripts/jury.php', 'scripts/jury_views.php'] as $dep) {
     check(str_contains($install, $dep), "scripts/install.sh 的 extension_hash 缺少 $dep");

@@ -97,8 +97,9 @@
     {% if canDelete %}
       <dialog id="delete-problem" class="xmu-data-confirm" aria-labelledby="delete-title" aria-describedby="delete-impact">
         <h2 id="delete-title">删除 #{{ problem.probid }}. {{ problem.name }}？</h2>
-        <p id="delete-impact">题目、测试数据和私有提交记录将一并删除，无法恢复。</p>
+        <p id="delete-impact">{{ removeOnly ? '从题库删除，保留比赛、提交和成绩。' : '题目、测试数据和私有提交记录将一并删除，无法恢复。' }}</p>
         <form method="post" action="{{ path('xmu_problemset_delete', {pid:problem.probid}) }}">
+          <input type="hidden" name="mode" value="{{ removeOnly ? 'remove' : 'delete' }}">
           <input type="hidden" name="_token" value="{{ csrf_token('problemset-delete-' ~ problem.probid) }}">
           <button type="submit" formmethod="dialog" class="ui small basic button" autofocus>取消</button>
           <button type="submit" name="confirm" value="yes" class="ui small red button">确认删除</button>

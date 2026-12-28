@@ -7,6 +7,7 @@ use App\Form\Type\{ContestType, ProblemUploadType};
 use App\Service\{XmuContestCheck, XmuContestDraft, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor};
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -80,6 +81,21 @@ final class XmuManageContestController extends AbstractController
         return $stats;
     }
 
+    /** 已移除的题目仅在原场次保留。新增关联前锁定题目并重查。 */
+    private function problemChoices(array $ids, array $existing = [], bool $lock = false): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        return $this->em->getConnection()->fetchAllAssociative(
+            'SELECT p.probid, p.name, d.probid IS NOT NULL AS removed
+               FROM problem p LEFT JOIN xmu_problem_deleted d ON d.probid = p.probid
+              WHERE p.probid IN (?) AND (d.probid IS NULL OR p.probid IN (?))
+              ORDER BY p.probid' . ($lock ? ' FOR UPDATE' : ''),
+            [$ids, $existing], [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER]
+        );
+    }
+
     /** @return list<array{probid:int, name:string, private:bool}> */
     private function pickableProblems(int $uid, Contest $contest, XmuPractice $practice): array
     {
@@ -97,11 +113,7 @@ final class XmuManageContestController extends AbstractController
         }
         $allIds = array_values(array_unique(array_merge($mineIds, array_keys($publicIds))));
         $allIds = array_values(array_filter($allIds, static fn(int $p) => !isset($inContest[$p])));
-        if (!$allIds) {
-            return [];
-        }
-        $ph = implode(',', array_fill(0, count($allIds), '?'));
-        $rows = $db->fetchAllAssociative("SELECT probid, name FROM problem WHERE probid IN ($ph) ORDER BY probid DESC", $allIds);
+        $rows = array_reverse($this->problemChoices($allIds));
         $mineSet = array_flip($mineIds);
         $mine = [];
         $pub = [];
@@ -118,7 +130,7 @@ final class XmuManageContestController extends AbstractController
         return array_merge($mine, $pub);
     }
 
-    /** @return list<array{probid:int, name:string, private:bool}> */
+    /** @return list<array{probid:int, name:string, private:bool, removed:bool}> */
     private function selectableProblems(int $uid, ?Contest $contest, XmuPractice $practice): array
     {
         $db = $this->em->getConnection();
@@ -139,15 +151,11 @@ final class XmuManageContestController extends AbstractController
         if ($this->isAdmin()) {
             $allIds = array_values(array_unique(array_merge($allIds, array_map('intval', $db->fetchFirstColumn('SELECT probid FROM problem')))));
         }
-        if (!$allIds) {
-            return [];
-        }
-        $ph = implode(',', array_fill(0, count($allIds), '?'));
-        $rows = $db->fetchAllAssociative("SELECT probid, name FROM problem WHERE probid IN ($ph) ORDER BY probid ASC", $allIds);
         $result = [];
-        foreach ($rows as $r) {
+        foreach ($this->problemChoices($allIds, $inContestIds) as $r) {
             $pid = (int)$r['probid'];
-            $result[] = ['probid' => $pid, 'name' => (string)$r['name'], 'private' => !isset($publicIds[$pid])];
+            $result[] = ['probid' => $pid, 'name' => (string)$r['name'],
+                'private' => !isset($publicIds[$pid]), 'removed' => (bool)$r['removed']];
         }
         return $result;
     }
@@ -162,7 +170,8 @@ final class XmuManageContestController extends AbstractController
         foreach ($this->selectableProblems($uid, $contest, $practice) as $item) {
             $allowed[$item['probid']] = true;
         }
-        if (array_diff_key(array_flip($ordered), $allowed)) {
+        $added = array_values(array_diff($ordered, array_keys($savedLabels)));
+        if (array_diff_key(array_flip($ordered), $allowed) || count($this->problemChoices($added, lock: true)) !== count($added)) {
             throw new DomainException('有题目已不可用，请重新选择后再保存。');
         }
         $db = $this->em->getConnection();
@@ -244,7 +253,7 @@ final class XmuManageContestController extends AbstractController
                 foreach ($this->pickableProblems($uid, $contest, $practice) as $item) {
                     $allowed[$item['probid']] = true;
                 }
-                if ($pid <= 0 || !isset($allowed[$pid])) {
+                if ($pid <= 0 || !isset($allowed[$pid]) || !$this->problemChoices([$pid], lock: true)) {
                     throw new DomainException('请选择有效的题库题目。');
                 }
                 $problem = $this->em->find(Problem::class, $pid);
@@ -335,6 +344,9 @@ final class XmuManageContestController extends AbstractController
         if (preg_match('/^(trial|lint|testdata|edit|verify|show|refresh)-([0-9]+)$/D', $next, $m)
             && $this->drafts->includes($cid, (int)$m[2])) {
             $pid = (int)$m[2];
+            if ($this->access->isDeleted($pid)) {
+                return $this->redirectToRoute('xmu_manage_preview', ['id' => $cid, 'pid' => $pid]);
+            }
             $params = ['pid' => $pid, 'contest' => $cid];
             if ($m[1] === 'verify' && $this->isGranted('ROLE_ADMIN')) {
                 return $this->redirectToRoute('jury_problem_edit', [
@@ -457,6 +469,12 @@ final class XmuManageContestController extends AbstractController
                 usort($choices, static fn(array $a, array $b) =>
                     ($positions[$a['probid']] ?? PHP_INT_MAX) <=> ($positions[$b['probid']] ?? PHP_INT_MAX));
                 $check = $id ? $this->check->inspect($contest) : null;
+                $rows = array_column($check['rows'] ?? [], null, 'pid');
+                foreach ($choices as $choice) {
+                    if ($choice['removed'] && isset($rows[$choice['probid']])) {
+                        $rows[$choice['probid']]['removed'] = true;
+                    }
+                }
                 $trials = $id ? $db->fetchAllKeyValue(
                     'SELECT probid, COUNT(*) FROM submission WHERE cid = ? GROUP BY probid', [$id]
                 ) : [];
@@ -470,7 +488,7 @@ final class XmuManageContestController extends AbstractController
                     'differences' => $differences,
                     'unsaved' => $form->isSubmitted(),
                     'check' => $check,
-                    'rows' => array_column($check['rows'] ?? [], null, 'pid'),
+                    'rows' => $rows,
                     'trials' => $trials,
                     'trialCount' => array_sum($trials),
                     'allProblems' => $choices,
@@ -724,6 +742,7 @@ final class XmuManageContestController extends AbstractController
             'problem' => $problem,
             'impact' => $impact['token'],
             'revision' => $this->entryRevision($entry),
+            'removed' => $this->access->isDeleted($pid),
             'restriction' => $restriction,
             'memLimitMb' => $this->editor->memory($problem),
             'rawType' => $rawType,

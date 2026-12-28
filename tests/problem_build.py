@@ -86,9 +86,13 @@ def check_delete(page, root, pid):
     delete = page.get_by_role('button', name='删除题目', exact=True)
     dialog = page.locator('#delete-problem')
     target = f'{root}/team/p/{pid}/delete'
-    token = dialog.locator('[name=_token]').input_value()
-    for form in [{'_token': token}, {'_token': 'invalid', 'confirm': 'yes'}]:
+    fields = dialog.locator('form').evaluate('f => Object.fromEntries(new FormData(f))')
+    assert fields['mode'] == 'delete'
+    expect(dialog.locator('#delete-impact')).to_contain_text('无法恢复')
+    for form in [fields, fields | {'_token': 'invalid', 'confirm': 'yes'}]:
         assert page.request.post(target, form=form, max_redirects=0).status == 403
+    for mode in ['', 'remove']:
+        assert page.request.post(target, form=fields | dict(mode=mode, confirm='yes'), max_redirects=0).status == 409
     sent = []
     page.on('request', lambda request: sent.append(request.url) if request.url == target else None)
     for key in ['Escape', 'Enter']:

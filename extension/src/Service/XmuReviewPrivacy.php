@@ -36,34 +36,44 @@ final class XmuReviewPrivacy
         (new self($cases))->inspect($reply, $context, $progress);
     }
 
-    /** 仅丢弃命中隐藏点的新增边界样例。其余字段仍须整体验证，原位修复不能跳过。 */
+    /** 仅剔除命中的整组新增数据。程序、判题依据和原位修复仍须完整通过检查。 */
     public function checkedReply(array $reply, array $context, callable $progress): array
     {
         try {
             $this->inspect($reply, $context, $progress);
             return $reply;
         } catch (DomainException $error) {
-            $tests = $reply['extraTests'] ?? [];
-            if ($error->getCode() !== self::MATCHED || !is_array($this->cases)
-                || !is_array($tests) || !array_is_list($tests) || !$tests || count($tests) > 10
-                || count($tests) > ($context['extraTestLimit'] ?? 0) || isset($context['repair']['manualIndex'])) {
+            if ($error->getCode() !== self::MATCHED || !is_array($this->cases) || isset($context['repair']['manualIndex'])) {
                 throw $error;
             }
         }
-        $reply['extraTests'] = [];
-        $this->inspect($reply, $context, $progress);
-        foreach ($tests as $item) {
-            try {
-                $this->inspect([$item], $context, $progress);
-                $reply['extraTests'][] = $item;
-            } catch (DomainException $error) {
-                if ($error->getCode() !== self::MATCHED) {
-                    throw $error;
-                }
+        $groups = [];
+        $limits = ['extraTests' => min(10, $context['extraTestLimit'] ?? 0), 'invalidInputs' => 3, 'checkerTests' => 3];
+        foreach ($limits as $field => $limit) {
+            $items = $reply[$field] ?? [];
+            if (is_array($items) && array_is_list($items) && $items && count($items) <= $limit) {
+                $groups[$field] = $items;
+                $reply[$field] = [];
             }
         }
-        if (!$reply['extraTests'] && empty($reply['changes'])) {
-            throw new DomainException('建议疑似包含原题隐藏数据片段。', self::MATCHED);
+        if (!$groups) {
+            throw $error;
+        }
+        $this->inspect($reply, $context, $progress);
+        foreach ($groups as $field => $tests) {
+            foreach ($tests as $item) {
+                try {
+                    $this->inspect([$item], $context, $progress);
+                    $reply[$field][] = $item;
+                } catch (DomainException $failure) {
+                    if ($failure->getCode() !== self::MATCHED) {
+                        throw $failure;
+                    }
+                }
+            }
+            if (!$reply[$field] && ($field !== 'extraTests' || empty($reply['changes']))) {
+                throw $error;
+            }
         }
         return $reply;
     }
@@ -121,8 +131,12 @@ final class XmuReviewPrivacy
 
     private function features(array $reply, array $context): array
     {
-        // 仅排除独立的补零小数。否则 0.500000000000 会把小数部分也当成长整数匹配。
-        $text = preg_replace('/(?<!\S)-?(?:0|[1-9][0-9]{0,2})\.[0-9]{0,3}0{6,}(?!\S)/', ' ', self::strings($reply));
+        // 代码和样例中的补零小数、10^-k 和 1-10^-k 不应被拆成一串长整数。
+        $text = preg_replace('/
+            (?<![\w.+-])-?(?=\d++\.\d{9,20}(?!\d))
+            (?:(?:0|[1-9]\d{0,2})\.\d{0,3}0{6,}|0\.(?:0{3,}1|9{4,})0*)
+            [fFlL]?(?![\w.+-])
+        /x', ' ', self::strings($reply));
         if ($text === null) {
             throw new DomainException(self::SCAN_ERROR);
         }

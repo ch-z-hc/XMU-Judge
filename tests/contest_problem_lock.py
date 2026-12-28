@@ -1,4 +1,4 @@
-"""在专用隔离站核对旧题跨场次复用、版本冲突与锁定后的限制。"""
+"""在专用隔离站以管理员核对旧题跨场次复用、锁定和从题库移除。"""
 import argparse
 from getpass import getpass
 
@@ -53,7 +53,19 @@ def check(page, root, user, password):
     assert page.goto(f'{root}/p/{pid}').ok
     tools = page.locator('.xmu-author-tools')
     expect(tools.locator('a[href$="/trial"]')).to_be_visible()
-    expect(tools.locator('details, button')).to_have_count(0)
+    expect(tools.locator('details')).to_have_count(0)
+    delete = tools.get_by_role('button', name='删除题目', exact=True)
+    expect(delete).to_be_visible()
+    dialog = page.locator('#delete-problem')
+    for width, cancel in [(1440, 'Escape'), (768, 'Enter'), (390, 'Escape'), (320, 'Enter')]:
+        page.set_viewport_size({'width': width, 'height': 800})
+        delete.press('Enter')
+        expect(dialog.locator('#delete-impact')).to_contain_text('保留比赛、提交和成绩')
+        expect(dialog.get_by_role('button', name='取消')).to_be_focused()
+        assert dialog.evaluate('d => d.scrollWidth <= d.clientWidth && d.offsetWidth <= innerWidth')
+        page.keyboard.press(cancel)
+        expect(delete).to_be_focused()
+    assert snapshot() == shared
     restricted = form(legacy)
     for selector in ['#ep-name', '#ep-tl', '#ep-ml']:
         expect(page.locator(selector)).to_be_disabled()
@@ -106,7 +118,7 @@ def check(page, root, user, password):
     sql(f'DELETE FROM contest WHERE cid={other}')
     assert snapshot().splitlines() == updated.splitlines()[:-1]
     assert page.goto(f'{root}/p/{pid}').ok
-    expect(tools.locator('details, button')).to_have_count(0)
+    expect(delete).to_be_visible()
     tools.locator('a[href$="/edit"]').press('Enter')
     expect(page.locator('#time_limit')).to_be_editable()
     page.fill('#time_limit', '3200')
@@ -125,6 +137,39 @@ def check(page, root, user, password):
     post(legacy, form(legacy) | bad, '已有提交')
     assert snapshot() == protected
 
+    def submission_and_tests():
+        return sql(f"""SELECT submitid,source,valid FROM submission WHERE probid={pid};
+                       SELECT testcaseid,ranknumber,sample,SHA2(input,256),SHA2(output,256)
+                       FROM testcase JOIN testcase_content USING(testcaseid) WHERE probid={pid} ORDER BY testcaseid""")
+
+    retained = submission_and_tests()
+    assert 'problem import' in retained and len(retained.splitlines()) == 3
+    assert page.goto(f'{root}/p/{pid}').ok
+    delete.click()
+    target = f'{root}/team/p/{pid}/delete'
+    fields = dialog.locator('form').evaluate('f => Object.fromEntries(new FormData(f))')
+    assert fields['mode'] == 'remove'
+    for payload in [dict(_token=fields['_token']), fields | dict(mode='delete')]:
+        assert page.request.post(target, form=payload | dict(confirm='yes'), max_redirects=0).status == 409
+    with page.expect_navigation(url=root + '/p'):
+        dialog.get_by_role('button', name='确认删除').click()
+    assert sql(f'SELECT COUNT(*) FROM xmu_problem_deleted WHERE probid={pid}') == '1'
+    assert page.request.post(target, form=fields | dict(confirm='yes'), max_redirects=0).status == 404
+    assert snapshot() == protected and submission_and_tests() == retained
+    assert page.goto(f'{root}/p?q=%23{pid}').ok
+    expect(page.locator(f'[data-xmu-prob-row="{pid}"]')).to_have_count(0)
+    for url in [f'{root}/p/{pid}', editor, f'{root}/team/p/{pid}/trial']:
+        assert page.request.get(url, max_redirects=0).status == 404, url
+    assert page.goto(root + '/team/manage/contests/add').ok
+    expect(page.locator(f'[name="problems[]"][value="{pid}"], #search_problems [value="{pid}"]')).to_have_count(0)
+    assert page.goto(draft).ok
+    row = page.locator(f'#problem-{pid}')
+    expect(row).to_contain_text('已从题库移除')
+    expect(row.locator(f'a[href*="/p/{pid}"]')).to_have_count(0)
+    row.locator(f'[data-next="show-{pid}"]').click()
+    page.wait_for_url(f'{root}/team/manage/contests/{cid}/problems/{pid}')
+    assert snapshot() == protected
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
@@ -135,4 +180,4 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch()
         check(browser.new_page(locale='zh-CN'), args.isolated_url, args.username, getpass('隔离办赛账号密码 '))
         browser.close()
-    print('共享题目、旧表单、锁定限制和单场设置检查通过。')
+    print('共享题目、旧表单、锁定限制、单场设置和从题库移除检查通过。')

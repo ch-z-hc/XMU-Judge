@@ -28,7 +28,7 @@ $db = DriverManager::getConnection([
 ]);
 foreach (['user', 'userrole', 'role', 'team', 'team_category', 'problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
           'executable', 'executable_file', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
-          'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist',
+          'xmu_problem_author', 'xmu_problem_deleted', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist',
           'xmu_history_submission', 'xmu_virtual_participation', 'language', 'problemlanguage', 'xmu_private_submission'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
@@ -556,6 +556,9 @@ $db->executeStatement("INSERT INTO contest (cid, name, shortname, activatetime, 
 $db->executeStatement('INSERT INTO xmu_contest_author (cid, userid) VALUES (1, 8), (2, 8)');
 $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (1, 1, 'K', 0)");
 $one = $access->impact(1, false);
+expect(!$access->permissions(1, 7, false, true)[1] && !$access->permissions(1, 9, true)[1]
+    && $access->permissions(1, 7, true, true)[1] && $access->permissions(1, 7, true, true)[4],
+    '已配题的草稿比赛仅允许本人登录的管理员从题库移除题目');
 $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (2, 1, 'A', 0)");
 $both = $access->impact(1, false);
 expect($both['count'] === 2 && !$both['names'] && $access->impact(1, true)['names'] === ['甲场', '乙场'],
@@ -574,6 +577,8 @@ $checkImpact($both, true);
 $db->update('contest', ['is_locked' => 1], ['cid' => 1]);
 $checkImpact($both, false);
 expect(!$access->permissions(1, 7, false)[0] && $access->impact(1, true)['locked'], '比赛锁定后仍能修改题目');
+[, $canRemove, $canApply, , $removeOnly] = $access->permissions(1, 7, true, true);
+expect($canRemove && $removeOnly && !$canApply, '锁题后管理员应能仅从题库移除，不能应用数据');
 $db->update('contest', ['is_locked' => 0], ['cid' => 1]);
 $db->delete('contestproblem', ['cid' => 2, 'probid' => 1]);
 $checkImpact($both, false);
@@ -716,6 +721,16 @@ $db->executeStatement('INSERT INTO userrole (userid, roleid) VALUES (8, 2), (9, 
 $db->insert('xmu_problem_author', ['probid' => 2, 'userid' => 8]);
 expect($assist->canReview(2, 8) && !$assist->canReview(1, 8) && !$assist->canReview(2, 9)
     && $access->trialMode(2, 9) === 'local' && $access->trialMode(2, 10) === null, '作者、评委、团队的验题权限混淆');
+expect($access->permissions(2, 8, false)[1] && !$access->permissions(2, 7, true, true)[4],
+    '无引用私有题应保留作者的原删除权限');
+$db->insert('xmu_problem_deleted', ['probid' => 2, 'deleted_by' => 7]);
+expect($access->isDeleted(2) && !array_filter($access->permissions(2, 7, true, true)),
+    '已移除题目仍允许编辑、应用或重复删除');
+foreach ([7, 8, 9] as $uid) {
+    expect($access->trialMode(2, $uid) === null && !$access->canRun(2, $uid) && !$assist->canReview(2, $uid),
+        '已移除题目仍允许验题或 AI 检查');
+}
+$db->delete('xmu_problem_deleted', ['probid' => 2]);
 $db->insert('userrole', ['userid' => 8, 'roleid' => 4]);
 expect(!$assist->canReview(2, 8), '评测机账号不应开启 AI 检查');
 $db->delete('userrole', ['userid' => 8, 'roleid' => 4]);
@@ -1160,7 +1175,13 @@ foreach ([8, 9] as $uid) {
 }
 $db->delete('contestproblem', ['cid' => 1, 'probid' => 1]);
 expect($access->permissions(1, 7, true)[2] && !isset($status()['append']), '可整包应用时出现重复入口');
+expect($access->permissions(1, 7, true, true)[4] && !$access->permissions(1, 7, true)[1],
+    '仅剩历史记录时仍应保护原题');
 $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (1, 1, 'K', 0)");
+$db->insert('xmu_problem_deleted', ['probid' => 1, 'deleted_by' => 7]);
+expect(!$access->appendPolicy(1, 7, 'admin', 'test')['approval'] && $rows() === $after
+    && $history() === $oldHistory && $access->contests(1) === [1], '已移除题目仍可补点或影响原场次、数据与提交');
+$db->delete('xmu_problem_deleted', ['probid' => 1]);
 $change(25, 'append', $offer, 'f', true);
 $final = $rows();
 expect($jobs->indicators(7, [1]) === [1 => 'applied'] && $status()['verification']['state'] === 'applied',

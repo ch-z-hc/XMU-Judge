@@ -43,7 +43,11 @@
     {% endif %}
     <header class="xmu-submission-heading">
       <h1>
-        <a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
+        {% if submission.problem_deleted|default(false) %}
+          #{{ submission.probid }}. {{ submission.name }}
+        {% else %}
+          <a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
+        {% endif %}
         {% if personal and submission.stale %}<span class="ui tiny label">旧版</span>{% endif %}
       </h1>
       <strong class="status {{ st.cls }}"><i class="{{ st.icon }} icon" aria-hidden="true"></i>{{ st.label }}</strong>

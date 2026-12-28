@@ -1,10 +1,10 @@
 <?php declare(strict_types=1);
 
 // 使用隔离实例的 MariaDB 临时表。纯离线回归使用 php tests/contest_access_guards.php。
-use App\Controller\{XmuPracticeController, XmuProblemsetController};
+use App\Controller\{XmuManageContestController, XmuPracticeController, XmuProblemsetController};
 use App\Entity\{Contest, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
-use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice};
+use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuProblemAccess};
 use Doctrine\DBAL\DriverManager;
 use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\HttpKernel\Event\{ControllerArgumentsEvent, RequestEvent};
@@ -34,7 +34,7 @@ $db = DriverManager::getConnection([
     'user' => $user,
 ]);
 
-foreach (['contest', 'contestproblem', 'problem', 'language', 'contestlanguage', 'problemlanguage', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'xmu_roster', 'xmu_problem_author', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
+foreach (['contest', 'contestproblem', 'problem', 'language', 'contestlanguage', 'problemlanguage', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'xmu_roster', 'xmu_problem_author', 'xmu_problem_deleted', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -374,6 +374,7 @@ $psRef = new ReflectionClass(XmuProblemsetController::class);
 /** @var XmuProblemsetController $psCtrl */
 $psCtrl = $psRef->newInstanceWithoutConstructor();
 $psRef->getProperty('db')->setValue($psCtrl, $db);
+$psRef->getProperty('access')->setValue($psCtrl, new XmuProblemAccess($db, random_bytes(32)));
 $config = new class extends \App\Service\ConfigurationService {
     public bool $verify = false;
     public function __construct() {}
@@ -693,6 +694,42 @@ foreach ([4, 5] as $cid) {
 $psCtrl->submissionDetail($reqDetail, 11, 101);
 expect($rendered['params']['submission']['practice_id'] === null, '同题同号的本地提交仍应可查看');
 $history = $psRef->getProperty('history')->getValue($psCtrl);
+
+// 从题库移除后，原场次和历史提交保留，但旧表单也不能把题加进新比赛。
+$manageRef = new ReflectionClass(XmuManageContestController::class);
+$manage = $manageRef->newInstanceWithoutConstructor();
+$manageRef->getProperty('em')->setValue($manage, $em);
+$manage->setContainer($mockContainer(['ROLE_ADMIN', 'IS_AUTHENTICATED_FULLY'], $noTeam, $dummyRendered));
+$choices = $manageRef->getMethod('selectableProblems')->getClosure($manage);
+$pickable = $manageRef->getMethod('pickableProblems')->getClosure($manage);
+$blank = new Contest();
+$existing = $em->find(Contest::class, 4);
+expect(in_array(11, array_column($choices(101, null, $practice), 'probid'), true)
+    && in_array(11, array_column($pickable(101, $blank, $practice), 'probid'), true), '归档题应能在新比赛中选择');
+$db->insert('xmu_problem_deleted', ['probid' => 11]);
+expect(!in_array(11, array_column($choices(101, null, $practice), 'probid'), true)
+    && !in_array(11, array_column($pickable(101, $blank, $practice), 'probid'), true)
+    && array_column($choices(101, $existing, $practice), 'removed', 'probid')[11] === true,
+    '移除题目后仅原场次应保留该题');
+try {
+    $manageRef->getMethod('syncContestProblems')->invoke($manage, $blank, [11], [], 101, $practice);
+    throw new RuntimeException('旧表单仍能添加已移除题目');
+} catch (DomainException $error) {
+    expect(str_contains($error->getMessage(), '已不可用'), '旧表单选题错误提示不明确');
+}
+try {
+    $psCtrl->samples($reqDetail, 11);
+    throw new RuntimeException('旧题库地址仍能读取已移除题目的样例');
+} catch (NotFoundHttpException) {
+}
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '已移除题目仍能下载单点数据');
+$psCtrl->submissionDetail($reqDetail, 11, 101);
+expect($rendered['params']['submission']['problem_deleted'] && $rendered['params']['submission']['result'] === 'correct'
+    && !$rendered['params']['cases'], '保留提交详情时不应恢复题库数据入口');
+$psCtrl->submissionDetail($historical, 11, 101);
+expect($rendered['params']['submission']['problem_deleted'] && $rendered['params']['files'][0]['sourcecode'] === 'test-5',
+    '从题库移除不应影响历史提交和原代码');
+$db->delete('xmu_problem_deleted', ['probid' => 11]);
 
 // 复用题目的最新归档可以展示，但只允许从同组、开放且有可用语言的来源提交。
 $source = $psRef->getMethod('submissionSource');

@@ -29,6 +29,8 @@ $boundaries = [
     '1000000000000', '1000000000000000000', '1099511627776', '-9223372036854775808',
     '9223372036854775807', 'aaaaaaaaaaaa', '测试数据应符合题意', str_repeat('0 ', 65536),
     "L 0.500000000000000\nL 1.000000000000", '2.2500000000000', '0.000000000000',
+    'cout << "L 0.500000000000000\n";', 'p = 1.000000000000L;', '"0.125000000000",',
+    '0.000000000000001', '0.999999999999999', '0.000000000100000', '0.999999999900000',
     'A 6 2 3 4 5 6 7', 'O 7 3 4 5 6 7 8 9',
 ];
 $marker = 'SECRET_TOKEN_9f3a81c2';
@@ -69,8 +71,17 @@ blocked(fn() => $job->checkedReply(['extraTests' => [$bad]], $context, $tick), $
 blocked(fn() => $job->checkedReply(['summary' => $marker] + $reply, $context, $tick), $marker);
 blocked(fn() => $job->checkedReply($reply, ['repair' => ['manualIndex' => 1]] + $context, $tick), $marker);
 blocked(fn() => $job->checkedReply(['changes' => [['value' => $marker]]] + $reply, $context, $tick), $marker);
+foreach (['invalidInputs' => 'validator', 'checkerTests' => 'checker'] as $field => $path) {
+    $mixed = [$field => [$bad, $good], 'extraTests' => [$bad],
+        'changes' => [['path' => $path, 'value' => 'safe()']]];
+    $filtered = $job->checkedReply($mixed, $context, $tick);
+    check($filtered[$field] === [$good] && !$filtered['extraTests'] && !str_contains(serialize($filtered), $marker),
+        '自测和边界同时命中时应逐组剔除，保留安全自测');
+    blocked(fn() => $job->checkedReply([$field => [$bad]] + $mixed, $context, $tick), $marker);
+}
 foreach ([$safe, 'test.03/hidden-92!x', '8746039712356', '312 145 587 241 832', '1 9 2 5 6 3 8 4 7 0',
           '0.135792468013579', '987654321.500000000000', '500000000000000', 'a1.500000000000',
+          '0.123456789012345', '0.000000000125730', '0.999999999888881', '7.000000000000id',
           '6 2 3 7 4 6 5', '6 102 103 104 105 106 107',
           '1 2 3 4 5 6 7 8 9 1 3 5', '务必确保这个长句子不会出现在外部请求中'] as $token) {
     $case = ['sample' => false, 'input' => "41\n$token\n", 'output' => 'yes'];

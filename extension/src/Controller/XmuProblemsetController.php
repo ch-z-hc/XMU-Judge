@@ -72,8 +72,11 @@ final class XmuProblemsetController extends AbstractController
         return $this->soloUid($request) ?? throw $this->createAccessDeniedException('请使用个人账号管理题库题目。');
     }
 
-    private function problemAccess(Request $request, ?int $onlyPid = null): array
+    private function problemAccess(Request $request, ?int $onlyPid = null, bool $records = false): array
     {
+        if (!$records && $onlyPid !== null && $this->access->isDeleted($onlyPid)) {
+            throw $this->createNotFoundException();
+        }
         $uid = $this->soloUid($request);
         $jury = $this->isGranted('ROLE_JURY');
         $team = $request->attributes->get('xmu') ? $this->dj->getUser()?->getTeam() : null;
@@ -236,7 +239,7 @@ final class XmuProblemsetController extends AbstractController
         return $result;
     }
 
-    /** @return array{Problem, bool, bool, bool, ?string} [problem, canEdit, canDelete, canApplyTrial, lockReason] */
+    /** @return array{Problem, bool, bool, bool, ?string, bool} [problem, canEdit, canDelete, canApplyTrial, lockReason, removeOnly] */
     private function checkOwnedEditable(Request $request, int $pid, bool $requireEditable = false): array
     {
         // 替换数据前先拿行锁，再读取权限和原测试点，避免并发上传复用旧的事务快照。
@@ -248,11 +251,17 @@ final class XmuProblemsetController extends AbstractController
         if (!$problem) {
             throw $this->createNotFoundException();
         }
-        [$canEdit, $canDelete, $canApply, $lockReason] = $this->access->permissions($pid, $uid, $this->isAdmin());
+        $allowRemoval = $this->isGranted('ROLE_ADMIN') && $this->isGranted('IS_AUTHENTICATED_FULLY')
+            && !$this->isGranted('IS_IMPERSONATOR');
+        [$canEdit, $canDelete, $canApply, $lockReason, $removeOnly] =
+            $this->access->permissions($pid, $uid, $this->isAdmin(), $allowRemoval);
+        if (!$canEdit && $this->access->isDeleted($pid)) {
+            throw $this->createNotFoundException();
+        }
         if ($requireEditable && !$canEdit) {
             throw new ConflictHttpException('该题目已绑定到已发布比赛或无编辑权限。');
         }
-        return [$problem, $canEdit, $canDelete, $canApply, $lockReason];
+        return [$problem, $canEdit, $canDelete, $canApply, $lockReason, $removeOnly];
     }
 
     /** @return list<int|null> 页码列表，null 表示省略号 */
@@ -286,7 +295,8 @@ final class XmuProblemsetController extends AbstractController
                   LEFT JOIN (SELECT DISTINCT probid FROM contestproblem WHERE allow_submit = 1 AND cid IN (?)) pub
                          ON pub.probid = p.probid
                   LEFT JOIN (' . XmuProblemAccess::AUTHORED . ') owned ON owned.probid = p.probid
-                  WHERE ' . ($this->isGranted('ROLE_JURY') ? '1 = 1' : '(pub.probid IS NOT NULL OR owned.probid IS NOT NULL)');
+                  WHERE NOT EXISTS (SELECT 1 FROM xmu_problem_deleted d WHERE d.probid = p.probid)'
+                . ($this->isGranted('ROLE_JURY') ? '' : ' AND (pub.probid IS NOT NULL OR owned.probid IS NOT NULL)');
         $params = [array_keys($archive), $uid, $uid];
         $types = [ArrayParameterType::INTEGER];
         $counts = $this->db->fetchAssociative(
@@ -358,7 +368,7 @@ final class XmuProblemsetController extends AbstractController
     public function show(Request $request, int $pid, ?XmuPrivateSubmissions $private = null): Response
     {
         $meta = $this->visibleProblems($request, $pid)[$pid] ?? throw $this->createNotFoundException();
-        [$problem, $canEdit, $canDelete, , $lockReason] = $this->checkOwnedEditable($request, $pid);
+        [$problem, $canEdit, $canDelete, , $lockReason, $removeOnly] = $this->checkOwnedEditable($request, $pid);
 
         if ($request->query->getBoolean('raw')) {
             if (!$problem->getProblemstatementType()) {
@@ -439,6 +449,7 @@ final class XmuProblemsetController extends AbstractController
             'publicData' => $isAdmin && $this->dataReleased($pid, $meta['public']),
             'canEdit' => $canEdit,
             'canDelete' => $canDelete,
+            'removeOnly' => $removeOnly,
             'lockReason' => !$canEdit && $meta['mine'] ? $lockReason : null,
             'needsProfile' => !$isAdmin && $team !== null && !empty($state['needsProfile']),
             'loggedIn' => $user instanceof User,
@@ -450,7 +461,7 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/submissions', name: 'xmu_submissions', methods: ['GET'])]
     public function submissions(Request $request): Response
     {
-        [$visiblePids, , , $archive] = $this->problemAccess($request);
+        [$visiblePids, , , $archive] = $this->problemAccess($request, records: true);
         $state = $request->attributes->get('xmu');
         $user = $this->getUser();
         $isAdmin = $this->isAdmin();
@@ -553,7 +564,8 @@ final class XmuProblemsetController extends AbstractController
             if ($count > 0) {
                 $pageCount = (int)ceil($count / $pageSize);
                 $page = max(1, min($pageCount, $request->query->getInt('page', 1)));
-                $sql = 'SELECT r.*, p.name AS prob_name' . $from
+                $sql = 'SELECT r.*, p.name AS prob_name,
+                        EXISTS (SELECT 1 FROM xmu_problem_deleted d WHERE d.probid = p.probid) AS problem_deleted' . $from
                      . ' ORDER BY r.submittime DESC, r.submitid DESC, r.history_cid DESC'
                      . ' LIMIT ' . $pageSize . ' OFFSET ' . (($page - 1) * $pageSize);
                 $items = $this->db->fetchAllAssociative($sql, $params);
@@ -670,8 +682,9 @@ final class XmuProblemsetController extends AbstractController
             return $this->json(['result' => $row['result']])->setPrivate()->setMaxAge(0);
         }
         $user = $this->getUser();
-        $canViewData = $this->isAdmin()
-            || $this->canViewReleasedTestdata($user instanceof User ? $user : null, $pid);
+        $deleted = $this->access->isDeleted($pid);
+        $canViewData = !$deleted && ($this->isAdmin()
+            || $this->canViewReleasedTestdata($user instanceof User ? $user : null, $pid));
         $files = $canViewData && $row['tests'] ? $this->historyTestFiles($pid, $row['tests']) : [];
         $cases = [];
         foreach ($row['tests'] as $i => $test) {
@@ -695,7 +708,7 @@ final class XmuProblemsetController extends AbstractController
             'profileIds' => $this->practice->submitterProfiles([$row['teamid']]),
             'teamView' => $this->getUser()?->getTeam() !== null,
             'submission' => [
-                'submitid' => $submitId, 'probid' => $pid, 'practice_id' => $cid,
+                'submitid' => $submitId, 'probid' => $pid, 'practice_id' => $cid, 'problem_deleted' => $deleted,
                 'name' => $cp->getProblem()->getName(), 'team_name' => $data['name'], 'teamid' => $row['teamid'],
                 'langid' => $row['language'], 'lang_name' => $row['language'],
                 'result' => $row['result'],
@@ -755,7 +768,7 @@ final class XmuProblemsetController extends AbstractController
             }
         }
 
-        [$visible, $publicMeta] = $this->problemAccess($request, $pid);
+        [$visible, $publicMeta] = $this->problemAccess($request, $pid, records: true);
         if (!$visible && $liveCids === []) {
             throw $this->createNotFoundException();
         }
@@ -827,12 +840,13 @@ final class XmuProblemsetController extends AbstractController
         unset($f);
 
         $isOwner = $myTeamId !== null && (int)$row['teamid'] === $myTeamId;
+        $row['problem_deleted'] = $this->access->isDeleted($pid);
         $cases = [];
         $released = !$isAdmin && $liveCids === [] && $this->dataReleased($pid, isset($publicMeta[$pid]));
         if ($row['judgingid'] !== null && ($isAdmin || $released)) {
             [$cases] = $this->loadTestcases($pid, (int)$row['judgingid']);
-            $allowData = $isAdmin
-                || (!$liveRestricted && $this->canViewReleasedTestdata($user instanceof User ? $user : null, $pid, released: true));
+            $allowData = !$row['problem_deleted'] && ($isAdmin
+                || (!$liveRestricted && $this->canViewReleasedTestdata($user instanceof User ? $user : null, $pid, released: true)));
             $allowRunOutput = $isAdmin || ($allowData && $isOwner);
             foreach ($cases as &$tc) {
                 $tc['can_view_data'] = $allowData && !$tc['deleted'];
@@ -1260,7 +1274,9 @@ final class XmuProblemsetController extends AbstractController
                 [$uid, $uid, $pids], [2 => ArrayParameterType::INTEGER]
             );
         }
-        $states = $jobs->indicators($uid, $pids);
+        $removed = $this->db->fetchFirstColumn('SELECT probid FROM xmu_problem_deleted WHERE probid IN (?)',
+            [$pids], [ArrayParameterType::INTEGER]);
+        $states = $jobs->indicators($uid, array_values(array_diff($pids, $removed)));
         return $this->json(array_map(static fn(string $state) => [$state, ...XmuBuildJobs::LABELS[$state]], $states),
             200, $headers);
     }
@@ -1466,7 +1482,7 @@ final class XmuProblemsetController extends AbstractController
     private function dataReleased(int $pid, ?bool $archived = null): bool
     {
         $archived ??= (bool)$this->practice->archive(onlyPid: $pid);
-        if (!$archived) {
+        if (!$archived || $this->access->isDeleted($pid)) {
             return false;
         }
         // 同一题可能在多场比赛复用，所有启用的场次都结束并解冻后再开放数据。
@@ -1497,7 +1513,7 @@ final class XmuProblemsetController extends AbstractController
     private function canManageProblemTestdata(Request $request, int $pid): bool
     {
         if ($this->isAdmin()) {
-            return true;
+            return !$this->access->isDeleted($pid);
         }
         if (!$this->soloUid($request)) {
             return false;
@@ -1822,20 +1838,27 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/team/p/{pid<\d+>}/delete', name: 'xmu_problemset_delete', methods: ['POST'])]
     public function delete(Request $request, int $pid): Response
     {
-        $this->requireSoloUid($request);
+        $uid = $this->requireSoloUid($request);
         if ($request->request->getString('confirm') !== 'yes'
             || !$this->isCsrfTokenValid("problemset-delete-$pid", $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException();
         }
-        $this->db->transactional(function () use ($request, $pid) {
-            [$problem, , $canDelete] = $this->checkOwnedEditable($request, $pid, true);
+        $this->db->transactional(function () use ($request, $pid, $uid) {
+            [$problem, , $canDelete, , , $removeOnly] = $this->checkOwnedEditable($request, $pid, true);
             if (!$canDelete) {
-                throw new ConflictHttpException('该题目仍被比赛引用，请先从草稿比赛中移除后再删除。');
+                throw new ConflictHttpException('无权删除已关联比赛或提交的题目。');
+            }
+            if ($request->request->getString('mode') !== ($removeOnly ? 'remove' : 'delete')) {
+                throw new ConflictHttpException('题目关联已变化，请刷新后重新确认。');
+            }
+            if ($removeOnly) {
+                $this->db->insert('xmu_problem_deleted', ['probid' => $pid, 'deleted_by' => $uid]);
+                return;
             }
             $this->em->remove($problem);
             $this->em->flush();
         });
-        $this->addFlash('success', '题目已删除。');
+        $this->addFlash('success', '已从题库删除。');
         return $this->redirectToRoute('xmu_problemset');
     }
 }

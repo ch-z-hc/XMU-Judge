@@ -26,6 +26,7 @@ mariadb -u xmu_admin -p domjudge < scripts/practice.sql
 mariadb -u xmu_admin -p domjudge < scripts/contest_registration.sql
 mariadb -u xmu_admin -p domjudge < scripts/virtual_participation.sql
 mariadb -u xmu_admin -p domjudge < scripts/authors.sql
+mariadb -u xmu_admin -p domjudge < scripts/problem_deleted.sql
 mariadb -u xmu_admin -p domjudge < scripts/build.sql
 mariadb -u xmu_admin -p domjudge < scripts/private_submission.sql
 mariadb -u xmu_admin -p domjudge < scripts/assist.sql
@@ -59,6 +60,8 @@ mariadb -u xmu_admin -p domjudge < scripts/display.sql
 系统读取成绩时按 `xmu_person.full_name` 与当站参赛姓名精确匹配，不写入自动结果。仅限独立、启用、可公开展示且只有选手角色的个人账号。出现重名时暂停自动关联，改名后重新匹配。人工指定的账号不随姓名变动。更正 `extension/resources/seasons.json` 中的队名或参赛姓名前，先在「人员 → 赛季奖项」清除相应的人工决定，更新快照后再核对。
 
 `authors.sql` 建立 `xmu_contest_author` 和 `xmu_problem_author`，记录比赛的创建者、首次发布时间和私有题归属。个人账号在「题库 → 添加题目」中导入私有题目。管理员或评委在「比赛 → 新建比赛」选题。上传限制为 8 MB。反向代理和 PHP 的请求体限制应为 multipart 表单预留空间。
+
+`problem_deleted.sql` 建立题库移除标记表 `xmu_problem_deleted`。旧站先验证受限备份，待比赛和队列空闲后建表，再部署扩展。脚本可重复执行。移除已关联比赛的题目时保留比赛、提交和成绩。回退请保留标记表和全部记录，旧版会重新显示已移除的题目。
 
 `build.sql` 建立私有验题表 `xmu_problem_build`。**旧库的 `package` 仍为 `MEDIUMBLOB` 时，即使以前执行过脚本也要重跑。** 先限制备份访问权限并验证数据库和 DOMserver 备份。待无比赛、验题或 AI 任务时，用具备 ALTER 权限的账号执行。脚本只将该列扩为 `LONGBLOB`，可重复执行。核对升级前后的记录数和草稿、报告、包的 SHA-256，再部署扩展。回退应用时保留宽列，避免截断新包。
 

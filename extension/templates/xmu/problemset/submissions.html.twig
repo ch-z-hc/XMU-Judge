@@ -95,7 +95,11 @@
                 <td data-label="语言">{{ item.lang_name }}</td>
               {% else %}
                 <td data-label="题目">
-                  <a href="{{ path('xmu_problemset_show', {pid: item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
+                  {% if item.problem_deleted %}
+                    #{{ item.probid }}. {{ item.prob_name }}
+                  {% else %}
+                    <a href="{{ path('xmu_problemset_show', {pid: item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
+                  {% endif %}
                 </td>
               {% endif %}
               <td data-label="状态">
