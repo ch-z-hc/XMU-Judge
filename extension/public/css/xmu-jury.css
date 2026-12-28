@@ -938,6 +938,7 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
 .xjury-awards .xmu-season-summary :is(th, td) { overflow-wrap: anywhere; }
 .xjury-awards .xmu-season-summary a { white-space: normal; }
 .xjury-award-list th:is(:first-child, :last-child) { width: 26%; }
+.xjury-award-list th:nth-last-child(2) { min-width: 3.5em; }
 .xjury-award-list td:last-child { white-space: nowrap; }
 .xjury-award-details { margin-bottom: 1rem; }
 .xjury-award-details :is(th, td):nth-child(2) { text-align: left; }
@@ -965,6 +966,8 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
     .xjury-awards .btn { width: 100%; }
 }
 @media (max-width: 479.98px) {
+    .xjury-award-list th:first-child { width: 21%; }
+    .xjury-award-list th:nth-last-child(2) { width: 3.5rem; }
     .xjury-award-list th:last-child { width: 6.15rem; }
     .xjury-awards .xmu-season-summary thead [data-medal] { display: none; }
     .xjury-awards .xmu-season-summary :is(th, td) { padding-inline: .08rem; }

@@ -32,7 +32,8 @@ final class XmuSeasonsController extends AbstractController
         }
         return $this->render('public/xmu_seasons.html.twig', [
             'year' => $year,
-            'member' => $member, 'profiles' => $results->awardProfiles(XmuSeasonResults::medals($seasons)),
+            'member' => $member,
+            'profiles' => $results->awardProfiles(XmuSeasonSummary::profileEntries($seasons, fullHistory: true)),
             ...XmuSeasonSummary::table($events),
         ]);
     }

@@ -21,7 +21,7 @@ $first = result('icpcA', 'A', ['甲', '乙']);
 $second = result('ccpcB', 'B', ['甲']);
 $a = $first['anchor'];
 $b = $second['anchor'];
-$medals = XmuSeasonResults::medals([2025 => [
+$medals = XmuSeasonResults::awards([2025 => [
     ['year' => 2025, 'key' => 'icpcA', 'site' => 'A', 'date' => '2025-10-01', 'teams' => [
         $first, result('icpcA', 'C', []), result('icpcA', 'D', ['丁'], '打星'),
     ]],
@@ -49,7 +49,7 @@ foreach ([null, 3] as $id) {
 }
 $match = XmuSeasonResults::matchAwards($medals, $one, [['member_name' => '乙', 'userid' => 1] + $seat]);
 check($match['assigned'][$a] === ['乙' => 1] && isset($match['pending']['甲'][$a]), '同一账号在同一站只占一个席位');
-$repeated = XmuSeasonResults::medals([2025 => [
+$repeated = XmuSeasonResults::awards([2025 => [
     ['year' => 2025, 'key' => 'icpcA', 'site' => 'A', 'date' => '2025-10-01', 'teams' => [
         $first, result('icpcA', 'F', ['甲'], '未获奖'),
     ]],

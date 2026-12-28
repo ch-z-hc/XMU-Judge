@@ -111,7 +111,7 @@ final class XmuMembersController extends AbstractController
     public function awards(Request $request, Connection $db, XmuSeasonResults $results): Response
     {
         $member = $request->query->getString('member');
-        $medals = XmuSeasonResults::medals();
+        $medals = XmuSeasonResults::awards();
         $awards = $member === '' ? [] : array_filter($medals, static fn(array $medal): bool =>
             in_array($member, $medal['members'], true));
         if (!$awards && ($member !== '' || $request->isMethod('POST'))) {

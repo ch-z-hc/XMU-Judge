@@ -39,6 +39,8 @@ def check(page, root, username=None, password=None):
         assert button.evaluate('el => el.querySelector("strong") === document.getElementById(el.dataset.xmuCopyTarget)')
         assert button.locator('strong').inner_text() == number
     assert page.locator('.home-intro img').evaluate('img => img.complete && img.naturalWidth > 0')
+    assert '团体程序设计天梯赛' in page.locator('.home-description').inner_text()
+    assert '天梯赛' in page.locator('meta[name="description"]').get_attribute('content')
     assert not page.locator(restricted).count()
     assert not page.locator(shortcuts).count()
     assert page.locator('#menuDefault a[href^="/login"]').is_visible()
@@ -49,12 +51,20 @@ def check(page, root, username=None, password=None):
         assert page.locator('#menuDefault').evaluate('el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= 52'), width
         assert page.locator('.xmu-home table, .home-contact, .home-intro img').evaluate_all(
             'els => els.every(el => el.getBoundingClientRect().right <= document.body.clientWidth)'), width
+        assert page.locator('.season-overview').evaluate('t => t.offsetWidth <= t.parentElement.clientWidth + 1'), width
         assert page.locator('.home-contact button').evaluate_all(
             '([a, b]) => a.offsetTop === b.offsetTop && a.offsetLeft + a.offsetWidth < b.offsetLeft'), width
     page.set_viewport_size({'width': 390, 'height': 844})
     recent = page.locator('.home-details tbody tr').all_inner_texts()
     assert page.locator('.home-season-heading a').get_attribute('href') == '/seasons'
-    season = page.locator('.home-details tbody a').first
+    for fragment in ['online', 'gplt-1']:
+        shortcut = page.locator(f'.season-overview a[href$="#{fragment}"]').first
+        target = shortcut.get_attribute('href')
+        shortcut.press('Enter')
+        page.wait_for_url(root + target)
+        assert page.locator(':target').get_attribute('id') == fragment
+        page.go_back()
+    season = page.locator('.home-details tbody th a').first
     target = season.get_attribute('href')
     assert target.startswith('/seasons?year=')
     season.press('Enter')
@@ -87,10 +97,11 @@ def check(page, root, username=None, password=None):
     assert page.locator('#menuDefault a[aria-current="page"]').inner_text().strip() == '赛季成绩'
     assert page.locator('#season-title').evaluate("h => h.offsetWidth <= 1 && getComputedStyle(h).position === 'absolute'")
     summary = page.get_by_role('table', name='赛季成绩', exact=True)
-    assert summary.locator('thead th').all_inner_texts() == ['赛季', '赛站', '金牌', '银牌', '铜牌']
+    assert summary.locator('thead th').all_inner_texts() == [
+        '赛季', 'ICPC / CCPC', '天梯赛个人奖', '赛站', '金牌', '银牌', '铜牌', '网络赛', '国一', '国二', '国三']
     assert not page.locator('main select, .season-scroll').count()
     assert summary.locator('tbody tr').all_inner_texts()[:3] == recent
-    links = summary.get_by_role('link')
+    links = summary.locator('tbody th a')
     years = links.evaluate_all("items => items.map(a => Number(new URL(a.href).searchParams.get('year')))")
     assert years == sorted(set(years), reverse=True) and years[-1] == 2019
     assert links.all_inner_texts() == [f'{y}–{str(y + 1)[-2:]}' for y in years]
@@ -103,7 +114,7 @@ def check(page, root, username=None, password=None):
             page.wait_for_url(root + '/seasons')
         row = summary.locator('tbody tr').nth(index)
         counts = row.locator('td').all_inner_texts()
-        row.get_by_role('link').press('Enter')
+        row.locator('th a').press('Enter')
         page.wait_for_url(root + '/seasons?year=' + str(year))
         if index == 0:
             page.go_back()
@@ -111,25 +122,43 @@ def check(page, root, username=None, password=None):
             page.go_forward()
         assert not page.locator('main select').count()
         assert page.title() == page.locator('#season-title').inner_text() == f'{year}–{str(year + 1)[-2:]} 赛季成绩'
-        assert counts[0] == str(page.locator('.season-scroll tbody').count())
-        assert counts[1:] == [str(page.locator(f'td[data-award="{medal}"]').count())
+        regional = page.locator('table[aria-labelledby="season-title"]')
+        online = page.locator('table[aria-labelledby="online"]')
+        assert counts[0] == str(regional.locator('tbody').count())
+        assert counts[1:4] == [str(page.locator(f'td[data-award="{medal}"]').count())
                               for medal in ['金牌', '银牌', '铜牌']]
+        assert counts[4] == str(online.locator('tbody').count() or '—')
+        assert not online.locator('td[data-award]').count()
+        if online.count():
+            assert online.locator('thead th').all_inner_texts() == [
+                '赛站', '参赛队伍', '成绩', '队排', '校排'] + (['队员'] if online.locator('.season-members').count() else [])
+            assert all('网络赛' in site for site in online.locator('tbody .season-site').all_inner_texts())
+        if page.locator('#gplt').count():
+            assert counts[5:] == [str(page.locator(f'#gplt-{tier} a').count()) for tier in range(1, 4)]
+            assert page.locator('.season-ladder dt').all_inner_texts() == [
+                f'{award} {count} 人' for award, count in zip(['国一', '国二', '国三'], counts[5:])]
+        else:
+            assert counts[5:] == ['—'] * 3
+        if year == 2025:
+            assert counts[4:] == ['3', '13', '8', '6'] and online.locator('tbody tr').count() == 33
+        if year == 2020:
+            assert counts[4:] == ['2', '0', '9', '12']
         if year not in [years[0], 2020, 2019]:
             continue
-        totals = page.locator('.season-totals')
+        totals = page.locator('.season-header:has(#season-title) .season-totals')
         assert totals.locator(':scope > span b').all_inner_texts() == [
-            str(page.locator('.season-scroll tbody').count()), str(page.locator('.season-scroll tbody tr').count())]
+            str(regional.locator('tbody').count()), str(regional.locator('tbody tr').count())]
         for medal in ['金牌', '银牌', '铜牌']:
             count = page.locator(f'td[data-award="{medal}"]').count()
             badge = totals.locator(f'[data-award="{medal}"]')
             assert badge.locator('b').all_inner_texts() == ([str(count)] if count else []), (year, medal)
             assert badge.locator('svg use').count() == int(count > 0)
-        assert '·' not in page.locator('.season-header').inner_text()
-        assert page.locator('.xmu-seasons table').count() == 1
+        assert all('·' not in text for text in page.locator('.season-header').all_inner_texts())
+        assert page.locator('.xmu-seasons table').count() == 1 + online.count()
         columns = ['赛站', '参赛队伍', '奖牌', '成绩', '队排', '校排', '奖牌线']
-        if page.locator('.season-members').count():
+        if regional.locator('.season-members').count():
             columns.append('队员')
-        assert page.locator('.xmu-seasons thead th').all_inner_texts() == columns
+        assert regional.locator('thead th').all_inner_texts() == columns
         assert not page.locator('.xmu-seasons .season-note, .season-site a, .xmu-seasons a[href*="rl.algoux.cn"]').count()
         assert page.locator('tbody .season-site span').count() == page.locator('.xmu-seasons tbody').count()
         assert page.locator('.season-members a').evaluate_all('''links => links.every(a =>
@@ -175,22 +204,21 @@ def check(page, root, username=None, password=None):
             assert len(rosters) == 2 and all(len(set(row.split('、'))) == 3 for row in rosters)
         for width in [320, 360, 390, 768, 1440]:
             page.set_viewport_size({'width': width, 'height': 844})
-            assert page.evaluate("""() => {
-                const box = document.querySelector('.season-scroll');
+            assert page.locator('.season-scroll').evaluate_all("""boxes => boxes.every(box => {
                 const site = box.querySelector('tbody .season-site');
                 const left = site.getBoundingClientRect().left;
                 box.scrollLeft = box.scrollWidth;
                 const fixed = Math.abs(site.getBoundingClientRect().left - left) < 1;
                 box.scrollLeft = 0;
-                const rank = box.querySelector('thead tr').cells[5];
+                const rank = [...box.querySelectorAll('thead th')].find(th => th.innerText === '校排');
                 const visible = innerWidth < 360 || rank.getBoundingClientRect().right <= box.getBoundingClientRect().right + 1;
                 return fixed && visible && document.documentElement.scrollWidth <= innerWidth &&
                     [...box.querySelectorAll('tbody')].every(group =>
                         group.rows.length === group.querySelector('.season-site').rowSpan);
-            }"""), (year, width)
+            })"""), (year, width)
         if year == 2020:
             page.set_viewport_size({'width': 568, 'height': 320})
-            page.locator('.season-scroll').focus()
+            page.locator('.season-scroll').first.focus()
             # 横屏时链接的一小段可能仍在视口内，焦点中心却藏在表格边缘或菜单后。
             for key in ['Tab'] * 8 + ['Shift+Tab'] * 7:
                 page.keyboard.press(key)
@@ -212,6 +240,15 @@ def check(page, root, username=None, password=None):
     medal.press('Enter')
     page.wait_for_url(root + '/seasons?year=2019#' + anchor)
     assert page.locator('tr:target').get_attribute('id') == anchor
+    visit('/seasons?year=2025')
+    winner = page.locator('#gplt-1 a').first
+    anchor, name = winner.get_attribute('id'), winner.inner_text()
+    visit('/seasons?' + urlencode({'year': 2025, 'member': name}))
+    award = page.locator(f'.season-ladder a[href="/seasons?year=2025#{anchor}"]')
+    assert award.inner_text() == '国一'
+    award.press('Enter')
+    page.wait_for_url(root + '/seasons?year=2025#' + anchor)
+    assert page.locator('.season-ladder a:target').inner_text() == name
     assert page.request.get(root + '/seasons?member=invalid-member').status == 404
     for year in [2018, 1900]:
         assert page.request.get(root + '/seasons?year=' + str(year)).status == 404

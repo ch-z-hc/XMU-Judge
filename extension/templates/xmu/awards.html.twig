@@ -19,6 +19,7 @@
                         {% for medal in ['金牌', '银牌', '铜牌'] %}
                             <th scope="col"><span data-medal="{{ medal }}" aria-hidden="true"></span>{{ medal }}</th>
                         {% endfor %}
+                        <th scope="col" title="天梯赛个人奖次数">天梯赛</th>
                         <th scope="col">账号关联</th>
                     </tr>
                 </thead>
@@ -29,6 +30,7 @@
                         {% for count in row.awards %}
                             <td>{{ count }}</td>
                         {% endfor %}
+                        <td>{{ row.ladder }}</td>
                         <td>
                             {% if row.pending %}
                                 <span class="xjury-status is-warn">{{ row.pending }} 项待确认</span>
@@ -79,7 +81,7 @@
             <input type="hidden" name="revision" value="{{ revision }}">
             <table class="xmu-season-summary xjury-award-details">
                 <thead>
-                    <tr><th scope="col">赛站</th><th scope="col">队伍</th><th scope="col">奖牌</th><th scope="col">个人账号</th></tr>
+                    <tr><th scope="col">赛站</th><th scope="col">队伍或个人</th><th scope="col">奖项</th><th scope="col">个人账号</th></tr>
                 </thead>
                 <tbody>
                 {% for anchor, award in awards %}
@@ -87,8 +89,8 @@
                     {% set matched = assigned[anchor][member] ?? null %}
                     <tr>
                         <th scope="row" data-label="赛站">{{ award.site }} <time class="d-block text-muted" datetime="{{ award.date }}">{{ award.date }}</time></th>
-                        <td data-label="队伍" class="text-break">{{ award.team }} <small class="d-block text-muted">{{ award.members|join('、') }}</small></td>
-                        <td data-label="奖牌"><span data-medal="{{ award.award }}" aria-hidden="true"></span>{{ award.award }}</td>
+                        <td data-label="队伍或个人" class="text-break">{{ award.team }}{% if not award.individual %} <small class="d-block text-muted">{{ award.members|join('、') }}</small>{% endif %}</td>
+                        <td data-label="奖项">{% if not award.individual %}<span data-medal="{{ award.award }}" aria-hidden="true"></span>{% endif %}{{ award.award }}</td>
                         <td data-label="个人账号">
                             <select class="form-select{{ pending[member][anchor] is defined ? ' is-pending' }}"
                                     name="player[{{ anchor }}]" aria-label="{{ award.date }} {{ award.site }} {{ award.team }} 的个人账号">

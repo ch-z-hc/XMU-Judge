@@ -426,6 +426,79 @@
       216
     ]
   },
+  "icpc2021preliminary-1": {
+    "sources": [
+      "https://icpc.pku.edu.cn/docs/20210927182530267422.pdf",
+      "https://icpc.pku.edu.cn/docs/20210903173255121227.pdf"
+    ],
+    "standingsUrl": "https://icpc.pku.edu.cn/docs/20210924094438685627.pdf",
+    "site": "网络赛第一场",
+    "date": "2021-09-19",
+    "preliminary": true,
+    "schoolRank": 8,
+    "lines": null,
+    "teams": [
+      {
+        "name": "点分治分点",
+        "members": [],
+        "coaches": [],
+        "solved": 9,
+        "penalty": 911,
+        "rank": 14,
+        "award": null
+      },
+      {
+        "name": "悠米出动！",
+        "members": [],
+        "coaches": [],
+        "solved": 8,
+        "penalty": 1524,
+        "rank": 190,
+        "award": null
+      },
+      {
+        "name": "键键变秃",
+        "members": [],
+        "coaches": [],
+        "solved": 5,
+        "penalty": 972,
+        "rank": 634,
+        "award": null
+      }
+    ]
+  },
+  "icpc2021preliminary-2": {
+    "sources": [
+      "https://icpc.pku.edu.cn/docs/20210928155327938835.pdf",
+      "https://icpc.pku.edu.cn/docs/20210903173255121227.pdf"
+    ],
+    "standingsUrl": "https://icpc.pku.edu.cn/docs/20210927233036514539.pdf",
+    "site": "网络赛第二场",
+    "date": "2021-09-25",
+    "preliminary": true,
+    "schoolRank": 72,
+    "lines": null,
+    "teams": [
+      {
+        "name": "键键变秃",
+        "members": [],
+        "coaches": [],
+        "solved": 5,
+        "penalty": 551,
+        "rank": 199,
+        "award": null
+      },
+      {
+        "name": "悠米出动！",
+        "members": [],
+        "coaches": [],
+        "solved": 5,
+        "penalty": 979,
+        "rank": 281,
+        "award": null
+      }
+    ]
+  },
   "icpc2020ecfinal": {
     "rosterSource": "https://eietc.xmu.edu.cn/info/1031/1440.htm",
     "sources": [
@@ -584,63 +657,21 @@
       "https://xcpcio.com/board/data/icpc/51st/nanchang/run.json"
     ],
     "standingsUrl": "https://xcpcio.com/zh/board/icpc/51st/nanchang?group=official",
-    "site": "南昌",
-    "date": "2026-12-20",
-    "host": "江西师范大学",
-    "schoolRank": 22,
-    "lines": [
-      40,
-      120,
-      240
-    ],
     "teams": [
       {
         "name": "鸭鸭我鼠",
         "alias": "Duck with Mouse Head",
-        "members": [
-          "戴思杰",
-          "谢舜天",
-          "甘君阳"
-        ],
-        "coaches": [
-          "戴平阳"
-        ],
-        "solved": 5,
-        "penalty": 589,
-        "rank": 31,
-        "award": "金牌"
+        "rank": 31
       },
       {
         "name": "厦大银魔王",
         "alias": "Amoy’s Argent King",
-        "members": [
-          "季裕杰",
-          "陈浩泽",
-          "杨晟明"
-        ],
-        "coaches": [
-          "林文水"
-        ],
-        "solved": 4,
-        "penalty": 412,
-        "rank": 74,
-        "award": "银牌"
+        "rank": 74
       },
       {
         "name": "无敌旮旯给木原神明日方舟鸣潮大",
         "alias": "ilovegalgame",
-        "members": [
-          "甘新正",
-          "郑榜韬",
-          "陈宣羽"
-        ],
-        "coaches": [
-          "高岩"
-        ],
-        "solved": 4,
-        "penalty": 498,
-        "rank": 84,
-        "award": "银牌"
+        "rank": 84
       }
     ]
   },
@@ -686,5 +717,214 @@
         "status": "待定"
       }
     ]
+  },
+  "gplt2020": {
+    "rosterSource": "https://gpltprod.ptausercontent.com/GPLT30e7d8cfa3103921.pdf",
+    "sources": [
+      "https://static.pintia.cn/assets/gplt/rank-page-archive-2020/student.html"
+    ],
+    "date": "2020-11-28",
+    "individualAwards": {
+      "国一": [],
+      "国二": [
+        "刘久一",
+        "赖睿朗",
+        "徐铭逸",
+        "常少哲",
+        "邱宇航",
+        "李远航",
+        "陈潇",
+        "周正",
+        "王环"
+      ],
+      "国三": [
+        "张浩山",
+        "王炳森",
+        "白松原",
+        "王河山",
+        "颜集源",
+        "郭佳睿",
+        "高言峰",
+        "韩麒鸿",
+        "李嘉龙",
+        "黄静凌",
+        "方明俊",
+        "高逸飞"
+      ]
+    }
+  },
+  "gplt2022": {
+    "rosterSource": "https://gpltprod.ptausercontent.com/GPLT4b923a41b5f8b58d.zip",
+    "sources": [
+      "https://static.pintia.cn/assets/gplt/rank-page-archive-2022/student.html"
+    ],
+    "date": "2022-04-23",
+    "individualAwards": {
+      "国一": [
+        "周正"
+      ],
+      "国二": [
+        "韩可可"
+      ],
+      "国三": [
+        "陈一鸣",
+        "高言峰",
+        "徐铭逸",
+        "张俊杰",
+        "黄凯佳",
+        "高逸飞",
+        "陈奕州",
+        "麦润埔",
+        "苏荣朋",
+        "王河山",
+        "周和",
+        "纪奎彬",
+        "刘政柱",
+        "宋笑宇"
+      ]
+    }
+  },
+  "gplt2023": {
+    "rosterSource": "https://gpltprod.ptausercontent.com/GPLT92b1bf3abe65248e.zip",
+    "sources": [
+      "https://static.pintia.cn/assets/gplt/rank-page-archive-2023/student.html"
+    ],
+    "date": "2023-04-22",
+    "individualAwards": {
+      "国一": [
+        "韩可可"
+      ],
+      "国二": [
+        "周正",
+        "邹品聪",
+        "徐铭逸",
+        "黄凯佳"
+      ],
+      "国三": [
+        "黄成选",
+        "周和",
+        "陈臻",
+        "陈一鸣",
+        "林帅",
+        "陈江旺",
+        "郭承辉",
+        "麦润埔",
+        "李哲彦",
+        "刘政柱",
+        "刘之流",
+        "孟媛",
+        "王蓉"
+      ]
+    }
+  },
+  "gplt2024": {
+    "rosterSource": "https://gpltprod.ptausercontent.com/GPLT11a8a1682be32764.zip",
+    "sources": [
+      "https://static.pintia.cn/assets/gplt/rank-page-archive-2024/student.html"
+    ],
+    "date": "2024-04-20",
+    "individualAwards": {
+      "国一": [
+        "栾英石",
+        "李哲彦",
+        "黄凯佳"
+      ],
+      "国二": [
+        "邹品聪",
+        "周正",
+        "刘之流",
+        "陈朱迪",
+        "邱佳伟",
+        "周和"
+      ],
+      "国三": [
+        "陈臻",
+        "连亮瑜",
+        "林育立",
+        "徐诗韵",
+        "林帅",
+        "黄成选",
+        "何后天",
+        "蔡培",
+        "邱鸿磊",
+        "马佳瑶"
+      ]
+    }
+  },
+  "gplt2025": {
+    "rosterSource": "https://gpltprod.ptausercontent.com/GPLT2fd9b942f59f3df057af8ea296615997.zip",
+    "sources": [
+      "https://static.pintia.cn/assets/gplt/rank-page-archive-2025/student.html"
+    ],
+    "date": "2025-04-19",
+    "individualAwards": {
+      "国一": [
+        "栾英石",
+        "李林泽",
+        "孙欣怡",
+        "邹品聪"
+      ],
+      "国二": [
+        "郑榜韬",
+        "陈朱迪",
+        "李哲彦",
+        "吴俊豪",
+        "王业盛",
+        "陈浩泽",
+        "蔡培"
+      ],
+      "国三": [
+        "刘之流",
+        "林帅",
+        "连亮瑜",
+        "林育立",
+        "蔡欣琪",
+        "彭泽喜",
+        "宋浩元",
+        "黄勖"
+      ]
+    }
+  },
+  "gplt2026": {
+    "rosterSource": "https://gpltprod.ptausercontent.com/GPLTab9971f37316ab00564496ac18ccede4.zip",
+    "sources": [
+      "https://static.pintia.cn/assets/gplt/rank-page-archive-2026/student.html"
+    ],
+    "date": "2026-04-18",
+    "individualAwards": {
+      "国一": [
+        "戴思杰",
+        "栾英石",
+        "王业盛",
+        "庄嘉豪",
+        "陈浩泽",
+        "李海滨",
+        "郑榜韬",
+        "周泰儒",
+        "赵姜旭",
+        "陈嘉硕",
+        "吴俊豪",
+        "李林泽",
+        "彭泽喜"
+      ],
+      "国二": [
+        "季裕杰",
+        "陈宣羽",
+        "庄昀",
+        "杨晟明",
+        "谢舜天",
+        "张楠煌",
+        "朱明楠",
+        "陈健宇"
+      ],
+      "国三": [
+        "宋浩元",
+        "张宏民",
+        "张锦雯",
+        "江彦韬",
+        "蔡欣琪",
+        "胡瀚文"
+      ]
+    }
   }
 }

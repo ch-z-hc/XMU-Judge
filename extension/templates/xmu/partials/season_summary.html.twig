@@ -1,21 +1,49 @@
 {% set medals = ['金牌', '银牌', '铜牌'] %}
-<table class="xmu-season-summary" aria-labelledby="{{ heading }}">
+{% set tiers = ['国一', '国二', '国三'] %}
+<table class="xmu-season-summary season-overview" aria-labelledby="{{ heading }}">
+  <colgroup span="1"></colgroup>
+  <colgroup span="5"></colgroup>
+  <colgroup span="3"></colgroup>
   <thead>
     <tr>
-      <th scope="col">赛季</th>
+      <th scope="col" rowspan="2">赛季</th>
+      <th scope="colgroup" colspan="5">ICPC / CCPC</th>
+      <th scope="colgroup" colspan="3" class="ladder-start">天梯赛个人奖</th>
+    </tr>
+    <tr>
       <th scope="col">赛站</th>
       {% for medal in medals %}
         <th scope="col"><span data-medal="{{ medal }}" aria-hidden="true"></span>{{ medal }}</th>
+      {% endfor %}
+      <th scope="col">网络赛</th>
+      {% for tier in tiers %}
+        <th scope="col"{% if loop.first %} class="ladder-start"{% endif %}>{{ tier }}</th>
       {% endfor %}
     </tr>
   </thead>
   <tbody>
     {% for year, season in seasons %}
       <tr>
-        <th scope="row"><a href="{{ path('xmu_seasons', {year:year}) }}">{{ year }}–{{ (year + 1)|slice(-2) }}</a></th>
+        {% set label = year ~ '–' ~ (year + 1)|slice(-2) %}
+        <th scope="row"><a href="{{ path('xmu_seasons', {year:year}) }}">{{ label }}</a></th>
         <td>{{ season.sites }}</td>
         {% for medal in medals %}
           <td>{{ season.awards[medal]|default(0) }}</td>
+        {% endfor %}
+        <td>
+          {% if season.online %}
+            <a href="{{ path('xmu_seasons', {year:year, _fragment:'online'}) }}"
+               aria-label="{{ label }} 赛季网络赛 {{ season.online }} 场">{{ season.online }}</a>
+          {% else %}—{% endif %}
+        </td>
+        {% for tier in tiers %}
+          {% set count = season.ladder[tier]|default(0) %}
+          <td{% if loop.first %} class="ladder-start"{% endif %}>
+            {% if count %}
+              <a href="{{ path('xmu_seasons', {year:year, _fragment:'gplt-' ~ loop.index}) }}"
+                 aria-label="{{ label }} 赛季天梯赛{{ tier }} {{ count }} 人">{{ count }}</a>
+            {% else %}{{ season.ladder is null ? '—' : '0' }}{% endif %}
+          </td>
         {% endfor %}
       </tr>
     {% endfor %}

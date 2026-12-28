@@ -4,7 +4,23 @@ namespace App\Service;
 
 final class XmuSeasonSummary
 {
-    public static function totals(array $events): array
+    /** 赛站、网络赛和天梯赛分别统计，网络赛不占奖牌赛站，个人奖不计队次。 */
+    private static function groups(array $events): array
+    {
+        $sites = $online = $ladder = [];
+        foreach ($events as $event) {
+            if ($event['individual'] ?? false) {
+                $ladder[] = $event;
+            } elseif ($event['preliminary'] ?? false) {
+                $online[] = $event;
+            } else {
+                $sites[] = $event;
+            }
+        }
+        return [$sites, $online, $ladder];
+    }
+
+    private static function teamTotals(array $events): array
     {
         $teams = array_merge(...array_column($events, 'teams'));
         return [
@@ -15,12 +31,27 @@ final class XmuSeasonSummary
         ];
     }
 
-    public static function table(array $events): array
+    public static function totals(array $events): array
+    {
+        [$sites, $online, $ladder] = self::groups($events);
+        $winners = array_merge(...array_column($ladder, 'teams'));
+        return [
+            ...self::teamTotals($sites),
+            'online' => count($online),
+            'ladder' => $ladder ? array_count_values(array_column($winners, 'award')) : null,
+        ];
+    }
+
+    private static function teamTable(array $events): array
     {
         // 只合并相邻正式队的校排。打星队各占一格，赛站和奖牌线仍由全站共用。
         foreach ($events as $i => $event) {
             $first = null;
             foreach ($event['teams'] as $j => $team) {
+                // 部分网络赛名单以同一署名填满多个席位，页面只列一次。
+                if ($event['preliminary'] ?? false) {
+                    $events[$i]['teams'][$j]['members'] = array_unique($team['members']);
+                }
                 if ($team['award'] === '打星') {
                     $first = null;
                     continue;
@@ -29,7 +60,22 @@ final class XmuSeasonSummary
                 $events[$i]['teams'][$first]['schoolRankSpan'] = $j - $first + 1;
             }
         }
-        return ['events' => $events, ...self::totals($events)];
+        return ['events' => $events, ...self::teamTotals($events)];
+    }
+
+    public static function table(array $events): array
+    {
+        [$sites, $online, $ladder] = self::groups($events);
+        foreach ($ladder as $i => $event) {
+            foreach ($event['teams'] as $winner) {
+                $ladder[$i]['winners'][$winner['award']][] = $winner;
+            }
+        }
+        return [
+            ...self::teamTable($sites),
+            'online' => self::teamTable($online),
+            'ladder' => $ladder,
+        ];
     }
 
     /** 按账号归属而非姓名筛选，保留原站次、队友和奖牌线。 */
@@ -55,8 +101,8 @@ final class XmuSeasonSummary
         return ['profiles' => $linked, ...self::table($events)];
     }
 
-    /** 资料弹窗仅展示正式成绩，历届参赛记录还包含打星队伍。 */
-    public static function profileEntries(array $seasons, bool $includeStarred = false): array
+    /** 资料弹窗仅展示正式赛站成绩和个人奖，历届参赛记录还包含网络赛和打星队伍。 */
+    public static function profileEntries(array $seasons, bool $fullHistory = false): array
     {
         $entries = [];
         foreach ($seasons as $events) {
@@ -67,19 +113,21 @@ final class XmuSeasonSummary
                 foreach ($event['teams'] as $team) {
                     $award = $team['award'] ?? null;
                     $rank = $team['rank'] ?? null;
+                    $individual = $event['individual'] ?? false;
                     $official = is_int($rank) && $rank > 0 && (
                         in_array($award, ['金牌', '银牌', '铜牌'], true)
                         || ($award === '未获奖' && !empty($event['lines'][2]))
+                        || ($fullHistory && ($event['preliminary'] ?? false))
                     );
                     if (empty($team['members']) || !($team['participated'] ?? true)
                         || in_array($team['status'] ?? null, ['缺席', '未参赛', '未参加', '待定', '未公布'], true)
-                        || (!$official && !($includeStarred && $award === '打星'))) {
+                        || (!$individual && !$official && !($fullHistory && $award === '打星'))) {
                         continue;
                     }
                     $entries[$team['anchor']] = [
                         'year' => $event['year'], 'key' => $event['key'],
-                        'site' => strtoupper(substr($event['key'], 0, 4)) . ' ' . $event['site'],
-                        'team' => $team['name'], 'members' => $team['members'], 'award' => $award,
+                        'site' => $individual ? '天梯赛个人奖' : strtoupper(substr($event['key'], 0, 4)) . ' ' . $event['site'],
+                        'team' => $individual ? '' : $team['name'], 'members' => $team['members'], 'award' => $award,
                         'repeated' => $repeated,
                     ];
                 }
@@ -95,10 +143,15 @@ final class XmuSeasonSummary
             foreach (array_unique($medal['members']) as $name) {
                 $rows[$name] ??= [
                     'awards' => ['金牌' => 0, '银牌' => 0, '铜牌' => 0],
+                    'ladder' => 0,
                     'total' => 0, 'linked' => 0, 'pending' => count($matches['pending'][$name] ?? []),
                 ];
                 ++$rows[$name]['total'];
-                ++$rows[$name]['awards'][$medal['award']];
+                if ($medal['individual'] ?? false) {
+                    ++$rows[$name]['ladder'];
+                } else {
+                    ++$rows[$name]['awards'][$medal['award']];
+                }
                 if (isset($matches['assigned'][$anchor][$name])) {
                     ++$rows[$name]['linked'];
                 }

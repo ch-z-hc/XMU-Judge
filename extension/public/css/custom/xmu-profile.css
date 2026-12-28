@@ -196,7 +196,7 @@
 .xmu-profile-awards [data-award="金牌"]::before { background: #dfaa2c; }
 .xmu-profile-awards [data-award="铜牌"]::before { background: #bb7e53; }
 .xmu-profile-awards [data-award="未获奖"] { color: #516478; }
-.xmu-profile-awards [data-award="未获奖"]::before { content: none; }
+.xmu-profile-awards :is([data-award="未获奖"], [data-award^="国"])::before { content: none; }
 
 @media (max-height: 775px) {
     #xmu-profile-dialog .modal-header, #xmu-profile-dialog .modal-footer { padding-block: .65rem; }

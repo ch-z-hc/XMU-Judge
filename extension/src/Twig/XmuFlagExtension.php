@@ -51,7 +51,7 @@ final class XmuFlagExtension extends AbstractExtension
             return XmuSeasonSummary::personHistory([], [], $teamId);
         }
         $seasons = XmuSeasonResults::all();
-        $entries = XmuSeasonSummary::profileEntries($seasons, includeStarred: true);
+        $entries = XmuSeasonSummary::profileEntries($seasons, fullHistory: true);
         return XmuSeasonSummary::personHistory($seasons, $this->results->awardProfiles($entries), $teamId);
     }
 

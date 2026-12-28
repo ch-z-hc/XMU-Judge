@@ -3,7 +3,7 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <meta name="description" content="厦门大学程序设计竞赛集训队 XMU XCPC，了解校队训练与选拔，查看 ICPC 和 CCPC 历届成绩。">
+    <meta name="description" content="厦门大学程序设计竞赛集训队 XMU XCPC，了解校队训练与选拔，查看 ICPC、CCPC 历届成绩和天梯赛个人奖。">
     <link rel="stylesheet" href="{{ asset('css/xmu-home.css') }}{{ '?' in asset('css/xmu-home.css') ? '&amp;' : '?' }}contact=2">
 {% endblock %}
 {% block messages %}{% endblock %}
@@ -16,7 +16,7 @@
             <div>
                 <h1 id="home-title">XMU <span>XCPC</span></h1>
                 <p class="home-name">厦门大学程序设计竞赛集训队</p>
-                <p class="home-description">我们一起研究算法、组队训练，代表厦门大学参加国际大学生程序设计竞赛（ICPC）和中国大学生程序设计竞赛（CCPC）。</p>
+                <p class="home-description">我们一起研究算法、组队训练，代表厦门大学参加国际大学生程序设计竞赛（ICPC）、中国大学生程序设计竞赛（CCPC）和团体程序设计天梯赛。</p>
                 <div class="home-contact">
                     <span>联系 QQ</span>
                     {% for id, qq in {'home-qq': '1025742238', 'home-qq-2': '3385874961'} %}

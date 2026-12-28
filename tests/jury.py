@@ -97,7 +97,7 @@ def check_awards(page, root):
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
     member = rows.first.get_by_role('link').inner_text()
-    counts = rows.first.locator('td').all_inner_texts()[:3]
+    counts = rows.first.locator('td').all_inner_texts()[:4]
     search.fill('不存在的参赛姓名')
     assert not rows.count() and page.get_by_text('未找到匹配的队员').is_visible()
     search.fill('')
@@ -112,9 +112,10 @@ def check_awards(page, root):
     assert rows.count() and rows.locator('select').count() == rows.count()
     assert rows.locator('select option[value=""]').count() == rows.count()
     assert rows.locator('select option[value="0"]').count() == rows.count()
-    assert all(member in team for team in rows.locator('td[data-label="队伍"]').all_inner_texts())
-    awards = rows.locator('td[data-label="奖牌"]').all_inner_texts()
-    assert counts == [str(awards.count(medal)) for medal in ['金牌', '银牌', '铜牌']]
+    assert all(member in team for team in rows.locator('td[data-label="队伍或个人"]').all_inner_texts())
+    awards = rows.locator('td[data-label="奖项"]').all_inner_texts()
+    assert counts[:3] == [str(awards.count(medal)) for medal in ['金牌', '银牌', '铜牌']]
+    assert counts[3] == str(sum(award in ['国一', '国二', '国三'] for award in awards))
     for width in [1440, 768, 390, 320]:
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width

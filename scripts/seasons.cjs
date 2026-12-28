@@ -99,8 +99,11 @@ function result(srk, key, site, day) {
     // 2022 东亚区总决赛的单场文件年份有误，使用合集记录的实际比赛日期。
     const date = key === 'icpc2022ecfinal' ? day : srk.contest.startAt.slice(0, 10);
     const host = text(srk.contest.title).match(/(?: （|-)([^（）-]+(?:大学|学院)(?:秦皇岛分校|（深圳）)?)）?$/)?.[1];
+    const preliminary = site.includes('网络赛');
+    if (preliminary && lines[2]) throw new Error('需要核对网络赛奖项 ' + key);
     return {
-        key, site, date, host: hosts[key]?.host || host, schoolRank, lines: lines[2] ? lines : null,
+        key, site, date, preliminary: preliminary || undefined,
+        host: hosts[key]?.host || host, schoolRank, lines: lines[2] ? lines : null,
         teams: selected.map(row => {
             const entry = team(row, lines[2] > 0);
             if (entry.rank === null) {
@@ -116,12 +119,26 @@ function result(srk, key, site, day) {
 function supplement(seasons) {
     const index = new Map(Object.values(seasons).flat().map(event => [event.key, event]));
     for (const [key, { sources, rosterSource, ...extra }] of Object.entries(supplements)) {
+        if (extra.individualAwards) {
+            const { date, individualAwards } = extra;
+            const names = Object.values(individualAwards).flat();
+            if (key !== 'gplt' + date.slice(0, 4) || !rosterSource?.startsWith('https://')
+                || Object.keys(individualAwards).length !== 3
+                || !['国一', '国二', '国三'].every(tier => Array.isArray(individualAwards[tier]))
+                || names.some(name => !name.trim()) || new Set(names).size !== names.length) {
+                throw new Error('需要核对天梯赛个人获奖名单 ' + key);
+            }
+            // 天梯赛按实际比赛日期归入学年，秋季网络赛为赛季起点。
+            const year = Number(date.slice(0, 4)) - (Number(date.slice(5, 7)) < 8 ? 1 : 0);
+            (seasons[year] ??= []).push({ key, site: '天梯赛', date, individualAwards });
+            continue;
+        }
         // 名单单独标明本场出处。其他站的资料只能辅助核对姓名写法。
         if (extra.teams.some(t => t.members?.length) && !rosterSource?.startsWith('https://')) {
             throw new Error('缺少本场队员名单来源 ' + key);
         }
         const event = index.get(key);
-        const standalone = Boolean(extra.standingsUrl || extra.teams.every(t => t.status === '待定'));
+        const standalone = Boolean(extra.date && (extra.standingsUrl || extra.teams.every(t => t.status === '待定')));
         if (!event && standalone) {
             // RankLand 暂未收录或尚未开赛的赛站直接按公开资料补录。
             (seasons[key.slice(4, 8)] ??= []).push({ key, ...extra });
@@ -133,9 +150,12 @@ function supplement(seasons) {
             event.lines ??= extra.lines;
         }
         event.schoolRank ??= extra.schoolRank ?? null;
-        for (const { name, rank, members, sourceMembersSha256, award } of extra.teams) {
+        if (extra.standingsUrl) event.standingsUrl = extra.standingsUrl;
+        for (const { name, rank, alias, members, sourceMembersSha256, award } of extra.teams) {
             const team = event.teams.find(t => t.name === name && t.rank === rank);
             if (!team || rank === null) throw new Error('需要核对队伍 ' + key + ' ' + name);
+            if (alias && team.alias && team.alias !== alias) throw new Error('需要核对队伍别名 ' + key);
+            if (alias) team.alias ??= alias;
             // 只替换核实过的原榜署名。按姓名排序后校验，换人时要求重新核对。
             if (sourceMembersSha256 && team.members.length) {
                 const roster = JSON.stringify(team.members.toSorted());
@@ -164,7 +184,8 @@ async function main() {
                 const [day, ...label] = item.name.split(' ');
                 const title = label.join(' ');
                 const key = item.uniqueKey === 'ccpc2019harbin' ? 'ccpc2019haerbin' : item.uniqueKey;
-                if (copies.has(key) || /邀请赛|网络赛|女生赛|高职/.test(title)) continue;
+                if (copies.has(key) || /邀请赛|女生赛|高职/.test(title)) continue;
+                if (title.includes('网络赛') && Number(year) < 2019) continue;
                 if (!files.has(key)) throw new Error('缺少榜单 ' + key);
                 const site = key === 'ccpc2015nanyang' ? '南阳' : title.replace(/站$/, '').replace(/^Final$/, '总决赛');
                 const entry = result(await ranklist(files.get(key)), key, site, day);

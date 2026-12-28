@@ -1,7 +1,8 @@
 <?php declare(strict_types=1);
 
-use App\Service\XmuSeasonSummary;
+use App\Service\{XmuSeasonResults, XmuSeasonSummary};
 
+require_once __DIR__ . '/../extension/src/Service/XmuSeasonResults.php';
 require_once __DIR__ . '/../extension/src/Service/XmuSeasonSummary.php';
 
 $medals = [
@@ -56,7 +57,7 @@ $absent = ['anchor' => 'absent', 'status' => '缺席'] + $star;
 $pending = ['anchor' => 'pending', 'status' => '待定'] + $another;
 $seasons[2025][] = ['key' => 'icpcE', 'teams' => [$another, $star, $absent, $pending]] + $event;
 $seasons[2024][] = ['year' => 2024, 'key' => 'icpcF', 'teams' => [['anchor' => 'previous'] + $official]] + $event;
-$entries = XmuSeasonSummary::profileEntries($seasons, includeStarred: true);
+$entries = XmuSeasonSummary::profileEntries($seasons, fullHistory: true);
 if (array_keys($entries) !== ['another', 'star', 'ranked', 'medal', 'previous']
     || !isset($entries['star']['repeated']['曾用名']) || isset(XmuSeasonSummary::profileEntries($seasons)['star'])) {
     throw new RuntimeException('独立详情保留打星和同站重名标记，排除缺席和待定。');
@@ -88,7 +89,45 @@ $upcoming = ['year' => 2026, 'key' => 'icpc2026ecfinal', 'site' => 'EC Final', '
 $upcomingTable = XmuSeasonSummary::table([$upcoming]);
 if ($upcomingTable['sites'] !== 1 || $upcomingTable['teamCount'] !== 2 || $upcomingTable['awards'] !== []
     || array_column($upcomingTable['events'][0]['teams'], 'schoolRankSpan') !== [2]
-    || XmuSeasonSummary::profileEntries([2026 => [$upcoming]], includeStarred: true) !== []) {
+    || XmuSeasonSummary::profileEntries([2026 => [$upcoming]], fullHistory: true) !== []) {
     throw new RuntimeException('待赛赛站应合并校排、不计入奖牌，且不进入个人历史成绩。');
 }
-echo "获奖名单汇总检查通过。\n";
+$archive = XmuSeasonResults::all();
+$season = XmuSeasonSummary::totals($archive[2025]);
+$details = XmuSeasonSummary::table($archive[2025]);
+if ($season['sites'] !== 12 || $season['teamCount'] !== 26 || $season['online'] !== 3
+    || $season['ladder'] !== ['国一' => 13, '国二' => 8, '国三' => 6]
+    || $details['online']['teamCount'] !== 33 || $details['online']['awards'] !== []
+    || $details['awards'] !== $season['awards'] || $season['awards']['金牌'] !== 3
+    || $details['ladder'][0]['date'] !== '2026-04-18') {
+    throw new RuntimeException('赛站、网络赛和天梯赛个人奖应按赛季分别统计。');
+}
+if (XmuSeasonSummary::totals($archive[2019])['ladder'] !== null
+    || XmuSeasonSummary::totals($archive[2020])['ladder'] !== ['国二' => 9, '国三' => 12]) {
+    throw new RuntimeException('缺少天梯赛记录与某个奖项无人获得应当区分。');
+}
+$winner = $details['ladder'][0]['winners']['国一'][0];
+$preliminary = $details['online']['events'][0]['teams'][0];
+$person = $winner['name'];
+$anchor = $winner['anchor'];
+$awards = XmuSeasonResults::awards($archive);
+$modal = XmuSeasonSummary::profileEntries($archive);
+$history = XmuSeasonSummary::profileEntries($archive, fullHistory: true);
+if (!$awards[$anchor]['individual'] || $modal[$anchor]['award'] !== '国一' || $modal[$anchor]['team'] !== ''
+    || isset($awards[$preliminary['anchor']]) || isset($modal[$preliminary['anchor']])
+    || !array_key_exists($preliminary['anchor'], $history) || $history[$preliminary['anchor']]['award'] !== null) {
+    throw new RuntimeException('天梯赛只显示个人奖，网络赛名次只进入参赛记录。');
+}
+$matches = XmuSeasonResults::matchAwards([$anchor => $awards[$anchor]], [8 => ['full_name' => $person]], []);
+$recipient = XmuSeasonSummary::recipients([$anchor => $awards[$anchor]], $matches)[$person];
+$record = XmuSeasonSummary::personHistory($archive, $matches['assigned'], 8);
+if ($recipient['ladder'] !== 1 || $recipient['linked'] !== 1 || array_sum($recipient['awards']) !== 0
+    || $record['teamCount'] !== 0 || $record['ladder'][0]['teams'] !== [$winner]) {
+    throw new RuntimeException('个人奖应能独立关联账号，同奖项的其他选手不能出现在该账号的成绩里。');
+}
+$season2021 = XmuSeasonSummary::table($archive[2021])['online'];
+if (array_column($season2021['events'], 'schoolRank') !== [8, 72] || $season2021['teamCount'] !== 5
+    || $season2021['showMembers']) {
+    throw new RuntimeException('2021 年 ICPC 两场网络赛按原榜记录校排，不跨场补队员。');
+}
+echo "赛站、网络赛和天梯赛个人奖检查通过。\n";

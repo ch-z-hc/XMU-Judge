@@ -31,10 +31,22 @@ final class XmuSeasonResults
         krsort($seasons);
         foreach ($seasons as $year => $events) {
             foreach ($events as $i => $event) {
-                $seasons[$year][$i]['year'] = $year;
-                foreach ($event['teams'] as $j => $team) {
-                    $seasons[$year][$i]['teams'][$j]['anchor'] = self::anchor($event['key'], $team['name']);
+                $event['year'] = $year;
+                if (isset($event['individualAwards'])) {
+                    // 每人独立关联账号，沿用参赛署名作为稳定的行标识，不把同奖项的人当成队友。
+                    $event['individual'] = true;
+                    $event['teams'] = [];
+                    foreach ($event['individualAwards'] as $award => $names) {
+                        foreach ($names as $name) {
+                            $event['teams'][] = ['name' => $name, 'members' => [$name], 'award' => $award];
+                        }
+                    }
+                    unset($event['individualAwards']);
                 }
+                foreach ($event['teams'] as $j => $team) {
+                    $event['teams'][$j]['anchor'] = self::anchor($event['key'], $team['name']);
+                }
+                $seasons[$year][$i] = $event;
             }
         }
         return $seasons;
@@ -56,8 +68,8 @@ final class XmuSeasonResults
         return $matches;
     }
 
-    /** @return array<string, array> 按赛站和队伍定位，奖牌始终取自当前公开成绩。 */
-    public static function medals(?array $seasons = null): array
+    /** @return array<string, array> 按赛站和参赛者定位，奖项始终取自当前公开成绩。 */
+    public static function awards(?array $seasons = null): array
     {
         $medals = [];
         foreach ($seasons ?? self::all() as $events) {
@@ -65,10 +77,12 @@ final class XmuSeasonResults
                 $counts = array_count_values(array_merge(...array_column($event['teams'], 'members')));
                 $repeated = array_filter($counts, static fn(int $count): bool => $count > 1);
                 foreach ($event['teams'] as $team) {
-                    if ($team['members'] && in_array($team['award'], ['金牌', '银牌', '铜牌'], true)) {
+                    $individual = $event['individual'] ?? false;
+                    if ($team['members'] && ($individual || in_array($team['award'], ['金牌', '银牌', '铜牌'], true))) {
                         $medals[$team['anchor']] = [
                             'year' => $event['year'], 'key' => $event['key'], 'date' => $event['date'],
-                            'site' => strtoupper(substr($event['key'], 0, 4)) . ' ' . $event['site'],
+                            'site' => $individual ? '天梯赛个人奖' : strtoupper(substr($event['key'], 0, 4)) . ' ' . $event['site'],
+                            'individual' => $individual,
                             'team' => $team['name'], 'members' => $team['members'], 'award' => $team['award'],
                             'repeated' => $repeated,
                         ];
@@ -143,7 +157,7 @@ final class XmuSeasonResults
     /** @return array<string, array<string, int>> 行标识 → 参赛署名 → 公开个人页 */
     public function awardProfiles(?array $medals = null): array
     {
-        $medals ??= self::medals();
+        $medals ??= self::awards();
         if (!$medals) {
             return [];
         }
@@ -167,7 +181,7 @@ final class XmuSeasonResults
 
     public function seasonAwards(int $teamId): array
     {
-        $medals = self::medals();
+        $medals = self::awards();
         $awards = [];
         foreach ($this->awardProfiles($medals) as $anchor => $profiles) {
             if (in_array($teamId, $profiles, true)) {
