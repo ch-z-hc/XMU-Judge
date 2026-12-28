@@ -14,6 +14,15 @@ compile_program = sandbox['compile_program']
 python = ['/usr/bin/python3', '-IB', '-c']
 
 
+def check_schema():
+    schema = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/build/assist.py'))['response_schema']
+    for fields in (['validator'], ['solution', 'trial.ac', 'trial.wa', 'seeds'], [], ['generator']):
+        response = schema({'editable': fields})
+        assert set(response['required']) == set(response['properties'])
+        path = response['properties']['changes']['items']['properties']['path']
+        assert path == ({'type': 'string', 'enum': fields} if fields else {'type': 'string'})
+
+
 def check_compiler(folder):
     source = folder / 'broken.cpp'
     source.write_text('#error TEST_MARKER\n' * 100)
@@ -126,6 +135,7 @@ sys.exit(43)
 
 
 if __name__ == '__main__':
+    check_schema()
     with tempfile.TemporaryDirectory() as directory:
         check_compiler(Path(directory))
         check_comparator(Path(directory))

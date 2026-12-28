@@ -53,7 +53,7 @@ def check(page, root, user, password):
     assert page.goto(f'{root}/p/{pid}').ok
     tools = page.locator('.xmu-author-tools')
     expect(tools.locator('a[href$="/trial"]')).to_be_visible()
-    expect(tools.locator('details')).to_have_count(0)
+    expect(tools.locator('details, button')).to_have_count(0)
     restricted = form(legacy)
     for selector in ['#ep-name', '#ep-tl', '#ep-ml']:
         expect(page.locator(selector)).to_be_disabled()
@@ -77,12 +77,13 @@ def check(page, root, user, password):
     assert updated.splitlines()[-1] == shared.splitlines()[-1]
     assert f'{cid}\tB\t#ab12cd' in updated
 
-    for url, selector in [(manage, 'form.ui.form[method=post]'), (editor, '#problem_edit_form')]:
-        fields = form(url, selector)
-        for name in ['time_limit', 'memory_limit']:
-            expect(page.locator('#' + name)).not_to_be_editable()
-            post(url, fields | {name: '256'}, '不能修改时间和内存限制')
-            assert snapshot() == updated
+    fields = form(manage, '#problem_edit_form')
+    assert page.url == editor
+    for name in ['time_limit', 'memory_limit']:
+        expect(page.locator('#' + name)).not_to_be_editable()
+        post(editor, fields | {name: '256'}, '不能修改时间和内存限制')
+        assert snapshot() == updated
+    assert page.request.post(manage, form=fields, max_redirects=0).status == 405
 
     # 原生历史题的限制可能超过当前建题表单范围，管理员仍可单独勘误。
     sql(f'UPDATE problem SET timelimit=90, memlimit=4194304 WHERE probid={pid}')
@@ -105,13 +106,16 @@ def check(page, root, user, password):
     sql(f'DELETE FROM contest WHERE cid={other}')
     assert snapshot().splitlines() == updated.splitlines()[:-1]
     assert page.goto(f'{root}/p/{pid}').ok
-    tools.locator('summary').press('ArrowDown')
-    expect(tools.get_by_role('link', name='调整时限和内存')).to_be_focused()
-    expect(tools.locator('.menu .item')).to_have_count(1)
-    page.keyboard.press('Escape')
-    expect(tools.locator('summary')).to_be_focused()
-    post(manage, form(manage) | dict(time_limit='3200', memory_limit='256'))
-    assert '262144' in snapshot()
+    expect(tools.locator('details, button')).to_have_count(0)
+    tools.locator('a[href$="/edit"]').press('Enter')
+    expect(page.locator('#time_limit')).to_be_editable()
+    page.fill('#time_limit', '3200')
+    page.fill('#memory_limit', '256')
+    page.click('#submit_button')
+    page.wait_for_url(f'{root}/p/{pid}')
+    after = snapshot().splitlines()[0].split('\t')
+    assert float(after[1]) == 3.2 and after[2] == '262144'
+    assert after[3:] == updated.splitlines()[0].split('\t')[3:]
     sql(f'INSERT INTO xmu_rated_contest (cid,declared_at) VALUES ({cid},UNIX_TIMESTAMP())')
     protected = snapshot()
     post(legacy, form(legacy) | bad, '积分赛')

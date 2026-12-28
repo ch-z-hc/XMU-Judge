@@ -5,6 +5,7 @@ use App\Command\XmuAssistCommand;
 use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
 use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuAssistJobs, XmuBuildFiles, XmuBuildJobs,
+    XmuBuildSandbox, XmuPrivateSubmissions,
     XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuProblemReview, XmuReviewEvidence, XmuReviewStatement, XmuStatementLint};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
@@ -28,7 +29,7 @@ $db = DriverManager::getConnection([
 foreach (['user', 'userrole', 'role', 'team', 'team_category', 'problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
           'executable', 'executable_file', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
           'xmu_problem_author', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist',
-          'xmu_history_submission', 'xmu_virtual_participation'] as $table) {
+          'xmu_history_submission', 'xmu_virtual_participation', 'language', 'problemlanguage', 'xmu_private_submission'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -1125,7 +1126,7 @@ $incomplete = ['changes' => [], 'trialPassed' => true, 'missing' => '未完成�
 foreach (['missing', 'format', 'scope', 'unchanged'] as $reason) {
     $message = XmuProblemReview::RETRY_REASONS[$reason];
     $retry = $failedStatus($incomplete, $message);
-    expect($retry['review']['retryNotice'] === $message . '已保留上次建议。' && !$retry['review']['approval']
+    expect($retry['review']['retryNotice'] === $message && !$retry['review']['approval']
         && $retry['review']['canRepair'] && empty($retry['review']['recheckFirst'])
         && $jobs->indicators(7, [1]) === [1 => 'review'], '缺材料时误放行或重试未使用安全原因');
 }
@@ -1213,4 +1214,69 @@ try {
 } finally {
     $db->rollBack();
 }
-echo "题面、测试数据保留、验题标识和多题 AI 检查通过。\n";
+
+// 未配赛的私有题可以提交，记录仅本人可读，不影响验题和正式提交。
+$submissions = new XmuPrivateSubmissions($db, $access, $files, $config);
+$db->insert('problem', ['probid' => 3, 'name' => '个人题', 'timelimit' => 1, 'types' => 1,
+    'memlimit' => 262144, 'outputlimit' => 32768]);
+$db->insert('xmu_problem_author', ['probid' => 3, 'userid' => 8]);
+$db->executeStatement("INSERT INTO language (langid, name, allow_judge) VALUES
+    ('cpp', 'C++', 1), ('cpp23', 'C++23', 0), ('py3', 'Python', 1), ('java', 'Java', 1)");
+expect($submissions->allowed(3, 7) && $submissions->allowed(3, 8) && !$submissions->allowed(3, 9)
+    && !$submissions->allowed(3, 10) && !$submissions->allowed(1, 7), '私有题提交权限错误');
+expect(array_keys($submissions->languages(3)) === ['cpp', 'py3'], '包含已关闭或不支持的语言');
+$db->insert('problemlanguage', ['probid' => 3, 'langid' => 'py3']);
+foreach ([1 => "1\n", 2 => "2\n"] as $rank => $value) {
+    $db->insert('testcase', ['probid' => 3, 'ranknumber' => $rank, 'sample' => (int)($rank === 1),
+        'md5sum_input' => md5($value), 'md5sum_output' => md5($value)]);
+    $db->insert('testcase_content', ['testcaseid' => $db->lastInsertId(), 'input' => $value, 'output' => $value]);
+    if ($rank === 1) {
+        expect(str_contains($submissions->form(3)[2], '正式数据'), '仅有样例时允许私有提交');
+    }
+}
+$lock = $db->fetchOne("SELECT GET_LOCK('xmu_build_worker', 0)");
+try {
+    [$version, $languages, $error] = $submissions->form(3);
+    expect($error === '' && $version === $files->fingerprints([3])[3]
+        && array_column($languages, 'langid') === ['py3'], '私有提交表单未校验题目版本或限定语言');
+    $code = 'print(input())';
+    $submit = static fn() => $submissions->enqueue(3, 8, $version, 'py3', $code);
+    $reject(fn() => $submissions->enqueue(3, 9, $version, 'py3', $code), '私有题');
+    $reject(fn() => $submissions->enqueue(3, 8, $version, 'cpp', $code), '语言');
+    $reject(fn() => $submissions->enqueue(3, 8, $version, 'py3', str_repeat('x', 131073)), '源代码');
+    $db->update('contest', ['endtime' => time() + 600], ['cid' => 1]);
+    $reject($submit, '比赛');
+    $db->update('contest', ['endtime' => 3], ['cid' => 1]);
+    $id = $submit();
+    $reject($submit, '尚未完成');
+    $reject(fn() => $submissions->page(3, 9, 1), '私有题');
+    expect(!$submissions->page(3, 7, 1)['items'] && !$submissions->detail(3, 7, $id)
+        && !$submissions->detail(3, 7, $id, true), '管理员跨账号读取了私有记录');
+    $result = ['result' => 'correct', 'cases' => [['ranknumber' => 2, 'runtime' => 0.01,
+        'memory' => 1024, 'runresult' => 'correct']]];
+    $db->update('xmu_private_submission', ['state' => 'done', 'result' => 'correct', 'report' => json_encode($result)],
+        ['submitid' => $id]);
+    $item = $submissions->page(3, 8, 1)['items'][0];
+    $detail = $submissions->detail(3, 8, $id);
+    expect(!$item['stale'] && !array_intersect(['message', 'sourcecode', 'report'], array_keys($item))
+        && $detail['sourcecode'] === $code && json_decode($detail['report'], true) === $result
+        && $submissions->detail(3, 8, $id, true) === ['state' => 'done', 'result' => 'correct'],
+        '私有提交流程丢失结果或公开了不必要的字段');
+    $queued = $submit();
+    $db->update('problem', ['name' => '新版题目'], ['probid' => 3]);
+    $reject($submit, '变化');
+    $submissions->process($queued, new XmuBuildSandbox());
+    $failed = $submissions->detail(3, 8, $queued);
+    expect($failed['state'] === 'failed' && str_contains($failed['message'], '变化')
+        && $submissions->detail(3, 8, $id)['stale'], '私有评测未识别排队后变化的题目');
+    expect($access->permissions(3, 8, false)[1] && $history() === $oldHistory && !$jobs->indicators(8, [3])
+        && !$db->fetchOne('SELECT 1 FROM submission WHERE probid = 3'), '私有提交影响了删除、验题或正式记录');
+    $db->insert('xmu_history_submission', ['cid' => 1, 'source_id' => 12, 'slot' => 2, 'probid' => 3,
+        'rel_time' => 1, 'result' => 'correct']);
+    expect(!$submissions->allowed(3, 7) && !$submissions->detail(3, 8, $id), '导入历史后仍能访问私有提交');
+} finally {
+    if ($lock) {
+        $db->fetchOne("SELECT RELEASE_LOCK('xmu_build_worker')");
+    }
+}
+echo "题面、测试数据保留、验题标识、多题 AI 检查和私有提交通过。\n";

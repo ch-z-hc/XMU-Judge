@@ -84,6 +84,53 @@ final class XmuProblemTrial
         }
     }
 
+    private static function comparison(?callable $checker): \Closure
+    {
+        return static function (array $case, array &$result) use ($checker): bool {
+            if ($checker === null) {
+                return self::same($result['output'], $case['output']);
+            }
+            $reason = null;
+            $passed = $checker($case['input'], $case['output'], $result['output'], $reason);
+            if (!$passed && $reason !== null) {
+                $result['checkerReason'] = $reason;
+            }
+            return $passed;
+        };
+    }
+
+    /** 私有提交只对照已保存的答案，不能生成答案或保留输入、输出和运行日志。 */
+    public static function submission(array $cases, array $problem, callable $program, ?callable $checker,
+                                      callable $progress): array
+    {
+        if (!in_array(false, array_column($cases, 'sample'), true)) {
+            throw new \DomainException('本题还没有正式数据。');
+        }
+        $compare = self::comparison($checker);
+        $limit = min((int)$problem['outputlimit'] * 1024, self::OUTPUT_LIMIT);
+        $result = 'correct';
+        $rows = [];
+        foreach ($cases as $index => $point) {
+            $progress();
+            $case = isset($point['load']) ? $point['load']() : $point;
+            if (!isset($case['input'], $case['output'])) {
+                throw new \DomainException('测试数据不完整。');
+            }
+            $run = $program($case['input'], [], (float)$problem['timelimit'], (int)ceil($problem['memlimit'] / 1024));
+            $verdict = match (self::verdict($run, $case, $limit, $compare)) {
+                'AC' => 'correct', 'WA' => 'wrong-answer', 'TLE' => 'timelimit',
+                'OLE' => 'output-limit', 'RE' => 'run-error',
+            };
+            if ($result === 'correct') {
+                $result = $verdict;
+            }
+            $rows[] = ['ranknumber' => $index + 1, 'runtime' => $run['ms'] / 1000,
+                'memory' => $run['kb'], 'runresult' => $verdict];
+            unset($case, $run);
+        }
+        return ['result' => $result, 'cases' => $rows];
+    }
+
     /**
      * @param callable(array, string, array, int): callable(string, array, float, int): array $compile
      * @param callable(string): void $progress
@@ -125,17 +172,7 @@ final class XmuProblemTrial
                 }
             };
         }
-        $compare = static function (array $case, array &$result) use ($checker): bool {
-            if ($checker === null) {
-                return self::same($result['output'], $case['output']);
-            }
-            $reason = null;
-            $passed = $checker($case['input'], $case['output'], $result['output'], $reason);
-            if (!$passed && $reason !== null) {
-                $result['checkerReason'] = $reason;
-            }
-            return $passed;
-        };
+        $compare = self::comparison($checker);
         // 每个阶段只保留一个作者程序，题目比较器始终在另一个独立隔离槽运行。
         $plans = $recovery ?? self::plans($draft, $existing);
         $rows = $cases = $seen = $retained = $reused = $generatorHashes = $reusedSeeds = [];

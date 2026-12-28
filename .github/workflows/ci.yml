@@ -170,7 +170,7 @@ jobs:
           SQL_ORDER=(
             rating.sql flags.sql feedback.sql members.sql email.sql sessions.sql
             awards.sql practice.sql contest_registration.sql virtual_participation.sql
-            authors.sql build.sql assist.sql qoj.sql divisions.sql
+            authors.sql build.sql private_submission.sql assist.sql qoj.sql divisions.sql
           )
           for pass in 1 2; do
             echo "执行迁移 SQL 第 ${pass} 轮…"

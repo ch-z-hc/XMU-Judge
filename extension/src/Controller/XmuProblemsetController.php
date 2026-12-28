@@ -6,7 +6,7 @@ use App\Entity\{Contest, Problem, ProblemAttachment, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuBuildFiles, XmuBuildJobs, XmuContestDraft, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuStatementLint};
-use App\Service\{XmuAssistJobs, XmuTrialException};
+use App\Service\{XmuAssistJobs, XmuPrivateSubmissions, XmuTrialException};
 use App\Utils\Utils;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\ORM\EntityManagerInterface;
@@ -355,10 +355,10 @@ final class XmuProblemsetController extends AbstractController
     }
 
     #[Route('/public/p/{pid<\d+>}', name: 'xmu_problemset_show', methods: ['GET'])]
-    public function show(Request $request, int $pid): Response
+    public function show(Request $request, int $pid, ?XmuPrivateSubmissions $private = null): Response
     {
         $meta = $this->visibleProblems($request, $pid)[$pid] ?? throw $this->createNotFoundException();
-        [$problem, $canEdit, $canDelete, $canApply, $lockReason] = $this->checkOwnedEditable($request, $pid);
+        [$problem, $canEdit, $canDelete, , $lockReason] = $this->checkOwnedEditable($request, $pid);
 
         if ($request->query->getBoolean('raw')) {
             if (!$problem->getProblemstatementType()) {
@@ -389,7 +389,17 @@ final class XmuProblemsetController extends AbstractController
             }
         }
 
-        if ($languages !== []) {
+        $privateSubmit = !$meta['public'] && $private && $user instanceof User && $user->getEnabled()
+            && $this->isGranted('IS_AUTHENTICATED_FULLY') && !$this->isGranted('IS_IMPERSONATOR')
+            && $private->allowed($pid, $user->getUserid());
+        $privateFingerprint = $privateReason = '';
+        if ($privateSubmit) {
+            [$privateFingerprint, $languages, $privateReason] = $private->form($pid);
+            $canSubmit = $languages !== [];
+            $lastLang = $this->db->fetchOne('SELECT langid FROM xmu_private_submission
+                WHERE probid = ? AND userid = ? ORDER BY submitid DESC LIMIT 1', [$pid, $user->getUserid()]);
+            $defaultLang = in_array($lastLang, array_column($languages, 'langid'), true) ? $lastLang : ($languages[0]['langid'] ?? '');
+        } elseif ($languages !== []) {
             $langIds = array_map(static fn($l) => $l->getLangid(), $languages);
             $lastLang = $this->db->fetchOne(
                 'SELECT langid FROM submission WHERE probid = ? AND teamid = ? AND valid = 1
@@ -418,6 +428,10 @@ final class XmuProblemsetController extends AbstractController
             'statement' => XmuProblemViewController::prepareStatement($problem),
             'rawUrl' => $this->generateUrl('xmu_problemset_show', ['pid' => $pid, 'raw' => 1]),
             'canSubmit' => $canSubmit,
+            'privateSubmit' => $privateSubmit,
+            'privateLimit' => $privateSubmit ? $private->limit() : 0,
+            'privateReason' => $privateReason,
+            'privateFingerprint' => $privateFingerprint,
             'liveContestLocked' => $liveContestLocked,
             'languages' => $languages,
             'defaultLang' => $defaultLang,
@@ -425,7 +439,6 @@ final class XmuProblemsetController extends AbstractController
             'publicData' => $isAdmin && $this->dataReleased($pid, $meta['public']),
             'canEdit' => $canEdit,
             'canDelete' => $canDelete,
-            'canAdjustLimits' => $canEdit && ($canApply || !$this->access->impact($pid, false)['locked']),
             'lockReason' => !$canEdit && $meta['mine'] ? $lockReason : null,
             'needsProfile' => !$isAdmin && $team !== null && !empty($state['needsProfile']),
             'loggedIn' => $user instanceof User,
@@ -1195,7 +1208,16 @@ final class XmuProblemsetController extends AbstractController
                 $this->db->transactional(function () use ($request, $pid, $uid, $fields, $original, $contests, $form) {
                     $this->access->lockForApply($pid, $contests, $form->getString('impact'));
                     [$problem] = $this->checkOwnedEditable($request, $pid, true);
-                    $this->editor->save($problem, $uid, $original, $fields, $form->getString('samples_form') === '1',
+                    $samples = $form->getString('samples_form') === '1';
+                    // 只改限制时，旧题从正文识别出的样例不应被转成文件或重排题面。
+                    if ($samples && ((string)$fields['time_limit'] !== (string)$original['time_limit']
+                            || (string)$fields['memory_limit'] !== (string)$original['memory_limit'])
+                        && $fields['title'] === $original['title']
+                        && XmuProblemEditor::markdown($fields, false) === XmuProblemEditor::markdown($original, false)
+                        && XmuProblemEditor::pairs($fields, $original['savedSamples']) === XmuProblemEditor::pairs($original, $original['savedSamples'])) {
+                        $samples = false;
+                    }
+                    $this->editor->save($problem, $uid, $original, $fields, $samples,
                         !$this->access->impact($pid, false)['locked']);
                     $this->em->flush();
                 });
@@ -1432,54 +1454,13 @@ final class XmuProblemsetController extends AbstractController
     }
 
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
-    #[Route('/team/p/{pid<\d+>}/manage', name: 'xmu_problemset_manage', methods: ['GET', 'POST'])]
+    #[Route('/team/p/{pid<\d+>}/manage', name: 'xmu_problemset_manage', methods: ['GET'])]
     public function manage(Request $request, int $pid): Response
     {
         $this->requireSoloUid($request);
-        [$problem] = $this->checkOwnedEditable($request, $pid, true);
+        $this->checkOwnedEditable($request, $pid, true);
         $cid = $this->contestId($request, $pid);
-
-        if ($request->isMethod('POST')) {
-            if (!$this->isCsrfTokenValid("problemset-manage-$pid", (string)$request->request->get('_token'))) {
-                throw $this->createAccessDeniedException();
-            }
-            try {
-                if ($request->files->count()) {
-                    throw new DomainException('设置未保存。请在「测试数据」中单独上传并确认替换。');
-                }
-                $contests = $this->access->contests($pid);
-                $this->db->transactional(function () use ($request, $pid, $contests) {
-                    $this->access->lockForApply($pid, $contests, $request->request->getString('impact'));
-                    [$problem] = $this->checkOwnedEditable($request, $pid, true);
-                    if ($this->access->impact($pid, false)['locked']) {
-                        throw new DomainException('关联比赛已锁定，不能修改时间和内存限制。');
-                    }
-                    if (!hash_equals($this->editor->revision($pid), $request->request->getString('revision'))) {
-                        throw new DomainException('题目或测试数据已在其他页面修改，请重新核对当前限制。');
-                    }
-                    [$time, $memory] = XmuProblemEditor::limits([
-                        'time_limit' => $request->request->getString('time_limit'),
-                        'memory_limit' => $request->request->getString('memory_limit'),
-                    ]);
-                    $problem->setTimelimit($time)->setMemlimit($memory * 1024);
-                    $this->em->flush();
-                });
-                $this->addFlash('success', '题目设置已保存。');
-                return $cid ? $this->redirectToRoute('xmu_manage_edit', ['id' => $cid, '_fragment' => "problem-$pid"])
-                    : $this->redirectToRoute('xmu_problemset_manage', ['pid' => $pid]);
-            } catch (DomainException $e) {
-                $this->addFlash('danger', $e->getMessage());
-            }
-        }
-
-        return $this->render('xmu/problemset/manage.html.twig', [
-            'teamView' => true,
-            'problem' => $problem,
-            'contestId' => $cid,
-            'revision' => $this->editor->revision($pid),
-            'memLimitMb' => $this->editor->memory($problem),
-            'impact' => $this->access->impact($pid, $this->isAdmin()),
-        ]);
+        return $this->redirectToRoute('xmu_problemset_edit', ['pid' => $pid] + ($cid ? ['contest' => $cid] : []));
     }
 
     private function dataReleased(int $pid, ?bool $archived = null): bool
@@ -1842,7 +1823,8 @@ final class XmuProblemsetController extends AbstractController
     public function delete(Request $request, int $pid): Response
     {
         $this->requireSoloUid($request);
-        if (!$this->isCsrfTokenValid("problemset-delete-$pid", (string)$request->request->get('_token'))) {
+        if ($request->request->getString('confirm') !== 'yes'
+            || !$this->isCsrfTokenValid("problemset-delete-$pid", $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException();
         }
         $this->db->transactional(function () use ($request, $pid) {

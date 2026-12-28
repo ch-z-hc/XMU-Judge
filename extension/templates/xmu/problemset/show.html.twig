@@ -4,6 +4,9 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
+    {% if canDelete %}
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=2">
+    {% endif %}
     {% if canSubmit and languages is not empty %}
       <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     {% endif %}
@@ -53,7 +56,9 @@
         {% elseif not loggedIn and meta.sourceContest %}
           <a class="ui small primary button" href="{{ path('login', {problem: problem.probid}) }}">登录后提交</a>
         {% endif %}
-        {% if canSubmit or meta.public or meta.subCount %}
+        {% if privateSubmit %}
+          <a class="ui small button" href="{{ path('xmu_problemset_private_submissions', {pid:problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
+        {% elseif canSubmit or meta.public or meta.subCount %}
           <a class="ui small button" href="{{ path('xmu_submissions', {problem_id:problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
         {% endif %}
         {% if not canEdit and publicData %}
@@ -82,28 +87,23 @@
           <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑题面</a>
           <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
           <a class="ui small basic primary button" href="{{ path('xmu_problemset_trial', params) }}">验题</a>
-          {% if canAdjustLimits or canDelete %}
-            <details class="ui dropdown xmu-action-menu">
-              <summary class="ui small basic button">更多<i class="dropdown icon" aria-hidden="true"></i></summary>
-              <div class="menu">
-                {% if canAdjustLimits %}
-                  <a class="item" href="{{ path('xmu_problemset_manage', params) }}">调整时限和内存</a>
-                {% endif %}
-                {% if canDelete %}
-                  {% if canAdjustLimits %}<div class="divider"></div>{% endif %}
-                  <button type="submit" class="item xmu-delete-problem" form="delete-problem">删除题目</button>
-                {% endif %}
-              </div>
-            </details>
+          {% if canDelete %}
+            <button type="button" class="ui small basic red button" aria-haspopup="dialog"
+                    onclick="document.getElementById('delete-problem').showModal()">删除题目</button>
           {% endif %}
         </div>
       {% endif %}
     </div>
     {% if canDelete %}
-      <form id="delete-problem" method="post" action="{{ path('xmu_problemset_delete', {pid:problem.probid}) }}"
-            onsubmit="return confirm('确认永久删除私有题目 #{{ problem.probid }}. {{ problem.name|e('js') }}？')">
-        <input type="hidden" name="_token" value="{{ csrf_token('problemset-delete-' ~ problem.probid) }}">
-      </form>
+      <dialog id="delete-problem" class="xmu-data-confirm" aria-labelledby="delete-title" aria-describedby="delete-impact">
+        <h2 id="delete-title">删除 #{{ problem.probid }}. {{ problem.name }}？</h2>
+        <p id="delete-impact">题目、测试数据和私有提交记录将一并删除，无法恢复。</p>
+        <form method="post" action="{{ path('xmu_problemset_delete', {pid:problem.probid}) }}">
+          <input type="hidden" name="_token" value="{{ csrf_token('problemset-delete-' ~ problem.probid) }}">
+          <button type="submit" formmethod="dialog" class="ui small basic button" autofocus>取消</button>
+          <button type="submit" name="confirm" value="yes" class="ui small red button">确认删除</button>
+        </form>
+      </dialog>
     {% endif %}
     <div class="ui grid">
     {% if lockReason %}
@@ -111,7 +111,9 @@
         {{ lockReason }}题目和数据已锁定。<a href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">我的验题草稿</a>
       </div></div></div>
     {% endif %}
-    {% if liveContestLocked|default(false) and meta.sourceContest %}
+    {% if privateSubmit and privateReason %}
+      <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">{{ privateReason }}</div></div></div>
+    {% elseif liveContestLocked|default(false) and meta.sourceContest %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">你已报名正在进行的比赛，比赛过程中不能在题库提交代码。</div></div></div>
     {% elseif not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and meta.sourceContest %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">当前账号不能提交本题，请检查账号组别和比赛的提交设置。</div></div></div>
@@ -143,13 +145,18 @@
     {% if canSubmit and languages is not empty %}
       <div class="row">
         <div class="column">
-          <form action="{{ path('xmu_problemset_submit', {pid: problem.probid}) }}" method="post" id="submit_code" enctype="multipart/form-data"
-                data-limit="{{ xmu_source_limit() }}" data-lib="{{ asset('js/loj/')|split('?')|first }}"
+          {% set sourceLimit = privateSubmit ? privateLimit : xmu_source_limit() %}
+          <form action="{{ path(privateSubmit ? 'xmu_problemset_private_submit' : 'xmu_problemset_submit', {pid: problem.probid}) }}" method="post" id="submit_code" enctype="multipart/form-data"
+                data-limit="{{ sourceLimit }}" data-lib="{{ asset('js/loj/')|split('?')|first }}"
                 data-basic-languages="{{ asset('js/monaco/vs/basic-languages') }}"
                 data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
                 data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=2">
-            {% include 'xmu/partials/judge_notice.html.twig' %}
-            <input type="hidden" name="_token" value="{{ csrf_token('problemset-submit-' ~ problem.probid) }}">
+            {% if privateSubmit %}
+              <input type="hidden" name="fingerprint" value="{{ privateFingerprint }}">
+            {% else %}
+              {% include 'xmu/partials/judge_notice.html.twig' %}
+            {% endif %}
+            <input type="hidden" name="_token" value="{{ csrf_token((privateSubmit ? 'private-submit-' : 'problemset-submit-') ~ problem.probid) }}">
             {% set labels = xmu_language_labels() %}
             <div class="xmu-submit-method">
               <div class="xmu-segmented" role="group" aria-label="选择提交方式">
@@ -186,7 +193,7 @@
             </div>
             <div id="xmu-submit-error" class="ui negative message" role="alert" hidden></div>
             <div class="xmu-submit-actions">
-              <span id="xmu-source-size"><span>0 B</span> / {{ xmu_source_limit() }} KiB</span>
+              <span id="xmu-source-size"><span>0 B</span> / {{ sourceLimit }} KiB</span>
               <button type="submit" class="ui primary button">提交</button>
             </div>
           </form>

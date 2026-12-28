@@ -28,6 +28,8 @@ $boundaries = [
     '2147483647 2147483647 2147483647 2147483647 2147483647', str_repeat('字', 14),
     '1000000000000', '1000000000000000000', '1099511627776', '-9223372036854775808',
     '9223372036854775807', 'aaaaaaaaaaaa', '测试数据应符合题意', str_repeat('0 ', 65536),
+    "L 0.500000000000000\nL 1.000000000000", '2.2500000000000', '0.000000000000',
+    'A 6 2 3 4 5 6 7', 'O 7 3 4 5 6 7 8 9',
 ];
 $marker = 'SECRET_TOKEN_9f3a81c2';
 $reads = $progress = 0;
@@ -54,7 +56,22 @@ for ($i = 0; $i < 2; ++$i) {
     blocked(fn() => $job->inspect(['questions' => [['options' => [['impact' => $marker]]]]], []), $marker);
 }
 check($reads === 1, '拒收后重复读取了缓存中的文件');
+$context = ['extraTestLimit' => 3];
+$good = ['input' => '3', 'output' => '6', 'reason' => '奇数'];
+$bad = ['reason' => $marker] + $good;
+$reply = ['extraTests' => [$bad, $good], 'changes' => [['path' => 'generator', 'value' => 'print(5)']]];
+$filtered = $job->checkedReply($reply, $context, $tick);
+check($filtered['extraTests'] === [$good] && $filtered['changes'] === $reply['changes']
+    && !str_contains(serialize($filtered), $marker), '边界数据命中时未隔离整项或丢弃了其余材料');
+$filtered = $job->checkedReply(['extraTests' => [$bad]] + $reply, $context, $tick);
+check(!$filtered['extraTests'] && $filtered['changes'] === $reply['changes'], '拦截边界数据后丢失程序');
+blocked(fn() => $job->checkedReply(['extraTests' => [$bad]], $context, $tick), $marker);
+blocked(fn() => $job->checkedReply(['summary' => $marker] + $reply, $context, $tick), $marker);
+blocked(fn() => $job->checkedReply($reply, ['repair' => ['manualIndex' => 1]] + $context, $tick), $marker);
+blocked(fn() => $job->checkedReply(['changes' => [['value' => $marker]]] + $reply, $context, $tick), $marker);
 foreach ([$safe, 'test.03/hidden-92!x', '8746039712356', '312 145 587 241 832', '1 9 2 5 6 3 8 4 7 0',
+          '0.135792468013579', '987654321.500000000000', '500000000000000', 'a1.500000000000',
+          '6 2 3 7 4 6 5', '6 102 103 104 105 106 107',
           '1 2 3 4 5 6 7 8 9 1 3 5', '务必确保这个长句子不会出现在外部请求中'] as $token) {
     $case = ['sample' => false, 'input' => "41\n$token\n", 'output' => 'yes'];
     blocked(fn() => XmuReviewPrivacy::check(['summary' => $token], [], [$case]), $token);

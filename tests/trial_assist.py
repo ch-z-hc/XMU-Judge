@@ -259,6 +259,7 @@ def check(page, root, user, password):
     check_repair(page, root, user)
     check_repair(page, root, user, duplicate=True)
     check_meaning(page, root, user)
+    check_materials(page, root, user)
 
 
 def create_example(page, root, user, sql, split=False, hint=None):
@@ -642,6 +643,57 @@ def check_tools(page, root, user, calls, selected):
     expect(accept).to_be_hidden()
     expect(page.get_by_role('link', name='编辑题面')).to_be_visible()
     assert not page.request.get(url + '/assist').json()['review']['approval'] and calls.count(title) == 1
+
+
+def check_materials(page, root, user):
+    sql = preview_database(root)
+    pid, title = create_example(page, root, user, sql)
+    url = f'{root}/team/p/{pid}/trial'
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        proposal = tools_reply(False)
+        if len(requests) > 1:
+            proposal['changes'] = [c for c in proposal['changes'] if c['path'] == 'validator']
+            proposal['extraTests'] = []
+        if len(requests) < 3:
+            proposal['invalidInputs'] = [{'input': '', 'reason': '空输入已在本机测试。'}]
+        return proposal
+
+    with mock_worker(root, reply) as calls:
+        page.goto(url)
+        page.locator('[data-source=solution] [data-language]').select_option('py3')
+        page.click('#trial-run')
+        dialog = page.locator('#assist-confirm')
+        dialog.locator('[value=run]').click()
+        restart = page.locator('#assist-restart')
+        expect(restart).to_have_text('让 AI 补全', timeout=60000)
+        expect(page.locator('#assist-result > p')).to_have_text('未完成输入校验器。')
+        expect(page.locator('#assist-progress')).to_have_text('待补全')
+        first = page.request.get(url + '/assist').json()['review']
+        assert not first['approval'] and len(first['changes']) == 6
+        restart.click()
+        expect(dialog.locator('h2')).to_have_text('让 AI 补全并复测？')
+        dialog.locator('[value=cancel]').click()
+        assert calls == [title]
+        restart.click()
+        dialog.locator('[value=run]').click()
+        reason = '校验器缺少有效的非法输入自测。'
+        expect(page.locator('#assist-notice')).to_have_text(reason + '已保留上次建议。', timeout=15000)
+        page.reload()
+        expect(page.locator('#assist-accept')).to_be_hidden()
+        restart.click()
+        dialog.locator('[value=run]').click()
+        expect(page.locator('#assist-accept')).to_be_visible(timeout=60000)
+        last = page.request.get(url + '/assist').json()['review']
+        assert calls == [title] * 3 and last['trialPassed'] and last['approval'] and not last['missing']
+        assert len(last['changes']) == 8 and not last['passed']
+        assert requests[-1]['revision']['retryReason'] == reason
+        for request in requests[1:]:
+            assert request['editable'] == request['generate'] == ['validator'] and not request['allowExtraTests']
+            assert all('code' not in s for s in request['draft']['trials'] if s['expected'] == 'ac')
+        expect(page.locator('#assist-accept')).to_be_disabled()
 
 
 def check_meaning(page, root, user):

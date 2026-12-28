@@ -167,8 +167,6 @@
 .xmu-testdata-page .xmu-data-info h2.ui.header { margin: 0; }
 .xmu-data-info > span, .xmu-current-format { color: #526477; font-size: .93rem; font-weight: 400; }
 .xmu-current-format { display: inline-block; }
-.ui.main.xmu-testdata-page:has(.xmu-data-settings) { max-width: min(48rem, 100%) !important; }
-.xmu-data-settings > h2.ui.header { margin-top: 0; }
 .xmu-data-upload summary {
     display: inline-flex;
     align-items: center;
@@ -241,9 +239,7 @@
 }
 .xmu-problem-actions { justify-content: space-between; margin: 1.45rem 0 1.2rem; }
 .xmu-problem-actions .ui.button { margin: 0; }
-.xmu-problem-actions .xmu-author-tools .xmu-action-menu > .menu { left: auto; right: 0; }
-.xmu-author-tools .ui.dropdown.xmu-action-menu > .menu > button.xmu-delete-problem { color: #ad3030; }
-.xmu-author-tools .xmu-action-menu > summary > .dropdown.icon { margin-left: .5em; }
+#delete-problem h2 { overflow-wrap: anywhere; }
 .xmu-problem-actions > div:not(:has(> *)) { display: none; }
 .xmu-problem-actions .xmu-author-tools { margin-inline-start: auto; }
 .xmu-problem-actions .ui.button:focus-visible,

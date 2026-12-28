@@ -36,6 +36,38 @@ final class XmuReviewPrivacy
         (new self($cases))->inspect($reply, $context, $progress);
     }
 
+    /** 仅丢弃命中隐藏点的新增边界样例。其余字段仍须整体验证，原位修复不能跳过。 */
+    public function checkedReply(array $reply, array $context, callable $progress): array
+    {
+        try {
+            $this->inspect($reply, $context, $progress);
+            return $reply;
+        } catch (DomainException $error) {
+            $tests = $reply['extraTests'] ?? [];
+            if ($error->getCode() !== self::MATCHED || !is_array($this->cases)
+                || !is_array($tests) || !array_is_list($tests) || !$tests || count($tests) > 10
+                || count($tests) > ($context['extraTestLimit'] ?? 0) || isset($context['repair']['manualIndex'])) {
+                throw $error;
+            }
+        }
+        $reply['extraTests'] = [];
+        $this->inspect($reply, $context, $progress);
+        foreach ($tests as $item) {
+            try {
+                $this->inspect([$item], $context, $progress);
+                $reply['extraTests'][] = $item;
+            } catch (DomainException $error) {
+                if ($error->getCode() !== self::MATCHED) {
+                    throw $error;
+                }
+            }
+        }
+        if (!$reply['extraTests'] && empty($reply['changes'])) {
+            throw new DomainException('建议疑似包含原题隐藏数据片段。', self::MATCHED);
+        }
+        return $reply;
+    }
+
     private static function common(string $literal): bool
     {
         if (str_replace(mb_substr($literal, 0, 1, 'UTF-8'), '', $literal) === '') {
@@ -62,6 +94,14 @@ final class XmuReviewPrivacy
         if (count($values) <= 10 && count(array_unique($values)) <= 4 && preg_match('/[0-9]{2}/', $literal) === 0) {
             return true;
         }
+        // 元素个数后接从小编号开始的连续下标。
+        if (count($values) <= 101 && $values[0] === (string)(count($values) - 1)
+            && in_array($values[1], ['0', '1', '2', '3'], true)) {
+            $start = (int)$values[1];
+            if (array_slice($values, 1) === array_map('strval', range($start, $start + count($values) - 2))) {
+                return true;
+            }
+        }
         $previous = $step = null;
         foreach ($values as $value) {
             if (strlen($value) > 18) {
@@ -81,7 +121,11 @@ final class XmuReviewPrivacy
 
     private function features(array $reply, array $context): array
     {
-        $text = self::strings($reply);
+        // 仅排除独立的补零小数。否则 0.500000000000 会把小数部分也当成长整数匹配。
+        $text = preg_replace('/(?<!\S)-?(?:0|[1-9][0-9]{0,2})\.[0-9]{0,3}0{6,}(?!\S)/', ' ', self::strings($reply));
+        if ($text === null) {
+            throw new DomainException(self::SCAN_ERROR);
+        }
         $known = self::strings($context);
         $needles = [];
         foreach (['/[a-zA-Z0-9_-]{12,}+|-?\d++(?:\h++-?\d++){4,}+|\p{Han}{12,}+/u',

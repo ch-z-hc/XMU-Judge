@@ -1,14 +1,21 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}评测{% endblock %}
+{% block title %}{{ privateSubmit|default(false) ? '我的提交' : '评测' }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
 {% endblock %}
 {% block content %}
+{% set personal = privateSubmit|default(false) %}
 <main class="ui main container xmu-submission-list">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
+    {% if personal %}
+      <header class="xmu-submission-heading">
+        <h1><a href="{{ path('xmu_problemset_show', {pid:problem.probid}) }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
+        <strong>我的提交</strong>
+      </header>
+    {% else %}
     <h1 class="visually-hidden">{{ block('title') }}</h1>
     <form action="{{ path('xmu_submissions') }}" class="ui small form xmu-submission-filters" method="get">
       {% if form.practice %}
@@ -51,40 +58,51 @@
       <div class="xmu-judge-notice" role="status">{{ inRegisteredLiveContest|default(false) ? '你已报名正在进行的比赛，赛时仅可查看本场比赛中自己的提交记录。' : '当前有比赛正在进行，赛时仅可查看自己的提交记录。' }}</div>
     {% endif %}
     {% include 'xmu/partials/judge_notice.html.twig' %}
+    {% endif %}
 
     {% if items is not empty %}
       <table class="ui very basic center aligned table xmu-submission-records" data-page="{{ page }}" data-rows="{{ pageSize }}">
         <thead>
           <tr>
             <th>编号</th>
-            <th>题目</th>
+            <th>{{ personal ? '语言' : '题目' }}</th>
             <th>状态</th>
-            <th>语言</th>
-            <th>提交者</th>
+            {% if not personal %}
+              <th>语言</th>
+              <th>提交者</th>
+            {% endif %}
             <th>提交时间</th>
           </tr>
         </thead>
         <tbody>
           {% for item in items %}
-            {% set detailUrl = item.detail_cid is null
+            {% set detailUrl = personal ? path('xmu_problemset_private_submission', {pid:problem.probid, submitId:item.submitid})
+              : item.detail_cid is null
               ? path('xmu_submission', {submitId: item.submitid})
               : path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid, history: item.detail_cid}) %}
+            {% set number = (personal ? '#P' : '#') ~ item.submitid %}
             {% set st = item.result ? (xmu_verdicts[item.result]|default({cls: 'unknown', label: item.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
             {% set canView = isAdmin|default(false) or not liveRestricted|default(false) or (myTeamId and myTeamId == item.teamid) %}
             <tr>
               <td data-label="编号">
                 {% if canView %}
-                  <a aria-label="提交 #{{ item.submitid }}" href="{{ detailUrl }}"><b>#{{ item.submitid }}</b></a>
+                  <a aria-label="提交 {{ number }}" href="{{ detailUrl }}"><b>{{ number }}</b></a>
                 {% else %}
-                  <b>#{{ item.submitid }}</b>
+                  <b>{{ number }}</b>
                 {% endif %}
               </td>
-              <td data-label="题目">
-                <a href="{{ path('xmu_problemset_show', {pid: item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
-              </td>
+              {% if personal %}
+                <td data-label="语言">{{ item.lang_name }}</td>
+              {% else %}
+                <td data-label="题目">
+                  <a href="{{ path('xmu_problemset_show', {pid: item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
+                </td>
+              {% endif %}
               <td data-label="状态">
                 {% include 'xmu/partials/verdict.html.twig' with {verdict:st} only %}
+                {% if personal and item.stale %}<span class="ui tiny label">旧版</span>{% endif %}
               </td>
+              {% if not personal %}
               <td data-label="语言">{{ item.lang_name }}</td>
               <td data-label="提交者">
                 {% if canView and item.teamid in profileIds %}
@@ -93,6 +111,7 @@
                   {{ item.team_name }}
                 {% endif %}
               </td>
+              {% endif %}
               <td data-label="提交时间">{{ item.submittime|printtime('Y-m-d H:i:s') }}</td>
             </tr>
           {% endfor %}
@@ -107,7 +126,8 @@
       </div>
     {% endif %}
     {% if pageCount > 1 %}
-      {% set params = form|merge({rows: pageSize < 10 ? pageSize : null})|filter(value => value is not null and value != '') %}
+      {% set route = personal ? 'xmu_problemset_private_submissions' : 'xmu_submissions' %}
+      {% set params = (personal ? {pid:problem.probid} : form)|merge({rows: pageSize < 10 ? pageSize : null})|filter(value => value is not null and value != '') %}
       {# 首尾页始终可达。宽屏中间保留 14 个页码，窄屏保留 3 个。 #}
       {% set start = pageCount > 17 ? max(2, min(page - 7, pageCount - 14)) : 2 %}
       {% set end = pageCount > 17 ? start + 13 : pageCount - 1 %}
@@ -116,7 +136,7 @@
       <nav class="xmu-pagination" aria-label="提交记录分页">
         <div class="ui pagination menu">
           <a class="icon item{{ page == 1 ? ' disabled' }}" aria-label="上一页"
-             {% if page > 1 %}rel="prev" href="{{ path('xmu_submissions', params|merge({page:page - 1})) }}"{% else %}aria-disabled="true"{% endif %}>
+             {% if page > 1 %}rel="prev" href="{{ path(route, params|merge({page:page - 1})) }}"{% else %}aria-disabled="true"{% endif %}>
             <i class="left chevron icon" aria-hidden="true"></i>
           </a>
           {% for n in [1]|merge(start <= end ? range(start, end) : [])|merge([pageCount]) %}
@@ -126,13 +146,13 @@
             {% set distant = n != 1 and n != pageCount and (n < nearStart or n > nearEnd) %}
             <a class="item{{ n == page ? ' active' }}{{ distant ? ' wide-only' }}"
                {% if n == page %}aria-current="page"{% endif %}
-               href="{{ path('xmu_submissions', params|merge({page:n})) }}">{{ n }}</a>
+               href="{{ path(route, params|merge({page:n})) }}">{{ n }}</a>
             {% if n == 1 and nearStart > 2 %}
               <span class="disabled item{{ start == 2 ? ' compact-only' }}" aria-hidden="true">…</span>
             {% endif %}
           {% endfor %}
           <a class="icon item{{ page == pageCount ? ' disabled' }}" aria-label="下一页"
-             {% if page < pageCount %}rel="next" href="{{ path('xmu_submissions', params|merge({page:page + 1})) }}"{% else %}aria-disabled="true"{% endif %}>
+             {% if page < pageCount %}rel="next" href="{{ path(route, params|merge({page:page + 1})) }}"{% else %}aria-disabled="true"{% endif %}>
             <i class="right chevron icon" aria-hidden="true"></i>
           </a>
         </div>

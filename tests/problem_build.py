@@ -43,9 +43,73 @@ def confirm_run(page, expected=200):
     return response.value.json()
 
 
+def check_private_submission(page, root, pid):
+    sql = preview_database(root)
+    show = f'{root}/p/{pid}'
+    records = f'{root}/team/p/{pid}/private-submissions'
+    state = f"""SELECT version, state, SHA2(draft,256), SHA2(report,256) FROM xmu_problem_build WHERE probid={pid};
+                SELECT COUNT(*) FROM submission WHERE probid={pid}"""
+    before = sql(state)
+    page.goto(show)
+    page.get_by_role('link', name='提交记录', exact=True).click()
+    assert page.url == records
+    expect(page.locator('.xmu-submission-list')).to_contain_text('暂无提交')
+    for uploaded, verdict in [(False, 'accepted'), (True, 'wrong_answer')]:
+        page.goto(show)
+        page.locator('a[href="#submit_code"]').click()
+        form = page.locator('#submit_code')
+        expect(form).to_have_attribute('action', f'/team/p/{pid}/private-submit')
+        page.select_option('#xmu-language-select', 'py3')
+        if uploaded:
+            form.locator('[data-source=file]').click()
+            page.set_input_files('#answer', {'name': 'main.py', 'mimeType': 'text/plain', 'buffer': b'print(-1)'})
+        else:
+            form.locator('.monaco-editor').click()
+            page.keyboard.insert_text('print(sum(map(int, input().split())))')
+        form.locator('[type=submit]').click()
+        page.wait_for_url(re.compile(re.escape(records) + r'/\d+$'))
+        expect(page.locator('.xmu-submission-heading .status.' + verdict)).to_be_visible(timeout=30000)
+        assert page.title().startswith('提交 #P')
+        assert page.request.get(page.url + '?status_only=1').json()['state'] == 'done'
+        expect(page.locator('.xmu-case')).to_have_count(4)
+        assert not page.locator('.xmu-case [download]').count()
+    detail = page.url
+    page.get_by_role('link', name='提交记录', exact=True).click()
+    expect(page.locator('.xmu-submission-records tbody tr')).to_have_count(2)
+    assert sql(state) == before and sql(f'SELECT COUNT(*) FROM xmu_private_submission WHERE probid={pid}') == '2'
+    return detail
+
+
+def check_delete(page, root, pid):
+    sql = preview_database(root)
+    page.goto(f'{root}/p/{pid}')
+    delete = page.get_by_role('button', name='删除题目', exact=True)
+    dialog = page.locator('#delete-problem')
+    target = f'{root}/team/p/{pid}/delete'
+    token = dialog.locator('[name=_token]').input_value()
+    for form in [{'_token': token}, {'_token': 'invalid', 'confirm': 'yes'}]:
+        assert page.request.post(target, form=form, max_redirects=0).status == 403
+    sent = []
+    page.on('request', lambda request: sent.append(request.url) if request.url == target else None)
+    for key in ['Escape', 'Enter']:
+        delete.press('Enter')
+        expect(dialog.get_by_role('button', name='取消')).to_be_focused()
+        assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth && el.offsetWidth <= innerWidth')
+        page.keyboard.press(key)
+        expect(delete).to_be_focused()
+    assert not sent and sql(f'SELECT COUNT(*) FROM xmu_private_submission WHERE probid={pid}') == '2'
+    delete.click()
+    with page.expect_navigation(url=root + '/p'):
+        dialog.get_by_role('button', name='确认删除').click()
+    assert sent == [target]
+    assert sql(f"""SELECT COUNT(*) FROM problem WHERE probid={pid};
+                   SELECT COUNT(*) FROM xmu_private_submission WHERE probid={pid}""").splitlines() == ['0', '0']
+
+
 def check_replacement(page, root, pid, official):
     isolated(root)
     target = f'{root}/team/p/{pid}'
+    detail = check_private_submission(page, root, pid)
 
     def upload(value):
         data = BytesIO()
@@ -61,26 +125,28 @@ def check_replacement(page, root, pid, official):
             return {name: archive.read(name) for name in archive.namelist()}
 
     page.goto(target + '/manage')
+    assert page.url == target + '/edit'
     check_list_mark(page, root, pid, 'verified', hidden=False)
     original = download()
     assert len(original) == 2 * (official + 1)
     assert not page.locator('input[type=file]').count()
-    form = page.locator('form[action$="/manage"]')
+    form = page.locator('#problem_edit_form')
     token = form.locator('[name=_token]').input_value()
     # 缓存的旧版管理页不能借保存限制覆盖数据。
     old = page.request.post(target + '/manage', multipart={
         '_token': token, 'time_limit': '777', 'memory_limit': '64', 'testdata': upload('3 4\n'),
     }, max_redirects=0)
-    assert old.ok and '设置未保存' in old.text() and download() == original
+    assert old.status == 405 and download() == original
     trial = page.context.new_page()
     trial.goto(target + '/trial')
     expect(trial.locator('#trial-state')).to_have_text('验题通过')
     trial.click('#trial-change')
     page.fill('#time_limit', '1501')
-    form.locator('button[type=submit]').click()
-    expect(page.locator('#time_limit')).to_have_value('1501')
+    form.locator('#submit_button').click()
+    expect(page.locator('.xmu-problem-meta')).to_contain_text('1501 ms')
     assert download() == original
-    expect(page.locator('.xmu-page-heading .xmu-build-state')).to_have_text('需重新验题')
+    expect(page.locator('.xmu-problem-heading .xmu-build-state')).to_have_text('需重新验题')
+    assert '旧版' in page.request.get(detail).text()
     check_list_mark(page, root, pid, 'stale', hidden=True)
     assert confirm_run(trial, 409)['stale']
     expect(trial.locator('#trial-error')).to_contain_text('已更改')
@@ -89,8 +155,6 @@ def check_replacement(page, root, pid, official):
     expect(trial.locator('#trial-release')).to_be_hidden()
     assert not trial.locator('#trial-download').get_attribute('href')
     trial.close()
-    expect(page.locator('.xmu-page-heading a')).to_have_count(1)
-    page.get_by_role('link', name='返回题目', exact=True).click()
     page.get_by_role('link', name='测试数据', exact=True).click()
     url = target + '/testdata'
     page.wait_for_url(url)
@@ -125,6 +189,7 @@ def check_replacement(page, root, pid, official):
     page.goto(target + '/trial')
     expect(page.locator('#trial-report-title')).to_contain_text('已失效')
     expect(page.locator('#trial-release')).to_be_hidden()
+    check_delete(page, root, pid)
 
 
 def check(page, root, user, password, work=None):
@@ -442,9 +507,10 @@ def check_build(page, root, user, password, work, calls):
     assert confirm_run(page, 409)['stale'] and len(calls) == 1
     expect(page.locator('#trial-run')).to_be_disabled()
     expect(page.locator('#trial-state')).to_be_hidden()
-    page.goto(f'{root}/team/p/{pid}/manage')
+    page.goto(f'{root}/team/p/{pid}/edit')
     page.fill('#time_limit', '1357')
-    page.locator('form[action$="/manage"] button[type=submit]').click()
+    page.click('#submit_button')
+    expect(page.locator('.xmu-problem-meta')).to_contain_text('1357 ms')
     response = page.goto(url)
     assert page.evaluate("""html => new DOMParser().parseFromString(html, 'text/html')
         .querySelector('#trial-state').hidden""", response.text())
@@ -589,15 +655,9 @@ def check_build(page, root, user, password, work, calls):
     expect(page.get_by_role('link', name='验题', exact=True)).to_be_visible()
     assert page.locator('a[href$="/trial"]').count() == 1
     expect(page.locator('.xmu-author-tools a.basic.primary[href$="/trial"]')).to_have_count(1)
-    expect(page.locator('.xmu-problem-actions a[href*="/submissions"]')).to_have_count(0)
-    more = page.locator('.xmu-author-tools summary')
-    more.press('ArrowDown')
-    expect(page.get_by_role('link', name='调整时限和内存', exact=True)).to_be_focused()
-    page.keyboard.press('ArrowDown')
-    expect(page.get_by_role('button', name='删除题目')).to_be_focused()
-    page.keyboard.press('Escape')
-    expect(more).to_be_focused()
-    expect(page.get_by_role('button', name='删除题目')).to_be_hidden()
+    expect(page.locator('.xmu-problem-actions').get_by_role('link', name='提交记录')).to_have_count(1)
+    expect(page.locator('.xmu-author-tools details')).to_have_count(0)
+    expect(page.get_by_role('button', name='删除题目')).to_be_visible()
     page.goto(root + f'/p?q=%23{pid}')
     assert page.locator('.xmu-problemset-page th').all_inner_texts()[-3:] == ['验题', '通过', '提交']
     row = page.locator(f'[data-xmu-prob-row="{pid}"]')

@@ -11,6 +11,14 @@
 
 本人可编辑的未发布题可由作者追加。已发布或有导入历史的题仅限管理员本人操作，所有已发布的关联比赛都须结束并解冻。已有原生提交（含评测机验题）、关联积分赛、比赛锁定或封存、虚拟参赛进行中、全站正式赛期间均不能追加。
 
+## 私有题提交
+
+在有正式数据且可编辑的私有题上，作者和管理员可点「提交」。在线编写或上传单个 C++17、C++23 或 Python 3 文件，具体语言以本题开放范围为准。每个账号同时处理一份私有提交，正式比赛期间暂停。
+
+提交按题目当前的样例、正式点和判题规则在本机隔离评测。结果在本题的「提交记录」中仅本人可见。私有提交不调用 AI，不改变验题状态，也不计入比赛和题库统计。题目版本变化后，旧结果会标注过期。
+
+时间和内存限制在「编辑题面」中修改。未关联比赛且允许删除时，点击「删除题目」并再次确认，会一并删除测试数据和私有提交。
+
 ## 绿勾的条件
 
 - 本轮 AI 已检查可读题面并确认判题方式，随后在本机使用正式规则跑完当前题目的全部数据。草稿特判、只读 AI 检查或仅本地验题均不能取得绿勾。
@@ -27,7 +35,8 @@
 - 后台统一检查标程、输入校验器、生成器和参数、边界数据、典型错解及对拍正解，自动补齐缺项。已有程序、参数和数据保留，空对拍栏沿用原语言和预期。标程有误时可提出修正。
 - 需要确认题意时，逐项选择后点「生成改稿」。若题面只读，点「生成并复测草稿」，核对所选题意和修改后再采纳。采纳仅更新个人草稿，题面不变。
 - 每次核对边界。手填正式点或已有生成器的参数足以说明覆盖时不重复补点。仅有样例和隐藏点统计不能证明已覆盖。没有空位时说明无法新增的项目，仍核对现有数据。
-- 齐备且没有修改时，原稿进入本地验题队列。有差异或仍缺项时，在临时稿复测，列出缺项。未完成必需项或复测失败不能采纳。核对新增程序、参数、答案推导及题面改动。同次生成的对拍正解、自拟答案和判题器自测均不能充当独立证据。仅靠 AI 补点时须人工核算。临时建议通常保留 24 小时。AI 服务不可用时不自动重发。
+- 缺少材料时，点「让 AI 补全」，确认后只补缺项，再复测完整草稿。空输入由本机单独测试，重复的非法输入只测一次。新增边界点命中隐藏数据检查时，丢弃该点，其余建议仍需通过检查。
+- 齐备且没有修改时，原稿进入本地验题队列。未完成必需项或复测失败不能采纳。核对新增程序、参数、答案推导及题面改动。同次生成的对拍正解、自拟答案和判题器自测均不能充当独立证据。仅靠 AI 补点时须人工核算。临时建议通常保留 24 小时。AI 服务不可用时不自动重发。
 - 能定位失败原因时，点「让 AI 修复」，确认后从上轮临时稿继续。只发送可见材料、补充要求和失败类型，不发送原始报错或隐藏点位置。AI 新增输入重复时只提供该条的手填序号，原位换一组输入和答案。校验器有误时可单独提出修订。后台复测完整候选稿，确认采纳后写入。取消修复或服务中断时可以继续查看上轮建议。
 - 若上轮建议受旧验题上限影响，点「复测并修复」。确认后先在本机复测，仍未通过时才按需请求一次 AI 修复。
 - 「采纳到草稿」保存建议并在本地验题。「采纳题面和草稿」还会写入所列题面改动，只适用于未发布、未锁定、无提交且有权限编辑的题目。采纳前会重新核对权限、题目版本、草稿和原始测试数据。采纳不会自动替换正式数据、改动比赛或历史评测。
@@ -128,6 +137,7 @@ python3 -I -m zipfile -c p123_v1.zip build checker.cpp
 
 ```bash
 sudo -u xmudb /etc/xmu-judge/cli mariadb --no-defaults --socket=/run/xmu-judge-db/mysql.sock domjudge < scripts/build.sql
+sudo -u xmudb /etc/xmu-judge/cli mariadb --no-defaults --socket=/run/xmu-judge-db/mysql.sock domjudge < scripts/private_submission.sql
 ```
 
 编译环境需有 `/usr/bin/g++` 和 `/usr/bin/python3`。安装固定版本的 testlib 头文件和独立的 systemd 单元。套接字只允许验题工作进程的账号访问。每次编译和该程序的多次运行共用独立的动态用户、临时目录和资源限额，无外网。不要在 Web 进程中直接执行作者代码。
@@ -178,7 +188,7 @@ sudo -u xmudb /etc/xmu-judge/cli mariadb --no-defaults --socket=/run/xmu-judge-d
 
 ## 隔离验证
 
-先设置独立的 `XMU_BASE`、`XMU_PORT=54982` 和隔离沙箱的 `XMU_BUILD_SOCKET`，在仓库根目录执行 `source scripts/env.sh`。在隔离库执行 `scripts/build.sql` 和 `scripts/assist.sql`，在预览实例 webapp 目录另行启动 `php bin/console xmu:build:work`。Windows 和 WSL 预览不会自动启用验题服务。
+先设置独立的 `XMU_BASE`、`XMU_PORT=54982` 和隔离沙箱的 `XMU_BUILD_SOCKET`，在仓库根目录执行 `source scripts/env.sh`。在隔离库执行 `scripts/build.sql`、`scripts/private_submission.sql` 和 `scripts/assist.sql`，在预览实例 webapp 目录另行启动 `php bin/console xmu:build:work`。Windows 和 WSL 预览不会自动启用验题服务。
 
 运行 `php tests/problem_trial.php`、`php tests/problem_review.php`、`php tests/review_counterexample.php`、`php tests/review_repair.php`、`php tests/review_privacy.php`、`php tests/review_statement.php "$SERVER/webapp"`、`php tests/assist_approval.php`、`php tests/problem_preservation.php "$SERVER/webapp"` 和 `python3 -IB tests/trial_diagnostics.py`。其中 `review_repair.php` 覆盖自动补全、判题依据、已有程序保护和边界复核，`problem_trial.php` 验证判题器正反例、非法输入与边界统计。
 

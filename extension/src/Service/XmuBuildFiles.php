@@ -227,7 +227,29 @@ final class XmuBuildFiles
         return $pairs;
     }
 
-    /** 题库验题和草稿复测共用原题配置。只编译单文件比较器，不运行题包的构建脚本。 */
+    /** 私有提交与验题均只编译当前题目绑定的比较器，不执行题包的构建脚本。 */
+    public function problemChecker(array $snapshot, XmuBuildSandbox $sandbox, callable $progress): ?\Closure
+    {
+        if ($snapshot['checker'] === null) {
+            return null;
+        }
+        $p = $snapshot['problem'];
+        $sources = array_values(array_filter($snapshot['checker'], static fn(array $f) => $f['filename'] !== 'build'));
+        if (count($sources) !== 1 || !preg_match('/\.(?:cc|cpp|cxx)$/iD', $sources[0]['filename'])
+            || $sources[0]['size'] > 128 * 1024) {
+            throw new DomainException('本题比较器须为不超过 128 KiB 的单个 C++ 源文件。请检查原评测配置。');
+        }
+        $source = $sources[0];
+        $code = $this->db->fetchOne('SELECT file_content FROM executable_file WHERE execfileid = ? AND immutable_execid = ?',
+            [$source['execfileid'], $source['immutable_execid']]);
+        if (!is_string($code) || hash('sha256', $code) !== $source['digest'] || !mb_check_encoding($code, 'UTF-8')) {
+            throw new DomainException('比较器已变化或源码编码有误，请检查后重新验题。');
+        }
+        $args = preg_split('/[ \t\n]+/', (string)$p['special_compare_args'], -1, PREG_SPLIT_NO_EMPTY);
+        $progress('正在编译题目比较器');
+        return $sandbox->checker($code, $args);
+    }
+
     public function trial(array $snapshot, int $pid, array $draft, bool $linked, XmuBuildSandbox $sandbox,
                           XmuProblemTrial $trial, callable $progress, ?array $recovery = null): array
     {
@@ -251,21 +273,8 @@ final class XmuBuildFiles
             } catch (DomainException) {
                 throw new XmuTrialException('草稿判题器编译失败，请核对程序。', ['source' => 'checker'], ['kind' => 'checker_failed']);
             }
-        } elseif ($snapshot['checker'] !== null) {
-            $sources = array_values(array_filter($snapshot['checker'], static fn(array $f) => $f['filename'] !== 'build'));
-            if (count($sources) !== 1 || !preg_match('/\.(?:cc|cpp|cxx)$/iD', $sources[0]['filename'])
-                || $sources[0]['size'] > 128 * 1024) {
-                throw new DomainException('本题比较器须为不超过 128 KiB 的单个 C++ 源文件。请检查原评测配置。');
-            }
-            $source = $sources[0];
-            $code = $this->db->fetchOne('SELECT file_content FROM executable_file WHERE execfileid = ? AND immutable_execid = ?',
-                [$source['execfileid'], $source['immutable_execid']]);
-            if (!is_string($code) || hash('sha256', $code) !== $source['digest'] || !mb_check_encoding($code, 'UTF-8')) {
-                throw new DomainException('比较器已变化或源码编码有误，请检查后重新验题。');
-            }
-            $args = preg_split('/[ \t\n]+/', (string)$p['special_compare_args'], -1, PREG_SPLIT_NO_EMPTY);
-            $progress('正在编译题目比较器');
-            $checker = $sandbox->checker($code, $args);
+        } else {
+            $checker = $this->problemChecker($snapshot, $sandbox, $progress);
         }
         $reportOnly = $private || $snapshot['reportOnly'] || $recovery !== null;
         $result = $trial->run($draft, $existing, (float)$p['timelimit'], (int)ceil($p['memlimit'] / 1024),

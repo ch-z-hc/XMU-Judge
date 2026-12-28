@@ -222,7 +222,10 @@ checkRepair($seen === ['model', 'verify'] && $all['eligible'] && !$all['passed']
 foreach ([false, true] as $reverse) {
     $both = ['trial.wa' => $code['trial.wa'], 'trial.ac' => 'print( 0 ) # 同一份标程'];
     $same = $repair(static fn() => $reply($reverse ? array_reverse($both) : $both), static fn() => $ok);
-    checkRepair(!$same['eligible'] && $same['draft'] === $draft && $same['missing'], '对拍程序顺序导致同一份标程被当作新正解');
+    checkRepair(!$same['eligible'] && $same['draft']['solution'] === $draft['solution']
+        && $same['draft']['trials'] === [['lang' => 'py3', 'code' => $code['trial.wa'], 'expected' => 'wa']]
+        && str_contains($same['missing'], '对拍正解') && !str_contains($same['missing'], '典型错解'),
+        '对拍程序顺序导致同一份标程被当作新正解，或丢弃了有效错解');
 }
 $cards = ['trials' => [['lang' => 'cpp23', 'code' => '', 'expected' => 'ac'],
     ['lang' => 'py3', 'code' => 'slow', 'expected' => 'tle']]] + $draft;
@@ -555,6 +558,48 @@ $added = $repair(static function ($req) use ($complete, $reply, $choices, $code,
     return ['comparison' => $choices['comparison'], 'invalidInputs' => $invalid] + $reply($code, [$point]);
 }, static fn() => $ok, $materials);
 checkRepair($added['eligible'] && !$added['missing'] && !$added['passed'], '缺少全套材料时无法补齐复验，或跳过人工确认');
+$existing = ['comparison' => $choices['comparison']];
+$selfTests = [['input' => '', 'reason' => '空输入'], $invalid[0], ['input' => "0\r\n"] + $invalid[0]];
+$recovered = $repair(static fn() => $existing + ['invalidInputs' => $selfTests] + $reply($code, [$point]),
+    static fn() => $ok, $materials);
+checkRepair($recovered['eligible'] && !$recovered['passed'] && count($recovered['invalidInputs']) === 1
+    && $recovered['invalidInputs'][0]['input'] === "0\n", '多余的空输入或重复自测丢弃了其他验题材料');
+$partialReply = $existing + ['invalidInputs' => [['input' => '', 'reason' => '空输入']]] + $reply($code, [$point]);
+foreach ([$materials, array_diff_key($materials, ['repair' => true, 'missing' => true])] as $attempt) {
+    $partial = $repair(static fn() => $partialReply, static fn() => $ok, $attempt);
+    checkRepair(!$partial['eligible'] && !$partial['passed'] && $partial['missing'] === '未完成输入校验器。'
+        && $partial['draft']['validator'] === $source['validator'] && !$partial['invalidInputs']
+        && $partial['draft']['generator'] === $added['draft']['generator'] && count($partial['draft']['trials']) === 2
+        && $partial['draft']['manual'] === $added['draft']['manual'], '无有效反例时应暂存其余材料，仅保留校验器为缺项');
+}
+$next = ['draft' => $partial['draft'], 'reasons' => $partial['reasons'], 'missing' => $partial['missing']] + $materials;
+$filled = $repair(static function ($input) use ($correct) {
+    checkRepair($input['generate'] === ['validator'] && $input['editable'] === ['validator']
+        && !$input['allowExtraTests'], '修复时应只补齐缺项');
+    return $correct;
+}, static fn() => $ok, $next);
+checkRepair($filled['eligible'] && !$filled['passed'] && $filled['draft'] === $added['draft'],
+    '只补校验器后没有保留全部材料供确认');
+$badBoundary = ['output' => ''] + $point;
+$partial = $repair(static fn() => $existing + ['invalidInputs' => $invalid] + $reply($code, [$badBoundary]),
+    static fn() => $ok, $materials);
+checkRepair(!$partial['eligible'] && $partial['missing'] === '未完成边界数据。' && !$partial['draft']['manual']
+    && $partial['draft']['validator'] === $added['draft']['validator'] && count($partial['draft']['trials']) === 2,
+    '边界点格式有误不应丢失已经有效的程序');
+foreach (['trial.ac' => '   ', 'validator' => 'exit(0)', 'seeds' => '', 'generator' => ''] as $key => $value) {
+    $badCode = $existing + ['invalidInputs' => $invalid] + $reply([$key => $value] + $code, [$point]);
+    $only = XmuProblemReview::GENERATE[$key === 'seeds' ? 'generator' : $key];
+    $partial = $repair(static fn() => $badCode, static fn() => $ok, $materials);
+    checkRepair(!$partial['eligible'] && $partial['missing'] === "未完成{$only}。"
+        && $partial['draft']['manual'] === $added['draft']['manual'], "无效的 {$key} 丢弃了其他材料");
+}
+$oversized = [['input' => str_repeat('8', 8192), 'reason' => '补换行后超过上限'], $invalid[0]];
+$partial = $repair(static fn() => $existing + ['invalidInputs' => $oversized] + $reply($code, [$point]),
+    static fn() => $ok, $materials);
+checkRepair($partial['eligible'] && count($partial['invalidInputs']) === 1, '非法样例没有按补换行后的大小过滤');
+$twice = $existing + ['invalidInputs' => $invalid] + $reply($code, [$point]);
+$twice['changes'][] = ['path' => 'validator', 'value' => '', 'reason' => '重复修改'];
+$reject(static fn() => $repair(static fn() => $twice, $never, $materials));
 $clarify = $repair(static fn() => ['questions' => [$question]] + $newReply([]), static fn() => $ok, $materials);
 checkRepair(!$clarify['eligible'] && $clarify['questions'] === $choices['questions'], '补齐缺项前的题意问题被丢弃');
 foreach (['missing' => $newReply([]), 'scope' => $newReply(['solution' => '改原稿']),

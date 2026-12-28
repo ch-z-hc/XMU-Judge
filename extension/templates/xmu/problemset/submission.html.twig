@@ -1,19 +1,21 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}提交 #{{ submission.submitid }}{% endblock %}
+{% block title %}提交 #{{ privateSubmit|default(false) ? 'P' : '' }}{{ submission.submitid }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
 {% endblock %}
 {% block content %}
+{% set personal = privateSubmit|default(false) %}
 {% set st = submission.result ? (xmu_verdicts[submission.result]|default({cls: 'unknown', label: submission.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
 <main class="ui main container xmu-submission-list xmu-submission-detail">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     {% if not submission.result %}
-      {% include 'xmu/partials/judge_notice.html.twig' %}
+      {% if not personal %}{% include 'xmu/partials/judge_notice.html.twig' %}{% endif %}
       <script>
         (() => {
+          const interval = {{ personal ? 2000 : 15000 }};
           let timer, busy = false;
           async function poll() {
             clearTimeout(timer);
@@ -21,7 +23,7 @@
             busy = true;
             try {
               const response = await fetch('?status_only=1', {cache: 'no-store'});
-              if (response.redirected || response.status === 403) return;
+              if (response.redirected || response.status === 403 || response.status === 404) return;
               if (response.ok && (await response.json()).result) {
                 location.reload();
                 return;
@@ -31,18 +33,24 @@
             } finally {
               busy = false;
             }
-            timer = setTimeout(poll, 15000);
+            timer = setTimeout(poll, interval);
           }
-          timer = setTimeout(poll, 15000);
+          timer = setTimeout(poll, interval);
           document.addEventListener('visibilitychange', poll);
           window.addEventListener('online', poll);
         })();
       </script>
     {% endif %}
     <header class="xmu-submission-heading">
-      <h1><a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a></h1>
+      <h1>
+        <a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
+        {% if personal and submission.stale %}<span class="ui tiny label">旧版</span>{% endif %}
+      </h1>
       <strong class="status {{ st.cls }}"><i class="{{ st.icon }} icon" aria-hidden="true"></i>{{ st.label }}</strong>
     </header>
+    {% if personal and submission.state == 'failed' and submission.message %}
+      <p class="xmu-submission-alert" role="alert">{{ submission.message }}</p>
+    {% endif %}
     <table class="ui very basic center aligned table xmu-submission-meta">
       <thead>
         <tr>
@@ -57,7 +65,7 @@
       </thead>
       <tbody>
         <tr>
-          <td data-label="编号"><b>#{{ submission.submitid }}</b></td>
+          <td data-label="编号"><b>#{{ personal ? 'P' : '' }}{{ submission.submitid }}</b></td>
           <td data-label="提交者">
             {% if submission.teamid in profileIds %}
               <a href="{{ path('public_team', {teamId: submission.teamid}) }}">{{ submission.team_name }}</a>
@@ -146,7 +154,11 @@
       {% endfor %}
     {% endif %}
 
-    {% if submission.practice_id %}
+    {% if personal %}
+      <div class="xmu-detail-links">
+        <a class="ui button" href="{{ path('xmu_problemset_private_submissions', {pid:submission.probid}) }}">提交记录</a>
+      </div>
+    {% elseif submission.practice_id %}
       <div class="xmu-detail-links" style="margin-top: 15px;">
         <a class="ui button" href="{{ path('xmu_after_view', {cid: submission.practice_id}) }}">返回原比赛</a>
       </div>

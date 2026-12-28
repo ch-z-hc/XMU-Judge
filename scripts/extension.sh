@@ -24,6 +24,19 @@ if ! php bin/console doctrine:query:sql "$build_schema" | grep -q 'xmu_build_rea
     echo '请先按 MIGRATION.md 执行 scripts/build.sql。' >&2
     exit 1
 fi
+private_schema="SELECT 'xmu_private_ready' AS status FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'xmu_private_submission'
+      AND column_name IN ('submitid','probid','userid','langid','sourcecode','fingerprint',
+                          'state','result','message','report','submittime')
+      AND (column_name <> 'submitid' OR (column_key = 'PRI' AND extra LIKE '%auto_increment%'))
+    HAVING COUNT(*) = 11 AND (SELECT COUNT(DISTINCT referenced_table_name)
+      FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE()
+        AND table_name = 'xmu_private_submission' AND referenced_table_name IN ('problem','user')
+        AND delete_rule = 'CASCADE') = 2"
+if ! php bin/console doctrine:query:sql "$private_schema" | grep -q 'xmu_private_ready'; then
+    echo '请先按 MIGRATION.md 执行 scripts/private_submission.sql。' >&2
+    exit 1
+fi
 feedback_schema="SELECT 'xmu_feedback_ready' AS status FROM information_schema.tables
     WHERE table_schema = DATABASE() AND table_name IN ('xmu_feedback', 'xmu_feedback_message', 'xmu_feedback_image')
     HAVING COUNT(*) = 3"
@@ -97,6 +110,7 @@ d2fc20d766d411b2a97d1e63201e701a42f2ed2e6f62461bc2fb9f2aecf942cc public/css/xmu-
 6ef3c52b502d5b1121517eea4c9790ed246ddc6830d9fed894433872ab5f5a68 templates/xmu/manage/import.html.twig
 1f186be5bfd3336d1ad0dca4b0fbfd51770949449352534f802cb3d8ed7f52de templates/xmu/manage/index.html.twig
 54edf6f0d28b2473954f5f0462fdf276db4905ab4507b70a6031ce03262d3979 templates/xmu/manage/show.html.twig
+4245c6607f2974209479d19382fb74db812410ce208d3cbbcdeefa19448efe87 templates/xmu/problemset/manage.html.twig
 74f56d5c8bf17860afc414a175f14e8ea7f11f23cd1b22cb3e029c505cecd9b1 templates/xmu/partials/board_summary.html.twig
 d73bdd09589652b8e507d90ddcb8dac052c210691fdcfe25577579230edb3abe templates/xmu/partials/cli_submit.html.twig
 60a42828e2512d719cd995b8b89b673b9db255b50b93bfd1d731a0f833057e44 templates/xmu/virtual/setup.html.twig

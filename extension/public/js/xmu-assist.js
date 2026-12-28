@@ -22,6 +22,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const stale = () => job.state === 'ready' && (job.stale || job.version !== version() || job.review?.policy !== Number(panel.dataset.policy));
     const canRevise = () => job.state === 'ready' && !stale() && job.review?.canRevise;
     const canRepair = () => canRevise() && job.review.canRepair && !job.review.questions?.length;
+    const needsMaterials = () => canRepair() && job.review.repair?.source === 'materials';
     const draftOnly = () => canRevise() && !job.review.canEdit && !!job.review.questions?.length;
     const needsCheck = () => !!job.review?.confirmations?.length;
     const onlyAI = review => review.evidence === 'self_consistent_only';
@@ -261,7 +262,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const disabled = !available();
         const conflict = job.state === 'conflict';
         get('dismiss').hidden = running() || conflict || !get('retry').hidden;
-        get('dismiss').textContent = candidate() ? '不采纳' : job.review?.changes?.length || canRevise() ? '放弃建议' : '关闭';
+        get('dismiss').textContent = candidate() ? '不采纳' : job.review?.changes?.length || job.review?.questions?.length ? '放弃建议' : '关闭';
         get('dismiss').disabled = !!writing;
         const revise = canRevise() && matches;
         const retry = canRetry();
@@ -269,7 +270,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         restart.hidden = !(revise || conflict || (retry && !dirty())) || !get('retry').hidden;
         restart.disabled = conflict ? !!writing : disabled || (draftOnly() && !selection());
         restart.textContent = conflict ? dirty() || locked() ? '新标签页打开最新版' : '刷新题目'
-            : retry ? '重新验题' : canRepair() ? (job.review.recheckFirst ? '复测并修复' : '让 AI 修复')
+            : retry ? '重新验题' : needsMaterials() ? '让 AI 补全' : canRepair() ? (job.review.recheckFirst ? '复测并修复' : '让 AI 修复')
             : draftOnly() ? '生成并复测草稿' : '生成改稿';
         restart.classList.toggle('primary', primary);
         restart.classList.toggle('basic', !primary);
@@ -358,6 +359,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 state = 'warning';
             } else if (canRepair() && review.recheckFirst) {
                 progress = '验题上限已调整，可复测原建议。';
+                state = 'warning';
+            } else if (needsMaterials()) {
+                progress = '待补全';
                 state = 'warning';
             } else if (canRepair()) {
                 progress = trialPassed ? '待修复' : '复测未通过';
@@ -566,15 +570,18 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         if (retry && dirty()) return controls();
         const repair = revise && canRepair();
         const recheck = repair && job.review.recheckFirst;
+        const supplement = repair && needsMaterials();
         const generate = revise && draftOnly();
-        get('confirm-title').textContent = recheck ? '复测并按需修复？' : repair ? '让 AI 修复并复测？' : generate ? '按所选题意生成草稿？'
+        get('confirm-title').textContent = recheck ? '复测并按需修复？' : supplement ? '让 AI 补全并复测？'
+            : repair ? '让 AI 修复并复测？' : generate ? '按所选题意生成草稿？'
             : revise ? '按建议生成改稿？' : 'AI 检查并验题？';
         get('disclosure').textContent = recheck
             ? '先在本机复测。仍失败时才将题目和草稿发给 OpenAI，使用本站 Codex 额度，最多一次。' : disclosure;
         get('context').textContent = repair ? '，以及上次建议、失败类型和补充要求' : '，以及上次建议、本次选择和补充要求';
         confirm.querySelector('details').open = false;
         get('context').hidden = get('feedback').hidden = !revise;
-        confirm.querySelector('[value=run]').textContent = recheck ? '开始复测' : repair ? '修复并复测' : revise ? '生成并复测' : '开始验题';
+        confirm.querySelector('[value=run]').textContent = recheck ? '开始复测' : supplement ? '补全并复测'
+            : repair ? '修复并复测' : revise ? '生成并复测' : '开始验题';
         get('replace').textContent = generate ? '将替换上次建议，题面不变。' : '将替换上次建议。';
         get('replace').hidden = repair || !job.review || canRetry();
         confirm.returnValue = '';

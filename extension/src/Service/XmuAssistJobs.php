@@ -157,7 +157,10 @@ final class XmuAssistJobs
             }
             $message = $row['message'] ?? '';
             $notice = in_array($message, XmuProblemReview::RETRY_REASONS, true) ? $message : '本次修改未完成。';
-            return ['retryNotice' => $notice . '已保留上次建议。'] + $review['resume'];
+            if (!empty($review['resume']['changes']) || !empty($review['resume']['questions'])) {
+                $notice .= '已保留上次建议。';
+            }
+            return ['retryNotice' => $notice] + $review['resume'];
         }
         if (!isset($review['candidate']) && !empty($review['changes']) && XmuProblemReview::draftQuestions($review)) {
             try {
@@ -261,7 +264,7 @@ final class XmuAssistJobs
             $impact = $this->access->impact($pid, false)['token'];
             $context = ['policy' => XmuProblemReview::POLICY];
             if ($revision !== null) {
-                $previous = $this->db->fetchAssociative("SELECT request_id AS id, state, version, fingerprint, impact, draft, review
+                $previous = $this->db->fetchAssociative("SELECT request_id AS id, state, message, version, fingerprint, impact, draft, review
                     FROM xmu_problem_assist WHERE probid = ? AND userid = ? AND request_id = ?
                     AND state IN ('ready', 'started', 'failed') FOR UPDATE",
                     [$pid, $uid, $revision['id']]);
@@ -272,6 +275,9 @@ final class XmuAssistJobs
                 $review = $this->previous($pid, $uid, $previous) ?? throw new DomainException('未找到可继续的建议。', 409);
                 self::checkPolicy($review);
                 $context['guidance'] = self::guidance($review, $revision['selection'], $revision['note']);
+                if ($previous['state'] === 'failed' && in_array($previous['message'], XmuProblemReview::RETRY_REASONS, true)) {
+                    $context['guidance']['retryReason'] = $previous['message'];
+                }
                 if (self::canResume($review)) {
                     $context['resume'] = $review;
                 } elseif (isset($review['candidate']['reasons'])) {

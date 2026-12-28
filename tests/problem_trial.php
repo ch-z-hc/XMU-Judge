@@ -74,6 +74,36 @@ function mismatch(array $result, string $reason, ?array $target = null): array
     return $report;
 }
 
+// 私有提交复用原题判定，但不能把验题的输入输出预览、差异或运行日志返回给提交者。
+$limits = ['timelimit' => 1.25, 'memlimit' => 262144, 'outputlimit' => 1];
+$private = [point("sample\n", true, 'Yes'), ['sample' => false, 'load' => static fn() => point('hidden-in', false, 'hidden-answer')]];
+$judge = static function (array $run, ?callable $checker = null) use ($private, $limits): array {
+    return XmuProblemTrial::submission($private, $limits,
+        static function (string $input, array $args, float $seconds, int $memory) use ($run): array {
+            check(!$args && $seconds === 1.25 && $memory === 256, '私有提交未采用题目限制');
+            return ($input === "sample\n" ? ['output' => " YES\t\n"] : $run)
+                + ['status' => 'ok', 'ms' => 7, 'kb' => 2048, 'detail' => 'hidden-stderr'];
+        }, $checker, static fn() => null);
+};
+$accepted = $judge(['output' => "HIDDEN-ANSWER\n"]);
+check($accepted === ['result' => 'correct', 'cases' => [
+    ['ranknumber' => 1, 'runtime' => 0.007, 'memory' => 2048, 'runresult' => 'correct'],
+    ['ranknumber' => 2, 'runtime' => 0.007, 'memory' => 2048, 'runresult' => 'correct'],
+]], '私有提交未核对全部题目数据或返回了多余信息');
+foreach (['wrong-answer' => ['output' => 'hidden-wrong'], 'timelimit' => ['status' => 'tle'],
+          'run-error' => ['status' => 're'], 'output-limit' => ['output' => str_repeat('x', 1025)]] as $expected => $run) {
+    $judged = $judge($run);
+    check($judged['result'] === $expected && $judged['cases'][1]['runresult'] === $expected
+        && !str_contains(serialize($judged), 'hidden'), '私有提交判定或数据保护错误');
+}
+$strict = $judge(['output' => 'hidden-answer'], static fn($input, $answer, $actual) => $answer === $actual);
+check($strict['result'] === 'wrong-answer' && array_column($strict['cases'], 'runresult') === ['wrong-answer', 'correct'],
+    '未沿用已绑定的比较器或错误忽略先前失败');
+$never = static fn() => throw new RuntimeException('无正式数据或答案缺失时不应执行代码');
+rejects(fn() => XmuProblemTrial::submission([$private[0]], $limits, $never, null, $never), '正式数据');
+rejects(fn() => XmuProblemTrial::submission([['sample' => false, 'input' => 'x']], $limits, $never, null, static fn() => null),
+    '测试数据不完整');
+
 $draft = [
     'generator' => program('generate'), 'validator' => program('validate'),
     'seeds' => " \r\n 1\tab; | \$x  \r\n\n0",

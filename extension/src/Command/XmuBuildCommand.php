@@ -2,7 +2,7 @@
 
 namespace App\Command;
 
-use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuContestCheck, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuReviewEvidence, XmuStatementLint, XmuTrialException};
+use App\Service\{XmuBuildFiles, XmuBuildJobs, XmuBuildSandbox, XmuContestCheck, XmuPrivateSubmissions, XmuProblemAccess, XmuProblemArchive, XmuProblemTrial, XmuReviewEvidence, XmuStatementLint, XmuTrialException};
 use Doctrine\DBAL\Connection;
 use DomainException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -20,6 +20,7 @@ final class XmuBuildCommand extends Command
         private readonly XmuProblemAccess $access,
         private readonly XmuProblemTrial $trial,
         private readonly XmuStatementLint $lint,
+        private readonly ?XmuPrivateSubmissions $submissions = null,
     ) {
         parent::__construct();
     }
@@ -37,12 +38,24 @@ final class XmuBuildCommand extends Command
         }
         try {
             $this->db->executeStatement("UPDATE xmu_problem_build SET state = 'queued', message = '等待恢复' WHERE state = 'running'");
+            if ($this->submissions) {
+                $this->db->executeStatement("UPDATE xmu_private_submission SET state = 'queued' WHERE state = 'running'");
+            }
+            $privateTurn = false;
             do {
                 $job = $this->db->fetchAssociative("SELECT probid, userid, version, fingerprint
                     FROM xmu_problem_build WHERE state = 'queued' ORDER BY updated_at, probid LIMIT 1");
-                if ($job && $this->mayContinue(['probid' => $job['probid'], 'userid' => $job['userid'],
+                // 两条队列同时有任务时轮流处理，保留原有单进程资源上限。
+                $private = $this->submissions && ($privateTurn || !$job)
+                    ? $this->db->fetchOne("SELECT submitid FROM xmu_private_submission WHERE state = 'queued' ORDER BY submitid LIMIT 1")
+                    : null;
+                if ($private && !XmuContestCheck::shouldPauseProblemJobs($this->db)) {
+                    $this->submissions->process((int)$private, $this->sandbox);
+                    $privateTurn = false;
+                } elseif ($job && $this->mayContinue(['probid' => $job['probid'], 'userid' => $job['userid'],
                     'version' => $job['version'], 'state' => 'queued'])) {
                     $this->process($job, $output);
+                    $privateTurn = true;
                 } elseif (!$input->getOption('once')) {
                     sleep(2);
                 }

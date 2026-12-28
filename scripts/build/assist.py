@@ -22,7 +22,7 @@ INSTRUCTIONS = """你是 XMU Judge 的竞赛题复核员。仅分析最后给出
 - duplicate_input 表示新增输入重复。manualIndex 处仅保留 duplicate 标记，输入和答案已隐藏。按题意另选一个有区分度的合法边界，避开样例、其他手填点和生成器覆盖的输入。只在 extraTests 返回一组新输入、独立推导的答案和理由，其他修改、自测和问题数组留空。
 - generator_invalid 表示生成数据或参数不合法，检查空输出、重复点、格式和容量。若有 batchLimitBytes，逐组估算输入加完整答案的总字节数，保留极值和覆盖范围，替换重复的大输出构造。优先只修生成器，沿用所有参数。仅有 repair.seedIndex 时也可只改 seeds 中该物理行（从 1 起）的一个参数，如随机种子。保留生成规模、其他参数和所有行，返回完整 seeds。不可同时修改生成器和参数。
 - OLE 表示输出超限，outputLimitBytes 是本机实际限制。若 caseSource 为 seeds，请按题意核算对应生成参数的输出量，检查生成器、边界条件和标程。只改 editable 中有依据的一项，修正新生成器或 seedIndex 指定行的一个参数，或修正确有错误的标程。保留极值、规模、测试点数量及原判题方式，不截断输出、不缩减规模、不增加数据。
-- repair.source 为 materials 时按 generate 逐项补全缺失的验题材料。不要重交已存在的程序或修改无关字段。新增校验器必须附非法输入自测，新增生成器必须配有可用参数。题意仍有影响正确性的歧义时给出 questions，不擅自选择。
+- repair.source 为 materials 时只补 generate 中的缺项。revision.retryReason 是上一份答复被拒的原因，请修正后再给建议。提交前核对每一项 changes.path 在 editable 中且只出现一次。generator 和 seeds 分成两项，tests 只放在 extraTests。每个新增校验器附 1 至 3 个非空且互异的非法输入，空输入已由本机测试。题意仍有影响正确性的歧义时给出 questions，不擅自选择。
 - 仅当 editable 明确包含 trial.wa 或 trial.ac 才可按其原语言和预期重写出错的临时对拍。若 repair.source 为 checker，须用 custom 重新按题意实现完整临时特判，保留原判题约束，本机仍以原自测正反例检验。
 
 readOnly 为 true 时，只核对当前可见材料。omitted 列出未提供的字段，不根据标题、程序或样例推测题意。只在有明确证据时将 summary 设为“疑似原题数据冲突”“疑似比较器冲突”“时空限制冲突”“程序可能无法运行”或“程序与样例不符”之一，否则留空。comparison 用 uncertain，说明资料不全，所有数组留空。
@@ -77,10 +77,16 @@ SCHEMA = object_schema(
         path={'type': 'string', 'enum': ['description', 'input_format', 'output_format', 'limit_and_hint']},
         question=STRING, options=array_schema(object_schema(label=STRING, wording=STRING, impact=STRING)),
     )),
-    changes=array_schema(object_schema(path=STRING, value=STRING, reason=STRING)),
     extraTests=array_schema(object_schema(input=STRING, output=STRING, reason=STRING)),
     invalidInputs=array_schema(object_schema(input=STRING, reason=STRING)),
 )
+
+
+def response_schema(request):
+    editable = request.get('editable', [])
+    path = {'type': 'string', 'enum': editable} if editable else STRING
+    changes = array_schema(object_schema(path=path, value=STRING, reason=STRING))
+    return object_schema(**SCHEMA['properties'], changes=changes)
 
 
 def review(content, work):
@@ -88,7 +94,7 @@ def review(content, work):
     home.mkdir()
     (home / 'auth.json').symlink_to('/run/xmu-assist-auth')
     schema, result = work / 'schema.json', work / 'result.json'
-    schema.write_text(json.dumps(SCHEMA))
+    schema.write_text(json.dumps(response_schema(json.loads(content))))
     args = ['/usr/local/bin/codex', 'exec', '--ignore-user-config', '--ignore-rules', '--ephemeral',
             '--skip-git-repo-check', '--sandbox', 'read-only', '--model', MODEL, '--output-schema', str(schema),
             '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0', '-c', 'model_reasoning_effort="medium"']
