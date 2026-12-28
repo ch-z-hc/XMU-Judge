@@ -1,6 +1,7 @@
 <?php declare(strict_types=1);
 
 // 加载预览环境 scripts/env.sh 后执行 php tests/problem_preservation.php <webapp 目录>。
+use App\Command\XmuAssistCommand;
 use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
 use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuAssistJobs, XmuBuildFiles, XmuBuildJobs,
@@ -618,6 +619,11 @@ foreach (['draft', 'queued', 'running', 'failed'] as $state) {
     $db->update('xmu_problem_build', ['state' => $state, 'fingerprint' => $files->snapshot(2)['fingerprint']], $jobKey);
     expect($jobs->indicators(7, [2]) === ($state === 'draft' ? [] : [2 => $state]), '未完成的任务显示了旧结果');
 }
+
+$concurrency = (new ReflectionClass(XmuAssistCommand::class))->getConstant('CONCURRENCY');
+$model = parse_ini_file(__DIR__ . '/../scripts/build/xmu-judge-assist-model.socket', true, INI_SCANNER_RAW);
+expect($concurrency === 4 && (string)$concurrency === $model['Socket']['MaxConnections'],
+    'AI 调度器和模型套接字必须同时支持 4 路检查');
 
 // 只在当前连接的临时表中入队，不把测试题交给实际的模型服务。
 $db->insert('user', ['userid' => 7, 'username' => 'reviewer', 'name' => 'Reviewer', 'enabled' => 1]);

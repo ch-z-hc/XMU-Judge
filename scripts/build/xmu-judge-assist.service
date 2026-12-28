@@ -23,7 +23,7 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 UMask=0077
 Nice=15
-MemoryMax=1280M
+MemoryMax=2304M
 CPUQuota=100%
 TasksMax=64
 

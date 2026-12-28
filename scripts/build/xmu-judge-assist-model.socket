@@ -6,7 +6,7 @@ ListenStream=/run/xmu-judge-assist-model.sock
 SocketUser=xmu
 SocketMode=0600
 Accept=yes
-MaxConnections=2
+MaxConnections=4
 RemoveOnStop=yes
 
 [Install]

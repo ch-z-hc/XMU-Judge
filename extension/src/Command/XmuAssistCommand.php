@@ -14,7 +14,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class XmuAssistCommand extends Command
 {
     // 与 xmu-judge-assist-model.socket 的 MaxConnections 一致。
-    private const CONCURRENCY = 2;
+    private const CONCURRENCY = 4;
     private const INTERRUPTED = ['state' => 'failed', 'message' => '检查服务曾中断，请重新检查。'];
 
     public function __construct(
