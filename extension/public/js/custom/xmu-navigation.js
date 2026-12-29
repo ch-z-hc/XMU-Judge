@@ -43,32 +43,44 @@ if (window.setupPreviewClarification) {
     window.previewClarification = input => input.trigger('input');
     window.setupPreviewClarification = (input, preview, initial) => {
         const placeholder = preview.text();
+        const chinese = document.documentElement.lang === 'zh-CN';
+        const updating = () => preview.attr('aria-busy', 'true').text(chinese ? '正在更新预览…' : 'Updating preview…');
         let timer, request, composing = false;
         function refresh() {
             const message = input.val();
             if (!message?.trim()) return;
             function unavailable() {
                 if (input.val() !== message) return;
-                preview.text(document.documentElement.lang === 'zh-CN' ? '预览暂不可用' : 'Preview unavailable');
+                preview.text(chinese ? '预览暂不可用' : 'Preview unavailable');
             }
-            request = $.post(window.markdownPreviewUrl, {message}, null, 'json').done(data => {
+            request = $.ajax({
+                url: window.markdownPreviewUrl, method: 'POST', data: {message}, dataType: 'json', timeout: 10000
+            }).done(data => {
                 if (input.val() !== message) return;
                 if (typeof data?.html === 'string') preview.html(data.html);
                 else unavailable();
             }).fail((_, status) => {
                 if (status !== 'abort') unavailable();
-            });
+            }).always(() => preview.removeAttr('aria-busy'));
         }
         input.on('input compositionstart compositionend', event => {
             clearTimeout(timer);
             request?.abort();
             if (event.type === 'compositionstart') composing = true;
             if (event.type === 'compositionend') composing = false;
+            // 已经渲染的上一条消息也会过期，不能在新请求阻塞时继续显示。
+            if (!input.val().trim()) {
+                preview.removeAttr('aria-busy').text(placeholder);
+                return;
+            }
+            updating();
             if (composing || event.originalEvent?.isComposing) return;
-            if (!input.val().trim()) preview.text(placeholder);
-            else timer = setTimeout(refresh, 250);
+            timer = setTimeout(refresh, 250);
         });
-        if (initial) refresh();
+        if (initial && input.val()?.trim()) {
+            updating();
+            refresh();
+        }
     };
 }
 
@@ -279,16 +291,52 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     formatPublicLanguages(document.querySelector('#submission-list-item')?.closest('[data-submissions-url]'));
 });
+function xmuResetSubmission(send) {
+    send.disabled = false;
+    delete send.dataset.xmuSending;
+    send.classList.remove('loading');
+}
+
+// 等待回执期间仍可编辑。收到回执后，只有新草稿才能再次发送。
+function xmuSubmissionEdited(send) {
+    if (!send?.dataset.xmuSending) return;
+    if (send.dataset.xmuSending === 'accepted') xmuResetSubmission(send);
+    else send.dataset.xmuSending = 'edited';
+}
+
 // 服务器确认入队后才离开当前页面。网络错误时不自动重试，避免重复提交。
 async function xmuPostSubmission(form, send, message) {
     if (send.disabled) return;
     message('');
     send.disabled = true;
-    send.dataset.xmuSending = '1';
+    send.dataset.xmuSending = 'pending';
     send.classList.add('loading');
+    const result = form.querySelector('[data-xmu-submit-result]');
+    result.hidden = true;
+    // DOMjudge 关闭补题弹窗时会移除整个表单。关闭后仍在题单或题面显示本次请求的进度和结果。
+    const modal = form.closest('.modal');
+    let waiting;
+    function showOnPage() {
+        waiting = document.createElement('div');
+        waiting.className = 'mx-3';
+        waiting.tabIndex = -1;
+        const text = document.createElement('div');
+        text.className = 'alert alert-info mt-2 mb-0';
+        text.dataset.xmuSubmitWaiting = '';
+        text.setAttribute('role', 'status');
+        text.textContent = '正在等待提交回执…';
+        waiting.append(text);
+        document.querySelector('.xmu-dj-header').after(waiting);
+        // 等弹窗关闭并还原页面滚动后再定位，矮屏上原来的提交按钮可能在下一屏。
+        modal.addEventListener('hidden.bs.modal', () => {
+            if (document.querySelector('.modal.show')) return;
+            waiting.focus({preventScroll: true});
+            waiting.scrollIntoView({block: 'center'});
+        }, {once: true});
+    }
+    modal?.addEventListener('hide.bs.modal', showOnPage, {once: true});
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), 45000);
-    let accepted = false;
     try {
         const response = await fetch(form.action, {
             method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'},
@@ -309,7 +357,13 @@ async function xmuPostSubmission(form, send, message) {
         const data = await response.json();
         const detailUrl = data.detailUrl || data.url;
         if (response.ok && detailUrl) {
-            accepted = true;
+            // 保留详情入口，覆盖用户中止跳转、等待时改稿和关闭弹窗的情况。
+            result.querySelector('a').href = detailUrl;
+            result.hidden = false;
+            if (send.dataset.xmuSending !== 'pending' || !form.isConnected ||
+                form.closest('.modal:not(.show)')) return;
+            send.dataset.xmuSending = 'accepted';
+            send.classList.remove('loading');
             location.assign(detailUrl);
         } else {
             message(data.error || '提交未成功，请检查登录状态和提交设置。');
@@ -318,19 +372,19 @@ async function xmuPostSubmission(form, send, message) {
         message('未能确认提交结果。请在新标签页查看提交记录，确认后再重试。');
     } finally {
         clearTimeout(timer);
-        if (!accepted) {
-            send.disabled = false;
-            delete send.dataset.xmuSending;
-            send.classList.remove('loading');
+        modal?.removeEventListener('hide.bs.modal', showOnPage);
+        if (waiting) {
+            const notice = result.hidden ? form.querySelector('[data-xmu-submit-error]') : result;
+            waiting.replaceChildren(notice);
         }
+        if (send.dataset.xmuSending !== 'accepted') xmuResetSubmission(send);
     }
 }
 
-window.addEventListener('pageshow', () => {
+window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
     for (const send of document.querySelectorAll('[data-xmu-sending]')) {
-        send.disabled = false;
-        delete send.dataset.xmuSending;
-        send.classList.remove('loading');
+        xmuResetSubmission(send);
     }
 });
 
@@ -338,11 +392,13 @@ window.addEventListener('pageshow', () => {
 const practiceDrafts = new WeakMap();
 function syncPracticeSource(event) {
     const input = event.target;
-    if (event.type === 'input' && !input.matches('[data-xmu-paste]')) return;
-    if (event.type === 'change' && !input.matches('#submit_problem_language, .xmu-source-methods input')) return;
     const form = input.form;
     const paste = form?.querySelector('[data-xmu-paste]');
     if (!paste) return;
+    xmuSubmissionEdited(form.querySelector('button[type=submit]'));
+    if (form.querySelector('[data-xmu-submit-error]:not([hidden])')) practiceMessage(form, '');
+    if (event.type === 'input' && input !== paste) return;
+    if (event.type === 'change' && !input.matches('#submit_problem_language, .xmu-source-methods input')) return;
     const file = form.querySelector('#submit_problem_code');
     const language = form.querySelector('#submit_problem_language');
     if (input.name === 'source_mode') {

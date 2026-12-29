@@ -24,6 +24,12 @@ final class XmuProblemAccess
         return (bool)$this->db->fetchOne('SELECT 1 FROM xmu_problem_deleted WHERE probid = ?', [$pid]);
     }
 
+    // 仅用于比对浏览器历史记录的归属，避免在历史中留下用户编号或会话 ID。
+    public function submissionFormScope(int $pid, int $uid, string $session): string
+    {
+        return hash_hmac('sha256', serialize(['submission-form', $pid, $uid, $session]), $this->secret);
+    }
+
     /** @return array{bool, bool, bool, ?string, bool} 可编辑、可删除、可应用验题、锁定原因、仅从题库移除 */
     public function permissions(int $pid, ?int $uid, bool $admin, bool $allowRemoval = false): array
     {

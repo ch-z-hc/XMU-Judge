@@ -205,7 +205,6 @@ TWIG,
     'team/clarification_modal' => [],
     'team/submit' => $submitFields + [
         'Submit - {{ parent() }}' => '提交代码',
-        '{{ form_start(form) }}' => "{{ form_start(form) }}\n                {{ form_errors(form) }}",
     ],
     'team/submit_modal' => $submitFields + [
         '<div class="alert d-none" id="files_selected"></div>' => '',
@@ -219,6 +218,8 @@ TWIG,
     ],
     'team/partials/submit_scripts' => [
         'filebase.replace(/[^a-zA-Z0-9]/,' => 'filebase.replace(/[^a-zA-Z0-9]/g,',
+        // Kotlin 只给数字开头的合法文件名补下划线，保留已有的下划线。
+        'filebase.charAt(0).match(/^[a-zA-Z]$/)' => 'filebase.charAt(0).match(/^[a-zA-Z_]$/)',
         // 换文件、切换语言或恢复页面时同步入口，保留同一语言下手填的主类。
         <<<'JS'
 function maybeShowEntryPoint(filename) {
@@ -661,6 +662,13 @@ TWIG,
 umask(0022);
 foreach (require __DIR__ . '/jury.php' as $view => $replacements) {
     $changes[$view] = ($changes[$view] ?? []) + $replacements;
+}
+// 换账号后退时，部分浏览器会忽略单个字段的 autocomplete。禁用整张表单的原生回填。
+foreach (['team/submit', 'team/submit_modal', 'team/clarification_add', 'team/clarification_add_modal',
+    'team/partials/clarification_content', 'jury/partials/clarification_form'] as $view) {
+    $changes[$view]['{{ form_start(form) }}'] =
+        "{{ form_start(form, {attr: form.vars.attr|merge({autocomplete: 'off'})}) }}" .
+        ($view === 'team/submit' ? "\n                {{ form_errors(form) }}" : '');
 }
 // DOMjudge 将新语言 ID 直接传给 Monaco。源码、编辑和对比共用 C++ 语法。
 foreach (['jury/submission_source', 'jury/submission_edit_source', 'jury/partials/submission_diff'] as $view) {

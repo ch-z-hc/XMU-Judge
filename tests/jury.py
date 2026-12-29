@@ -277,13 +277,14 @@ def check_clarification_preview(page):
     link.first.click()
     message = page.locator('#jury_clarification_message')
     message.wait_for()
+    assert message.evaluate("el => el.form.autocomplete === 'off'")
     pending = []
 
     def preview(route):
         pending.append(route)
-        if len(pending) == 3:
+        if len(pending) == 4:
             route.fulfill(status=503, body='')
-        elif len(pending) > 1:
+        elif len(pending) == 2:
             route.fulfill(json={'html': '<p>新消息</p>'})
 
     # 仅在浏览器模拟预览。先返回后一次输入的预览，再让旧请求完成。
@@ -293,6 +294,7 @@ def check_clarification_preview(page):
             message.fill('旧消息')
         message.dispatch_event('compositionstart')
         message.fill('xin')
+        assert page.locator('#messagepreview').get_attribute('aria-busy') == 'true'
         page.wait_for_timeout(350)
         assert len(pending) == 1
         message.fill('新消息')
@@ -302,11 +304,19 @@ def check_clarification_preview(page):
         pending[0].fulfill(json={'html': '<p>旧消息</p>'})
         page.wait_for_timeout(100)
         assert page.locator('#messagepreview').inner_text().strip() == '新消息'
+        with page.expect_request('**/markdown-preview'):
+            message.fill('慢请求')
+        busy = page.locator('#messagepreview[aria-busy="true"]')
+        busy.wait_for()
+        assert '新消息' not in busy.inner_text()
         message.fill('请求失败')
         page.locator('#messagepreview', has_text='预览暂不可用').wait_for()
+        assert not busy.count()
+        pending[2].fulfill(json={'html': '<p>慢请求</p>'})
         assert message.input_value() == '请求失败'
         message.fill('')
         assert page.locator('#messagepreview').is_hidden()
+        assert not busy.count()
     finally:
         page.unroute('**/markdown-preview', preview)
 

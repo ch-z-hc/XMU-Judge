@@ -25,6 +25,9 @@
                   aria-label="Source code" wrap="off" spellcheck="false" autocapitalize="off"
                   autocomplete="off" autocorrect="off" required disabled hidden></textarea>
         <div class="alert alert-danger mt-2 mb-0" data-xmu-submit-error role="alert" hidden></div>
+        <div class="alert alert-success mt-2 mb-0" data-xmu-submit-result role="status" hidden>
+            上次提交已送评。<a class="alert-link" target="_blank" rel="noopener">查看评测</a>
+        </div>
     </fieldset>
 {% else %}
     {{ form_row(form.code, {row_attr: {class: app.request.xmlHttpRequest ? 'mb-0' : 'mb-3'}}) }}

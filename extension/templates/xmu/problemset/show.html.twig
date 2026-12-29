@@ -154,10 +154,25 @@
         <div class="column">
           {% set sourceLimit = privateSubmit ? privateLimit : xmu_source_limit() %}
           <form action="{{ path(privateSubmit ? 'xmu_problemset_private_submit' : 'xmu_problemset_submit', {pid: problem.probid}) }}" method="post" id="submit_code" enctype="multipart/form-data"
-                data-owner="{{ app.user.userid }}" data-limit="{{ sourceLimit }}" data-lib="{{ asset('js/loj/')|split('?')|first }}"
+                autocomplete="off" data-owner="{{ submissionScope }}" data-limit="{{ sourceLimit }}" data-lib="{{ asset('js/loj/')|split('?')|first }}"
                 data-basic-languages="{{ asset('js/monaco/vs/basic-languages') }}"
                 data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
                 data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=2">
+            <script>
+              // WebKit 和 Firefox 在解析控件时就会决定是否回填，必须先核对登录状态和表单归属。
+              (() => {
+                const form = document.currentScript.parentElement;
+                const saved = history.state?.xmuSubmit;
+                const kind = performance.getEntriesByType('navigation')[0]?.type;
+                try {
+                  if (kind === 'navigate' || (kind === 'back_forward' && saved?.login &&
+                      saved.login === localStorage.getItem('xmu.loginState') &&
+                      saved.owner && saved.owner === form.dataset.owner)) {
+                    form.autocomplete = 'on';
+                  }
+                } catch { /* 禁用存储时不恢复历史表单。 */ }
+              })();
+            </script>
             {% if privateSubmit %}
               <input type="hidden" name="fingerprint" value="{{ privateFingerprint }}">
             {% else %}
@@ -189,16 +204,19 @@
               {% endif %}
               <div class="ui input" id="xmu-entry-field" hidden>
                 <label for="xmu-entry-input" id="xmu-entry-label">程序入口</label>
-                <input type="text" id="xmu-entry-input" name="entry_point" placeholder="Main" autocomplete="off" disabled>
+                <input type="text" id="xmu-entry-input" name="entry_point" placeholder="Main" disabled>
               </div>
             </div>
-            <textarea id="xmu-submit-code" name="code" aria-label="源代码" aria-describedby="xmu-source-size" spellcheck="false" autocapitalize="off" autocomplete="off">{{ "\n" }}{{ app.request.request.get('code', '') }}</textarea>
+            <textarea id="xmu-submit-code" name="code" aria-label="源代码" aria-describedby="xmu-source-size" spellcheck="false" autocapitalize="off">{{ "\n" }}{{ app.request.request.get('code', '') }}</textarea>
             <div id="editor" class="editor" hidden></div>
             <div id="xmu-file-panel" hidden>
               <label for="answer">选择源文件</label>
               <input type="file" id="answer" name="answer" aria-describedby="xmu-source-size" autocomplete="off" disabled>
             </div>
             <div id="xmu-submit-error" class="ui negative message" role="alert" hidden></div>
+            <div data-xmu-submit-result class="ui positive message" role="status" hidden>
+              上次提交已送评。<a target="_blank" rel="noopener">查看评测</a>
+            </div>
             <div class="xmu-submit-actions">
               <span id="xmu-source-size"><span>0 B</span> / {{ sourceLimit }} KiB</span>
               <button type="submit" class="ui primary button">提交</button>
@@ -211,6 +229,6 @@
   </div>
 </main>
 {% if canSubmit and languages is not empty %}
-<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=9" defer></script>
+<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=10" defer></script>
 {% endif %}
 {% endblock %}

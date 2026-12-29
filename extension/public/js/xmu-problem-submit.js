@@ -19,11 +19,11 @@
     function sourceSize() {
         if (!file.disabled) return file.files[0]?.size || 0;
         // multipart 表单将换行转成 CRLF，字节提示与提交校验使用相同口径。
-        const source = editor ? editor.getValue() : code.value;
-        return encoder.encode(source.replace(/\r\n?|\n/g, '\r\n')).length;
+        return encoder.encode(code.value.replace(/\r\n?|\n/g, '\r\n')).length;
     }
 
     function updateSize() {
+        xmuSubmissionEdited(send);
         const size = sourceSize();
         const over = size > limit * 1024;
         meter.classList.toggle('over-limit', over);
@@ -36,6 +36,7 @@
     updateSize();
 
     function chooseLanguage() {
+        xmuSubmissionEdited(send);
         const item = activeLanguage();
         const required = item.dataset.requireEntry === '1';
         form.querySelector('#xmu-entry-field').hidden = !required;
@@ -47,18 +48,17 @@
         message('');
     }
     language.addEventListener('change', chooseLanguage);
-    entry.addEventListener('input', () => message(''));
-    // 仅在离开和返回页面时启用原生表单恢复。按账号区分字段，源码和入口不写入脚本存储。
+    entry.addEventListener('input', () => {
+        xmuSubmissionEdited(send);
+        message('');
+    });
+    // 表单解析时已检查历史记录。源码和入口由浏览器恢复，不写入脚本存储。
     const saved = history.state?.xmuSubmit;
-    let restoring = false;
-    try {
-        restoring = saved?.login && saved.login === localStorage.getItem('xmu.loginState')
-            && performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
-    } catch { /* 浏览器禁用存储时不恢复。 */ }
+    let restoring = !!saved && form.autocomplete === 'on' && saved.owner === form.dataset.owner;
     function historyFields(enable) {
+        if (enable) form.autocomplete = 'on';
         for (const [input, name] of [[code, 'code'], [entry, 'entry_point']]) {
             input.name = enable ? name + '-' + form.dataset.owner : name;
-            input.autocomplete = enable ? 'on' : 'off';
             if (enable) input.disabled = false;
         }
     }
@@ -70,7 +70,10 @@
         file.value = '';
         if (typeof xmuPageState !== 'string') return;
         const {top, bottom} = form.getBoundingClientRect();
-        const xmuSubmit = {login: xmuPageState, file: !file.disabled, visible: top < innerHeight && bottom > 0};
+        const xmuSubmit = {
+            login: xmuPageState, owner: form.dataset.owner, language: language.value,
+            file: !file.disabled, visible: top < innerHeight && bottom > 0
+        };
         try {
             history.replaceState({...history.state, xmuSubmit}, '');
             historyFields(true);
@@ -78,7 +81,12 @@
     });
     // 浏览器可能在 pageshow 后才回填语言和文本框，Monaco 应以恢复后的内容初始化。
     window.addEventListener('pageshow', event => requestAnimationFrame(() => {
+        // 首屏图片可能晚于用户的第一次提交。仅在返回时重设表单状态。
+        if (!event.persisted && !restoring) return;
         historyFields(false);
+        if (restoring && Array.from(language.options || []).some(option => option.value === saved.language)) {
+            language.value = saved.language;
+        }
         chooseLanguage();
         if (!event.persisted && restoring) {
             restoring = false;
@@ -102,7 +110,11 @@
             mount.hidden = false;
             editor = window.createCodeEditor(mount, activeLanguage().dataset.mode, code.value);
             editor.updateOptions({ariaLabel: code.getAttribute('aria-label'), minimap: {enabled: false}});
-            editor.onDidChangeModelContent(updateSize);
+            // 一些浏览器在 pagehide 之前保存表单，编辑时就要同步原生文本框。
+            editor.onDidChangeModelContent(() => {
+                syncCode();
+                updateSize();
+            });
             window.editor = editor;
             code.hidden = true;
         } catch {
@@ -138,6 +150,7 @@
     }
 
     modes.forEach(button => button.addEventListener('click', () => {
+        if (button.getAttribute('aria-pressed') === 'true') return;
         const useFile = button.dataset.source === 'file';
         for (const mode of modes) {
             mode.setAttribute('aria-pressed', String(mode === button));

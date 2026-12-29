@@ -470,6 +470,8 @@ final class XmuProblemsetController extends AbstractController
             'liveContestLocked' => $liveContestLocked,
             'languages' => $languages,
             'defaultLang' => $defaultLang,
+            'submissionScope' => $canSubmit && $user instanceof User && $request->hasSession()
+                ? $this->access->submissionFormScope($pid, $user->getUserid(), $request->getSession()->getId()) : '',
             'samplesUrl' => $samplesUrl,
             'publicData' => $isAdmin && $this->access->dataReleased($pid, $meta['public']),
             'canEdit' => $canEdit,

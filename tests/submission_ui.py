@@ -68,6 +68,7 @@ def check(page, root, user, password, pid):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     endpoint = loader = reply = None
+    delayed = []
     submissions = 0
     logging_in = True
 
@@ -80,6 +81,8 @@ def check(page, root, user, password, pid):
             return route.abort()
         if request.method == 'GET' and request.url.startswith(root + '/'):
             if request.url == result:
+                if reply == 'interrupt':
+                    return route.abort('aborted')
                 # 题库和真实详情页共用导航样式。模拟页也需要同一份跨文档过渡设置。
                 return route.fulfill(content_type='text/html', body="""<!doctype html>
                     <meta charset="utf-8"><title>模拟提交详情</title>
@@ -91,7 +94,9 @@ def check(page, root, user, password, pid):
         submissions += 1
         if reply == 'offline':
             return route.abort()
-        if reply == 'ok':
+        if reply == 'delay':
+            return delayed.append(route)
+        if reply in ('ok', 'interrupt'):
             return route.fulfill(json={'url': result})
         return route.fulfill(status=422, json={'error': '模拟校验错误'})
 
@@ -123,6 +128,7 @@ def check(page, root, user, password, pid):
     text = form.locator('[name=code]')
     send = form.locator('button[type=submit]')
     error = form.locator('#xmu-submit-error')
+    receipt = form.locator('[data-xmu-submit-result] a')
     meter = form.locator('#xmu-source-size')
     editor = form.locator('#editor .monaco-editor')
 
@@ -152,8 +158,25 @@ def check(page, root, user, password, pid):
             send.click()
         if outcome == 'ok':
             page.wait_for_url(result)
-            expect(page).to_have_title('模拟提交详情')
-            assert page.evaluate("!!document.querySelector('link[rel=stylesheet]')?.sheet")
+        elif outcome in ('delay', 'interrupt'):
+            if outcome == 'delay':
+                assert send.is_disabled() and receipt.is_hidden()
+                # 首屏图片可能晚于交互加载完毕。首次 pageshow 和重复选中当前方式都不算修改。
+                code_mode.press('Enter')
+                page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")
+                page.evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(true)))")
+                expect(send).to_have_attribute('data-xmu-sending', 'pending')
+                assert send.is_disabled()
+                write('下一次修改')
+                delayed.pop().fulfill(json={'detailUrl': result})
+                expect(send).to_be_enabled()
+            else:
+                expect(send).to_have_attribute('data-xmu-sending', 'accepted')
+                assert send.is_disabled()
+            expect(receipt).to_be_visible()
+            assert receipt.get_attribute('href') == result and receipt.get_attribute('target') == '_blank'
+            assert error.is_hidden() and page.url.split('#')[0] == problem
+            assert not send.evaluate("e => e.classList.contains('loading')")
         else:
             expect(error).to_contain_text('重试' if outcome == 'offline' else '模拟校验错误')
             expect(send).to_be_enabled()
@@ -164,6 +187,16 @@ def check(page, root, user, password, pid):
         page.goto(problem)
         page.locator('a[href="#submit_code"]').click()
         return form.evaluate('f => f.action')
+
+    def back_from_result():
+        # load 可能早于首次绘制，立刻后退会中止 Chromium 的跨文档过渡。
+        expect(page).to_have_title('模拟提交详情')
+        assert page.evaluate("""async () => {
+            await new Promise(requestAnimationFrame);
+            await document.activeViewTransition?.finished;
+            return !!document.querySelector('link[rel=stylesheet]')?.sheet;
+        }""")
+        page.go_back()
 
     for monaco in (True, False):
         if monaco:
@@ -263,17 +296,36 @@ def check(page, root, user, password, pid):
             values['entry_point'] = b'MainKt'
         submit('offline', **values)
         page.set_viewport_size({'width': 390, 'height': 820})
+        # 发送后继续编辑时保留新内容。详情导航中断时保留链接，改稿前不能重复发送。
+        submit('delay', **values)
+        assert (page.evaluate('editor.getValue()') if monaco else text.input_value()) == '下一次修改'
+        write('')
+        rejected('输入代码')
+        expect(form.locator('[data-xmu-submit-result]')).to_contain_text('上次提交')
+        write(sample)
+        with page.expect_event('requestfailed', lambda request: request.url == result):
+            submit('interrupt', **values)
+        code_mode.click()
+        assert send.is_disabled()
+        write('再次编辑')
+        assert send.is_enabled()
+        write(sample)
         submit('ok', **values)
 
         # 浏览器可能在 pageshow 后才恢复所选语言，入口字段和语法高亮应保持同步。
-        page.go_back()
+        back_from_result()
         expect(send).to_be_enabled()
         expect(language).to_have_value(chosen)
         assert not send.get_attribute('data-xmu-sending')
         expect(form).to_be_in_viewport()
         expect(text).to_have_value(sample.replace('\r\n', '\n'))
         size(f'{len(wire)} B')
-        assert not page.evaluate('value => JSON.stringify(history.state).includes(value)', '题🙂')
+        assert not page.evaluate("""() => ['题🙂', 'MainKt'].some(value => JSON.stringify(history.state).includes(value))""")
+        assert form.evaluate("""el => {
+            const saved = history.state.xmuSubmit;
+            return !!el.dataset.owner && saved.owner === el.dataset.owner &&
+                saved.language === el.querySelector('[name=language]').value;
+        }""")
         if required_lang:
             expect(entry).to_be_visible()
             assert entry.is_enabled() and entry.evaluate('e => e.required')
@@ -290,7 +342,7 @@ def check(page, root, user, password, pid):
         choose_file(b'abc')
         size('3 B')
         page.goto(result)
-        page.go_back()
+        back_from_result()
         expect(file_mode).to_have_attribute('aria-pressed', 'true')
         expect(text).to_be_disabled()
         assert upload.evaluate('input => !input.files.length')
@@ -304,12 +356,12 @@ def check(page, root, user, password, pid):
         page.goto(result)
         if not monaco:
             page.evaluate("localStorage.setItem('xmu.loginState', 'in:' + Date.now())")
-        page.go_back()
+        back_from_result()
         expect(text).to_have_value('')
         expect(entry).to_have_value('')
         size('0 B')
     assert not errors, errors
-    assert submissions == 8
+    assert submissions == 12
     print(f'已检查 {language_count} 种语言，限制 {limit} KiB。' + ('必填入口检查通过。' if required_lang else '本实例未提供必填入口语言。'))
 
 
