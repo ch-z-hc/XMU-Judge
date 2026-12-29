@@ -13,7 +13,6 @@
 {% endblock %}
 {% block content %}
 {% set params = {pid:problem.probid}|merge(contestId ? {contest:contestId} : {}) %}
-{% set memMb = ((problem.memlimit|default(262144)) / 1024)|round %}
 {% set missingData = meta.testCount <= meta.sampleCount %}
 {% set canTrial = (canEdit or meta.mine) and xmu_can_trial(problem.probid) %}
 {% set modes = {
@@ -60,6 +59,9 @@
           <a class="ui small button" href="{{ path('xmu_problemset_private_submissions', {pid:problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
         {% elseif canSubmit or meta.public or meta.subCount %}
           <a class="ui small button" href="{{ path('xmu_submissions', {problem_id:problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
+        {% endif %}
+        {% if samplesUrl %}
+          <a class="ui small button" href="{{ samplesUrl }}" download><i class="download icon" aria-hidden="true"></i>下载样例</a>
         {% endif %}
         {% if not canEdit and publicData %}
           <a class="ui small button" href="{{ path('xmu_problemset_public_testdata', params) }}"><i class="database icon" aria-hidden="true"></i>测试数据</a>

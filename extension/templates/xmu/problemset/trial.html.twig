@@ -189,7 +189,7 @@
             {% if sampleFields.samplesNotice %}<p>{{ sampleFields.samplesNotice }}</p>{% endif %}
           </div>
           {% if editable %}
-            <template id="trial-sample-template">{{ editor.sample({input:'',output:''}, 1, true) }}</template>
+            <template id="trial-sample-template">{{ editor.sample({input:'',output:'',origin:''}, 1, true) }}</template>
             <p id="trial-sample-error" role="alert" hidden></p>
             <div id="trial-sample-actions" hidden>
               <button type="button" id="trial-cancel-samples" class="trial-link">取消</button>

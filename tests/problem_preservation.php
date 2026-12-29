@@ -198,6 +198,12 @@ foreach (['```' => '代码', '$$' => '公式'] as $fence => $name) {
 $old = [['input' => "2 3\n", 'output' => "6\n"], ['input' => "4 5\r\n", 'output' => '20']];
 $moved = XmuProblemEditor::pairs(['samples' => [['input' => "4 5\n", 'output' => '20']]], $old);
 expect($moved === [$pairs[1]], '删除前一组改坏了保留的样例原始字节');
+$sameText = [['input' => "1\n", 'output' => "2\n"], ['input' => "1\r\n", 'output' => "2\r\n"]];
+$kept = XmuProblemEditor::pairs(['samples' => [['origin' => '1'] + $sameText[0]]], $sameText);
+expect($kept === [array_values($sameText[1])], '浏览器中相同的旧样例应保留未删除那组的原始换行');
+$matching = [['input' => '1', 'output' => "ok\n"], ['input' => "2\r\n", 'output' => "ok\r\n"]];
+$moved = XmuProblemEditor::pairs(['samples' => [['origin' => '1'] + $matching[0]]], $matching);
+expect($moved === [["1\n", "ok\r\n"]], '编辑后的样例与已删除组内容相同，不应复用已删除组的字节');
 try {
     XmuProblemEditor::pairs(['samples' => [['input' => "4\t5", 'output' => '123'], $old[1]]], $old);
     throw new RuntimeException('允许前一组改为与后一组相同的输入');
@@ -273,6 +279,10 @@ $practice = (new ReflectionClass(XmuPractice::class))->newInstanceWithoutConstru
 $access = new XmuProblemAccess($db, random_bytes(32), $practice);
 $jobs = new XmuBuildJobs($db, $files, $archive, $access);
 $editor = new XmuProblemEditor($db, $config, $archive, $jobs);
+$legacy = XmuProblemEditor::submitted(new InputBag([
+    'samples_form' => '1', 'sample_input' => ["4 5\n"], 'sample_output' => ['20'],
+]), $editor->fields());
+expect(XmuProblemEditor::pairs($legacy, $old) === [$pairs[1]], '旧表单没有原组编号时仍须匹配整对内容');
 $formFor = static function (array $fields): InputBag {
     $data = array_intersect_key($fields, array_flip(['title', 'revision', 'description', 'input_format', 'output_format', 'limit_and_hint']));
     if ($fields['samplesEditable']) {

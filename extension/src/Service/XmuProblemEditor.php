@@ -209,15 +209,23 @@ final class XmuProblemEditor
             }
             $input = $form->all('sample_input');
             $output = $form->all('sample_output');
-            if (!array_is_list($input) || !array_is_list($output) || count($input) !== count($output)) {
+            $origins = $form->all('sample_origin');
+            if (!array_is_list($input) || !array_is_list($output) || count($input) !== count($output)
+                || ($origins && (!array_is_list($origins) || count($origins) !== count($input)))) {
                 throw new DomainException('请填写成对的样例输入和输出。');
             }
             $fields['samples'] = [];
             foreach ($input as $i => $value) {
-                if (!is_string($value) || !is_string($output[$i])) {
+                $origin = $origins ? $origins[$i] : '';
+                if (!is_string($value) || !is_string($output[$i]) || !is_string($origin)
+                    || ($origin !== '' && !ctype_digit($origin))) {
                     throw new DomainException('样例格式不正确。');
                 }
-                $fields['samples'][] = ['input' => $value, 'output' => $output[$i]];
+                $sample = ['input' => $value, 'output' => $output[$i]];
+                if ($origins) {
+                    $sample['origin'] = $origin;
+                }
+                $fields['samples'][] = $sample;
             }
         }
         if ($form->has('example')) {
@@ -246,11 +254,11 @@ final class XmuProblemEditor
         if (count($fields['samples']) > 100) {
             throw new DomainException('公开样例最多 100 组，请移除多余的样例。');
         }
-        // 浏览器会转换换行。按整对内容匹配，让删除或移动前一组后的旧文件仍保持原始字节。
+        // 浏览器会转换换行。原组编号区分文本相同、换行不同的样例。旧表单仅能按整对内容匹配。
         $saved = [];
-        foreach ($original as $pair) {
+        foreach ($original as $i => $pair) {
             $key = hash('sha256', self::normalize($pair['input']) . "\0" . self::normalize($pair['output']));
-            $saved[$key][] = [$pair['input'], $pair['output']];
+            $saved[$key][$i] = [$pair['input'], $pair['output']];
         }
         $pairs = $seen = [];
         $bytes = 0;
@@ -262,7 +270,8 @@ final class XmuProblemEditor
                 throw new DomainException("样例 {$number} 须为不含空字符的 UTF-8 文本。");
             }
             $identity = hash('sha256', $input . "\0" . $output);
-            $unchanged = !empty($saved[$identity]);
+            $index = $pair['origin'] ?? array_key_first($saved[$identity] ?? []);
+            $unchanged = isset($saved[$identity][$index]);
             if (!$unchanged && trim($input) === '' && trim($output) === '') {
                 continue;
             }
@@ -275,13 +284,15 @@ final class XmuProblemEditor
             }
             $seen[$key] = compact('number', 'unchanged');
             if ($unchanged) {
-                [$input, $output] = array_shift($saved[$identity]);
+                [$input, $output] = $saved[$identity][$index];
+                unset($saved[$identity][$index]);
             } else {
-                // 只改一侧时，另一侧的 CRLF 和文件末尾保持不变。
-                $input = isset($original[$i]) && $input === self::normalize($original[$i]['input'])
-                    ? $original[$i]['input'] : self::withFinalNewline($input);
-                $output = isset($original[$i]) && $output === self::normalize($original[$i]['output'])
-                    ? $original[$i]['output'] : self::withFinalNewline($output);
+                // 删除前一组会改变表单位置。只改一侧时，按原组保留另一侧的 CRLF 和文件末尾。
+                $old = $original[$pair['origin'] ?? $i] ?? null;
+                $input = $old && $input === self::normalize($old['input'])
+                    ? $old['input'] : self::withFinalNewline($input);
+                $output = $old && $output === self::normalize($old['output'])
+                    ? $old['output'] : self::withFinalNewline($output);
             }
             $bytes += strlen($input) + strlen($output);
             if ($bytes > 2 * 1024 * 1024) {

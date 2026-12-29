@@ -141,6 +141,12 @@ def check(page, root, username, password):
     assert page.locator('main h2 code').all_text_contents() == ['n+n']
     assert page.get_by_role('heading', name='说明', exact=True).is_visible()
     assert page.locator('.xmu-statement-body pre').all_text_contents() == ['1\n', '2\n', '\n4\n', '8\n']
+    samples = page.get_by_role('link', name='下载样例')
+    with page.expect_download() as downloaded:
+        samples.press('Enter')
+    with ZipFile(downloaded.value.path()) as data:
+        assert {name: data.read(name) for name in data.namelist()} == {
+            '1.in': b'1\n', '1.ans': b'2\n', '2.in': b'\n4\n', '2.ans': b'8\n'}
     check_testdata(page, root, pid)
 
     deletion = {**fields(), 'action': 'delete', 'ranks[]': '1', 'delete_count': '1', 'confirmed': '1'}
@@ -188,6 +194,7 @@ def check(page, root, username, password):
     assert page.request.get(download).status == 404
     page.goto(show)
     assert not page.locator('.xmu-statement-body pre').count()
+    expect(samples).to_have_count(0)
     expect(page.locator('.xmu-statement-body')).to_contain_text('输出它的两倍')
 
     # 没有样例时，展开、收起或清空新增的空行不应锁住验题。
@@ -207,6 +214,27 @@ def check(page, root, username, password):
     expect(toggle).to_contain_text('0 组')
     expect(actions).to_be_hidden()
     expect(page.locator('#trial-message')).not_to_contain_text('未保存')
+
+    # 删除前一组再编辑下一组时，要按原组保留没有修改的一侧，包括无末尾换行和 CRLF。
+    page.goto(url)
+    append([upload('1.in', b'1'), upload('1.ans', b'2'), upload('2.in', b'2'), upload('2.ans', b'4'),
+            upload('3.in', b'3'), upload('3.ans', b'6\r\n')], 3, 0, public=True)
+    page.goto(f'{root}/team/p/{pid}/edit')
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.locator('[data-sample-remove]').first.press('Enter')
+    page.locator('[name="sample_output[]"]').first.fill('5')
+    page.locator('#submit_button').click()
+    page.wait_for_url(show)
+    assert files() == {'sample1.in': b'2', 'sample1.ans': b'5\n', 'sample2.in': b'3', 'sample2.ans': b'6\r\n'}
+    page.locator(f'a[href="/team/p/{pid}/trial"]').first.click()
+    toggle.press('Enter')
+    page.locator('#trial-preview [data-sample-remove]').first.press('Enter')
+    field.fill('4')
+    page.locator('#trial-save-samples').click()
+    page.locator('#trial-sample-confirm [value=save]').press('Enter')
+    expect(toggle).to_have_text(re.compile(r'1 组'))
+    expect(actions).to_be_hidden()
+    assert files() == {'sample1.in': b'4\n', 'sample1.ans': b'6\r\n'}
 
 
 if __name__ == '__main__':

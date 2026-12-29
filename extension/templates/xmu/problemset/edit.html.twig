@@ -29,6 +29,7 @@
       </label>
     {% endfor %}
     {% if editable %}
+      <input type="hidden" name="sample_origin[]" value="{{ pair.origin ?? (number - 1) }}">
       <button type="button" data-sample-remove aria-label="移除样例 {{ number }}" hidden>
         <i class="close icon" aria-hidden="true"></i>
       </button>
@@ -113,7 +114,7 @@
                 {% endfor %}
               </div>
               {% if editable %}
-                <template id="sample-template">{{ _self.sample({input:'',output:''}, 1, true) }}</template>
+                <template id="sample-template">{{ _self.sample({input:'',output:'',origin:''}, 1, true) }}</template>
               {% endif %}
             </fieldset>
           {% endif %}

@@ -871,6 +871,6 @@ if __name__ == '__main__':
     pwd = getpass('隔离实例密码 ')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        check(browser.new_page(locale='zh-CN'), target, args.username, pwd)
+        check(browser.new_context(locale='zh-CN').new_page(), target, args.username, pwd)
         browser.close()
     print('私有题创建、题面检查、草稿、校验、对拍、替换与题包重新导入通过。')

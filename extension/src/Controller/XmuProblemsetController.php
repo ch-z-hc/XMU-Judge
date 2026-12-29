@@ -205,7 +205,6 @@ final class XmuProblemsetController extends AbstractController
      *     probid: int,
      *     name: string,
      *     timelimit: float,
-     *     memlimit: int,
      *     statementType: ?string,
      *     public: bool,
      *     mine: bool,
@@ -232,7 +231,7 @@ final class XmuProblemsetController extends AbstractController
 
         $ph = implode(',', array_fill(0, count($pids), '?'));
         $rows = $this->db->fetchAllAssociative(
-            "SELECT p.probid, p.name, p.timelimit, p.memlimit, p.problemstatement_type,
+            "SELECT p.probid, p.name, p.timelimit, p.problemstatement_type,
                     (SELECT COUNT(*) FROM testcase t WHERE t.probid = p.probid AND t.deleted = 0) AS test_cnt,
                     (SELECT COUNT(*) FROM testcase t WHERE t.probid = p.probid AND t.deleted = 0 AND t.sample = 1) AS sample_cnt
                FROM problem p
@@ -250,7 +249,6 @@ final class XmuProblemsetController extends AbstractController
                 'probid' => $pid,
                 'name' => (string)$r['name'],
                 'timelimit' => (float)$r['timelimit'],
-                'memlimit' => (int)($r['memlimit'] ?? 262144),
                 'statementType' => $r['problemstatement_type'] ?: null,
                 'public' => $pub !== null,
                 'mine' => isset($authored[$pid]),
@@ -459,6 +457,7 @@ final class XmuProblemsetController extends AbstractController
         $response = $this->render('xmu/problemset/show.html.twig', [
             'teamView' => $team !== null,
             'problem' => $problem,
+            'memMb' => $this->editor->memory($problem),
             'contestId' => $this->contestId($request, $pid),
             'meta' => $meta,
             'statement' => XmuProblemViewController::prepareStatement($problem),
@@ -1436,11 +1435,12 @@ final class XmuProblemsetController extends AbstractController
                 throw new DomainException('验题草稿已变化或正在运行，请刷新后再修改样例。');
             }
             $original = $this->editor->fields($problem, !$this->access->impact($pid, false)['locked']);
-            // 只接受样例两列。题面、标题和限制使用锁内读取的原值。
+            // 只接受样例两列及原组序号。题面、标题和限制使用锁内读取的原值。
             $fields = $original;
             $fields['revision'] = $form->getString('revision');
             $fields['samples'] = XmuProblemEditor::submitted(new InputBag([
                 'samples_form' => '1', 'sample_input' => $inputs, 'sample_output' => $outputs,
+                'sample_origin' => $form->all('sample_origin'),
             ]), $original)['samples'];
             $this->editor->save($problem, $uid, $original, $fields, true, $original['samplesEditable']);
             $this->em->flush();
