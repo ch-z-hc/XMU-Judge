@@ -414,6 +414,10 @@ final class XmuVirtualService
             }
 
             $time = (float)$sub['rel_time'];
+            // 时间轴按实际经过时间显示，正式赛的解题用时按 DOMjudge 规则扣除暂停区间。
+            if (!$history && !isset($stars[$tid]) && !$contest->getRemovedIntervals()->isEmpty()) {
+                $time = $contest->getContestTime($contest->getStarttime() + $time);
+            }
             $cell->setIsCorrectRestricted(true)->setSolvetimeRestricted($time);
             if (!isset($stars[$tid]) && !isset($first[$pid])) {
                 $cell->setIsFirstToSolve(true);

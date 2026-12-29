@@ -471,7 +471,8 @@ final class XmuPractice
             );
             $query->andWhere('s.submitid IN (:ids)')->setParameter('ids', array_keys($relativeTimes));
         } else {
-            $query->andWhere('s.submittime < :end')->setParameter('end', $contest->getEndtime());
+            $query->andWhere('s.submittime >= :start AND s.submittime < :end')
+                ->setParameter('start', $contest->getStarttime())->setParameter('end', $contest->getEndtime());
             $upsolveIds = $db->fetchFirstColumn(
                 'SELECT u.submitid FROM xmu_upsolve u JOIN submission s USING (submitid)
                   WHERE s.cid = ? AND s.teamid = ?', [$contest->getCid(), $teamId]

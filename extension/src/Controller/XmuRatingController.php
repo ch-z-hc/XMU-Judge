@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, ContestProblem, ScoreboardType, User};
-use App\Service\{DOMJudgeService, ScoreboardService, XmuRating};
+use App\Service\{DOMJudgeService, XmuRating, XmuScoreboardService, XmuVirtualService};
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
@@ -17,7 +17,7 @@ final class XmuRatingController extends AbstractController
     #[Route('/public/rating/{type}', name: 'xmu_rating', requirements: ['type' => 'solo|team'], methods: ['GET'])]
     public function index(
         Request $request, EntityManagerInterface $em, DOMJudgeService $dj,
-        ScoreboardService $scoreboards, ?string $type = null
+        XmuScoreboardService $scoreboards, XmuVirtualService $virtual, ?string $type = null
     ): Response {
         $user = $this->getUser();
         if (!$type) {
@@ -60,7 +60,7 @@ final class XmuRatingController extends AbstractController
             if ($season !== $year || $group !== 'xmu-' . $type || count($stages) >= XmuRating::WINDOW) {
                 continue;
             }
-            $stage = $this->readStage($contest, $group, $scoreboards, $db);
+            $stage = $this->readStage($contest, $group, $scoreboards, $db, $virtual);
             if (!$stage) {
                 continue;
             }
@@ -99,9 +99,9 @@ final class XmuRatingController extends AbstractController
     }
 
     private function readStage(
-        Contest $contest, string $group, ScoreboardService $scoreboards, Connection $db
+        Contest $contest, string $group, XmuScoreboardService $scoreboards, Connection $db, XmuVirtualService $virtual
     ): ?array {
-        $board = $scoreboards->getScoreboard($contest, jury: false);
+        $board = $scoreboards->getPracticeScoreboard($contest, $virtual, officialOnly: true)['scoreboard'];
         if (!$board) {
             return null;
         }
@@ -110,10 +110,12 @@ final class XmuRatingController extends AbstractController
         if (!$problems) {
             return null;
         }
-        // 编译错误不计罚时，但属于参赛记录。排除无效、赛前及赛后提交。
+        // 编译错误不计罚时，但属于参赛记录。改期前已标记的补题始终排除。
         $submissions = $db->fetchAllAssociative(
-            'SELECT DISTINCT teamid, probid FROM submission
-             WHERE cid = ? AND valid = 1 AND submittime >= ? AND submittime < ? AND probid IN (?)',
+            'SELECT DISTINCT s.teamid, s.probid FROM submission s
+               LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
+              WHERE s.cid = ? AND s.valid = 1 AND u.submitid IS NULL
+                AND s.submittime >= ? AND s.submittime < ? AND s.probid IN (?)',
             [$contest->getCid(), $contest->getStarttime(), $contest->getEndtime(), array_keys($problems)],
             [3 => ArrayParameterType::INTEGER]
         );

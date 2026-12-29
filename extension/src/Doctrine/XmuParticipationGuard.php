@@ -95,7 +95,16 @@ final class XmuParticipationGuard implements EventSubscriberInterface
                 continue;
             }
             try {
-                (new XmuContestRegistration($em->getConnection()))->checkRescheduled(
+                $db = $em->getConnection();
+                // 补题也先锁比赛。等改期拿到行锁后，用最终截止时间核对期间已提交的补题。
+                if (isset($changes['endtime']) && $db->fetchOne(
+                    'SELECT 1 FROM submission s JOIN xmu_upsolve u USING(submitid)
+                      WHERE s.cid = ? AND s.submittime < ? LIMIT 1 LOCK IN SHARE MODE',
+                    [$contest->getCid(), $contest->getEndtime()]
+                )) {
+                    throw new BadRequestHttpException('新的结束时间会把补题计入正式排名，请保留原截止时间。');
+                }
+                (new XmuContestRegistration($db))->checkRescheduled(
                     $contest->getCid(), !empty($changes['enabled'][1])
                 );
             } catch (\DomainException $e) {
@@ -127,12 +136,6 @@ final class XmuParticipationGuard implements EventSubscriberInterface
             $changes = $uow->getEntityChangeSet($entity);
             if ($entity instanceof Submission && $new) {
                 XmuIdentity::checkSubmission($this->requests->getMainRequest(), $entity, $em->getConnection());
-            }
-            if ($entity instanceof Contest && !$new && isset($changes['endtime']) && $em->getConnection()->fetchOne(
-                'SELECT 1 FROM submission s JOIN xmu_upsolve u USING(submitid) WHERE s.cid = ? AND s.submittime < ? LIMIT 1',
-                [$entity->getCid(), $entity->getEndtime()]
-            )) {
-                throw new BadRequestHttpException('新的结束时间会把补题计入正式排名，请保留原截止时间。');
             }
             if ($entity instanceof TeamCategory && !$new &&
                 in_array($changes['externalid'][0] ?? $entity->getExternalid(), self::TYPES, true) &&

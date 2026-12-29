@@ -95,18 +95,23 @@ final class XmuScoreboardService extends ScoreboardService
     }
 
     /**
-     * 赛后与虚拟赛共用原生榜单。正式赛、评委端和积分榜仍走 getScoreboard()。
+     * 赛后与积分榜共用正式成绩。积分榜不展示打星队和导入的历史回放。
      *
      * @return array{scoreboard: Scoreboard, xmuStars: array<int, true>, xmuHistory?: bool}
      */
     public function getPracticeScoreboard(
         Contest $contest, XmuVirtualService $virtual, ?float $elapsedLimit = null, ?float $now = null,
-        ?int $viewer = null, ?Filter $filter = null
+        ?int $viewer = null, ?Filter $filter = null, bool $officialOnly = false
     ): array {
         $now ??= Utils::now();
-        $stars = $virtual->starredTeams($contest->getCid(), $now);
-        $historicalTeams = $virtual->historicalTeams($contest);
+        $stars = $officialOnly ? [] : $virtual->starredTeams($contest->getCid(), $now);
+        $historicalTeams = $officialOnly ? [] : $virtual->historicalTeams($contest);
         $history = (bool)$historicalTeams;
+        // 仅当原生缓存可能包含补题或赛前提交时，在解冻后按完整赛时重放正式成绩。
+        if (!$history && $elapsedLimit === null && $contest->getFreezeData()->showFinal()
+            && $this->registration->needsScoreboardReplay($contest)) {
+            $elapsedLimit = $contest->getEndtime() - $contest->getStarttime();
+        }
         if (!$stars && !$history && $elapsedLimit === null) {
             return ['scoreboard' => $this->getScoreboard($contest, filter: $filter), 'xmuStars' => []];
         }

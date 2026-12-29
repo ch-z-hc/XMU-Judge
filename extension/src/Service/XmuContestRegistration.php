@@ -308,6 +308,17 @@ final class XmuContestRegistration
         return $this->registeredLiveContestIds($teamId, $now) !== [];
     }
 
+    /** 原生缓存按截止时间筛选，改期前的提交可能已不属于正式赛。 */
+    public function needsScoreboardReplay(Contest $contest): bool
+    {
+        return (bool)$this->db->fetchOne(
+            'SELECT 1 FROM submission s LEFT JOIN xmu_upsolve u USING(submitid)
+              WHERE s.cid = ? AND s.valid = 1 AND s.submittime < ?
+                AND (s.submittime < ? OR u.submitid IS NOT NULL) LIMIT 1',
+            [$contest->getCid(), $contest->getEndtime(), $contest->getStarttime()]
+        );
+    }
+
     /**
      * 返回应展示在某场比赛榜单上的队伍 ID 集合：仅含已报名该比赛的队伍，
      * 同时兼容在引入报名表前已有赛内正式提交的历史赛记录。
@@ -322,7 +333,8 @@ final class XmuContestRegistration
              SELECT DISTINCT s.teamid
                FROM submission s
                JOIN contest c ON c.cid = s.cid
-              WHERE s.cid = ? AND s.valid = 1
+               LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
+              WHERE s.cid = ? AND s.valid = 1 AND u.submitid IS NULL
                 AND s.submittime >= c.starttime AND s.submittime < c.endtime',
             [$cid, $cid]
         );

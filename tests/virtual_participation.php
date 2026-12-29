@@ -4,7 +4,7 @@
 // 用法：sudo -u xmudb /etc/xmu-judge/cli php -- /var/lib/xmu-judge/domserver/webapp < tests/virtual_participation.php
 
 use App\Doctrine\XmuParticipationGuard;
-use App\Entity\{Contest, ContestProblem, Problem, Team, TeamCategory, User};
+use App\Entity\{Contest, ContestProblem, Problem, RemovedInterval, Team, TeamCategory, User};
 use App\Kernel;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use App\Utils\Scoreboard\Filter;
@@ -14,7 +14,7 @@ use Doctrine\ORM\{EntityManager, Events};
 use Psr\Log\NullLogger;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\HttpFoundation\{Request, RequestStack};
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\{BadRequestHttpException, ConflictHttpException};
 
 $webapp = $argv[1] ?? '/var/lib/xmu-judge/domserver/webapp';
 // php tests/virtual_participation.php <webapp> --offline 只加载类库，使用内存中的赛初提交。
@@ -162,6 +162,7 @@ $config = new class extends ConfigurationService {
             'compile_penalty' => false,
             'score_in_seconds' => false,
             'show_public_stats' => true,
+            'allow_team_submission_download' => true,
             'show_pending' => $this->showPending,
             'verification_required' => $this->verificationRequired,
             default => null,
@@ -282,31 +283,41 @@ assertOk($vp['starttime'] === $start && $vp['endtime'] === $start + 18000, '未�
 $requests = new RequestStack();
 $requests->push(Request::create('/jury/contests/98/resume_start/doNow'));
 $guard = new XmuParticipationGuard($requests);
-$adjust = static function (float $at, bool $conflict) use ($conn, $realEm, $guard): void {
+$adjust = static function (float $at, ?string $error = null) use ($conn, $realEm, $guard): void {
     $manager = new EntityManager($conn, $realEm->getConfiguration());
     $events = $manager->getEventManager();
-    $events->addEventListener([Events::postUpdate], $guard);
+    $events->addEventListener([Events::onFlush, Events::postUpdate], $guard);
     $before = $conn->fetchAssociative('SELECT * FROM contest WHERE cid = 98');
     try {
         $event = $manager->find(Contest::class, 98);
         $event->setStarttimeString(date(DATE_ATOM, (int)$at))->setStarttimeEnabled(true);
         $manager->flush();
-        assertOk(!$conflict, '时间重叠时应阻止修改');
-    } catch (ConflictHttpException $e) {
-        assertOk($conflict && str_contains($e->getMessage(), '重叠'), '仅在存在报名冲突时拒绝修改');
+        assertOk($error === null, "改期应因 $error 被拒绝");
+    } catch (ConflictHttpException|BadRequestHttpException $e) {
+        assertOk($error !== null && str_contains($e->getMessage(), $error), '改期应提示对应的冲突原因');
         assertOk(!$conn->isTransactionActive() && $before === $conn->fetchAssociative('SELECT * FROM contest WHERE cid = 98'),
             '改期失败时必须完整回滚');
     } finally {
-        $events->removeEventListener([Events::postUpdate], $guard);
+        $events->removeEventListener([Events::onFlush, Events::postUpdate], $guard);
     }
 };
-$adjust($start, true);
-$adjust($vp['endtime'], false);
-$adjust($vp['endtime'] - 1, true);
-$adjust($now, true);
+$adjust($start, '重叠');
+$adjust($vp['endtime']);
+$adjust($vp['endtime'] - 1, '重叠');
+$adjust($now, '重叠');
 assertOk($reg->isCurrent(106, 'vp', 50, $vp['endtime'] - 1)
     && $reg->isCurrent(107, 'contest', 98, $vp['endtime']), '首尾相接时各自只有一场可提交的比赛');
 $conn->delete('xmu_contest_registration', ['cid' => 98]);
+// 赛长为 1 小时，改开赛时间会在 preUpdate 中重算结束时间。截止时刻恰好有补题仍可改期。
+$past = (int)$now - 7200;
+$adjust($past);
+$conn->insert('submission', ['submitid' => 9876, 'cid' => 98, 'teamid' => 107, 'probid' => 501,
+    'langid' => 'cpp', 'submittime' => $past + 3601, 'valid' => 1]);
+$conn->insert('xmu_upsolve', ['submitid' => 9876]);
+$adjust($past + 1);
+$adjust($past + 2, '补题');
+$conn->delete('xmu_upsolve', ['submitid' => 9876]);
+$conn->delete('submission', ['submitid' => 9876]);
 $conn->delete('contest', ['cid' => 98]);
 $conn->delete('xmu_roster', ['teamid' => 107]);
 $conn->delete('user', ['userid' => 206]);
@@ -418,6 +429,16 @@ $addSub = static function (int $sid, int $teamId, int $probId, float $subTime, ?
 $addSub(1001, 101, 501, $cStart + 300, 'wrong-answer');
 $addSub(1002, 101, 501, $cStart + 600, 'correct');
 $addSub(1003, 101, 502, $cStart + 2400, 'correct');
+
+// 归档 Home 和回放榜单使用同一个左闭右开的赛时区间。
+$conn->beginTransaction();
+$addSub(1101, 101, 501, $cStart - 1, 'wrong-answer');
+$addSub(1102, 101, 501, $cStart, 'wrong-answer');
+$addSub(1103, 101, 501, $cEnd, 'wrong-answer');
+$records = $practice->submissionData($contest, 101)['submissions'];
+assertOk(array_map(static fn($s) => $s->getSubmitid(), $records) === [1003, 1002, 1001, 1102],
+    '归档提交记录应包含开赛时刻，排除赛前和截止时刻的提交');
+$conn->rollBack();
 
 // 历史虚拟参赛者 PastVirtual（2 天前开赛）：A 题 8m AC，B 题 30m AC
 $pastStart = $now - 172800;
@@ -550,6 +571,28 @@ assertOk($scores[104]->rank === 1 && $scores[103]->rank === 3, '打星队与正�
 assertOk($final['scoreboard']->getMatrix()[101][501]->isFirst, '终榜保留正式缓存中的首解');
 assertOk((int)$conn->fetchOne('SELECT COUNT(*) FROM rankcache') === 2, '回放不写入正式排名缓存');
 
+// 旧数据中，改期可能使同题的正式错误提交和补题通过都落进赛时。此时原生缓存会误记为通过。
+$conn->beginTransaction();
+$addSub(1104, 108, 501, $cStart + 300, 'wrong-answer');
+$addSub(1105, 108, 501, $cEnd - 1, 'correct');
+$conn->insert('xmu_upsolve', ['submitid' => 1105]);
+$mixed = $boards->getPracticeScoreboard($contest, $virtual, now: $now)['scoreboard'];
+assertOk(!$mixed->getMatrix()[108][501]->isCorrect && $mixed->getScores()[108]->numPoints === 0
+    && $mixed->getScores()[101]->numPoints === 2, '旧改期记录不能让补题通过覆盖正式错误提交');
+$official = $boards->getPracticeScoreboard($contest, $virtual, now: $now, officialOnly: true);
+assertOk(!$official['xmuStars'] && count($official['scoreboard']->getScores()) === 3
+    && $official['scoreboard']->getScores()[108]->numPoints === 0, '积分榜只重放正式参赛成绩');
+$conn->delete('xmu_upsolve', ['submitid' => 1105]);
+$conn->update('submission', ['submittime' => $cStart - 1], ['submitid' => 1105]);
+$interval = (new RemovedInterval())->setStarttime($cStart + 120)->setEndtime($cStart + 180);
+$contest->addRemovedInterval($interval);
+$replayed = $boards->getPracticeScoreboard($contest, $virtual, now: $now)['scoreboard']->getScores();
+assertOk($replayed[108]->numPoints === 0, '改期后的赛前通过不能覆盖赛时错误提交');
+assertOk($replayed[101]->totalTime === 68 && $replayed[102]->totalTime === 38,
+    '正式队伍两次通过各扣除暂停的 1 分钟，虚拟参赛用时不变');
+$contest->removeRemovedInterval($interval);
+$conn->rollBack();
+
 // 5. 没有正式队时所有队伍打星，按 DOMjudge 本身的顺序排名。
 $conn->beginTransaction();
 $conn->executeStatement('DELETE FROM xmu_contest_registration WHERE cid = 50');
@@ -562,6 +605,10 @@ $addSub(1004, 106, 501, $cEnd + 60, 'correct');
 $conn->insert('xmu_upsolve', ['submitid' => 1004]);
 assertOk(!$virtual->officialContestIds(106, [50]) && $virtual->eligibilityError($contest, $tFresh, $now) === null,
     '仅有赛后补题时仍可虚拟参赛');
+// 兼容旧数据里改期后落在赛时的补题，榜单与参赛资格都应排除这条记录。
+$conn->update('submission', ['submittime' => $cEnd - 1], ['submitid' => 1004]);
+assertOk(!$virtual->officialContestIds(106, [50]) && !isset($reg->scoreboardTeamIds(50)[106]),
+    '补题不能作为正式参赛记录上榜');
 $onlyStars = $boards->getPracticeScoreboard($contest, $virtual, now: $now);
 $scores = $onlyStars['scoreboard']->getScores();
 assertOk(array_keys($scores) === [102, 104, 103] && array_column($scores, 'rank') === [1, 2, 3],
