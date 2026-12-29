@@ -46,9 +46,9 @@ final class XmuProfileController extends AbstractController
                 return $person['full_name'];
             });
         } catch (DomainException $e) {
-            return new Response($e->getMessage(), 422);
+            return self::plainError($e->getMessage());
         } catch (UniqueConstraintViolationException) {
-            return new Response('该学号已绑定，请核对后重试或联系管理员。', 422);
+            return self::plainError('该学号已绑定，请核对后重试或联系管理员。');
         }
         $update = ['completed' => $previousName === false];
         if ($request->isXmlHttpRequest() && $previousName !== $data['full_name']) {
@@ -58,6 +58,14 @@ final class XmuProfileController extends AbstractController
             ]);
         }
         return $this->saved($request, '个人资料已保存。', $update);
+    }
+
+    private static function plainError(string $message): Response
+    {
+        return new Response($message, Response::HTTP_UNPROCESSABLE_ENTITY, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function saved(Request $request, string $message, array $update): Response
@@ -90,12 +98,12 @@ final class XmuProfileController extends AbstractController
             } else {
                 $upload = $request->files->get('image');
                 if (!$upload instanceof UploadedFile) {
-                    return new Response('请先选择图片。', Response::HTTP_UNPROCESSABLE_ENTITY);
+                    return self::plainError('请先选择图片。');
                 }
                 try {
                     $png = XmuTeamImage::thumbnail($upload);
                 } catch (InvalidArgumentException $e) {
-                    return new Response($e->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
+                    return self::plainError($e->getMessage());
                 }
                 $db->executeStatement(
                     'INSERT INTO xmu_team_image (teamid, thumbnail) VALUES (?, ?) ON DUPLICATE KEY UPDATE thumbnail = VALUES(thumbnail)',

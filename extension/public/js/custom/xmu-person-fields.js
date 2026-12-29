@@ -119,6 +119,7 @@
             event.preventDefault();
             if (list.hidden) show();
             const rows = list.children;
+            if (!rows.length) return;
             rows[active]?.removeAttribute('aria-selected');
             const step = event.key === 'ArrowDown' ? 1 : -1;
             active = active < 0 ? (step > 0 ? 0 : rows.length - 1) : (active + step + rows.length) % rows.length;

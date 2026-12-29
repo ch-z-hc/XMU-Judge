@@ -6,7 +6,7 @@ const address = url => {
     target.hash = '';
     return target.href;
 };
-const refreshAddress = address({{ refresh.url|json_encode|raw }});
+const refreshAddress = address({{ refresh.url|json_encode(constant('JSON_HEX_TAG'))|raw }});
 $(document).on('ajaxSend', (event, request, settings) => {
     if (!refreshEnabled || settings.type !== 'GET' || settings.cache !== false || address(settings.url) !== refreshAddress) return;
     // 已发出的请求在成功回调中会再次启动定时器。关闭自动刷新时一起取消。

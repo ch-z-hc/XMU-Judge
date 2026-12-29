@@ -25,6 +25,29 @@
     border-radius: .375rem;
 }
 .xmu-source:not(.ui.segment) pre:focus-visible { outline: 2px solid #0d6efd; outline-offset: 2px; }
+section.xmu-source:not(.ui.segment, .xmu-history-source) {
+    border: 1px solid #dde5ec;
+    border-radius: .375rem;
+    overflow: hidden;
+    background: #fff;
+}
+section.xmu-source:not(.ui.segment, .xmu-history-source) .xmu-source-tools {
+    padding: .4rem .65rem .4rem .9rem;
+    background: #f4f7fa;
+    border-bottom: 1px solid #dde5ec;
+}
+section.xmu-source:not(.ui.segment, .xmu-history-source) .xmu-source-tools > strong {
+    color: #475a6d;
+    font-size: .9rem;
+    font-weight: 600;
+}
+section.xmu-source:not(.ui.segment, .xmu-history-source) pre {
+    margin: 0;
+    background: #fff;
+    border: 0;
+    border-radius: 0;
+    outline-offset: -2px;
+}
 .xmu-source:not(.ui.segment) .hl-code { background: transparent; color: #24292f; }
 .xmu-source:not(.ui.segment) .hl-code .hl-comment { color: #606b76; font-style: italic; }
 .xmu-source:not(.ui.segment) .hl-code :is(.hl-keyword, .hl-storage) { color: #8144a4; }

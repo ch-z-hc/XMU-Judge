@@ -70,7 +70,7 @@ final class XmuFeedbackController extends AbstractController
         if ($request->isMethod('POST')) {
             $form = $request->request;
             if (!$this->isCsrfTokenValid($csrf, $form->getString('_token'))) {
-                return new Response('登录状态已变化，请刷新页面后再试。', 403);
+                return $this->privateResponse(new Response('登录状态已变化，请刷新页面后再试。', 403, ['Content-Type' => 'text/plain; charset=UTF-8']));
             }
             if (!$inbox && $id && $form->has('read')) {
                 $this->feedback->read($uid, $id, $form->getInt('read'));
@@ -80,9 +80,9 @@ final class XmuFeedbackController extends AbstractController
                 $threadId = $this->feedback->send($uid, $inbox, $id, $form->getString('key'),
                     $form->getString('body'), $request->files->all('images'));
             } catch (DomainException $e) {
-                return new Response($e->getMessage(), 422, ['Content-Type' => 'text/plain; charset=UTF-8']);
+                return $this->privateResponse(new Response($e->getMessage(), 422, ['Content-Type' => 'text/plain; charset=UTF-8']));
             } catch (TooManyRequestsHttpException $e) {
-                return new Response($e->getMessage(), 429, $e->getHeaders());
+                return $this->privateResponse(new Response($e->getMessage(), 429, ['Content-Type' => 'text/plain; charset=UTF-8'] + $e->getHeaders()));
             }
             if (!$request->isXmlHttpRequest()) {
                 return $this->redirectToRoute($route, ['id' => $threadId], 303);
