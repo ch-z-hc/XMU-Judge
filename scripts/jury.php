@@ -969,31 +969,40 @@ $pages['jury/team_affiliations']["{{ button(path('jury_team_affiliation_add'), '
 foreach (['delete', 'delete_modal'] as $view) {
     $pages["jury/$view"] = [
         '{% block title %}' => <<<'TWIG'
+{% set removeProblem = type == 'contest problem' %}
+{% set deleteVerb = removeProblem ? '移出' : '删除' %}
 {% set type = {
     'problem':'题目', 'problem attachment':'题目附件', 'contest':'比赛', 'team':'参赛者', 'user':'登录账号', 'language':'编程语言',
     'judgehost':'评测机', 'team category':'参赛分组', 'team affiliation':'学校或机构', 'executable':'评测脚本'
 }[type]|default(type) %}
+{% set deleteTitle = removeProblem ? '从比赛移出题目' : '删除 ' ~ type ~ ' #' ~ primaryKey %}
 {% block title %}
 TWIG,
-        "You're about to delete {{ type }} {{ primaryKey }} \"{{ description }}\"." => '将删除 {{ type }} #{{ primaryKey }}「{{ description }}」。',
+        "You're about to delete {{ type }} {{ primaryKey }} \"{{ description }}\"." => <<<'TWIG'
+{% if removeProblem %}
+    将从比赛 #{{ app.request.attributes.get('contestId') }} 移出题目 #{{ app.request.attributes.get('probId') }}「{{ description }}」。题库中的题目会保留。
+{% else %}
+    将删除 {{ type }} #{{ primaryKey }}「{{ description }}」。
+{% endif %}
+TWIG,
         'Warning, this will:' => '此操作会影响以下数据',
-        'Are you sure?' => '确认删除吗？',
+        'Are you sure?' => '确认{{ deleteVerb }}吗？',
         '<li>{{ message }}</li>' => "<li>{{ message == 'Cascade to problem attachment contents' ? '一并删除附件内容' : message }}</li>",
-        'Error: {{ messages.0 }}' => '无法删除。{{ messages.0 }}',
+        'Error: {{ messages.0 }}' => '无法{{ deleteVerb }}。{{ messages.0 }}',
     ];
 }
 $pages['jury/delete'] += [
-    'Delete {{ type }} {{ primaryKey }} - "{{ description }}" - {{ parent() }}' => '删除 {{ type }} #{{ primaryKey }}',
-    '<h1>Delete {{ type }} {{ primaryKey }} - "{{ description }}"</h1>' => '<h1>删除 {{ type }} #{{ primaryKey }}</h1>',
-    '>Cancel</a>' => '>取消</a>', '>Delete</button>' => '>删除</button>',
+    'Delete {{ type }} {{ primaryKey }} - "{{ description }}" - {{ parent() }}' => '{{ deleteTitle }}',
+    '<h1>Delete {{ type }} {{ primaryKey }} - "{{ description }}"</h1>' => '<h1>{{ deleteTitle }}</h1>',
+    '>Cancel</a>' => '>取消</a>', '>Delete</button>' => '>{{ deleteVerb }}</button>',
 ];
 $plural = "{{ count }} {% if type|slice(-1) == 'y' %}{{ type|slice(0, -1) }}ies{% else %}{{ type }}s{% endif %}";
 $pages['jury/delete_modal'] += [
     "Delete $plural" => '删除 {{ count }} 项记录',
     "You're about to delete the following $plural:" => '将删除以下 {{ count }} 项记录',
-    'Delete {{ type }} {{ primaryKey }} - "{{ description }}"' => '删除 {{ type }} #{{ primaryKey }}',
+    'Delete {{ type }} {{ primaryKey }} - "{{ description }}"' => '{{ deleteTitle }}',
     '{% if isError %}OK{% else %}Cancel{% endif %}' => '{% if isError %}关闭{% else %}取消{% endif %}',
-    '{% block buttonText %}Delete' => '{% block buttonText %}删除',
+    '{% block buttonText %}Delete' => '{% block buttonText %}{{ deleteVerb }}',
 ];
 $pages['jury/balloons']['<h1>Balloons</h1>'] = '<h1 class="visually-hidden">气球发放</h1>';
 $pages['jury/language'][$section('language', '<h1>Language {{ language.name }}</h1>', '<div data-ajax-refresh-target>')] =

@@ -9,6 +9,105 @@ from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
 
+def check_source_picker(form):
+    picker = form.locator('#submit_problem_code')
+    language = form.locator('#submit_problem_language')
+    entry = form.locator('#submit_problem_entry_point')
+
+    multiple = picker.evaluate('input => input.multiple')
+
+    def select_file(name, *extra):
+        names = [name, *extra] if multiple else [name]
+        picker.set_input_files([{'name': item, 'mimeType': 'text/plain', 'buffer': b'// demo'} for item in names])
+
+    # 文件名完整显示，包括不允许上传的字符，不能撑宽弹窗。
+    details = form.locator('#files_selected')
+    if details.count():
+        select_file('X<M>U.cpp')
+        assert details.locator('.filename').text_content() == 'X<M>U.cpp'
+        select_file('a' * 240 + '.cpp')
+        assert details.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        picker.set_input_files([])
+        assert details.is_hidden()
+        language.select_option('')
+
+    if not language.locator('option[value=kt][data-entry="1"]').count():
+        return
+    select_file('demo.cpp')
+    select_file('first.kt')
+    assert language.input_value() == 'kt'
+    assert entry.is_visible() and entry.input_value() == 'FirstKt'
+    select_file('next-task-code.kt')
+    assert entry.input_value() == 'Next_task_codeKt'
+    entry.fill('CustomKt')
+    select_file('final.kt')
+    assert entry.input_value() == 'CustomKt'
+    language.select_option('')
+    assert entry.is_hidden() and not entry.evaluate('el => el.required')
+    language.select_option('kt')
+    assert entry.input_value() == 'FinalKt'
+    can_paste = form.locator('#xmu-paste-mode').count()
+    if can_paste:
+        form.locator('[for=xmu-paste-mode]').click()
+        form.locator('#xmu-paste').fill('// test')
+        assert entry.input_value() == 'MainKt'
+        entry.fill('PasteKt')
+        form.locator('[for=xmu-file-mode]').click()
+        assert entry.input_value() == 'FinalKt'
+        form.locator('[for=xmu-paste-mode]').click()
+        assert entry.input_value() == 'PasteKt'
+        form.locator('[for=xmu-file-mode]').click()
+
+    # 手填的主类恰好与新文件的推断值一致时，切换来源、重排文件后仍保留手填值。
+    select_file('helper.kt', 'Main.kt')
+    assert entry.input_value() == 'HelperKt'
+    if can_paste:
+        entry.fill('MainKt')
+    select_file('Main.kt', 'helper.kt')
+    assert entry.input_value() == 'MainKt'
+    if can_paste:
+        form.locator('[for=xmu-paste-mode]').click()
+        assert entry.input_value() == 'PasteKt'
+        form.locator('[for=xmu-file-mode]').click()
+    else:
+        entry.fill('OtherKt')
+        entry.fill('MainKt')
+    select_file('helper.kt', 'Main.kt')
+    assert entry.input_value() == 'MainKt'
+    entry.fill('')
+    select_file('final.kt')
+    assert entry.input_value() == 'FinalKt'
+
+
+def check_auto_problem(form):
+    problem = form.locator('#submit_problem_problem')
+    language = form.locator('#submit_problem_language')
+    picker = form.locator('#submit_problem_code')
+    options = problem.locator('option:not([value=""])')
+    first, second = [options.nth(i).get_attribute('value') for i in (0, 1)]
+
+    def choose(index, suffix='.cpp'):
+        name = options.nth(index).inner_text().split(' - ', 1)[0].lower() + suffix
+        picker.set_input_files({'name': name, 'mimeType': 'text/plain', 'buffer': b'// demo'})
+
+    choose(0)
+    assert problem.input_value() == first
+    choose(1, '.unknown')
+    assert problem.input_value() == second and not language.input_value()
+    choose(1)
+    assert problem.input_value() == second
+    # 明确改选后再选回自动识别值，仍算手动选择。
+    problem.select_option(first)
+    problem.select_option(second)
+    detected = language.input_value()
+    language.select_option(index=1)
+    if detected:
+        language.select_option(detected)
+    selected = language.input_value()
+    choose(0, '.unknown')
+    assert problem.input_value() == second and language.input_value() == selected
+
+
 def check_board_refresh(page):
     def refresh():
         page.evaluate("""async () => {
@@ -69,11 +168,12 @@ def check_board_refresh(page):
         assert select.evaluate('el => el === document.activeElement') and select.input_value() == selected[0]
         for width, height in [(320, 568), (660, 320), (768, 600)]:
             page.set_viewport_size({'width': width, 'height': height})
-            assert page.locator('.filterbox [name=filter]').evaluate("""el => {
+            # 等待 Bootstrap 根据横竖屏切换重新定位菜单。
+            page.wait_for_function("""el => {
                 const box = el.getBoundingClientRect();
                 const menu = el.closest('.dropdown-menu');
                 return box.top >= 0 && box.bottom <= innerHeight && menu.scrollWidth <= menu.clientWidth + 1;
-            }"""), width
+            }""", arg=page.locator('.filterbox [name=filter]').element_handle(), timeout=2000)
         page.keyboard.press('Escape')
         assert not select.is_visible()
     page.set_viewport_size({'width': 1440, 'height': 900})
@@ -239,11 +339,13 @@ def check_virtual(page, root):
         trigger.press('Enter')
         modal = current.locator('.modal.show')
         modal.locator('form').wait_for()
+        current.locator('.modal.show:focus-within').wait_for()
         assert modal.locator('.modal-title').inner_text().strip() == 'Submit'
         check_form(modal.locator('form'), ' - ')
+        check_source_picker(modal.locator('form'))
+        assert modal.locator('#submit_problem_problem').input_value() == pid
         assert modal.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
-        current.locator('.modal.show:focus-within').wait_for()
-        current.keyboard.press('Escape')
+        modal.locator('#submit_problem_language').press('Escape')
         current.locator('.modal').wait_for(state='hidden')
         assert current.url == previous
 
@@ -255,6 +357,11 @@ def check_virtual(page, root):
     check_form(page.locator('.submitform form'), ' - ')
     client_form = page.request.get(root + action, headers={'User-Agent': 'XMUOJ-Submit/test'})
     assert client_form.ok and f'value="{pid}" selected="selected">{letter}. ' in client_form.text()
+    # 补题与虚拟赛共用入口点识别，补题还可以切换到粘贴模式。
+    assert page.goto(root + action.replace('/virtual/', '/practice/')).ok
+    check_source_picker(page.locator('.submitform form'))
+    assert page.goto(root + action.rsplit('/', 1)[0]).ok
+    check_auto_problem(page.locator('.submitform form'))
     menu.get_by_role('link', name='Problemset').click()
     page.wait_for_url(root + contest)
     notices = cards.locator('a[href$="/clarifications"]')

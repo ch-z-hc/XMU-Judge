@@ -270,6 +270,47 @@ def check_contest_menu(page):
     label.evaluate('(a, text) => a.textContent = text', original)
 
 
+def check_clarification_preview(page):
+    link = page.locator('a[href="/jury/clarifications/send"]')
+    if not link.count():
+        return
+    link.first.click()
+    message = page.locator('#jury_clarification_message')
+    message.wait_for()
+    pending = []
+
+    def preview(route):
+        pending.append(route)
+        if len(pending) == 3:
+            route.fulfill(status=503, body='')
+        elif len(pending) > 1:
+            route.fulfill(json={'html': '<p>新消息</p>'})
+
+    # 仅在浏览器模拟预览。先返回后一次输入的预览，再让旧请求完成。
+    page.route('**/markdown-preview', preview)
+    try:
+        with page.expect_request('**/markdown-preview'):
+            message.fill('旧消息')
+        message.dispatch_event('compositionstart')
+        message.fill('xin')
+        page.wait_for_timeout(350)
+        assert len(pending) == 1
+        message.fill('新消息')
+        message.dispatch_event('compositionend')
+        page.locator('#messagepreview p').wait_for()
+        assert len(pending) == 2
+        pending[0].fulfill(json={'html': '<p>旧消息</p>'})
+        page.wait_for_timeout(100)
+        assert page.locator('#messagepreview').inner_text().strip() == '新消息'
+        message.fill('请求失败')
+        page.locator('#messagepreview', has_text='预览暂不可用').wait_for()
+        assert message.input_value() == '请求失败'
+        message.fill('')
+        assert page.locator('#messagepreview').is_hidden()
+    finally:
+        page.unroute('**/markdown-preview', preview)
+
+
 def check_views(page, visit):
     page.set_viewport_size({'width': 320, 'height': 568})
     for path in ['/submissions', '/clarifications']:
@@ -297,6 +338,7 @@ def check_views(page, visit):
         if path == '/clarifications':
             assert page.locator('.xjury-empty').count() <= 1
             assert page.locator('#newrequests, #oldrequests, #clarifications').count() == 3
+            check_clarification_preview(page)
             continue
         check_contest_menu(page)
         toggle = page.locator('#filter-toggle')
@@ -348,6 +390,10 @@ def check_views(page, visit):
                 const link = box.querySelector('a.xjury-record');
                 const row = link.closest('tr');
                 const action = row.querySelector('a.btn');
+                // 只有一条提交时，仍要留出一行以上的滚动距离供还原焦点位置。
+                const spacer = document.createElement('div');
+                spacer.style.height = '100vh';
+                box.after(spacer);
                 (action || link).focus();
                 (action || link).scrollIntoView({block: 'center', behavior: 'instant'});
                 const top = document.activeElement.getBoundingClientRect().top;
@@ -363,6 +409,7 @@ def check_views(page, visit):
                     && Math.abs(document.activeElement.getBoundingClientRect().top - top) <= 2;
                 extra.remove();
                 next.replaceWith(row);
+                spacer.remove();
                 return restored;
             }''')
             href = links.first.get_attribute('href')
@@ -1155,6 +1202,19 @@ def check(page, root, username, password):
                     [...row.querySelectorAll('a, input[role=switch]')].every(el =>
                         el.getBoundingClientRect().width && el.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1)
                 )"""), width
+            remove = problems.locator('a[data-ajax-modal][href$="/delete"]').first
+            if remove.count():
+                # 只打开并取消，确认不会把移出本场比赛写成删除题库题目。
+                page.set_viewport_size({'width': 320, 'height': 568})
+                remove.press('Enter')
+                dialog = page.locator('.modal.show:focus-within')
+                dialog.wait_for()
+                assert dialog.locator('.modal-title').inner_text().strip() == '从比赛移出题目'
+                if dialog.locator('.modal-footer .btn-danger').count():
+                    assert '题库中的题目会保留' in dialog.inner_text()
+                    assert dialog.locator('.modal-footer .btn-danger').inner_text().strip() == '移出'
+                page.keyboard.press('Escape')
+                page.wait_for_function('el => el === document.activeElement', arg=remove.element_handle())
             page.set_viewport_size({'width': 1440, 'height': 900})
         overview = page.locator('.xjury-contest-overview')
         assert overview.locator('.xjury-times dt').count() >= 2
@@ -1502,6 +1562,7 @@ def check(page, root, username, password):
                 {'reason', 'repetitions', 'startuser', 'finishuser', 'starttime', 'finishtime'})
             check_rejudging(page, visit)
         if path == '/contests/add':
+            assert '非公开比赛' in page.locator('#contest_teams_help').inner_text()
             add = page.locator('[data-add]')
             assert add.evaluate('el => el.getBoundingClientRect().right <= innerWidth')
             add.click()

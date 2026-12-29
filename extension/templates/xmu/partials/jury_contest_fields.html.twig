@@ -32,7 +32,7 @@
   <summary class="mb-2">名单、奖牌、附件与提醒</summary>
   <div class="row row-cols-1 row-cols-md-2">
     {{ form_row(form.externalid, {label:'外部 ID', help:'', attr:{placeholder:'自动生成'}}) }}
-    <div data-teams-field>{{ form_row(form.teams, {label:'单独指定参赛者', help:'已选组别的成员无需重复添加。'}) }}</div>
+    <div data-teams-field>{{ form_row(form.teams, {label:'单独指定参赛者', help:'非公开比赛仅允许名单中的同组账号报名。公开比赛可留空。'}) }}</div>
     {{ form_row(form.processBalloons, {label:'发放气球', help:''}) }}
     {{ form_row(form.medalsEnabled, {label:'启用奖牌', help:''}) }}
   </div>

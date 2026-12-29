@@ -51,6 +51,7 @@
     .xmu-dj-header .navbar-brand { margin-inline-end: .5rem; font-size: 1rem; }
 }
 /* 长题名、队名和附件名可在各自的区域内换行。 */
+.xmu-dj-header ~ .modal #files_selected,
 .xmu-dj-header ~ :is(.container-fluid, .modal) :is(h1, h2, .modal-title, .card-header, .card-footer, .d-flex > .p-2) {
     overflow-wrap: anywhere;
 }

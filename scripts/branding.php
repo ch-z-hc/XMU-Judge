@@ -209,8 +209,64 @@ TWIG,
     ],
     'team/submit_modal' => $submitFields + [
         '<div class="alert d-none" id="files_selected"></div>' => '',
+        'const files = event.target.files;' => "const files = event.target.files;\n            if (!files.length) return;",
+        // 文件名只按文本显示，保留无效字符以便核对。
+        '<span class="filename">${file.name}</span>' => '<span class="filename"></span>',
+        'filesSelected.html(result);' =>
+            "filesSelected.html(result).find('.filename').each((i, item) => item.textContent = files[i].name);",
         "const fileInput = document.getElementById('submit_problem_code');\n        fileInput.addEventListener" =>
             "document.getElementById('submit_problem_code')?.addEventListener",
+    ],
+    'team/partials/submit_scripts' => [
+        'filebase.replace(/[^a-zA-Z0-9]/,' => 'filebase.replace(/[^a-zA-Z0-9]/g,',
+        // 换文件、切换语言或恢复页面时同步入口，保留同一语言下手填的主类。
+        <<<'JS'
+function maybeShowEntryPoint(filename) {
+        var langid = $('#submit_problem_language').val();
+        if (langid === "") {
+            return;
+        }
+JS => <<<'JS'
+window.addEventListener('pageshow', () => maybeShowEntryPoint());
+    function maybeShowEntryPoint() {
+        const entry = document.getElementById('submit_problem_entry_point');
+        if (!entry) return;
+        const language = document.getElementById('submit_problem_language');
+        const langid = language.value;
+        const filename = document.getElementById('xmu-paste-mode')?.checked
+            ? 'Main.' + language.selectedOptions[0]?.dataset.ext
+            : document.getElementById('submit_problem_code').files[0]?.name;
+JS,
+        'if (entryPointDescription && filename) {' => <<<'JS'
+const keepEntry = entryPointDescription && entry.value && entry.value !== entry.dataset.detected &&
+            (!entry.dataset.language || entry.dataset.language === langid);
+        entry.dataset.language = langid;
+        if (keepEntry) return;
+        if (entryPointDescription && filename) {
+JS,
+        "            \$entryPointInput.val('');\n        }" => <<<'JS'
+            $entryPointInput.val('');
+        }
+        entry.dataset.detected = entry.value;
+JS,
+        "                if (language.value !== '') return;\n\n" => '',
+        'var langid = getMainExtension(lcParts[0]);' => 'var langid = language.value || getMainExtension(lcParts[0]);',
+        "                maybeShowEntryPoint(filename);\n\n" => '',
+        // 换文件时只重新识别上次自动填入的选项，不改题卡预选和手动选择。
+        "\$body.on('change', '#submit_problem_code', processFile);" => <<<'JS'
+$body.on('input', '#submit_problem_problem, #submit_problem_language, #submit_problem_entry_point', function () {
+            if (this.id === 'submit_problem_language' && this.form.querySelector('#xmu-paste-mode:checked')) return;
+            delete this.dataset.detected;
+        });
+        $body.on('change', '#submit_problem_code', function () {
+            const fields = [...this.form.querySelectorAll('#submit_problem_problem, #submit_problem_language')];
+            const automatic = fields.filter(field => !field.value || field.value === field.dataset.detected);
+            for (const field of automatic) field.value = '';
+            processFile();
+            for (const field of automatic) field.dataset.detected = field.value;
+            maybeShowEntryPoint();
+        });
+JS,
     ],
     'public/partials/submission_list_template' => [
         'class="data-table table table-hover table-striped table-sm submissions-table"' =>

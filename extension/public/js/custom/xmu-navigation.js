@@ -38,6 +38,40 @@ window.addEventListener('pagehide', event => {
     }
 });
 
+// 选手和评委沿用 DOMjudge 的答疑预览入口。粘贴、清空和插入常用回复也要更新预览。
+if (window.setupPreviewClarification) {
+    window.previewClarification = input => input.trigger('input');
+    window.setupPreviewClarification = (input, preview, initial) => {
+        const placeholder = preview.text();
+        let timer, request, composing = false;
+        function refresh() {
+            const message = input.val();
+            if (!message?.trim()) return;
+            function unavailable() {
+                if (input.val() !== message) return;
+                preview.text(document.documentElement.lang === 'zh-CN' ? '预览暂不可用' : 'Preview unavailable');
+            }
+            request = $.post(window.markdownPreviewUrl, {message}, null, 'json').done(data => {
+                if (input.val() !== message) return;
+                if (typeof data?.html === 'string') preview.html(data.html);
+                else unavailable();
+            }).fail((_, status) => {
+                if (status !== 'abort') unavailable();
+            });
+        }
+        input.on('input compositionstart compositionend', event => {
+            clearTimeout(timer);
+            request?.abort();
+            if (event.type === 'compositionstart') composing = true;
+            if (event.type === 'compositionend') composing = false;
+            if (composing || event.originalEvent?.isComposing) return;
+            if (!input.val().trim()) preview.text(placeholder);
+            else timer = setTimeout(refresh, 250);
+        });
+        if (initial) refresh();
+    };
+}
+
 // DOMjudge 会替换整张榜单。保留表格内的阅读位置和正在操作的筛选器，仍执行原有的进度条、表头等回调。
 function xmuKeepBoardState(target) {
     const board = () => target.querySelector('.desktop-scoreboard')?.closest('.table-responsive-xl');
@@ -316,18 +350,24 @@ function syncPracticeSource(event) {
         const entry = form.querySelector('#submit_problem_entry_point');
         const previous = editing ? file : paste;
         const next = editing ? paste : file;
-        practiceDrafts.set(previous, { files: editing ? file.files : null, language: language.value, entry: entry.value });
+        practiceDrafts.set(previous, {
+            files: editing ? file.files : null, language: language.value,
+            entry: entry.value, detected: entry.dataset.detected ?? ''
+        });
         const saved = practiceDrafts.get(next);
         form.querySelector('#xmu-upload').hidden = editing;
         paste.hidden = paste.disabled = !editing;
         file.required = !editing;
         if (!editing && saved) file.files = saved.files;
-        if (saved && (!editing || paste.value)) {
-            language.value = saved.language;
-            language.dispatchEvent(new Event('change', { bubbles: true }));
+        // 粘贴用 Main 文件，不能沿用上传文件的入口。切回时恢复各自手填的值。
+        entry.value = '';
+        if (saved) language.value = saved.language;
+        language.dispatchEvent(new Event('change', { bubbles: true }));
+        if (saved) {
             entry.value = saved.entry;
-            return;
+            entry.dataset.detected = saved.detected;
         }
+        return;
     }
     if (paste.disabled) return;
     const files = new DataTransfer();
