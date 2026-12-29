@@ -47,9 +47,11 @@ final class XmuScoreboardService extends ScoreboardService
     /** @return array<string, mixed> */
     public function getPracticeTwigData(
         Contest $contest, XmuVirtualService $virtual, ?int $teamId, ?float $elapsedLimit = null, ?float $now = null,
-        ?Filter $filter = null
+        ?Filter $filter = null, ?float $vpDuration = null
     ): array {
-        $data = $this->getPracticeScoreboard($contest, $virtual, $elapsedLimit, $now, $teamId, $filter);
+        $data = $this->getPracticeScoreboard(
+            $contest, $virtual, $elapsedLimit, $now, $teamId, $filter, vpDuration: $vpDuration
+        );
         $data += $this->getScoreboardTwigData(null, null, '', false, false, false, $contest, $data['scoreboard']);
         unset($data['refresh']);
         if (!empty($data['xmuHistory'])) {
@@ -83,7 +85,7 @@ final class XmuScoreboardService extends ScoreboardService
     }
 
     public function getVirtualProblemStats(
-        Contest $contest, XmuVirtualService $virtual, float $elapsed, float $now
+        Contest $contest, XmuVirtualService $virtual, float $elapsed, float $now, ?float $vpDuration = null
     ): array {
         if (!$this->config->get('show_public_stats')) {
             return [];
@@ -91,7 +93,7 @@ final class XmuScoreboardService extends ScoreboardService
         $historicalTeams = $virtual->historicalTeams($contest);
         $stars = $virtual->starredTeams($contest->getCid(), $now);
         [$teams, $stars] = $this->replayTeams($contest, $historicalTeams, $stars);
-        return $virtual->replayProblemStats($contest, $teams, $stars, $elapsed, $now, (bool)$historicalTeams);
+        return $virtual->replayProblemStats($contest, $teams, $stars, $elapsed, $now, (bool)$historicalTeams, $vpDuration);
     }
 
     /**
@@ -101,7 +103,7 @@ final class XmuScoreboardService extends ScoreboardService
      */
     public function getPracticeScoreboard(
         Contest $contest, XmuVirtualService $virtual, ?float $elapsedLimit = null, ?float $now = null,
-        ?int $viewer = null, ?Filter $filter = null, bool $officialOnly = false
+        ?int $viewer = null, ?Filter $filter = null, bool $officialOnly = false, ?float $vpDuration = null
     ): array {
         $now ??= Utils::now();
         $stars = $officialOnly ? [] : $virtual->starredTeams($contest->getCid(), $now);
@@ -111,6 +113,7 @@ final class XmuScoreboardService extends ScoreboardService
         if (!$history && $elapsedLimit === null && $contest->getFreezeData()->showFinal()
             && $this->registration->needsScoreboardReplay($contest)) {
             $elapsedLimit = $contest->getEndtime() - $contest->getStarttime();
+            $vpDuration = null;
         }
         if (!$stars && !$history && $elapsedLimit === null) {
             return ['scoreboard' => $this->getScoreboard($contest, filter: $filter), 'xmuStars' => []];
@@ -118,7 +121,9 @@ final class XmuScoreboardService extends ScoreboardService
 
         [$teams, $stars] = $this->replayTeams($contest, $historicalTeams, $stars);
         // 首解取决于全场时间轴。筛选只能改变榜单中显示的队伍。
-        [$cells, $ranks, $frozen] = $virtual->replayScores($contest, $teams, $stars, $elapsedLimit, $now, $history, $viewer);
+        [$cells, $ranks, $frozen] = $virtual->replayScores(
+            $contest, $teams, $stars, $elapsedLimit, $now, $history, $viewer, $vpDuration
+        );
         if ($filter && $filter->getFilteredOn()) {
             $teams = array_filter($teams, static fn(Team $team) =>
                 (!$filter->categories || in_array($team->getCategory()?->getCategoryid(), $filter->categories, true))

@@ -182,7 +182,9 @@ final class XmuVirtualController extends AbstractController
             $data['problems'] = $problems;
             if ($tab === 'problems') {
                 $data += $this->practice->problemData($contest);
-                $data['stats'] = $this->boards->getVirtualProblemStats($contest, $this->virtual, $data['elapsed'], $now);
+                $data['stats'] = $this->boards->getVirtualProblemStats(
+                    $contest, $this->virtual, $data['elapsed'], $now, $data['duration']
+                );
                 foreach ($this->practice->publicClarifications($contest, $data['elapsed']) as $notice) {
                     if ($notice->getProblemId() !== null) {
                         $data['clarifications'][$notice->getProblemId()][] = $notice;
@@ -191,7 +193,8 @@ final class XmuVirtualController extends AbstractController
             } else {
                 $filter = $tab === 'board' ? $this->scoreFilter($request) : null;
                 $data += $this->boards->getPracticeTwigData(
-                    $contest, $this->virtual, $teamId, $stage === 'finished' ? null : $data['elapsed'], $now, $filter
+                    $contest, $this->virtual, $teamId, $stage === 'finished' ? null : $data['elapsed'], $now, $filter,
+                    $data['duration']
                 );
                 if ($tab === 'board' && $stage === 'finished' && !empty($data['xmuHistory'])) {
                     $data['historyLinks'] = $this->history->links($contest);

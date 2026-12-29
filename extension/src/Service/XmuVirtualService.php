@@ -275,13 +275,13 @@ final class XmuVirtualService
 
     // 题卡和榜单走同一条回放时间轴。非历史赛的终榜从原生缓存读取正式队成绩。
     private function replayEvents(
-        Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now, bool $history
+        Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now, bool $history, bool $includeOfficial = true
     ): iterable {
         $cid = $contest->getCid();
         $duration = (float)$contest->getEndtime() - (float)$contest->getStarttime();
         $limit = min($duration, max(0.0, $elapsedLimit ?? $duration));
         $events = [];
-        if ($elapsedLimit !== null || $history) {
+        if ($includeOfficial) {
             $sql = 'SELECT s.teamid, s.probid, s.submittime - c.starttime AS rel_time, j.result,
                            0 AS starred, s.submitid AS event_id, j.verified
                       FROM submission s
@@ -302,17 +302,20 @@ final class XmuVirtualService
             $events[] = $this->db->iterateAssociative($sql . ' ORDER BY rel_time, event_id', $params);
         }
         if ($stars) {
-            $events[] = $this->db->iterateAssociative(
-                'SELECT vs.teamid, s.probid, vs.rel_time, j.result, 1 AS starred, j.verified
+            // 每次虚拟参赛都有独立的起止时间。原赛后来缩短也不能截断已开始的虚拟赛。
+            $sql = 'SELECT vs.teamid, s.probid, vs.rel_time, j.result, 1 AS starred, j.verified
                    FROM xmu_virtual_submission vs
-                   JOIN xmu_virtual_participation vp ON vp.vpid = vs.vpid
-                   JOIN submission s ON s.submitid = vs.submitid
+                   JOIN xmu_virtual_participation vp ON vp.vpid = vs.vpid AND vp.cid = vs.cid AND vp.teamid = vs.teamid
+                   JOIN submission s ON s.submitid = vs.submitid AND s.cid = vs.cid AND s.teamid = vs.teamid
                    LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1
                   WHERE vs.cid = ? AND s.valid = 1 AND vp.starttime <= ? AND s.submittime <= ?
-                    AND vs.rel_time >= 0 AND vs.rel_time < ? AND vs.rel_time <= ?
-                  ORDER BY vs.rel_time, vs.submitid',
-                [$cid, $now, $now, $duration, $limit]
-            );
+                    AND vs.rel_time >= 0 AND vs.rel_time < vp.endtime - vp.starttime';
+            $params = [$cid, $now, $now];
+            if ($elapsedLimit !== null) {
+                $sql .= ' AND vs.rel_time <= ?';
+                $params[] = $elapsedLimit;
+            }
+            $events[] = $this->db->iterateAssociative($sql . ' ORDER BY vs.rel_time, vs.submitid', $params);
         }
 
         foreach ($events as $submissions) {
@@ -327,12 +330,13 @@ final class XmuVirtualService
 
     /** 使用 DOMjudge 题卡的分时统计格式，封榜区间的两行只给出相同的总次数。 */
     public function replayProblemStats(
-        Contest $contest, array $teams, array $stars, float $elapsed, float $now, bool $history
+        Contest $contest, array $teams, array $stars, float $elapsed, float $now, bool $history, ?float $vpDuration = null
     ): array {
         $bins = StatisticsService::NUM_GROUPED_BINS;
         $start = (float)$contest->getStarttime();
-        $duration = max(1.0, (float)$contest->getEndtime() - $start);
-        $freeze = $elapsed < $duration ? $contest->getFreezetime() : null;
+        $duration = max(1.0, $vpDuration ?? (float)$contest->getEndtime() - $start);
+        $limit = $elapsed < $duration ? $elapsed : null;
+        $freeze = $limit !== null ? $contest->getFreezetime() : null;
         $verified = (bool)$this->config->get('verification_required');
         $buckets = [];
         for ($i = 0; $i < $bins; ++$i) {
@@ -348,7 +352,7 @@ final class XmuVirtualService
         foreach ($this->practice->problems($contest) as $pid => $problem) {
             $stats['problems'][$pid] = ['correct' => $buckets, 'incorrect' => $buckets];
         }
-        foreach ($this->replayEvents($contest, $teams, $stars, $elapsed, $now, $history) as $sub) {
+        foreach ($this->replayEvents($contest, $teams, $stars, $limit, $now, $history) as $sub) {
             $pid = $sub['probid'];
             if (!$sub['result'] || ($verified && !$sub['verified']) || !isset($stats['problems'][$pid])) {
                 continue;
@@ -372,10 +376,11 @@ final class XmuVirtualService
      */
     public function replayScores(
         Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now,
-        bool $history = false, ?int $viewer = null
+        bool $history = false, ?int $viewer = null, ?float $vpDuration = null
     ): array {
-        $duration = (float)$contest->getEndtime() - (float)$contest->getStarttime();
-        $limit = min($duration, max(0.0, $elapsedLimit ?? $duration));
+        $duration = $vpDuration ?? (float)$contest->getEndtime() - (float)$contest->getStarttime();
+        $includeOfficial = $elapsedLimit !== null || $history;
+        $limit = $elapsedLimit !== null && $elapsedLimit < $duration ? max(0.0, $elapsedLimit) : null;
         $problems = $this->practice->problems($contest);
         $penalty = $history ? self::HISTORY_PENALTY : (int)$this->config->get('penalty_time');
         $compilePenalty = $history || (bool)$this->config->get('compile_penalty');
@@ -383,10 +388,14 @@ final class XmuVirtualService
         $verificationRequired = (bool)$this->config->get('verification_required');
         $freeze = $contest->getFreezetime();
         $freeze = $freeze === null ? null : $freeze - $contest->getStarttime();
-        $frozen = $freeze !== null && $limit >= $freeze && $limit < $duration;
+        $frozen = $freeze !== null && $limit !== null && $limit >= $freeze;
 
-        $cells = $ranks = $lastSolve = $first = [];
-        foreach ($this->replayEvents($contest, $teams, $stars, $elapsedLimit, $now, $history) as $sub) {
+        $start = (float)$contest->getStarttime();
+        $hasPauses = !$history && $elapsedLimit !== null && !$contest->getRemovedIntervals()->isEmpty();
+        // 旧赛改期后可能留有早于当前开赛时间的暂停。只扣除开赛至提交之间的暂停。
+        $initialTime = $hasPauses ? $contest->getContestTime($start) : 0.0;
+        $cells = $ranks = $lastSolve = $lastPublicSolve = $first = [];
+        foreach ($this->replayEvents($contest, $teams, $stars, $limit, $now, $history, $includeOfficial) as $sub) {
             $tid = (int)$sub['teamid'];
             $pid = (int)$sub['probid'];
             if (!isset($problems[$pid])) {
@@ -394,29 +403,41 @@ final class XmuVirtualService
             }
             $result = $sub['result'];
             // 封榜期间连免罚的编译错误也显示为待定，避免从次数推断判定。本人仍需等待审核。
+            $afterFreeze = $freeze !== null && $sub['rel_time'] >= $freeze;
             $pending = !$result || ($verificationRequired && !$sub['verified'])
-                || ($frozen && $tid !== $viewer && $sub['rel_time'] >= $freeze);
-            if (!$pending && $result === 'compiler-error' && !$compilePenalty) {
-                continue;
-            }
+                || ($frozen && $tid !== $viewer && $afterFreeze);
             $cell = $cells[$tid][$pid] ??= (new ScoreCache())->setContest($contest)
                 ->setTeam($teams[$tid])->setProblem($problems[$pid]->getProblem());
+            // 滚榜依赖封榜快照。封榜后即使已通过，后续尝试也要在当时的公开榜上保留为待定。
+            if (!$cell->getIsCorrectPublic() && ($pending || $afterFreeze)) {
+                $cell->setPendingPublic($cell->getPendingPublic() + 1);
+            }
             if ($cell->getIsCorrectRestricted()) {
                 continue;
             }
             if ($pending) {
                 $cell->setPendingRestricted($cell->getPendingRestricted() + 1);
+                // 更早的正式提交尚未判定，暂时不能认定后来者为首解。
+                if (!isset($stars[$tid])) {
+                    $first[$pid] = true;
+                }
+                continue;
+            }
+            if ($result === 'compiler-error' && !$compilePenalty) {
                 continue;
             }
             $cell->setSubmissionsRestricted($cell->getSubmissionsRestricted() + 1);
+            if (!$afterFreeze) {
+                $cell->setSubmissionsPublic($cell->getSubmissionsRestricted());
+            }
             if ($result !== 'correct') {
                 continue;
             }
 
             $time = (float)$sub['rel_time'];
             // 时间轴按实际经过时间显示，正式赛的解题用时按 DOMjudge 规则扣除暂停区间。
-            if (!$history && !isset($stars[$tid]) && !$contest->getRemovedIntervals()->isEmpty()) {
-                $time = $contest->getContestTime($contest->getStarttime() + $time);
+            if ($hasPauses && !isset($stars[$tid])) {
+                $time = max(0.0, $contest->getContestTime($start + $time) - $initialTime);
             }
             $cell->setIsCorrectRestricted(true)->setSolvetimeRestricted($time);
             if (!isset($stars[$tid]) && !isset($first[$pid])) {
@@ -429,10 +450,18 @@ final class XmuVirtualService
             $rank->setPointsRestricted($rank->getPointsRestricted() + $problems[$pid]->getPoints());
             $rank->setTotaltimeRestricted($rank->getTotaltimeRestricted() + $solve + $wrong);
             $lastSolve[$tid] = max($lastSolve[$tid] ?? 0, $solve);
+            if (!$afterFreeze) {
+                $cell->setIsCorrectPublic(true)->setSolvetimePublic($time);
+                $rank->setPointsPublic($rank->getPointsRestricted())->setTotaltimePublic($rank->getTotaltimeRestricted());
+                $lastPublicSolve[$tid] = $lastSolve[$tid];
+            }
         }
         foreach ($ranks as $tid => $rank) {
             $rank->setSortKeyRestricted(ScoreboardService::getICPCScoreKey(
                 $rank->getPointsRestricted(), $rank->getTotaltimeRestricted() + $teams[$tid]->getPenalty(), $lastSolve[$tid]
+            ));
+            $rank->setSortKeyPublic(ScoreboardService::getICPCScoreKey(
+                $rank->getPointsPublic(), $rank->getTotaltimePublic() + $teams[$tid]->getPenalty(), $lastPublicSolve[$tid] ?? 0
             ));
         }
 

@@ -6,11 +6,11 @@ use App\Controller\API\UserController;
 use App\DataTransferObject\AddTeam;
 use App\EventListener\XmuIdentity;
 use App\Service\XmuContestRegistration;
-use App\Entity\{Contest, ScoreboardType, Submission, Team, TeamCategory, User};
+use App\Entity\{Contest, ScoreboardType, Submission, SubmissionSource, Team, TeamCategory, User};
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
-use Doctrine\ORM\Event\{OnFlushEventArgs, PostUpdateEventArgs};
+use Doctrine\ORM\Event\{OnFlushEventArgs, PostPersistEventArgs, PostUpdateEventArgs};
 use Doctrine\ORM\Events;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -21,6 +21,7 @@ use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 #[AsDoctrineListener(event: Events::onFlush)]
+#[AsDoctrineListener(event: Events::postPersist)]
 #[AsDoctrineListener(event: Events::postUpdate)]
 final class XmuParticipationGuard implements EventSubscriberInterface
 {
@@ -96,6 +97,18 @@ final class XmuParticipationGuard implements EventSubscriberInterface
             }
             try {
                 $db = $em->getConnection();
+                // 只检查本次推迟会移出原赛时段的正式提交。提前开赛或校正旧的赛前记录不受影响。
+                $oldStart = $changes['starttime'][0] ?? null;
+                $oldEnd = $changes['endtime'][0] ?? $contest->getEndtime();
+                $newStart = $contest->getStarttime(false);
+                if ($oldStart !== null && $newStart > $oldStart && $db->fetchOne(
+                    'SELECT 1 FROM submission s LEFT JOIN xmu_upsolve u USING(submitid)
+                      WHERE s.cid = ? AND s.valid = 1 AND u.submitid IS NULL
+                        AND s.submittime >= ? AND s.submittime < ? LIMIT 1 LOCK IN SHARE MODE',
+                    [$contest->getCid(), $oldStart, min($newStart, $oldEnd)]
+                )) {
+                    throw new BadRequestHttpException('新的开赛时间晚于已有正式提交，请将开赛时间设在首次提交时或之前。');
+                }
                 // 补题也先锁比赛。等改期拿到行锁后，用最终截止时间核对期间已提交的补题。
                 if (isset($changes['endtime']) && $db->fetchOne(
                     'SELECT 1 FROM submission s JOIN xmu_upsolve u USING(submitid)
@@ -113,6 +126,30 @@ final class XmuParticipationGuard implements EventSubscriberInterface
                 throw new ConflictHttpException('参赛信息正在更新，请稍后重试。', $e);
             }
             return;
+        }
+    }
+
+    // onFlush 的准入检查早于写入事务。正式提交取得比赛外键锁后，用当前读复查等待期间的改期。
+    public function postPersist(PostPersistEventArgs $event): void
+    {
+        $submission = $event->getObject();
+        if (!$submission instanceof Submission || !$this->requests->getMainRequest()?->attributes->get('xmu')
+            || !in_array($submission->getSource(), [SubmissionSource::TEAM_PAGE, SubmissionSource::API], true)) {
+            return;
+        }
+        $at = $submission->getSubmittime();
+        $contest = $submission->getContest();
+        if ($at >= $contest->getEndtime()) {
+            return; // 补题与虚拟参赛已在提交之前锁定原赛。
+        }
+        if (!$event->getObjectManager()->getConnection()->fetchOne(
+            'SELECT 1 FROM contest c JOIN xmu_contest_registration r USING(cid)
+              WHERE c.cid = ? AND r.teamid = ? AND c.enabled AND c.starttime_enabled
+                AND c.activatetime <= ? AND c.starttime <= ? AND c.endtime > ?
+                AND (c.deactivatetime IS NULL OR c.deactivatetime > ?) LOCK IN SHARE MODE',
+            [$contest->getCid(), $submission->getTeam()->getTeamid(), $at, $at, $at, $at]
+        )) {
+            throw new ConflictHttpException(XmuContestRegistration::CHANGED);
         }
     }
 

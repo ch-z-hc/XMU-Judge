@@ -211,10 +211,15 @@ final class XmuPractice
     {
         $db = $this->em->getConnection();
         return $db->transactional(static function () use ($db, $contest, $operation) {
-            // 提交与比赛时间调整互斥，防止赛后代码落回计分时段。
-            if (!$db->fetchOne('SELECT cid FROM contest WHERE cid = ? AND enabled AND public
-                AND endtime <= UNIX_TIMESTAMP(NOW(6)) AND endtime = ? FOR UPDATE',
-                [$contest->getCid(), $contest->getEndtime()])) {
+            // 预约与补题都要在持锁后核对实际赛长和解冻状态，避免按过期赛程开始计时或提交。
+            $times = $db->fetchAssociative(
+                'SELECT starttime, endtime FROM contest WHERE cid = ? AND enabled AND public AND starttime_enabled
+                   AND endtime <= UNIX_TIMESTAMP(NOW(6))
+                   AND (freezetime IS NULL OR unfreezetime <= UNIX_TIMESTAMP(NOW(6))) FOR UPDATE',
+                [$contest->getCid()]
+            );
+            if (!$times || (float)$times['starttime'] !== $contest->getStarttime()
+                || (float)$times['endtime'] !== $contest->getEndtime()) {
                 throw new DomainException('比赛时间已调整，请刷新后重试。');
             }
             return $operation();

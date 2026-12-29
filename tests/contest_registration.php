@@ -6,6 +6,7 @@
 $webapp = $argv[1] ?? '/var/lib/xmu-judge/domserver/webapp';
 require_once $webapp . '/config/load_db_secrets.php';
 
+use App\Doctrine\XmuParticipationGuard;
 use App\Entity\{Contest, Problem, Submission, SubmissionSource, Team, TeamAffiliation, TeamCategory, User};
 use App\EventListener\{XmuContestRegistrationListener, XmuIdentity};
 use App\Kernel;
@@ -13,10 +14,12 @@ use App\Service\{DOMJudgeService, ScoreboardService, XmuContestRegistration, Xmu
 use App\Utils\Utils;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\Decorator\EntityManagerDecorator;
+use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\Event\PostPersistEventArgs;
 use Symfony\Component\Dotenv\Dotenv;
-use Symfony\Component\HttpFoundation\{JsonResponse, Request};
+use Symfony\Component\HttpFoundation\{JsonResponse, Request, RequestStack};
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
-use Symfony\Component\HttpKernel\Exception\{AccessDeniedHttpException, NotFoundHttpException};
+use Symfony\Component\HttpKernel\Exception\{AccessDeniedHttpException, ConflictHttpException, NotFoundHttpException};
 use Symfony\Component\HttpKernel\{HttpKernelInterface, KernelInterface};
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -423,6 +426,29 @@ $reqSubReg = Request::create('/team/submit', 'POST');
 $reqSubReg->attributes->set('_route', 'team_submit');
 $reqSubReg->attributes->set('xmu', ['userId' => 12, 'teamId' => 26, 'category' => 'xmu-solo', 'canSubmit' => true]);
 XmuIdentity::checkSubmission($reqSubReg, $makeSub($cLive, $t1, $uReg, $now), $conn);
+
+// 赛内提交通过准入检查后，写入比赛外键前可能遇到评委改期。持锁后不能再依赖旧比赛实体。
+$requests = new RequestStack();
+$requests->push($reqSubReg);
+$guard = new XmuParticipationGuard($requests);
+$manager = new EntityManager($conn, $realEm->getConfiguration());
+foreach ([SubmissionSource::TEAM_PAGE, SubmissionSource::API] as $source) {
+    $submitted = $makeSub($cLive, $t1, $uReg, $now)->setSource($source);
+    $event = new PostPersistEventArgs($submitted, $manager);
+    $conn->beginTransaction();
+    $conn->update('contest', ['starttime' => $now], ['cid' => 9102]);
+    $guard->postPersist($event);
+    foreach ([['starttime' => $now + 1], ['starttime' => $now, 'endtime' => $now]] as $change) {
+        $conn->update('contest', $change, ['cid' => 9102]);
+        try {
+            $guard->postPersist($event);
+            assertTrue(false, '改期移出正式赛时段后，提交必须随事务回滚');
+        } catch (ConflictHttpException $e) {
+            assertTrue($e->getMessage() === XmuContestRegistration::CHANGED, '并发改期应提示重新确认场次');
+        }
+    }
+    $conn->rollBack();
+}
 
 // 6. 验证赛时已报名用户禁止在题库/补题提交，未报名用户或仅报名未开始赛用户仍可在题库提交
 assertTrue($reg->hasRegisteredLiveContest(26, $now), '已报名进行中比赛的 team 26 应判定为赛时锁定');

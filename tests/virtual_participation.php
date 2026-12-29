@@ -74,7 +74,7 @@ $conn = DriverManager::getConnection($params);
 foreach ([
     'team_category', 'team', 'team_affiliation', 'contest', 'removed_interval', 'problem', 'contestproblem',
     'contestteam', 'contestteamcategory', 'contestlanguage', 'problemlanguage', 'rankcache', 'scorecache',
-    'submission', 'judging', 'language', 'clarification', 'xmu_upsolve', 'xmu_contest_registration',
+    'submission', 'judging', 'language', 'clarification', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_contest_author',
     'xmu_virtual_participation', 'xmu_virtual_submission',
     'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person', 'user', 'xmu_roster',
 ] as $table) {
@@ -242,6 +242,20 @@ $conn->insert('contest', [
 assertOk(str_contains((string)$virtual->eligibilityError($contest, $tFresh, $now), '正式比赛正在进行'), '正式比赛期间不能发起虚拟参赛');
 $conn->executeStatement('DELETE FROM contest WHERE cid = 99');
 
+// 预约确认时，原赛可能只更改开赛时间、暂停倒计时或撤回解冻，结束时间不变。
+foreach ([['starttime' => $cStart + 600], ['starttime_enabled' => 0], ['freezetime' => $cEnd - 60]] as $change) {
+    $conn->beginTransaction();
+    $conn->update('contest', $change, ['cid' => 50]);
+    try {
+        $virtual->create($contest, $uFresh, null, $now);
+        assertOk(false, '不能按过期的原赛时间或状态创建虚拟参赛');
+    } catch (DomainException $e) {
+        assertOk(str_contains($e->getMessage(), '比赛时间已调整') && !$virtual->find(50, 106, $now),
+            '原赛状态变化后应提示刷新，并且不保留预约');
+    }
+    $conn->rollBack();
+}
+
 // 预约未来虚拟赛并测试取消功能
 $vpFutureBooked = $virtual->create($contest, $uFresh, $now + 600, $now);
 assertOk($vpFutureBooked['starttime'] > $now, '应支持预约未来时间开始虚拟参赛');
@@ -317,6 +331,17 @@ $conn->insert('xmu_upsolve', ['submitid' => 9876]);
 $adjust($past + 1);
 $adjust($past + 2, '补题');
 $conn->delete('xmu_upsolve', ['submitid' => 9876]);
+// 只能推迟到现有第一条有效正式提交的时刻。已在赛前、无效及原截止点的提交不限制调整。
+$conn->update('submission', ['submittime' => $past + 10], ['submitid' => 9876]);
+$adjust($past + 10);
+$adjust($past + 11, '正式提交');
+$adjust($past + 5);
+$conn->update('submission', ['valid' => 0], ['submitid' => 9876]);
+$adjust($past + 11);
+$conn->update('submission', ['valid' => 1], ['submitid' => 9876]);
+$adjust($past + 12);
+$conn->update('submission', ['submittime' => $past + 3612], ['submitid' => 9876]);
+$adjust($past + 3613);
 $conn->delete('submission', ['submitid' => 9876]);
 $conn->delete('contest', ['cid' => 98]);
 $conn->delete('xmu_roster', ['teamid' => 107]);
@@ -440,6 +465,41 @@ assertOk(array_map(static fn($s) => $s->getSubmitid(), $records) === [1003, 1002
     '归档提交记录应包含开赛时刻，排除赛前和截止时刻的提交');
 $conn->rollBack();
 
+// 改期前的误交触发重放时，个人办赛的滚榜仍需要原封榜快照。
+$conn->beginTransaction();
+$published = (clone $contest)->setFreezetime(sprintf('%.9f', $contest->getStarttime() + 720))
+    ->setUnfreezetime((string)$cEnd)->setDeactivatetime((string)($now + 600));
+$conn->insert('xmu_contest_author', ['cid' => 50, 'userid' => 206, 'published_at' => '2026-01-01 00:00:00']);
+$addSub(1101, 101, 501, $cStart - 1, 'wrong-answer');
+$addSub(1102, 108, 501, $cStart + 120, null);
+$addSub(1103, 101, 502, $cStart + 720, 'compiler-error');
+$addSub(1104, 101, 502, $cStart + 2500, 'wrong-answer');
+$board = $boards->getPracticeScoreboard($published, $virtual, now: $now)['scoreboard'];
+$snapshot = $practice->resolution($published, $board);
+assertOk(($snapshot[101]['pending'] ?? null) === [1] && $snapshot[101]['solved'] === 1
+    && $snapshot[101]['penalty'] === 30 && $snapshot[101]['before'] === XmuScoreboardService::getICPCScoreKey(1, 30, 10)
+    && $board->getScores()[101]->totalTime === 70 && $board->getMatrix()[101][502]->numSubmissionsInFreeze === 3,
+    '封榜快照保留已通过的 A 题，B 题封榜后的编译错误、通过和后续尝试均显示待定');
+assertOk(!$board->getMatrix()[101][501]->isFirst, '正式队更早的待评测提交应暂缓授予首解');
+$conn->update('submission', ['valid' => 0], ['submitid' => 1102]);
+$addSub(1105, 108, 502, $cStart + 60, 'correct');
+$oldInterval = (new RemovedInterval())->setStarttime($cStart - 360)->setEndtime($cStart - 60);
+$published->addRemovedInterval($oldInterval);
+$board = $boards->getPracticeScoreboard($published, $virtual, now: $now)['scoreboard'];
+assertOk($board->getScores()[108]->totalTime === 1 && $board->getMatrix()[101][501]->isFirst,
+    '改期前的暂停不扣减本场用时，撤销更早的待评测提交后应恢复首解');
+$published->removeRemovedInterval($oldInterval);
+$crossing = (new RemovedInterval())->setStarttime($cStart - 30)->setEndtime($cStart + 30);
+$published->addRemovedInterval($crossing);
+foreach ([[30, 0], [89.5, 59.5], [90, 60]] as [$at, $seconds]) {
+    $conn->update('submission', ['submittime' => $cStart + $at], ['submitid' => 1105]);
+    $board = $boards->getPracticeScoreboard($published, $virtual, now: $now)['scoreboard'];
+    assertOk(abs($board->getMatrix()[108][502]->time - $seconds) < 0.001
+        && $board->getScores()[108]->totalTime === (int)($seconds / 60), '跨过开赛时刻的暂停只扣除赛内部分');
+}
+$published->removeRemovedInterval($crossing);
+$conn->rollBack();
+
 // 历史虚拟参赛者 PastVirtual（2 天前开赛）：A 题 8m AC，B 题 30m AC
 $pastStart = $now - 172800;
 $conn->insert('xmu_virtual_participation', [
@@ -547,6 +607,35 @@ $config->verificationRequired = $config->showPending = false;
 $unfrozen = $replayData(18000)['scoreboard'];
 assertOk(!$unfrozen->getFreezeData()->showFrozen() && $unfrozen->getMatrix()[101][502]->isFirst
     && $unfrozen->getMatrix()[104][502]->isCorrect, '结束时恢复正式首解和打星判定');
+$conn->rollBack();
+
+// 原赛缩短至 15 分钟，早先开赛的虚拟参赛仍按各自的 5 小时计时。
+$conn->beginTransaction();
+$short = (clone $contest)->setEndtime(sprintf('%.9f', $contest->getStarttime() + 900));
+$conn->update('contest', ['endtime' => $short->getEndtime()], ['cid' => 50]);
+$shortVp = $virtual->create($short, $uFresh, null, $now - 3600);
+$addSub(1107, 106, 501, $shortVp['starttime'] + 810, 'correct', $shortVp['vpid'], 810);
+$brief = $boards->getPracticeTwigData($short, $virtual, 106, 810, $now, vpDuration: 900)['scoreboard'];
+assertOk($shortVp['endtime'] - $shortVp['starttime'] === 900.0 && $brief->getScores()[106]->numPoints === 1
+    && $brief->getScores()[102]->numPoints === 1, '短场能看到自己的封榜提交，不能提前看到长场的后续提交');
+$shortLive = static fn(float $elapsed) =>
+    $boards->getPracticeTwigData($short, $virtual, 102, $elapsed, $now, vpDuration: 18000)['scoreboard'];
+$atSolve = $shortLive(1800);
+assertOk($shortLive(1799)->getScores()[102]->numPoints === 1 && $atSolve->getScores()[102]->numPoints === 2
+    && $atSolve->getScores()[101]->numPoints === 1 && $atSolve->getFreezeData()->showFrozen()
+    && $atSolve->getMatrix()[103][501]->numSubmissionsPending === 1
+    && $atSolve->getMatrix()[106][501]->numSubmissionsPending === 1,
+    '仅正式队受新截止时间约束，虚拟赛到达提交时刻才计分，封榜持续至本次虚拟赛结束');
+$bins = $boards->getVirtualProblemStats($short, $virtual, 1800, $now, vpDuration: 18000)['problems'][502];
+assertOk(array_sum(array_column($bins['correct'], 'count')) === 1
+    && array_sum(array_column($bins['incorrect'], 'count')) === 1, '虚拟赛题卡与榜单沿用同一个封榜区间');
+$shortBoard = static fn() => $boards->getPracticeScoreboard($short, $virtual, now: $now);
+assertOk($shortBoard()['scoreboard']->getScores()[102]->numPoints === 2, '虚拟参赛结束后保留完整的有效提交');
+$addSub(1106, 101, 501, $cStart - 1, 'wrong-answer');
+$shortFinal = $shortBoard();
+assertOk(isset($shortFinal['xmuStars'][102]) && $shortFinal['scoreboard']->getScores()[102]->numPoints === 2
+    && $shortFinal['scoreboard']->getScores()[101]->numPoints === 1
+    && $shortFinal['scoreboard']->getScores()[106]->numPoints === 1, '重放异常正式成绩时仍保留打星队原有成绩');
 $conn->rollBack();
 
 // 4. 终榜从 DOMjudge 缓存读取正式成绩。两支正式队与一支打星队同分，下一支正式队排第三。
