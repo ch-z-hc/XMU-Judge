@@ -49,7 +49,7 @@
 .xmu-qoj .qoj-worker-status { margin: 0 0 1rem; }
 .xmu-qoj .qoj-source > a { white-space: nowrap; margin-inline-end: .35em; }
 .xmu-qoj .qoj-stage .qoj-detail { margin-top: .15em; }
-.xmu-qoj #qoj-window { width: min(1120px, 97vw); max-width: 97vw; max-height: 96dvh; border: 0; border-radius: .4em; box-sizing: border-box; padding: 1em; color: inherit; }
+.xmu-qoj #qoj-window { width: min(1120px, 97vw); max-width: 97vw; max-height: 96dvh; border: 0; border-radius: .45rem; box-shadow: 0 1rem 3rem #102e4533; box-sizing: border-box; padding: 1em; color: inherit; }
 .xmu-qoj #qoj-window::backdrop { background: rgba(16, 30, 45, .46); }
 .xmu-qoj #qoj-window-text { flex: 1 1 12em; color: #596674; font-size: .92rem; overflow-wrap: anywhere; }
 .xmu-qoj #qoj-desktop { width: 100%; margin-top: .75rem; aspect-ratio: 1080 / 760; max-height: calc(96dvh - 7rem); min-height: 10em; background: #eef2f6; }

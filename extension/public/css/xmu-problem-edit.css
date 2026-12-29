@@ -115,7 +115,7 @@
 #problem_edit_form #preview { min-width: 0; scroll-margin-top: var(--xmu-focus-offset, 58px); }
 #problem_edit_form #preview:focus { outline: none; }
 #problem_edit_form #preview .xmu-statement-body > :is(h2, h3) { font-size: 1.13rem; margin: 1.25rem 0 .5rem; }
-#problem_edit_form #preview .xmu-statement-body > pre { padding: .7rem .85rem; border-radius: .28rem; background: #f5f8fb; }
+#problem_edit_form #preview .xmu-statement-body > pre { padding: .7rem .85rem; border: 1px solid #dde5ec; border-radius: .28rem; background: #f5f8fb; }
 #problem_edit_form #preview :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
 #problem_edit_form #preview .xmu-sample-th-inner { gap: .35rem; }
 #problem_edit_form #preview .xmu-sample-copy-btn { margin: 0; }

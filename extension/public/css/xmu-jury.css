@@ -901,7 +901,7 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
 .xjury-roster small { color: var(--jury-muted); font-weight: 400; font-size: .86rem; margin-left: .25rem; }
 .xjury-roster .table:not(:has(.xjury-roster-number)) { table-layout: fixed; }
 .xjury-roster td[data-label="学号"] { white-space: nowrap; }
-.xjury-roster .table thead th { font-weight: 700; }
+.xjury-roster .table thead th { font-weight: 600; }
 .xjury-roster .table tbody th { font-weight: 500; white-space: normal; }
 .xjury-roster:has(#roster-columns:not(:checked)) .xjury-roster-extra { display: none; }
 @media (min-width: 768px) {
@@ -1610,7 +1610,7 @@ body:has(.xjury-shell) .select2-dropdown .select2-results__option { overflow-wra
 .xjury-loading .xjury-case-fields { display: none; }
 .xjury-cases .testcases { table-layout: fixed; margin-bottom: 0; }
 .xjury-cases .testcases :is(th, td) { vertical-align: middle; padding: .75rem .6rem; overflow-wrap: anywhere; }
-.xjury-cases .testcases thead th { color: #55677a; background: var(--jury-head-bg); }
+.xjury-cases .testcases thead th { color: #475a6d; background: var(--jury-head-bg); }
 .xjury-cases .testrank, .xjury-cases .testsample { width: 4.3rem; }
 .xjury-cases .testsample label { display: inline-flex; align-items: center; padding: .45rem; cursor: pointer; }
 .xjury-cases .testsample label span { display: none; }

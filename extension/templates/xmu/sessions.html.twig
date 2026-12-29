@@ -4,7 +4,7 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/xmu-sessions.css') }}{{ '?' in asset('css/xmu-sessions.css') ? '&amp;' : '?' }}sessions=2">
+    <link rel="stylesheet" href="{{ asset('css/xmu-sessions.css') }}{{ '?' in asset('css/xmu-sessions.css') ? '&amp;' : '?' }}sessions=3">
 {% endblock %}
 {% block menu %}
     {% include 'xmu/navigation.html.twig' with {activeContest: null, teamView: false} %}

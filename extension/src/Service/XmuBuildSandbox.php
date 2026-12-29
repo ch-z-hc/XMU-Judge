@@ -19,17 +19,22 @@ final class XmuBuildSandbox
             throw new DomainException('验题服务暂不可用，请稍后重试。');
         }
         stream_set_timeout($socket, 50);
-        $result = $this->exchange($socket, compact('lang', 'code'));
-        if ($result['status'] !== 'ok') {
-            $why = $result['status'] === 'tle' ? '编译超时' : '编译失败';
-            $detail = $lang === 'checker' ? '' : $result['detail'];
-            $error = trim($label . (preg_match('/\d$/D', $label) ? ' ' : '') . $why . "\n" . mb_strcut($detail, 0, 1500, 'UTF-8'));
-            if ($target !== null && in_array($result['status'], ['re', 'tle'], true)) {
-                $diagnostics = ['kind' => 'CE', 'stderr' => mb_strcut($detail, 0, 8192, 'UTF-8')]
-                    + array_intersect_key($result, array_flip(['compiler', 'compilerVersion', 'ms', 'kb', 'timeout', 'wallMs', 'exitCode']));
-                throw new XmuTrialException($error, $target, $diagnostics);
+        try {
+            $result = $this->exchange($socket, compact('lang', 'code'));
+            if ($result['status'] !== 'ok') {
+                $why = $result['status'] === 'tle' ? '编译超时' : '编译失败';
+                $detail = $lang === 'checker' ? '' : $result['detail'];
+                $error = trim($label . (preg_match('/\d$/D', $label) ? ' ' : '') . $why . "\n" . mb_strcut($detail, 0, 1500, 'UTF-8'));
+                if ($target !== null && in_array($result['status'], ['re', 'tle'], true)) {
+                    $diagnostics = ['kind' => 'CE', 'stderr' => mb_strcut($detail, 0, 8192, 'UTF-8')]
+                        + array_intersect_key($result, array_flip(['compiler', 'compilerVersion', 'ms', 'kb', 'timeout', 'wallMs', 'exitCode']));
+                    throw new XmuTrialException($error, $target, $diagnostics);
+                }
+                throw new DomainException($error);
             }
-            throw new DomainException($error);
+        } catch (\Throwable $e) {
+            fclose($socket);
+            throw $e;
         }
         return $socket;
     }

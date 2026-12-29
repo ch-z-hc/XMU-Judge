@@ -717,12 +717,21 @@
             if (index) {
                 const text = input.value;
                 let start = 0;
-                for (let line = 1; line < index; ++line) start = text.indexOf('\n', start) + 1;
+                for (let line = 1; line < index; ++line) {
+                    const nl = text.indexOf('\n', start);
+                    if (nl < 0) {
+                        start = text.length;
+                        break;
+                    }
+                    start = nl + 1;
+                }
                 const end = text.indexOf('\n', start);
                 input.setSelectionRange(start, end < 0 ? text.length : end);
                 // setSelectionRange 不保证文本框自己滚到选区，长参数列表需单独定位。
                 const lineHeight = parseFloat(getComputedStyle(input).lineHeight);
-                input.scrollTop = (index - .5) * lineHeight - input.clientHeight / 2;
+                if (Number.isFinite(lineHeight)) {
+                    input.scrollTop = (index - .5) * lineHeight - input.clientHeight / 2;
+                }
                 input.scrollLeft = 0;
             }
             input.scrollIntoView({block: 'center'});

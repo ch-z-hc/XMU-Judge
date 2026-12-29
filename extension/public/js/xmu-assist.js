@@ -130,6 +130,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             wording.hidden = impact.hidden = false;
             wording.textContent = options[i].wording;
             impact.textContent = options[i].impact;
+            clearTimeout(copy._copyTimer);
             copy.textContent = '复制改句';
         };
         group.append(node('legend', question));
@@ -148,13 +149,18 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         }
         copy.type = 'button';
         copy.onclick = async () => {
+            let copied = false;
             try {
                 await navigator.clipboard.writeText(wording.textContent);
-                copy.textContent = '已复制';
+                copied = true;
             } catch {
                 window.getSelection().selectAllChildren(wording);
-                copy.textContent = '请手动复制';
+                try { copied = document.execCommand('copy'); } catch { /* 保留选区供手动复制。 */ }
+                if (copied) window.getSelection().removeAllRanges();
             }
+            copy.textContent = copied ? '已复制' : '请手动复制';
+            clearTimeout(copy._copyTimer);
+            copy._copyTimer = setTimeout(() => { copy.textContent = '复制改句'; }, 1800);
         };
         if (!manual) {
             choices.append(node('span', section), copy);

@@ -69,7 +69,11 @@ print(f"Python 语法检查通过（{checked} 个文件）。")
 
 if command -v node >/dev/null 2>&1; then
     while IFS= read -r -d '' file; do
-        node --check "$file"
+        if [[ "$file" == "extension/public/js/xmu-submission.js" ]]; then
+            node --input-type=module --check < "$file"
+        else
+            node --check "$file"
+        fi
     done < <(find extension/public/js -maxdepth 2 -name '*.js' ! -path 'extension/public/js/loj/*' -print0 | sort -z)
     for file in scripts/*.cjs extension/resources/qoj/connector/*.js; do
         node --check "$file"

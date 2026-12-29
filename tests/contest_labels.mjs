@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
-const root = path.resolve(import.meta.dirname, '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(root, 'extension/public/js/xmu-contest-form.js'), 'utf8');
 const match = source.match(/function nextLabel\(previous\)\s*\{[\s\S]*?\n    \}/);
 assert.ok(match, 'xmu-contest-form.js 中未找到 nextLabel()');
