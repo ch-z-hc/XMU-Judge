@@ -714,7 +714,7 @@ final class XmuProblemsetController extends AbstractController
             'cases' => $cases,
             'totalMs' => $row['time_ms'],
             'peakMemory' => $row['memory_kib'],
-            'sourceSize' => strlen($row['sourcecode']),
+            'sourceSize' => $row['source_size'],
             'profileIds' => $this->practice->submitterProfiles([$row['teamid']]),
             'teamView' => $this->getUser()?->getTeam() !== null,
             'submission' => [
@@ -725,7 +725,7 @@ final class XmuProblemsetController extends AbstractController
                 'output_compile' => $row['diagnostics'],
                 'submittime' => $contest->getStarttime() + $row['rel_time'],
             ],
-            'files' => [['filename' => '源代码', 'sourcecode' => $row['sourcecode']]],
+            'files' => $row['sourcecode'] === null ? [] : [['filename' => '源代码', 'sourcecode' => $row['sourcecode']]],
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
@@ -816,16 +816,25 @@ final class XmuProblemsetController extends AbstractController
         if (isset($row['output_compile']) && is_resource($row['output_compile'])) {
             $row['output_compile'] = stream_get_contents($row['output_compile']) ?: '';
         }
-        $files = $this->db->fetchAllAssociative(
-            'SELECT filename, sourcecode FROM submission_file WHERE submitid = ? ORDER BY ranknumber ASC',
-            [$submitId]
-        );
-        foreach ($files as &$f) {
-            if (isset($f['sourcecode']) && is_resource($f['sourcecode'])) {
-                $f['sourcecode'] = stream_get_contents($f['sourcecode']) ?: '';
+        if ($this->practice->hideOwnSource($myTeamId, (int)$row['teamid'], $isAdmin)) {
+            $files = [];
+            $sourceSize = (int)$this->db->fetchOne(
+                'SELECT SUM(OCTET_LENGTH(sourcecode)) FROM submission_file WHERE submitid = ?', [$submitId]
+            );
+        } else {
+            $files = $this->db->fetchAllAssociative(
+                'SELECT filename, sourcecode FROM submission_file WHERE submitid = ? ORDER BY ranknumber ASC',
+                [$submitId]
+            );
+            $sourceSize = 0;
+            foreach ($files as &$f) {
+                if (is_resource($f['sourcecode'])) {
+                    $f['sourcecode'] = stream_get_contents($f['sourcecode']);
+                }
+                $sourceSize += strlen((string)$f['sourcecode']);
             }
+            unset($f);
         }
-        unset($f);
 
         $isOwner = $myTeamId !== null && (int)$row['teamid'] === $myTeamId;
         $row['problem_deleted'] = $this->access->isDeleted($pid);
@@ -841,11 +850,13 @@ final class XmuProblemsetController extends AbstractController
                 if (!$tc['can_view_data']) {
                     $tc['input_data'] = null;
                     $tc['answer_data'] = null;
+                    unset($tc['truncated']);
                 }
                 if (!$allowRunOutput || $tc['deleted']) {
                     $tc['user_output'] = null;
                     $tc['stderr'] = null;
                     $tc['message'] = null;
+                    unset($tc['truncated']['user_output'], $tc['truncated']['stderr'], $tc['truncated']['message']);
                 }
             }
             unset($tc);
@@ -856,7 +867,7 @@ final class XmuProblemsetController extends AbstractController
             'cases' => $cases,
             'totalMs' => $times ? (int)round(array_sum($times) * 1000) : null,
             'peakMemory' => $memory ? max($memory) : null,
-            'sourceSize' => array_sum(array_map(static fn($f) => strlen((string)$f['sourcecode']), $files)),
+            'sourceSize' => $sourceSize,
             'teamView' => $team !== null,
             'submission' => $row,
             'profileIds' => $this->practice->submitterProfiles([$row['teamid']]),
@@ -1056,6 +1067,7 @@ final class XmuProblemsetController extends AbstractController
             if ($preview) {
                 foreach (['input_data', 'answer_data', 'user_output', 'stderr', 'message'] as $key) {
                     if (isset($r[$key]) && strlen($r[$key]) > 4096) {
+                        $r['truncated'][$key] = true;
                         $r[$key] = mb_strcut($r[$key], 0, 4096, 'UTF-8');
                     }
                 }

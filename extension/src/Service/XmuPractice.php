@@ -43,6 +43,13 @@ final class XmuPractice
         );
     }
 
+    /** 已通过提交可见性检查后，本队的下载设置同样约束源码预览和复制。 */
+    public function hideOwnSource(?int $viewerTeamId, ?int $submitTeamId, bool $staff): bool
+    {
+        return !$staff && $viewerTeamId !== null && $viewerTeamId === $submitTeamId
+            && !$this->config->get('allow_team_submission_download');
+    }
+
     /** @return array{teamid: int, cid: int}|null */
     public function submissionMeta(int $submitId): ?array
     {

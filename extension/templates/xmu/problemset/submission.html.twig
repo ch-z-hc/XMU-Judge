@@ -1,6 +1,10 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
 {% block title %}提交 #{{ privateSubmit|default(false) ? 'P' : '' }}{{ submission.submitid }}{% endblock %}
 {% block messages %}{% endblock %}
+{% macro preview(tc, key, label) %}
+  {% if tc.truncated[key]|default(false) %}<small>仅预览前 4 KiB</small>{% endif %}
+  <div class="ui existing segment"><pre tabindex="0" aria-label="测试点 #{{ tc.ranknumber }} {{ label }}"><code>{{ tc[key] }}</code></pre></div>
+{% endmacro %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
@@ -147,12 +151,12 @@
                    href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part}) }}">
                   {{ filename }}
                 </a>
-                <div class="ui existing segment"><pre tabindex="0" aria-label="测试点 #{{ tc.ranknumber }} {{ label }}"><code>{{ part == 'in' ? tc.input_data : tc.answer_data }}</code></pre></div>
+                {{ _self.preview(tc, part == 'in' ? 'input_data' : 'answer_data', label) }}
               {% endfor %}
               {% for key, label in {user_output:'用户输出', stderr:'标准错误流', message:'评测信息'} %}
                 {% if tc[key] is defined and tc[key] is not null and (tc[key] != '' or key == 'user_output') %}
                   <strong>{{ label }}</strong>
-                  <div class="ui existing segment"><pre tabindex="0" aria-label="测试点 #{{ tc.ranknumber }} {{ label }}"><code>{{ tc[key] }}</code></pre></div>
+                  {{ _self.preview(tc, key, label) }}
                 {% endif %}
               {% endfor %}
             </div>

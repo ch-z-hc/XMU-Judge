@@ -35,6 +35,11 @@ final class XmuHistory
         return $this->readableIds([$contest]) !== [];
     }
 
+    private function isStaff(): bool
+    {
+        return $this->security->isGranted('ROLE_ADMIN') || $this->security->isGranted('ROLE_JURY');
+    }
+
     /** @param Contest[] $contests */
     private function readableIds(array $contests): array
     {
@@ -42,7 +47,7 @@ final class XmuHistory
         if (!$contests || !$user instanceof User || !$user->getEnabled() || !$this->security->isGranted('IS_AUTHENTICATED_FULLY')) {
             return [];
         }
-        $staff = $this->security->isGranted('ROLE_ADMIN') || $this->security->isGranted('ROLE_JURY');
+        $staff = $this->isStaff();
         if (!$staff && (!$user->getTeam()?->getEnabled() || $this->practice->hasLiveContest())) {
             return [];
         }
@@ -204,6 +209,11 @@ final class XmuHistory
         );
         if (!$selected) {
             throw new NotFoundHttpException();
+        }
+        $selected['source_size'] = strlen($selected['sourcecode']);
+        $user = $this->security->getUser();
+        if ($this->practice->hideOwnSource($user instanceof User ? $user->getTeamId() : null, $selected['teamid'], $this->isStaff())) {
+            $selected['sourcecode'] = null;
         }
         $versions = $this->db->fetchAllAssociative(
             'SELECT s.source_id, s.rel_time, s.result, d.language

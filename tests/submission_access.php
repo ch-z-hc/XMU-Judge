@@ -378,12 +378,18 @@ $psRef->getProperty('db')->setValue($psCtrl, $db);
 $psRef->getProperty('access')->setValue($psCtrl, new XmuProblemAccess($db, random_bytes(32), $practice));
 $config = new class extends \App\Service\ConfigurationService {
     public bool $verify = false;
+    public bool $download = true;
     public function __construct() {}
     public function get(string $name, bool $onlyIfPublic = false)
     {
-        return $name === 'verification_required' && $this->verify;
+        return match ($name) {
+            'verification_required' => $this->verify,
+            'allow_team_submission_download' => $this->download,
+            default => false,
+        };
     }
 };
+$practiceRef->getProperty('config')->setValue($practice, $config);
 $psRef->getProperty('config')->setValue($psCtrl, $config);
 $psRef->getProperty('practice')->setValue($psCtrl, $practice);
 $psRef->getProperty('registration')->setValue($psCtrl, $registration);
@@ -622,6 +628,29 @@ expect(count($otherCases) === 4
     && $otherCases[1]['user_output'] === null,
     '查看他人归档提交时应开放全部测试点输入/答案预览，但不泄露他人运行输出与评测信息');
 
+// 预览按字节限长，不能切开汉字、误标刚好 4 KiB 的文件或改变下载内容。
+$db->beginTransaction();
+try {
+    $input = str_repeat('a', 4095) . '中';
+    $limit = str_repeat('b', 4096);
+    $db->update('testcase_content', ['input' => $input, 'output' => $limit], ['testcaseid' => 1]);
+    foreach ([11, 21] as $runId) {
+        $db->update('judging_run_output', ['output_run' => $limit . 'x', 'output_error' => $limit], ['runid' => $runId]);
+    }
+    $psCtrl->submissionDetail($reqDetail, 11, 101);
+    $first = $rendered['params']['cases'][0];
+    expect(($first['truncated'] ?? []) === ['input_data' => true, 'user_output' => true]
+        && $first['input_data'] === str_repeat('a', 4095) && $first['answer_data'] === $limit
+        && $first['user_output'] === $limit && $first['stderr'] === $limit
+        && $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getContent() === $input,
+        '应按各字段实际截断情况标明预览，单点下载仍需保留完整输入');
+    $psCtrl->submissionDetail($reqDetail, 11, 102);
+    expect($rendered['params']['cases'][0]['truncated'] === ['input_data' => true],
+        '不应显示他人运行输出的截断信息');
+} finally {
+    $db->rollBack();
+}
+
 // 把 101 标成补题，让队伍 10 不占正式参赛资格。进行中 VP 也限制同队成员的个人账号。
 $db->insert('xmu_upsolve', ['submitid' => 101]);
 $db->insert('xmu_virtual_participation', [
@@ -695,6 +724,32 @@ foreach ([4, 5] as $cid) {
 $psCtrl->submissionDetail($reqDetail, 11, 101);
 expect($rendered['params']['submission']['practice_id'] === null, '同题同号的本地提交仍应可查看');
 $history = $psRef->getProperty('history')->getValue($psCtrl);
+
+// 评测详情和赛后历史弹窗沿用本队源码开关，保留提交信息与赛后其他队伍的公开代码。
+$db->beginTransaction();
+try {
+    $db->insert('user', ['userid' => 101, 'username' => 'test-owner', 'name' => 'Owner', 'teamid' => 10, 'enabled' => 1]);
+    $db->insert('xmu_person', ['userid' => 101, 'student_number' => 'test001', 'college' => '测试学院',
+        'full_name' => '测试选手', 'gender' => '其他']);
+    $psCtrl->submissionDetail($reqDetail, 11, 101);
+    $ownSize = $rendered['params']['sourceSize'];
+    expect($ownSize > 0 && count($rendered['params']['files']) === 1, '启用下载时本人应能查看源码');
+    $config->download = false;
+    $psCtrl->submissionDetail($reqDetail, 11, 101);
+    expect(!$rendered['params']['files'] && $rendered['params']['sourceSize'] === $ownSize,
+        '禁用本队下载时不应把本队源文件传给详情页');
+    $psCtrl->submissionDetail($reqDetail, 11, 102);
+    expect(count($rendered['params']['files']) === 1, '本队下载开关不应影响其他队伍的赛后公开源码');
+    $psCtrl->submissionDetail($historical, 11, 101);
+    expect(!$rendered['params']['files'] && $rendered['params']['sourceSize'] === strlen('test-5')
+        && $history->submission($practice->contest(5), 11, 101)['selected']['sourcecode'] === null,
+        '禁用本队下载时，本人历史提交的详情和弹窗均应隐藏源码');
+    $config->download = true;
+    $psCtrl->submissionDetail($historical, 11, 101);
+    expect($rendered['params']['files'][0]['sourcecode'] === 'test-5', '重新启用下载后应恢复本人历史源码');
+} finally {
+    $db->rollBack();
+}
 
 // 队名、用户名按输入内容查找，百分号和下划线也是名称的一部分。
 $db->update('team', ['display_name' => 'A_%'], ['teamid' => 10]);
@@ -878,6 +933,7 @@ expect(array_map('intval', array_column($prior, 'ranknumber')) === [1, 2, 3, 4]
 $db->executeStatement('UPDATE testcase SET ranknumber = ranknumber + 1 WHERE probid = 11 AND ranknumber >= 2 ORDER BY ranknumber DESC');
 $db->executeStatement('UPDATE testcase SET deleted = 0, probid = 11 WHERE testcaseid = 2');
 $config->verify = true;
+$config->download = false;
 $db->executeStatement('UPDATE judging SET verified = 0 WHERE submitid = 101');
 $short(101);
 $pending = $rendered['params'];
@@ -885,8 +941,12 @@ expect($pending['submission']['result'] === null && $pending['submission']['judg
     && $pending['submission']['output_compile'] === null && !$pending['cases'] && $pending['totalMs'] === null,
     '未审核的提交详情不得提前暴露结果、输出或运行数据');
 expect(json_decode($short(101, true)->getContent(), true) === ['result' => null], '未审核的判定在轮询中保持待判');
+expect(!$pending['files'] && $pending['sourceSize'] === $ownSize, '禁用本队下载时待判提交也应隐藏本队源码');
 $psCtrl->setContainer($mockContainer(['ROLE_JURY'], $teamA, $rendered));
 expect(json_decode($short(101, true)->getContent(), true) === ['result' => 'correct'], '评委可核对待审判定');
+$short(101);
+expect(count($rendered['params']['files']) === 1, '禁用本队下载时仍应保留评委的查看权限');
+$config->download = true;
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $rendered));
 $db->executeStatement('UPDATE judging SET verified = 1 WHERE submitid = 101');
 expect(json_decode($short(101, true)->getContent(), true) === ['result' => 'correct'], '判定核准后对本人可见');

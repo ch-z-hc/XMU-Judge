@@ -47,9 +47,11 @@
                     <dd>{{ selected.rel_time // 60 }} <span class="text-secondary">min</span></dd>
                 </div>
             </dl>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-copy-source aria-label="复制源代码">
-                <i class="far fa-copy" aria-hidden="true"></i> <span aria-live="polite">复制</span>
-            </button>
+            {% if selected.sourcecode is not null %}
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-copy-source aria-label="复制源代码">
+                    <i class="far fa-copy" aria-hidden="true"></i> <span aria-live="polite">复制</span>
+                </button>
+            {% endif %}
         </div>
         {% if versions|length > 1 %}
             <details>
@@ -74,6 +76,8 @@
                 <pre class="small" tabindex="0" aria-label="编译信息">{{ selected.diagnostics }}</pre>
             </details>
         {% endif %}
-        <pre tabindex="0" aria-label="源代码"><code class="hl-code" data-highlight="{{ selected.language }}">{{ selected.sourcecode }}</code></pre>
+        {% if selected.sourcecode is not null %}
+            <pre tabindex="0" aria-label="源代码"><code class="hl-code" data-highlight="{{ selected.language }}">{{ selected.sourcecode }}</code></pre>
+        {% endif %}
     </div>
 {% endblock %}
