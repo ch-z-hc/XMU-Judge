@@ -541,10 +541,16 @@ class UnixInstallerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             dist = tmp_path / "dist"
-            home = tmp_path / "home"
+            home = tmp_path / "机房 01"
             home.mkdir()
-            (home / ".zshrc").write_text("# user zshrc\n", encoding="utf-8")
-            (home / ".bashrc").write_text("# user bashrc\n", encoding="utf-8")
+            (home / ".zshrc").write_bytes(b"# user zshrc\r\n")
+            (home / ".zshrc").chmod(0o600)
+            bash_config = b"# XMUOJ submit notes\nexport EDITOR=vi # XMUOJ submit\n"
+            (home / ".bashrc").write_bytes(bash_config)
+            fish = home / ".config" / "fish" / "config.fish"
+            fish.parent.mkdir(parents=True)
+            fish.touch()
+            (home / ".profile").symlink_to(home / ".zshrc")
             build.build_unix_only(dist)
 
             tar_bytes = (dist / "xmu-submit-unix.tar.gz").read_bytes()
@@ -582,7 +588,8 @@ class UnixInstallerTest(unittest.TestCase):
                 zshrc = (home / ".zshrc").read_text(encoding="utf-8")
                 bashrc = (home / ".bashrc").read_text(encoding="utf-8")
                 self.assertIn("# XMUOJ submit", zshrc)
-                self.assertIn("# XMUOJ submit", bashrc)
+                self.assertIn('export PATH="$HOME/.local/bin:$PATH" # XMUOJ submit', bashrc)
+                self.assertIn("fish_add_path", fish.read_text(encoding="utf-8"))
 
                 # Re-running is idempotent and does not duplicate rc lines.
                 proc2 = subprocess.run(["/bin/sh", script], env=env, capture_output=True, text=True)
@@ -594,12 +601,17 @@ class UnixInstallerTest(unittest.TestCase):
                 self.assertEqual(ver, "XMUOJ submit " + submit.VERSION)
 
                 # Uninstall cleans binary, marker, and rc lines while preserving user config.
+                with (home / ".bashrc").open("ab") as config:
+                    config.write(b"export LANG=C")
                 proc3 = subprocess.run(["/bin/sh", script, "--uninstall"], env=env, capture_output=True, text=True)
                 self.assertEqual(proc3.returncode, 0, proc3.stdout + proc3.stderr)
                 self.assertFalse(installed.exists())
                 self.assertFalse((home / ".local" / "bin" / ".xmu-submit").exists())
-                self.assertEqual((home / ".zshrc").read_text(encoding="utf-8"), "# user zshrc\n")
-                self.assertEqual((home / ".bashrc").read_text(encoding="utf-8"), "# user bashrc\n")
+                self.assertEqual((home / ".zshrc").read_bytes(), b"# user zshrc\r\n")
+                self.assertEqual((home / ".zshrc").stat().st_mode & 0o777, 0o600)
+                self.assertEqual((home / ".bashrc").read_bytes(), bash_config + b"export LANG=C")
+                self.assertEqual(fish.read_bytes(), b"")
+                self.assertTrue((home / ".profile").is_symlink())
             finally:
                 httpd.shutdown()
                 httpd.server_close()

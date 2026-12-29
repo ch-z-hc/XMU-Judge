@@ -9,6 +9,8 @@ from pathlib import Path
 
 
 PATH_MARKER = '# XMUOJ submit'
+POSIX_PATH_LINE = f'export PATH="$HOME/.local/bin:$PATH" {PATH_MARKER}'
+FISH_PATH_LINE = f'fish_add_path "$HOME/.local/bin" {PATH_MARKER}'
 
 
 class InstallError(Exception):
@@ -69,8 +71,6 @@ def windows_path(new_value=None):
 
 
 def unix_rc_targets(home, shell_name, platform_name):
-    posix_line = f'export PATH="$HOME/.local/bin:$PATH" {PATH_MARKER}'
-    fish_line = f'fish_add_path "$HOME/.local/bin" {PATH_MARKER}'
     targets = []
 
     def add(path, line):
@@ -78,15 +78,15 @@ def unix_rc_targets(home, shell_name, platform_name):
             targets.append((path, line))
 
     if platform_name == 'darwin' or shell_name == 'zsh' or (home / '.zshrc').exists():
-        add(home / '.zshrc', posix_line)
+        add(home / '.zshrc', POSIX_PATH_LINE)
     if shell_name == 'bash' or (home / '.bashrc').exists():
-        add(home / '.bashrc', posix_line)
+        add(home / '.bashrc', POSIX_PATH_LINE)
     if platform_name == 'darwin' and (shell_name == 'bash' or (home / '.bash_profile').exists()):
-        add(home / '.bash_profile', posix_line)
+        add(home / '.bash_profile', POSIX_PATH_LINE)
     if shell_name == 'fish' or (home / '.config' / 'fish' / 'config.fish').exists():
-        add(home / '.config' / 'fish' / 'config.fish', fish_line)
+        add(home / '.config' / 'fish' / 'config.fish', FISH_PATH_LINE)
     if not targets:
-        add(home / '.profile', posix_line)
+        add(home / '.profile', POSIX_PATH_LINE)
     return targets
 
 
@@ -105,14 +105,15 @@ def update_unix_rc(home, remove=False):
             if rc.is_symlink() or not rc.is_file():
                 continue
             try:
-                text = rc.read_text(encoding='utf-8')
+                text = rc.read_bytes().decode('utf-8')
             except (OSError, UnicodeDecodeError):
                 continue
             lines = text.splitlines(keepends=True)
-            kept = [line for line in lines if not line.rstrip('\r\n').endswith(PATH_MARKER)]
+            managed = FISH_PATH_LINE if rc.name == 'config.fish' else POSIX_PATH_LINE
+            kept = [line for line in lines if line.rstrip('\r\n') != managed]
             if len(kept) != len(lines):
                 mode = rc.stat().st_mode & 0o777
-                replace_file(rc, ''.join(kept).encode('utf-8'), mode or 0o644)
+                replace_file(rc, ''.join(kept).encode('utf-8'), mode)
                 cleaned.append(rc)
         return cleaned
 
@@ -121,16 +122,16 @@ def update_unix_rc(home, remove=False):
         if rc.is_symlink() or (rc.exists() and not rc.is_file()):
             continue
         try:
-            existing = rc.read_text(encoding='utf-8') if rc.exists() else ''
+            existing = rc.read_bytes().decode('utf-8') if rc.exists() else ''
         except (OSError, UnicodeDecodeError):
             continue
-        if PATH_MARKER in existing or '$HOME/.local/bin' in existing or '~/.local/bin' in existing:
+        if '$HOME/.local/bin' in existing or '~/.local/bin' in existing:
             continue
         rc.parent.mkdir(parents=True, exist_ok=True)
         prefix = '' if (not existing or existing.endswith('\n')) else '\n'
         content = (existing + prefix + line + '\n').encode('utf-8')
         mode = (rc.stat().st_mode & 0o777) if rc.exists() else 0o644
-        replace_file(rc, content, mode or 0o644)
+        replace_file(rc, content, mode)
         updated.append(rc)
     return updated
 

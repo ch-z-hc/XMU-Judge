@@ -93,6 +93,19 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(list(self.directory.iterdir()), [other])
         self.assertEqual(other.read_bytes(), b'other')
 
+    @unittest.skipIf(os.name == 'nt', 'Unix shell configuration')
+    def test_preserve_user_shell_settings(self):
+        rc = self.home / '.bashrc'
+        original = b'# personal settings\r\nexport EDITOR=vi # XMUOJ submit\r\n'
+        rc.write_bytes(original)
+        rc.chmod(0o600)
+        self.setup(windows=False)
+        self.assertTrue(rc.read_bytes().startswith(original + b'export PATH='))
+        self.setup(remove=True, windows=False)
+        self.setup(remove=True, windows=False)
+        self.assertEqual(rc.read_bytes(), original)
+        self.assertEqual(rc.stat().st_mode & 0o777, 0o600)
+
     def test_reject_incomplete_and_mixed_releases(self):
         folder = self.directory
         build.build_unix_only(folder)

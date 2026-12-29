@@ -9,7 +9,6 @@ URL="${XMU_SUBMIT_URL:-https://xmuxcpc.cn/tools/submit/xmu-submit-unix.tar.gz}"
 TAR_SHA256='{{unix_tar_sha256}}'
 BIN_SHA256='{{unix_bin_sha256}}'
 VERSION='XMUOJ submit {{version}}'
-MARKER='# XMUOJ submit'
 
 die() {
     printf '%s\n' "$*" >&2
@@ -51,14 +50,31 @@ TARGET="$BIN_DIR/submit"
 OWNER="$BIN_DIR/.xmu-submit"
 
 remove_rc_lines() {
+    tmp_rc=
+    trap '[ -z "$tmp_rc" ] || rm -f "$tmp_rc"' EXIT
+    cr="$(printf '\r')"
     for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
         [ -L "$rc" ] && continue
         [ -f "$rc" ] && [ -w "$rc" ] || continue
-        if grep -Fq "$MARKER" "$rc" 2>/dev/null; then
-            tmp_rc="${rc}.xmu-tmp.$$"
-            grep -Fv "$MARKER" "$rc" > "$tmp_rc" || true
-            mv "$tmp_rc" "$rc"
-        fi
+        # 只移除 install.py 写入的完整行，保留用户自己的注释和文件权限。
+        case "$rc" in
+            */config.fish) line='fish_add_path "$HOME/.local/bin" # XMUOJ submit' ;;
+            *) line='export PATH="$HOME/.local/bin:$PATH" # XMUOJ submit' ;;
+        esac
+        LC_ALL=C grep -Fxq -e "$line" -e "$line$cr" "$rc" || continue
+        tmp_rc="$(mktemp "${rc}.xmu-tmp.XXXXXX")"
+        cp -p "$rc" "$tmp_rc"
+        # 延后一行输出，避免给用户后来追加的末行补换行。
+        last="$(tail -c 1 "$rc")"
+        lf=0
+        [ -n "$last" ] || lf=1
+        LC_ALL=C awk -v line="$line" -v lf="$lf" '
+            keep { print prev }
+            { prev = $0; keep = ($0 != line && $0 != line "\r") }
+            END { if (keep) printf "%s%s", prev, lf ? "\n" : "" }
+        ' "$rc" > "$tmp_rc"
+        mv "$tmp_rc" "$rc"
+        tmp_rc=
     done
 }
 
