@@ -57,7 +57,7 @@
                 {% set notes = missing ? row.notes|merge(['待验' ~ missing|join('、')]) : row.notes %}
                 {{ notes|join('。') ?: '已通过' }}
               {% endif %}
-              {% if row.lintFailed %}
+              {% if row.lintFailed and xmu_can_trial(row.pid) %}
                 <a href="{{ path('xmu_problemset_trial', {pid: row.pid, contest: cid|default(null)}) }}#trial-issues">在题库验题中查看详情</a>
               {% endif %}
             </td>

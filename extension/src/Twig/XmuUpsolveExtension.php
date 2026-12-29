@@ -3,8 +3,8 @@
 namespace App\Twig;
 
 use App\Entity\{Contest, User};
-use App\Service\{ConfigurationService, XmuBuildJobs, XmuContestCheck, XmuJudgeStatus};
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use App\Service\{ConfigurationService, XmuBuildJobs, XmuContestCheck, XmuJudgeStatus, XmuProblemAccess};
+use Symfony\Bundle\SecurityBundle\Security;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
 
@@ -15,7 +15,8 @@ final class XmuUpsolveExtension extends AbstractExtension
         private readonly XmuContestCheck $check,
         private readonly ConfigurationService $config,
         private readonly XmuBuildJobs $builds,
-        private readonly TokenStorageInterface $tokens,
+        private readonly XmuProblemAccess $access,
+        private readonly Security $security,
     ) {}
 
     public function getFunctions(): array
@@ -26,14 +27,22 @@ final class XmuUpsolveExtension extends AbstractExtension
             new TwigFunction('xmu_language_labels', $this->judge->languageLabels(...)),
             new TwigFunction('xmu_contest_check', $this->check->inspect(...)),
             new TwigFunction('xmu_build_states', $this->buildStates(...)),
+            new TwigFunction('xmu_can_trial', $this->canTrial(...)),
             new TwigFunction('xmu_source_limit', fn() => (int)$this->config->get('sourcesize_limit')),
         ];
     }
 
-    public function buildStates(array $pids): array
+    public function buildStates(array $pids, ?array $publicPids = null): array
     {
-        $user = $this->tokens->getToken()?->getUser();
-        return $user instanceof User ? $this->builds->indicators($user->getUserid(), $pids) : [];
+        $user = $this->security->getUser();
+        return $user instanceof User ? $this->builds->indicators($user->getUserid(), $pids, $publicPids) : [];
+    }
+
+    public function canTrial(int $pid): bool
+    {
+        $user = $this->security->getUser();
+        return $user instanceof User && $this->security->isGranted('IS_AUTHENTICATED_FULLY')
+            && !$this->security->isGranted('IS_IMPERSONATOR') && $this->access->canRun($pid, $user->getUserid());
     }
 
     /** @return array<int, array<int, string>> 补题仅在题库展示，DOMjudge 榜单不混入补题标记。 */

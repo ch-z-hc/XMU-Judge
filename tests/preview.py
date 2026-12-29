@@ -555,11 +555,12 @@ def check(page, root, username=None, password=None):
     page_size = int(page.locator('.xmu-problemset-page').get_attribute('data-page-size'))
     first_count = rows.count()
     assert 0 < first_count <= page_size, '需要至少一道公开的归档题，且只应渲染当前页'
-    authored = page.locator('[data-xmu-prob-filter=mine], [data-xmu-prob-row][data-xmu-mine="1"]').count()
-    headers = ['状态', '编号', '题目名称'] + (['验题'] if authored else []) + ['通过', '提交']
+    headers = ['状态', '编号', '题目名称', '验题', '通过', '提交']
     assert page.locator('.xmu-problemset-page th').all_inner_texts() == headers
     assert rows.first.locator('td').count() == len(headers)
-    assert not page.locator('[data-xmu-mine="0"] [data-build-check]').count()
+    assert rows.locator('[data-build-check]').count() == first_count
+    assert page.locator('[data-xmu-mine="0"] [data-build-check]').evaluate_all(
+        "els => els.every(el => el.dataset.state === (el.hidden ? '' : 'verified'))")
     first = rows.first.locator('a').first
     problem_id = first.get_attribute('href').split('/')[-1]
     title = first.evaluate('a => a.firstChild.textContent.trim()')
@@ -708,6 +709,11 @@ def check(page, root, username=None, password=None):
     data_path = f'/p/{problem_id}/testdata'
     page.set_viewport_size({'width': 320, 'height': 844})
     assert not page.locator('.xmu-author-tools').count()
+    badge = page.locator('.xmu-problem-heading [data-build-pid]')
+    assert badge.count() == 1
+    assert badge.get_attribute('data-state') == ('verified' if badge.is_visible() else '')
+    if badge.is_visible():
+        assert badge.inner_text() == '验题通过'
     assert page.locator('.xmu-problem-actions a[href*="/submissions"]').count() == 1
     assert not page.get_by_role('link', name='测试数据', exact=True).count()
     assert page.evaluate('document.body.scrollWidth <= innerWidth')

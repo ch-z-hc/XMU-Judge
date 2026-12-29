@@ -18,13 +18,7 @@ final class XmuPrivateSubmissions
     public function allowed(int $pid, int $uid): bool
     {
         $mode = $this->access->trialMode($pid, $uid);
-        if ($mode === 'admin') {
-            if (!$this->access->permissions($pid, $uid, true)[2]) {
-                return false;
-            }
-        } elseif ($mode !== 'author' || !$this->db->fetchOne(
-            'SELECT 1 FROM xmu_problem_author WHERE probid = ? AND userid = ?', [$pid, $uid]
-        )) {
+        if ($mode === null || !$this->access->permissions($pid, $uid, $mode === 'admin')[2]) {
             return false;
         }
         return (bool)$this->db->fetchOne('SELECT 1 FROM problem p WHERE p.probid = ?

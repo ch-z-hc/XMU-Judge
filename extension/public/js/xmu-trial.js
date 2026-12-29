@@ -23,7 +23,6 @@
     const actions = root.querySelector('.trial-actions');
     const run = get('run');
     const append = get('append');
-    const localTrial = run.dataset.local === '1';
     const officialChecker = root.dataset.officialChecker === '1';
     const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     const badge = get('state');
@@ -520,8 +519,6 @@
         warning.textContent = kept?.tests === '' ? '上次沿用的数据已变化，请重新选择范围。'
             : sampleCount + testCount > limit ? '样例和正式点合计不能超过 ' + limit + ' 组。'
             : !generator && seeds > remaining ? '生成参数有 ' + seeds + ' 组，只能再加 ' + remaining + ' 个测试点。'
-            : seeds && !generator && localTrial ? '已填写生成参数，请补充生成器代码。'
-            : localTrial && !testCount ? '请至少提供一个正式点。'
             : get('keep')?.value === 'all' && added && (job.state === 'applied' || draft.base)
                 ? '若原有数据已包含本次手填或生成的测试点，请调整沿用范围，避免重复。' : '';
         warning.hidden = !warning.textContent;
@@ -791,8 +788,8 @@
         const disabled = pending || !!verify || conflict || sampleDirty || !!checking();
         counts();
         if (get('save-samples')) get('save-samples').disabled = locked || !!verify || conflict;
-        run.disabled = disabled || busy() || (officialChecker && !!checker) || (!localTrial && !assist?.available());
-        run.title = !localTrial && !assist ? run.dataset.reason || 'AI 检查暂不可用。' : '';
+        run.disabled = disabled || busy() || (officialChecker && !!checker) || !assist?.available();
+        run.title = !assist ? run.dataset.reason || 'AI 检查暂不可用。' : '';
         run.hidden = busy() || !!assist?.running() || reviewing
             || (fields.hidden && !unverified && (release || offer || (ready && job.state === 'applied')));
         run.classList.toggle('basic', !!offer);
@@ -877,7 +874,7 @@
         } else if (ready) msg.textContent = '样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
             + (!needsApply ? '已覆盖当前全部数据。'
                 : release && get('apply') ? '尚未应用到题目。' : '当前题目数据未更改。');
-        else if (!localTrial && !assist) msg.textContent = run.title;
+        else if (!assist) msg.textContent = run.title;
         else if (job.state === 'failed') msg.textContent = '验题未通过，请根据结果修改后重试。';
         else msg.textContent = job.message;
     }
@@ -1020,15 +1017,9 @@
         }
     }
     async function post(action) {
-        if (pending || sampleDirty || verify || conflict || checking() || (action === 'run' && (!localTrial || (officialChecker && checker)))
+        if (pending || sampleDirty || verify || conflict || checking()
             || (action === 'apply' && (!valid() || checker || job.report?.reportOnly || job.state !== 'ready'))
             || (['prepare', 'append'].includes(action) && (!canAppend() || (action === 'append') !== job.append.prepared))) return;
-        if (action === 'run' && !code(src('solution')).trim()) {
-            error('请先填写标程。');
-            showFields(true);
-            focusCode(src('solution'));
-            return;
-        }
         const id = requestId();
         const sent = {id, action, version: job.version};
         const body = new FormData();
@@ -1044,11 +1035,6 @@
             body.set('approval', job.append.approval);
             body.set('count', job.append.count);
         }
-        if (action === 'run') {
-            sent.content = collect();
-            body.set('draft', sent.content);
-            if (removedChecker) body.set('remove_checker', 'yes');
-        }
         pending = true;
         clearTimeout(poll);
         clearTimeout(recheck);
@@ -1062,7 +1048,7 @@
         }
         pending = false;
         if (result?.error) {
-            await rejected(result, sent.content);
+            await rejected(result);
             if (busy()) poll = setTimeout(refresh, 1000);
         } else if (result && confirmed(sent, result)) {
             accept(result, sent);
@@ -1127,7 +1113,7 @@
         if (event.target.matches('[data-expected]')) numberBlocks();
         changed();
     });
-    run.onclick = () => localTrial ? post('run') : assist?.start();
+    run.onclick = () => assist?.start();
     get('cancel').onclick = () => busy() ? post('cancel') : assist?.cancel();
     function setupApply() {
         if (!get('apply')) return;

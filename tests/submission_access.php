@@ -375,7 +375,7 @@ $psRef = new ReflectionClass(XmuProblemsetController::class);
 /** @var XmuProblemsetController $psCtrl */
 $psCtrl = $psRef->newInstanceWithoutConstructor();
 $psRef->getProperty('db')->setValue($psCtrl, $db);
-$psRef->getProperty('access')->setValue($psCtrl, new XmuProblemAccess($db, random_bytes(32)));
+$psRef->getProperty('access')->setValue($psCtrl, new XmuProblemAccess($db, random_bytes(32), $practice));
 $config = new class extends \App\Service\ConfigurationService {
     public bool $verify = false;
     public function __construct() {}

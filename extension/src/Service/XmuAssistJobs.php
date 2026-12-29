@@ -3,7 +3,7 @@
 namespace App\Service;
 
 use App\Entity\Problem;
-use Doctrine\DBAL\{ArrayParameterType, Connection, ParameterType};
+use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\ORM\EntityManagerInterface;
 use DomainException;
@@ -29,7 +29,7 @@ final class XmuAssistJobs
 
     public function canReview(int $pid, int $uid): bool
     {
-        return in_array($this->access->trialMode($pid, $uid), ['admin', 'author'], true);
+        return $this->access->canRun($pid, $uid);
     }
 
     private function online(): bool
@@ -417,25 +417,26 @@ final class XmuAssistJobs
         return $review['candidate'];
     }
 
-    /** 保留旧报告，但不能在检查中或复测未通过时用同版本的旧包写回。 */
-    public static function blockedVersions(Connection $db, int $uid, array $pids): array
+    /** 同一道题可能有多份报告，重检只阻止该账号对应版本的绿勾和旧包写回。 */
+    public static function blockedVersions(Connection $db, array $uids, array $pids): array
     {
-        if (!$pids) {
+        if (!$uids || !$pids) {
             return [];
         }
         try {
-            $jobs = $db->fetchAllAssociativeIndexed(
-                "SELECT probid, version, CASE WHEN state = 'ready'
+            $jobs = $db->iterateAssociative(
+                "SELECT userid, probid, version, CASE WHEN state = 'ready'
                          OR (state = 'failed' AND JSON_CONTAINS_PATH(review, 'one', '$.resume')) THEN 'review'
                          ELSE state END AS state
-                   FROM xmu_problem_assist WHERE userid = ? AND probid IN (?)
+                   FROM xmu_problem_assist WHERE userid IN (?) AND probid IN (?)
                     AND " . self::BLOCK_PREVIOUS,
-                [$uid, $pids], [ParameterType::INTEGER, ArrayParameterType::INTEGER]
+                [$uids, $pids], [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER]
             );
-            foreach ($jobs as $pid => $job) {
-                $jobs[$pid]['version'] = (int)$job['version'];
+            $blocked = [];
+            foreach ($jobs as $job) {
+                $blocked[$job['userid']][$job['probid']] = ['version' => (int)$job['version'], 'state' => $job['state']];
             }
-            return $jobs;
+            return $blocked;
         } catch (TableNotFoundException) {
             return [];
         }

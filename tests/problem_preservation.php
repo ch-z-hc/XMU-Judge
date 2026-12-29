@@ -6,7 +6,7 @@ use App\Entity\{Problem, ProblemAttachment, ProblemAttachmentContent};
 use App\Kernel;
 use App\Service\{ConfigurationService, EventLogService, ImportProblemService, XmuAssistJobs, XmuBuildFiles, XmuBuildJobs,
     XmuBuildSandbox, XmuPrivateSubmissions,
-    XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuProblemReview, XmuReviewEvidence, XmuReviewStatement, XmuStatementLint};
+    XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuProblemReview, XmuReviewEvidence, XmuReviewStatement, XmuStatementLint};
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Symfony\Component\Dotenv\Dotenv;
@@ -29,7 +29,8 @@ $db = DriverManager::getConnection([
 foreach (['user', 'userrole', 'role', 'team', 'team_category', 'problem', 'problem_statement_content', 'problem_attachment', 'problem_attachment_content',
           'executable', 'executable_file', 'testcase', 'testcase_content', 'judging_run', 'contest', 'contestproblem', 'submission',
           'xmu_problem_author', 'xmu_problem_deleted', 'xmu_contest_author', 'xmu_rated_contest', 'xmu_problem_build', 'xmu_problem_assist',
-          'xmu_history_submission', 'xmu_virtual_participation', 'language', 'problemlanguage', 'xmu_private_submission'] as $table) {
+          'contestteamcategory', 'xmu_history_submission', 'xmu_virtual_participation', 'xmu_roster', 'xmu_contest_registration',
+          'xmu_person', 'xmu_upsolve', 'xmu_history_player', 'language', 'problemlanguage', 'xmu_private_submission'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -267,7 +268,9 @@ expect($snapshot()['attachment'] === '原附件', '同步样例丢失原附件')
 // 旧版题面有可能同时含手写样例、自动追加的表格和真实样例文件。按新版表单完整预览并保存。
 $config = $kernel->getContainer()->get(ConfigurationService::class);
 $files = new XmuBuildFiles($db, $config);
-$access = new XmuProblemAccess($db, random_bytes(32));
+$practice = (new ReflectionClass(XmuPractice::class))->newInstanceWithoutConstructor();
+(new ReflectionProperty(XmuPractice::class, 'em'))->setValue($practice, $em);
+$access = new XmuProblemAccess($db, random_bytes(32), $practice);
 $jobs = new XmuBuildJobs($db, $files, $archive, $access);
 $editor = new XmuProblemEditor($db, $config, $archive, $jobs);
 $formFor = static function (array $fields): InputBag {
@@ -656,7 +659,21 @@ $status = $assist->status(2, 7);
 expect($status['stale'] && empty($status['review']['canRetry']), '过期的隐私拒收仍显示重新验题入口');
 $db->update('xmu_problem_assist', ['review' => XmuAssistJobs::encode($oldReport), 'version' => 0], ['probid' => 2]);
 
-// 验题标识仅属于当前用户。列表、题目和报告页必须使用相同的版本及旧报告兼容规则。
+$db->insert('user', ['userid' => 7, 'username' => 'reviewer', 'name' => 'Reviewer', 'enabled' => 1]);
+$db->insert('role', ['roleid' => 1, 'role' => 'admin', 'description' => 'Admin']);
+$db->insert('userrole', ['userid' => 7, 'roleid' => 1]);
+$db->executeStatement("INSERT INTO team_category (categoryid, externalid, name, sortorder, visible)
+    VALUES (1, 'xmu-solo', 'Solo', 1, 1), (2, 'xmu-team', 'Team', 2, 1)");
+$db->executeStatement("INSERT INTO team (teamid, externalid, name, categoryid, enabled)
+    VALUES (10, 'solo', 'Solo', 1, 1), (11, 'shared', 'Shared', 2, 1)");
+$db->executeStatement("INSERT INTO user (userid, username, name, enabled, teamid) VALUES
+    (8, 'author', 'Author', 1, 10), (9, 'jury', 'Jury', 1, NULL), (10, 'shared', 'Team', 1, 11)");
+$db->executeStatement("INSERT INTO role (roleid, role, description) VALUES
+    (2, 'team', 'Team'), (3, 'jury', 'Jury'), (4, 'judgehost', 'Judgehost')");
+$db->executeStatement('INSERT INTO userrole (userid, roleid) VALUES (8, 2), (9, 3), (10, 2)');
+$db->insert('xmu_problem_author', ['probid' => 2, 'userid' => 8]);
+
+// 列表、题目和报告页必须使用相同的版本及旧报告兼容规则。
 $db->update('problem', ['types' => 1, 'special_run' => null, 'special_compare' => 'test-cmp'], ['probid' => 1]);
 $db->insert('executable_file', ['immutable_execid' => 2, 'filename' => 'check.cc', 'ranknumber' => 1, 'file_content' => 'v1']);
 $versions = $files->fingerprints([2, 1]);
@@ -671,7 +688,7 @@ $states = $jobs->indicators(7, [1, 2]);
 expect($states[1] === 'unverified' && $states[2] === 'unverified'
     && $jobs->status(1, 7)['state'] === 'applied' && $jobs->status(1, 7)['verification']['state'] === 'unverified'
     && $jobs->status(2, 7)['verification']['missing'] === ['本轮 AI 检查'], '旧通过标识未复位或已应用记录丢失');
-expect($jobs->indicators(7, []) === [] && $jobs->indicators(8, [1, 2]) === [1 => 'stale']
+expect($jobs->indicators(7, []) === [] && $jobs->indicators(8, [1, 2]) === []
     && $jobs->indicators(9, [1, 2]) === [], '验题标识跨账号或跨题目泄漏');
 foreach ([['keep' => 'samples'], ['manual' => [['sample' => false]]], ['generator' => ['code' => 'generator']], ['generator' => []]] as $edit) {
     $db->update('xmu_problem_build', ['draft' => json_encode($edit + $oldDraft)], $jobKey);
@@ -693,6 +710,59 @@ $db->update('xmu_problem_build', ['report' => json_encode($verified)], $jobKey);
 $db->update('executable_file', ['file_content' => 'v2'], ['immutable_execid' => 2]);
 $states = $jobs->indicators(7, [1, 2]);
 expect($states[1] === 'stale' && $states[2] === 'verified', '比较器更新应只使使用它的题目过期');
+
+// 模拟公开、复验和撤回。其他账号只收到当前题目的通过结论。
+expect($jobs->indicators(8, [2]) === [] && $jobs->indicators(9, [2]) === [], '私有题泄漏管理员的验题结果');
+$db->beginTransaction();
+try {
+    $db->executeStatement("INSERT INTO contest (cid, name, shortname, activatetime, starttime, endtime, activatetime_string,
+        starttime_string, endtime_string, enabled, public, open_to_all_teams, scoreboard_type)
+        VALUES (3, '归档', 'archive', 1, 2, 3, '-1:00:00', '2026-01-03', '+5:00:00', 1, 1, 0, 'pass-fail')");
+    $db->insert('contestteamcategory', ['cid' => 3, 'categoryid' => 1]);
+    $db->insert('contestproblem', ['cid' => 3, 'probid' => 2, 'shortname' => 'A', 'allow_submit' => 1, 'lazy_eval_results' => 0]);
+    $db->insert('xmu_contest_author', ['cid' => 3, 'userid' => 9, 'published_at' => '2026-01-03']);
+    $public = static fn(int $uid) => $jobs->indicators($uid, [1, 2]);
+    foreach ([8, 9, 10] as $viewer) {
+        expect($public($viewer) === [2 => 'verified'], '公开题的绿勾对出题人、评委和队伍应一致');
+    }
+    expect($access->canRun(2, 7) && $assist->canReview(2, 8) && !$access->permissions(2, 8, false)[2]
+        && !(new XmuPrivateSubmissions($db, $access, $files, $config))->allowed(2, 8)
+        && !$access->canRun(2, 9) && !$assist->canReview(2, 9), '公开后复验、写回、私有提交或办赛权限混淆');
+    $db->update('contest', ['freezetime' => 2, 'unfreezetime' => null], ['cid' => 3]);
+    expect(!$access->canRun(2, 8) && $public(10) === [], '重新封榜后仍沿用旧权限或公开验题通过');
+    $db->update('contest', ['unfreezetime' => 4], ['cid' => 3]);
+    expect($access->canRun(2, 8), '解冻后未恢复出题人的复验资格');
+    $db->insert('xmu_virtual_participation', ['cid' => 3, 'userid' => 8, 'teamid' => 10,
+        'starttime' => time() - 60, 'endtime' => time() + 60]);
+    expect(!$access->canRun(2, 8) && $public(8) === [2 => 'verified'], '虚拟参赛期间不得通过复验读取测试点');
+    $db->delete('xmu_virtual_participation', ['cid' => 3]);
+    $db->update('xmu_problem_build', ['state' => 'applied'], $jobKey);
+    expect($public(10) === [2 => 'verified'], '对外不应区分已应用和原题通过');
+    $db->update('xmu_problem_assist', ['version' => 1], $jobKey);
+    expect($public(10) === [], '重检待核对时公开了旧结论');
+    $owner = ['probid' => 2, 'userid' => 8];
+    $db->insert('xmu_problem_build', $owner + ['state' => 'ready', 'version' => 1, 'fingerprint' => $versions[2],
+        'draft' => '{}', 'report' => json_encode($verified), 'message' => '']);
+    expect($public(10) === [2 => 'verified'] && $public(7)[2] === 'verified', '个人重检不应遮挡其他人的有效通过记录');
+    foreach ([['state' => 'failed'], ['state' => 'running'], ['state' => 'draft'], ['fingerprint' => str_repeat('0', 64)],
+              ['report' => json_encode($planned)], ['report' => '{"passed":true}'], ['draft' => '{"checker":{}}']] as $change) {
+        $db->update('xmu_problem_build', $change + ['state' => 'ready', 'fingerprint' => $versions[2],
+            'draft' => '{}', 'report' => json_encode($verified)], $owner);
+        expect($public(10) === [], '未完成、过期或仅草稿通过时对外泄漏了标识');
+    }
+    $db->update('xmu_problem_build', ['draft' => '{}', 'userid' => 9], $owner);
+    expect($public(10) === [] && $public(9) === [], '非出题评委的历史记录不能产生绿勾');
+    $db->update('xmu_problem_assist', ['version' => 0], $jobKey);
+    $db->update('contestproblem', ['allow_submit' => 0], ['cid' => 3]);
+    expect($public(10) === [] && !$access->canRun(2, 8), '撤回公开题后仍可查询或复验');
+    $db->update('contestproblem', ['allow_submit' => 1], ['cid' => 3]);
+    $db->insert('xmu_problem_deleted', ['probid' => 2, 'deleted_by' => 7]);
+    expect($public(10) === [] && !isset($public(7)[2]), '已移除的题目仍返回验题标识');
+} finally {
+    $db->rollBack();
+    $em->clear();
+}
+
 $db->update('problem_statement_content', ['content' => '新版'], ['probid' => 2]);
 expect($jobs->indicators(7, [2]) === [2 => 'stale'], '修改题面后仍标为验题通过');
 foreach (['draft', 'queued', 'running', 'failed'] as $state) {
@@ -705,22 +775,9 @@ $model = parse_ini_file(__DIR__ . '/../scripts/build/xmu-judge-assist-model.sock
 expect($concurrency === 4 && (string)$concurrency === $model['Socket']['MaxConnections'],
     'AI 调度器和模型套接字必须同时支持 4 路检查');
 
-// 只在当前连接的临时表中入队，不把测试题交给实际的模型服务。
-$db->insert('user', ['userid' => 7, 'username' => 'reviewer', 'name' => 'Reviewer', 'enabled' => 1]);
-$db->insert('role', ['roleid' => 1, 'role' => 'admin', 'description' => 'Admin']);
-$db->insert('userrole', ['userid' => 7, 'roleid' => 1]);
-$db->executeStatement("INSERT INTO team_category (categoryid, externalid, name, sortorder, visible)
-    VALUES (1, 'xmu-solo', 'Solo', 1, 1), (2, 'xmu-team', 'Team', 2, 1)");
-$db->executeStatement("INSERT INTO team (teamid, externalid, name, categoryid, enabled)
-    VALUES (10, 'solo', 'Solo', 1, 1), (11, 'shared', 'Shared', 2, 1)");
-$db->executeStatement("INSERT INTO user (userid, username, name, enabled, teamid) VALUES
-    (8, 'author', 'Author', 1, 10), (9, 'jury', 'Jury', 1, NULL), (10, 'shared', 'Team', 1, 11)");
-$db->executeStatement("INSERT INTO role (roleid, role, description) VALUES
-    (2, 'team', 'Team'), (3, 'jury', 'Jury'), (4, 'judgehost', 'Judgehost')");
-$db->executeStatement('INSERT INTO userrole (userid, roleid) VALUES (8, 2), (9, 3), (10, 2)');
-$db->insert('xmu_problem_author', ['probid' => 2, 'userid' => 8]);
 expect($assist->canReview(2, 8) && !$assist->canReview(1, 8) && !$assist->canReview(2, 9)
-    && $access->trialMode(2, 9) === 'local' && $access->trialMode(2, 10) === null, '作者、评委、团队的验题权限混淆');
+    && $access->trialMode(2, 9) === null && !$access->canRun(2, 9)
+    && $access->trialMode(2, 10) === null && !$access->canRun(2, 10), '作者、评委、团队的验题权限混淆');
 expect($access->permissions(2, 8, false)[1] && !$access->permissions(2, 7, true, true)[4],
     '无引用私有题应保留作者的原删除权限');
 $db->insert('xmu_problem_deleted', ['probid' => 2, 'deleted_by' => 7]);
@@ -736,6 +793,7 @@ expect(!$assist->canReview(2, 8), '评测机账号不应开启 AI 检查');
 $db->delete('userrole', ['userid' => 8, 'roleid' => 4]);
 $draft = $db->fetchOne('SELECT draft FROM xmu_problem_assist WHERE probid = 2');
 $versions = $files->fingerprints([1, 2]);
+// 只在当前连接的临时表中入队，不把测试题交给实际的模型服务。
 $lock = $db->fetchOne("SELECT GET_LOCK('xmu_assist_worker', 0)");
 try {
     $id = str_repeat('b', 32);
@@ -798,7 +856,7 @@ try {
         expect(!$assist->canReview(2, 8), '撤销作者权限后仍可以重新发起');
     }
     $db->insert('xmu_problem_author', ['probid' => 2, 'userid' => 9]);
-    expect($access->trialMode(2, 9) === 'author' && $access->trialMode(1, 9) === 'local',
+    expect($access->trialMode(2, 9) === 'author' && $access->trialMode(1, 9) === null,
         '独立评委仅能对自己有编辑权的题目使用 AI 检查');
     $assist->enqueue(2, 9, 0, $versions[2], $draft);
     $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, lazy_eval_results) VALUES (1, 2, 'B', 0)");

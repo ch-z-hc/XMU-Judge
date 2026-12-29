@@ -15,6 +15,7 @@
 {% set params = {pid:problem.probid}|merge(contestId ? {contest:contestId} : {}) %}
 {% set memMb = ((problem.memlimit|default(262144)) / 1024)|round %}
 {% set missingData = meta.testCount <= meta.sampleCount %}
+{% set canTrial = (canEdit or meta.mine) and xmu_can_trial(problem.probid) %}
 {% set modes = {
     cpp: 'cpp', cpp23: 'cpp', c: 'c', py3: 'python', python3: 'python', java: 'java',
     pas: 'pascal', js: 'js', csharp: 'csharp', rb: 'ruby', hs: 'haskell',
@@ -27,9 +28,8 @@
       <h1 class="ui header">#{{ problem.probid }}. {{ problem.name }}
         <span class="xmu-problem-labels">
           {% if not meta.public %}<span class="ui tiny label">私有</span>{% endif %}
-          {% if canEdit or meta.mine %}
-            {% include 'xmu/partials/build_state.html.twig' with {pid:problem.probid, state:xmu_build_states([problem.probid])[problem.probid]|default('')} only %}
-          {% endif %}
+          {% set builds = xmu_build_states([problem.probid], meta.public ? [problem.probid] : []) %}
+          {% include 'xmu/partials/build_state.html.twig' with {pid:problem.probid, state:builds[problem.probid]|default('')} only %}
         </span>
       </h1>
       <div class="xmu-problem-meta">
@@ -82,11 +82,15 @@
           </details>
         {% endif %}
       </div>
-      {% if canEdit %}
+      {% if canEdit or canTrial %}
         <div class="xmu-author-tools">
-          <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑题面</a>
-          <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
-          <a class="ui small basic primary button" href="{{ path('xmu_problemset_trial', params) }}">验题</a>
+          {% if canEdit %}
+            <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑题面</a>
+            <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
+          {% endif %}
+          {% if canTrial %}
+            <a class="ui small basic primary button" href="{{ path('xmu_problemset_trial', params) }}">验题</a>
+          {% endif %}
           {% if canDelete %}
             <button type="button" class="ui small basic red button" aria-haspopup="dialog"
                     onclick="document.getElementById('delete-problem').showModal()">删除题目</button>
@@ -109,7 +113,7 @@
     <div class="ui grid">
     {% if lockReason %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">
-        {{ lockReason }}题目和数据已锁定。<a href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">我的验题草稿</a>
+        {{ lockReason }}题目和数据已锁定。<a href="{{ path('xmu_problemset_trial', {pid:problem.probid, programs:1}) }}">我的验题草稿</a>
       </div></div></div>
     {% endif %}
     {% if privateSubmit and privateReason %}

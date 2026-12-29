@@ -102,7 +102,7 @@
       {% if issues %}
         <strong>题面检查（{{ issues|length }} 项）</strong>
         <ul>{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul>
-        <a href="{{ edit }}">编辑题面</a>
+        {% if canManage %}<a href="{{ edit }}">编辑题面</a>{% endif %}
       {% else %}
         <span class="trial-pass">题面检查通过</span>
       {% endif %}
@@ -128,7 +128,7 @@
       </h1>
       <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
       <div class="xmu-page-actions">
-        <a href="{{ edit }}">编辑题面</a>
+        {% if canManage %}<a href="{{ edit }}">编辑题面</a>{% endif %}
         <a href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
       </div>
       <div id="trial-issues"></div>
@@ -254,7 +254,6 @@
         <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消验题</button>
         <button class="ui small primary button" type="button" id="trial-run" disabled
                 {% if agentEnabled|default(false) %}aria-haspopup="dialog"
-                {% elseif localTrial|default(false) %}data-local="1"
                 {% else %}data-reason="{{ agentDisabledReason|default('暂时无法验题。') }}"{% endif %}>开始验题</button>
       </div>
     </div>
@@ -296,6 +295,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=21" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=22" defer></script>
 {% endif %}
 {% endblock %}

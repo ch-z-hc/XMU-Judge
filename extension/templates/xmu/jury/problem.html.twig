@@ -24,7 +24,9 @@
             <a class="btn btn-outline-secondary" href="{{ path('jury_problem_testcases', {'probId': problem.probid}) }}">
                 测试数据{% if problem.testcases is not empty %}（{{ problem.testcases.count }}）{% endif %}
             </a>
-            <a class="btn btn-outline-secondary" href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">验题</a>
+            {% if xmu_can_trial(problem.probid) %}
+                <a class="btn btn-outline-secondary" href="{{ path('xmu_problemset_trial', {pid:problem.probid}) }}">验题</a>
+            {% endif %}
             <details class="ui dropdown xmu-action-menu xjury-inline-menu">
                 <summary class="btn btn-outline-secondary">
                     <span>更多</span>

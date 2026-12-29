@@ -348,6 +348,9 @@ final class XmuManageContestController extends AbstractController
                 return $this->redirectToRoute('xmu_manage_preview', ['id' => $cid, 'pid' => $pid]);
             }
             $params = ['pid' => $pid, 'contest' => $cid];
+            if (in_array($m[1], ['trial', 'lint'], true) && !$this->access->canRun($pid, $this->drafts->author())) {
+                return $this->redirectToRoute('xmu_problemset_show', $params);
+            }
             if ($m[1] === 'verify' && $this->isGranted('ROLE_ADMIN')) {
                 return $this->redirectToRoute('jury_problem_edit', [
                     'probId' => $pid, 'contest' => $cid, '_fragment' => 'xmu-verify',

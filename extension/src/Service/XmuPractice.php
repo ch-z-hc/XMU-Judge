@@ -7,7 +7,7 @@ use App\Entity\{Clarification, Contest, ContestProblem, JudgeTask, Language, Sco
 use App\Utils\Scoreboard\{Scoreboard, TeamScore};
 use App\Utils\Utils;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\{EntityManagerInterface, Query};
 use DomainException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpKernel\Exception\{BadRequestHttpException, NotFoundHttpException};
@@ -166,9 +166,29 @@ final class XmuPractice
             $query->join('c.problems', 'cp', 'WITH', 'IDENTITY(cp.problem) = :pid AND cp.allowSubmit = true')
                 ->setParameter('pid', $onlyPid);
         }
-        $contests = $query->getQuery()->getResult();
+        $lookup = $query->getQuery();
+        if ($onlyPid !== null) {
+            // 后台复验进程长时间持有实体管理器，逐题核对时须重新读取赛程、组别和封榜状态。
+            $lookup->setHint(Query::HINT_REFRESH, true);
+        }
+        $contests = $lookup->getResult();
         return array_filter($contests, fn(Contest $contest) => $this->available($contest)
             && ($category === null || $contest->getTeamCategories()->first()->getExternalid() === $category));
+    }
+
+    public function allContestsFinished(int $pid): bool
+    {
+        // 同一题可能在多场比赛复用，所有启用的场次都结束并解冻后再开放数据。
+        $contests = $this->em->createQueryBuilder()->select('c')->from(Contest::class, 'c')
+            ->join('c.problems', 'cp')->where('c.enabled = true AND IDENTITY(cp.problem) = :pid')
+            ->setParameter('pid', $pid)->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+        foreach ($contests as $contest) {
+            $phase = $contest->getFreezeData();
+            if (!$phase->stopped() || !$phase->showFinal()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public function contest(int $cid): Contest

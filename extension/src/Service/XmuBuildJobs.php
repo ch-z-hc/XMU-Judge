@@ -112,49 +112,69 @@ final class XmuBuildJobs
         return compact('state', 'missing');
     }
 
-    /** 列表只读取本人的验题状态和少量证据，不加载草稿、结果矩阵或题包。 */
-    public function indicators(int $uid, array $pids): array
+    /** 列表和详情可传入已核对的公开题号。刷新时按题库归档范围重查，不接受客户端指定的公开范围。 */
+    public function indicators(int $uid, array $pids, ?array $publicPids = null): array
     {
         if (!$pids) {
             return [];
         }
-        $jobs = $this->db->fetchAllAssociativeIndexed(
-            "SELECT probid, version, state, fingerprint, JSON_VALUE(report, '$.passed') AS passed,
+        $publicPids ??= $this->access->publicProblemIds($pids);
+        // 只读取判定所需的证据。其他账号的草稿、任务进度和失败报告不参与展示。
+        $jobs = $this->db->fetchAllAssociative(
+            "SELECT b.probid, b.userid, a.userid AS author, version, state, fingerprint, JSON_VALUE(report, '$.passed') AS passed,
                     JSON_VALUE(report, '$.currentData') AS currentData, JSON_EXTRACT(report, '$.qualification') AS qualification,
                     CASE WHEN state IN ('ready', 'applied') THEN " . self::PRIVATE_CHECKER . " END AS private_checker
-               FROM xmu_problem_build WHERE userid = ? AND probid IN (?)
+               FROM xmu_problem_build b LEFT JOIN xmu_problem_author a ON a.probid = b.probid
+              WHERE b.probid IN (?) AND NOT EXISTS (SELECT 1 FROM xmu_problem_deleted d WHERE d.probid = b.probid)
+                AND (b.userid = ? OR (b.probid IN (?) AND state IN ('ready', 'applied')))
                 AND state IN ('ready', 'applied', 'failed', 'queued', 'running', 'draft')",
-            [$uid, $pids], [ParameterType::INTEGER, ArrayParameterType::INTEGER]
+            [$pids, $uid, $publicPids], [ArrayParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::INTEGER]
         );
-        $states = [];
-        $pending = array_filter($jobs, static fn(array $job) => !in_array($job['state'], ['queued', 'running'], true));
-        $blocked = XmuAssistJobs::blockedVersions($this->db, $uid, array_keys($pending));
-        foreach ($jobs as $pid => $job) {
-            $state = ($blocked[$pid]['version'] ?? null) === (int)$job['version'] ? $blocked[$pid]['state'] : $job['state'];
-            if (in_array($state, ['queued', 'running'], true) || ($job['state'] === 'draft' && $state !== 'draft')) {
-                $states[$pid] = $state;
-                unset($jobs[$pid]);
-            } elseif ($job['state'] === 'draft') {
-                unset($jobs[$pid]);
+        $actors = $this->access->trialActors(array_unique(array_column($jobs, 'userid')));
+        $jobs = array_filter($jobs, static fn(array $job) => isset($actors[$job['userid']])
+            && ($actors[$job['userid']]['admin'] || $job['author'] === $job['userid']));
+        $blocked = XmuAssistJobs::blockedVersions($this->db, array_keys($actors), array_unique(array_column($jobs, 'probid')));
+        $states = $pending = [];
+        foreach ($jobs as $job) {
+            $pid = (int)$job['probid'];
+            $owner = (int)$job['userid'];
+            $block = $blocked[$owner][$pid] ?? null;
+            $state = ($block['version'] ?? null) === (int)$job['version'] ? $block['state'] : $job['state'];
+            if (in_array($state, ['queued', 'running'], true) || $job['state'] === 'draft') {
+                if ($owner === $uid && $state !== 'draft') {
+                    $states[$pid] = $state;
+                }
+            } else {
+                $pending[$pid][] = [$job, $state];
             }
         }
-        $versions = $this->files->fingerprints(array_keys($jobs));
-        foreach ($jobs as $pid => $job) {
-            $job['qualification'] = json_decode($job['qualification'] ?? 'null', true);
-            $states[$pid] = match (true) {
-                $job['fingerprint'] !== ($versions[$pid] ?? null) => 'stale',
-                ($blocked[$pid]['version'] ?? null) === (int)$job['version'] => $blocked[$pid]['state'],
-                in_array($job['state'], ['ready', 'applied'], true) =>
-                    self::verification($job['state'], $job, (bool)$job['private_checker'])['state'],
-                default => $job['state'],
-            };
+        $versions = $this->files->fingerprints(array_keys($pending));
+        foreach ($pending as $pid => $reports) {
+            foreach ($reports as [$job, $state]) {
+                if ($job['fingerprint'] !== ($versions[$pid] ?? null)) {
+                    $state = 'stale';
+                } elseif (in_array($state, ['ready', 'applied'], true)) {
+                    $job['qualification'] = json_decode($job['qualification'] ?? 'null', true);
+                    $state = self::verification($state, $job, (bool)$job['private_checker'])['state'];
+                }
+                $mine = (int)$job['userid'] === $uid;
+                if (in_array($state, ['verified', 'applied'], true)) {
+                    // 公开题任一有效结论即可亮绿勾。对外不区分谁验过、是否应用过数据。
+                    $states[$pid] = $mine ? $state : 'verified';
+                    if ($mine) {
+                        break;
+                    }
+                } elseif ($mine) {
+                    $states[$pid] ??= $state;
+                }
+            }
         }
         return $states;
     }
 
     private function blocked(int $pid, int $uid, int $version): bool
     {
-        return (XmuAssistJobs::blockedVersions($this->db, $uid, [$pid])[$pid]['version'] ?? null) === $version;
+        return (XmuAssistJobs::blockedVersions($this->db, [$uid], [$pid])[$uid][$pid]['version'] ?? null) === $version;
     }
 
     public function status(int $pid, int $uid, bool $withDraft = false, ?string $principal = null, ?array $snapshot = null): array

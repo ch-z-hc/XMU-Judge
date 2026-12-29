@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Utils\Utils;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use DomainException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -15,6 +16,7 @@ final class XmuProblemAccess
     public function __construct(
         private readonly Connection $db,
         #[Autowire('%kernel.secret%')] private readonly string $secret,
+        private readonly XmuPractice $practice,
     ) {}
 
     public function isDeleted(int $pid): bool
@@ -80,43 +82,104 @@ final class XmuProblemAccess
         ];
     }
 
-    /** 后台任务没有 HTTP 会话，领取和执行时重新核对账号状态与角色。 */
-    private function actor(int $uid): array|false
+    /** 题库标识、网页和后台任务共用账号检查。非管理员还须核对题目本身的出题人。 */
+    public function trialActors(array $uids): array
     {
-        return $this->db->fetchAssociative(
-            "SELECT MAX(r.role IN ('admin', 'super_admin')) AS admin, MAX(r.role = 'jury') AS jury,
-                    MAX(r.role = 'team' AND tc.externalid = 'xmu-solo') AS solo, MAX(tc.externalid = 'xmu-team') AS shared,
-                    MAX(u.teamid IS NULL OR tc.externalid = 'xmu-solo') AS personal
+        if (!$uids) {
+            return [];
+        }
+        return $this->db->fetchAllAssociativeIndexed(
+            "SELECT u.userid, u.teamid, MAX(r.role IN ('admin', 'super_admin')) AS admin
                FROM user u JOIN userrole ur USING (userid) JOIN role r USING (roleid)
                LEFT JOIN team t ON t.teamid = u.teamid LEFT JOIN team_category tc ON tc.categoryid = t.categoryid
-              WHERE u.userid = ? AND u.enabled = 1 AND (u.teamid IS NULL OR t.enabled = 1)
-              HAVING MAX(r.role = 'judgehost') = 0", [$uid]
+              WHERE u.userid IN (?) AND u.enabled = 1 AND (u.teamid IS NULL OR t.enabled = 1)
+                AND (tc.externalid IS NULL OR tc.externalid <> 'xmu-team')
+              GROUP BY u.userid, u.teamid
+             HAVING MAX(r.role = 'judgehost') = 0 AND (admin
+                 OR MAX(r.role = 'team' AND tc.externalid = 'xmu-solo')
+                 OR MAX(r.role = 'jury' AND (u.teamid IS NULL OR tc.externalid = 'xmu-solo')))",
+            [$uids], [ArrayParameterType::INTEGER]
         );
     }
 
-    public function canRun(int $pid, int $uid): bool
+    public function isProblemAuthor(int $pid, int $uid): bool
     {
-        $user = $this->actor($uid);
-        return $user && ($user['admin'] || $user['jury'] || $user['solo'])
-            && $this->permissions($pid, $uid, $user['admin'] || $user['jury'])[0];
+        return (bool)$this->db->fetchOne('SELECT 1 FROM xmu_problem_author WHERE probid = ? AND userid = ?', [$pid, $uid]);
     }
 
-    /** 评委处理他人的题目时只能本地验题。 */
+    /** 将题目加入自己的比赛不授予验题资格。公开后可以复验，原题和数据的写权限仍由 permissions 决定。 */
     public function trialMode(int $pid, int $uid): ?string
     {
-        $user = $this->actor($uid);
-        if (!$user || $user['shared'] || $this->isDeleted($pid)) {
+        $user = $this->trialActors([$uid])[$uid] ?? null;
+        if (!$user || $this->isDeleted($pid)) {
             return null;
         }
         if ($user['admin']) {
             return 'admin';
         }
-        if (($user['solo'] || ($user['jury'] && $user['personal'])) && $this->permissions($pid, $uid, false)[0]) {
+        if (!$this->isProblemAuthor($pid, $uid)) {
+            return null;
+        }
+        if ($this->permissions($pid, $uid, false)[2]) {
             return 'author';
         }
-        return $user['jury'] && !$this->db->fetchOne(
-            'SELECT 1 FROM (' . self::AUTHORED . ') a WHERE a.probid = ?', [$uid, $uid, $pid]
-        ) ? 'local' : null;
+        if (!$this->dataReleased($pid) || $this->practice->hasLiveContest()
+            || $this->hasActiveVirtualParticipationForProblem($pid, $uid, $user['teamid'])) {
+            return null;
+        }
+        return 'author';
+    }
+
+    public function canRun(int $pid, int $uid): bool
+    {
+        return $this->trialMode($pid, $uid) !== null;
+    }
+
+    public function publicProblemIds(array $pids): array
+    {
+        $cids = array_keys($this->practice->archive());
+        return $cids ? $this->db->fetchFirstColumn(
+            'SELECT DISTINCT probid FROM contestproblem WHERE allow_submit = 1 AND cid IN (?) AND probid IN (?)',
+            [$cids, $pids], [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER]
+        ) : [];
+    }
+
+    public function dataReleased(int $pid, ?bool $archived = null): bool
+    {
+        $archived ??= (bool)$this->practice->archive(onlyPid: $pid);
+        if (!$archived || $this->isDeleted($pid)) {
+            return false;
+        }
+        return $this->practice->allContestsFinished($pid);
+    }
+
+    public function hasActiveVirtualParticipationForProblem(int $pid, ?int $userId, ?int $teamId): bool
+    {
+        if ($teamId === null && $userId === null) {
+            return false;
+        }
+        $now = Utils::now();
+        $clauses = [];
+        $params = [$pid, $now, $now];
+        if ($teamId !== null) {
+            $clauses[] = 'v.teamid = ?';
+            $params[] = $teamId;
+        }
+        if ($userId !== null) {
+            $clauses[] = 'v.userid = ?';
+            $params[] = $userId;
+            $clauses[] = 'EXISTS (SELECT 1 FROM xmu_roster r WHERE r.teamid = v.teamid AND r.userid = ?)';
+            $params[] = $userId;
+        }
+        return (bool)$this->db->fetchOne(
+            'SELECT 1
+               FROM xmu_virtual_participation v
+               JOIN contestproblem cp ON cp.cid = v.cid AND cp.probid = ?
+              WHERE v.starttime <= ? AND v.endtime > ? AND (' . implode(' OR ', $clauses) . ')
+                AND NOT ' . XmuContestRegistration::OFFICIAL_PARTICIPANT . '
+              LIMIT 1',
+            $params
+        );
     }
 
     public function contests(int $pid): array

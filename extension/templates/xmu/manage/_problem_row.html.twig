@@ -57,12 +57,12 @@
         <span>已从题库移除</span>
       {% elseif row.repair == 'config' %}
         <a href="{{ path('jury_contest', {contestId:cid}) }}">查看设置</a>
-      {% elseif row.repair == 'statement' %}
-        <a href="{{ path('xmu_problemset_edit', params) }}" data-next="edit-{{ pid }}">补题面</a>
+      {% elseif row.repair == 'statement' or (row.repair == 'lint' and not xmu_can_trial(pid)) %}
+        <a href="{{ path('xmu_problemset_edit', params) }}" data-next="edit-{{ pid }}">{{ row.repair == 'lint' ? '修正题面' : '补题面' }}</a>
       {% elseif row.repair == 'lint' %}
         <a href="{{ path('xmu_problemset_trial', params) }}#trial-issues" data-next="lint-{{ pid }}">修正题面</a>
       {% elseif row.repair == 'data' %}
-        {% if count %}
+        {% if count or not xmu_can_trial(pid) %}
           <a href="{{ path('xmu_problemset_testdata', params) }}" data-next="testdata-{{ pid }}">修正数据</a>
         {% else %}
           <a href="{{ path('xmu_problemset_trial', params) }}" data-next="trial-{{ pid }}">{{ not row.tests ? '补正式点' : '修正数据' }}</a>

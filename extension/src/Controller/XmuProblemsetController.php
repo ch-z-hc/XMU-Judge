@@ -472,11 +472,12 @@ final class XmuProblemsetController extends AbstractController
             'languages' => $languages,
             'defaultLang' => $defaultLang,
             'samplesUrl' => $samplesUrl,
-            'publicData' => $isAdmin && $this->dataReleased($pid, $meta['public']),
+            'publicData' => $isAdmin && $this->access->dataReleased($pid, $meta['public']),
             'canEdit' => $canEdit,
             'canDelete' => $canDelete,
             'removeOnly' => $removeOnly,
-            'lockReason' => !$canEdit && $meta['mine'] ? $lockReason : null,
+            'lockReason' => !$canEdit && $meta['mine'] && $user instanceof User && !$this->isGranted('IS_IMPERSONATOR')
+                && $this->access->isProblemAuthor($pid, $user->getUserid()) ? $lockReason : null,
             'needsProfile' => !$isAdmin && $team !== null && !empty($state['needsProfile']),
             'loggedIn' => $user instanceof User,
         ]);
@@ -829,7 +830,7 @@ final class XmuProblemsetController extends AbstractController
         $isOwner = $myTeamId !== null && (int)$row['teamid'] === $myTeamId;
         $row['problem_deleted'] = $this->access->isDeleted($pid);
         $cases = [];
-        $released = !$isAdmin && $liveCids === [] && $this->dataReleased($pid, isset($publicMeta[$pid]));
+        $released = !$isAdmin && $liveCids === [] && $this->access->dataReleased($pid, isset($publicMeta[$pid]));
         if ($row['judgingid'] !== null && ($isAdmin || $released)) {
             [$cases] = $this->loadTestcases($pid, (int)$row['judgingid']);
             $allowData = !$row['problem_deleted'] && ($isAdmin
@@ -1195,7 +1196,7 @@ final class XmuProblemsetController extends AbstractController
         [$problem] = $this->checkOwnedEditable($request, $pid, true);
         $cid = $this->contestId($request, $pid);
         $query = ['pid' => $pid] + ($cid ? ['contest' => $cid] : []);
-        $returnTrial = $request->query->get('from') === 'trial';
+        $returnTrial = $request->query->get('from') === 'trial' && $this->access->canRun($pid, $uid);
         // 与测试数据页使用同一份编辑权限和锁定状态，验题整包应用的权限另行核对。
         $impact = $this->access->impact($pid, $this->isAdmin());
         $original = $fields = $this->editor->fields($problem, !$impact['locked']);
@@ -1223,7 +1224,7 @@ final class XmuProblemsetController extends AbstractController
                         !$this->access->impact($pid, false)['locked']);
                     $this->em->flush();
                 });
-                if ($returnTrial || $form->getString('next') === 'trial') {
+                if ($returnTrial || ($form->getString('next') === 'trial' && $this->access->canRun($pid, $uid))) {
                     return $this->redirectToRoute('xmu_problemset_trial', $query);
                 }
                 $this->addFlash('success', '题目已保存。');
@@ -1244,27 +1245,21 @@ final class XmuProblemsetController extends AbstractController
         ], new Response('', 200, ['Cache-Control' => 'private, no-store']));
     }
 
-    // 后退、切回标签页和排队结束时只刷新本人的标识，保留页面上的未提交内容。
-    #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
+    // 切回标签页时与首屏共用公开结论和个人状态的可见范围。
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/team/p/build-states', name: 'xmu_problemset_build_states', methods: ['GET'])]
     public function buildStates(Request $request, XmuBuildJobs $jobs): Response
     {
-        $uid = $this->requireSoloUid($request);
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
         $ids = $request->query->getString('ids');
         $headers = ['Cache-Control' => 'private, no-store'];
         if (!preg_match('/^\d{1,10}(?:,\d{1,10}){0,49}$/D', $ids)) {
             return $this->json([], 400, $headers);
         }
-        $pids = explode(',', $ids);
-        if (!$this->isAdmin()) {
-            $pids = $this->db->fetchFirstColumn(
-                'SELECT probid FROM (' . XmuProblemAccess::AUTHORED . ') owned WHERE probid IN (?)',
-                [$uid, $uid, $pids], [2 => ArrayParameterType::INTEGER]
-            );
-        }
-        $removed = $this->db->fetchFirstColumn('SELECT probid FROM xmu_problem_deleted WHERE probid IN (?)',
-            [$pids], [ArrayParameterType::INTEGER]);
-        $states = $jobs->indicators($uid, array_values(array_diff($pids, $removed)));
+        $states = $jobs->indicators($user->getUserid(), array_unique(array_map('intval', explode(',', $ids))));
         return $this->json(array_map(static fn(string $state) => [$state, ...XmuBuildJobs::LABELS[$state]], $states),
             200, $headers);
     }
@@ -1275,24 +1270,29 @@ final class XmuProblemsetController extends AbstractController
                           XmuAssistJobs $assist): Response
     {
         $uid = $this->requireSoloUid($request);
-        [$problem, $canEdit, , $canApply, $lockReason] = $this->checkOwnedEditable($request, $pid);
+        if (!$this->isGranted('IS_AUTHENTICATED_FULLY') || $this->isGranted('IS_IMPERSONATOR')) {
+            throw $this->createAccessDeniedException();
+        }
+        [$problem, , , $canApply, $lockReason] = $this->checkOwnedEditable($request, $pid);
+        $principal = $this->access->trialMode($pid, $uid);
+        if ($principal === null && (!$lockReason || !$this->access->isProblemAuthor($pid, $uid))) {
+            throw $this->createNotFoundException();
+        }
+        // 公开后的出题人可复验个人草稿，不能通过验题页写回原题或取走整包数据。
+        $canManage = $principal === 'admin' || $canApply;
         $private = ['Cache-Control' => 'private, no-store'];
         $intent = "problem-trial-$pid-$uid";
         $cid = $this->contestId($request, $pid);
-        if (!$canEdit && $lockReason === null) {
-            throw $this->createNotFoundException();
-        }
-        if (!$canEdit && ($request->isMethod('POST') || $request->query->has('status'))) {
+        if ($principal === null && ($request->isMethod('POST') || $request->query->has('status'))) {
             return $this->json(['error' => $lockReason . '验题已锁定，请保留当前修改，再刷新查看自己的程序。'], 422, $private);
         }
-        if (!$canEdit && $request->query->has('download')) {
+        if (!$canManage && $request->query->has('download')) {
             throw $this->createAccessDeniedException('题目已锁定，不能下载题包。');
         }
-        if (!$canEdit) {
+        if ($principal === null || (!$canManage && $request->isMethod('GET')
+            && ($request->query->has('programs') || $request->query->has('program')))) {
             return $this->myPrograms($request, $problem, $uid, $lockReason, $jobs, $cid);
         }
-        $directLogin = $this->isGranted('IS_AUTHENTICATED_FULLY') && !$this->isGranted('IS_IMPERSONATOR');
-        $principal = $directLogin ? ($this->isGranted('ROLE_ADMIN') ? 'admin' : 'author') : '';
         try {
             if ($request->isMethod('POST')) {
                 $form = $request->request;
@@ -1300,12 +1300,18 @@ final class XmuProblemsetController extends AbstractController
                     throw $this->createAccessDeniedException('表单已过期，请刷新后再试。');
                 }
                 $action = $form->getString('action');
+                if ($action === 'run') {
+                    throw new DomainException('请先确认 AI 检查，再开始验题。');
+                }
+                if (!$canManage && !in_array($action, ['save', 'cancel'], true)) {
+                    throw new DomainException('题目和数据已锁定，只能复验自己的草稿。');
+                }
                 if ($action === 'samples') {
                     return $this->json($this->saveTrialSamples($request, $pid, $uid, $files, $jobs), 200, $private);
                 }
                 $append = null;
                 if (in_array($action, ['prepare', 'append'], true)) {
-                    if (!$directLogin || $form->has('draft')) {
+                    if ($form->has('draft')) {
                         throw new DomainException('请使用本人账号和已通过的验题草稿追加正式点。');
                     }
                     $append = ['principal' => $principal, 'count' => $form->getInt('count', -1),
@@ -1316,11 +1322,9 @@ final class XmuProblemsetController extends AbstractController
                     if ($action === 'apply' || $append) {
                         $this->access->lockForApply($pid, $contests, $form->getString('impact'));
                     }
-                    [$problem, , , $mayReplace] = $this->checkOwnedEditable($request, $pid, true);
-                    if ($action === 'run' && (!$this->isGranted('IS_AUTHENTICATED_FULLY')
-                        || $this->isGranted('IS_IMPERSONATOR') || !$this->isGranted('ROLE_JURY')
-                        || $this->access->trialMode($pid, $uid) !== 'local')) {
-                        throw new DomainException('请先确认 AI 检查，再开始验题。');
+                    [$problem, , , $mayReplace] = $this->checkOwnedEditable($request, $pid, $action === 'apply' || $append);
+                    if (!$this->access->canRun($pid, $uid)) {
+                        throw $this->createAccessDeniedException();
                     }
                     if ($action === 'apply' && (!$mayReplace || $form->getString('confirm') !== 'yes')) {
                         throw new DomainException('请确认替换。已发布或已有提交的题目不能在这里替换数据。');
@@ -1349,14 +1353,12 @@ final class XmuProblemsetController extends AbstractController
             $canApply = $canApply && !$snapshot['reportOnly'];
             $job = $jobs->status($pid, $uid, true, $principal, $snapshot);
             $job['stale'] ??= isset($job['fingerprint']) && $job['fingerprint'] !== $snapshot['fingerprint'];
-            $mode = $directLogin ? $this->access->trialMode($pid, $uid) : null;
-            $localTrial = $mode === 'local' && $this->isGranted('ROLE_JURY');
-            $agentEnabled = in_array($mode, ['admin', 'author'], true) && $assist->available($pid, $uid);
+            $agentEnabled = $assist->available($pid, $uid);
             if ($job['stale'] || !isset($job['report']['lint'])) {
                 $job['initialLint'] = $lint->lintProblem($problem);
             }
             $impact = $this->access->impact($pid, $this->isAdmin());
-            $fields = $this->editor->fields($problem, !$impact['locked']);
+            $fields = $this->editor->fields($problem, $canManage && !$impact['locked']);
             $previousTests = $previousSamples = null;
             $base = $job['draft']['base'] ?? [];
             if ($base) {
@@ -1369,12 +1371,12 @@ final class XmuProblemsetController extends AbstractController
             $response = $this->render('xmu/problemset/trial.html.twig', [
                 'problem' => $problem, 'job' => $job, 'intent' => $intent, 'fingerprint' => $snapshot['fingerprint'],
                 'samples' => $snapshot['samples'], 'tests' => count($snapshot['cases']) - $snapshot['samples'],
-                'canApply' => $canApply, 'reportOnly' => $snapshot['reportOnly'], 'contestId' => $cid,
+                'canManage' => $canManage, 'canApply' => $canApply, 'contestId' => $cid,
+                'reportOnly' => !$canManage || $snapshot['reportOnly'],
                 'linkedSamples' => XmuProblemArchive::linkedSamples($problem),
-                'localTrial' => $localTrial, 'agentEnabled' => $agentEnabled,
+                'agentEnabled' => $agentEnabled,
                 'officialChecker' => $snapshot['checker'] !== null,
-                'agentDisabledReason' => $agentEnabled || $localTrial ? '' : (!$directLogin
-                    ? '请使用本人账号重新登录。' : ($mode ? 'AI 检查服务暂时离线，请稍后重试。' : '当前账号无权发起验题。')),
+                'agentDisabledReason' => $agentEnabled ? '' : 'AI 检查服务暂时离线，请稍后重试。',
                 'impact' => $impact, 'sampleFields' => $fields,
                 'lockReason' => $lockReason,
                 'previousTests' => $previousTests, 'previousSamples' => $previousSamples,
@@ -1390,7 +1392,8 @@ final class XmuProblemsetController extends AbstractController
             if (!$request->query->has('download')) {
                 // 暂不支持的交互题仍可在验题页查看题面检查。
                 return $this->render('xmu/problemset/trial.html.twig', [
-                    'problem' => $problem, 'unavailable' => $e->getMessage(), 'issues' => $lint->lintProblem($problem), 'contestId' => $cid,
+                    'problem' => $problem, 'unavailable' => $e->getMessage(), 'issues' => $lint->lintProblem($problem),
+                    'contestId' => $cid, 'canManage' => $canManage,
                 ], new Response('', 200, $private));
             }
             $this->addFlash('warning', $e->getMessage());
@@ -1410,7 +1413,11 @@ final class XmuProblemsetController extends AbstractController
         $contests = $this->access->contests($pid);
         return $this->db->transactional(function () use ($request, $form, $pid, $uid, $contests, $files, $jobs, $inputs, $outputs) {
             $this->access->lockForApply($pid, $contests, $form->getString('impact'));
-            [$problem] = $this->checkOwnedEditable($request, $pid, true);
+            [$problem, , , $canApply] = $this->checkOwnedEditable($request, $pid, true);
+            $mode = $this->access->trialMode($pid, $uid);
+            if ($mode === null || ($mode !== 'admin' && !$canApply)) {
+                throw $this->createAccessDeniedException();
+            }
             $files->snapshot($pid, $form->getString('fingerprint'));
             $job = $jobs->status($pid, $uid);
             if ($job['version'] !== $form->getInt('version', -1) || in_array($job['state'], ['queued', 'running'], true)) {
@@ -1439,8 +1446,8 @@ final class XmuProblemsetController extends AbstractController
             throw $this->createAccessDeniedException();
         }
         $pid = $problem->getProbid();
-        $paused = !$this->isAdmin()
-            && ($this->practice->hasLiveContest() || $this->hasActiveVirtualParticipationForProblem($pid, $user));
+        $paused = $this->practice->hasLiveContest()
+            || $this->access->hasActiveVirtualParticipationForProblem($pid, $uid, $user->getTeamId());
         $programs = $paused ? [] : $jobs->programs($pid, $uid);
         $private = ['Cache-Control' => 'private, no-store'];
         if ($request->query->has('program')) {
@@ -1467,32 +1474,13 @@ final class XmuProblemsetController extends AbstractController
         return $this->redirectToRoute('xmu_problemset_edit', ['pid' => $pid] + ($cid ? ['contest' => $cid] : []));
     }
 
-    private function dataReleased(int $pid, ?bool $archived = null): bool
-    {
-        $archived ??= (bool)$this->practice->archive(onlyPid: $pid);
-        if (!$archived || $this->access->isDeleted($pid)) {
-            return false;
-        }
-        // 同一题可能在多场比赛复用，所有启用的场次都结束并解冻后再开放数据。
-        $contests = $this->em->createQueryBuilder()->select('c')->from(Contest::class, 'c')
-            ->join('c.problems', 'cp')->where('c.enabled = true AND IDENTITY(cp.problem) = :pid')
-            ->setParameter('pid', $pid)->getQuery()->getResult();
-        foreach ($contests as $contest) {
-            $phase = $contest->getFreezeData();
-            if (!$phase->stopped() || !$phase->showFinal()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     #[Route('/public/p/{pid<\d+>}/testdata', name: 'xmu_problemset_public_testdata', methods: ['GET'])]
     public function publicTestdata(int $pid): Response
     {
         if (!$this->isAdmin()) {
             throw $this->createAccessDeniedException('没有查看全部测试数据的权限。');
         }
-        if (!$this->dataReleased($pid)) {
+        if (!$this->access->dataReleased($pid)) {
             throw $this->createNotFoundException();
         }
         return $this->renderTestdata($this->em->find(Problem::class, $pid) ?? throw $this->createNotFoundException(), false);
@@ -1514,40 +1502,6 @@ final class XmuProblemsetController extends AbstractController
         }
     }
 
-    private function hasActiveVirtualParticipationForProblem(int $pid, ?User $user): bool
-    {
-        if (!$user instanceof User) {
-            return false;
-        }
-        $teamId = $user->getTeam()?->getTeamid();
-        $userId = $user->getUserid();
-        if ($teamId === null && $userId === null) {
-            return false;
-        }
-        $now = Utils::now();
-        $clauses = [];
-        $params = [$pid, $now, $now];
-        if ($teamId !== null) {
-            $clauses[] = 'v.teamid = ?';
-            $params[] = $teamId;
-        }
-        if ($userId !== null) {
-            $clauses[] = 'v.userid = ?';
-            $params[] = $userId;
-            $clauses[] = 'EXISTS (SELECT 1 FROM xmu_roster r WHERE r.teamid = v.teamid AND r.userid = ?)';
-            $params[] = $userId;
-        }
-        return (bool)$this->db->fetchOne(
-            'SELECT 1
-               FROM xmu_virtual_participation v
-               JOIN contestproblem cp ON cp.cid = v.cid AND cp.probid = ?
-              WHERE v.starttime <= ? AND v.endtime > ? AND (' . implode(' OR ', $clauses) . ')
-                AND NOT ' . XmuContestRegistration::OFFICIAL_PARTICIPANT . '
-              LIMIT 1',
-            $params
-        );
-    }
-
     private function canViewReleasedTestdata(?User $user, int $pid, ?bool $released = null): bool
     {
         if (!$user instanceof User || !$user->getEnabled() || !$this->isGranted('IS_AUTHENTICATED_FULLY')) {
@@ -1556,11 +1510,11 @@ final class XmuProblemsetController extends AbstractController
         if ($user->getTeam() !== null && !$user->getTeam()->getEnabled()) {
             return false;
         }
-        if (!($released ?? $this->dataReleased($pid))) {
+        if (!($released ?? $this->access->dataReleased($pid))) {
             return false;
         }
         return !$this->practice->hasLiveContest()
-            && !$this->hasActiveVirtualParticipationForProblem($pid, $user);
+            && !$this->access->hasActiveVirtualParticipationForProblem($pid, $user->getUserid(), $user->getTeamId());
     }
 
     private function requireFullDataDownload(Request $request, int $pid): void
