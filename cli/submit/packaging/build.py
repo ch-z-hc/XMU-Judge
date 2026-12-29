@@ -41,11 +41,15 @@ def windows_archive(folder, exe, readme, version):
             package.writestr(WINDOWS + '/' + name, data)
 
 
+def unix_installer():
+    return (HERE / 'install.py').read_bytes().replace(b'\r\n', b'\n')
+
+
 def unix_archive(folder, core, readme):
     files = {
         'submit': core,
         'README.md': readme,
-        'install.py': (HERE / 'install.py').read_bytes().replace(b'\r\n', b'\n'),
+        'install.py': unix_installer(),
     }
     files['SHA256SUMS'] = checksums(files)
     with tarfile.open(folder / (UNIX + '.tar.gz'), 'w:gz') as package:
@@ -113,8 +117,10 @@ def verify_release(folder):
         if label not in package.namelist() or package.read(label) != (version + '\n').encode('ascii'):
             raise SystemExit('Windows 包与当前版本不一致。')
     with tarfile.open(folder / (UNIX + '.tar.gz'), 'r:gz') as package:
-        if package.extractfile(UNIX + '/submit').read() != core:
-            raise SystemExit('Unix 包与当前源码不一致。')
+        for name, content in (('submit', core), ('install.py', unix_installer())):
+            members = [member for member in package.getmembers() if member.name == UNIX + '/' + name]
+            if len(members) != 1 or not members[0].isfile() or package.extractfile(members[0]).read() != content:
+                raise SystemExit(f'Unix 包中的 {name} 与当前源码不一致。')
     for name, data in installer_files(folder, core, version).items():
         if (folder / name).read_bytes() != data:
             raise SystemExit(f'{name} 与当前版本或安装包不一致。')

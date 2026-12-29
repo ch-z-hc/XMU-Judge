@@ -3,6 +3,7 @@
 import ctypes
 import hashlib
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -90,6 +91,33 @@ def unix_rc_targets(home, shell_name, platform_name):
     return targets
 
 
+def has_unix_path(text, home, fish):
+    # 只识别常用的 PATH 设置。注释、其他变量或 .local/binaries 不能代替实际路径。
+    directories = {'$HOME/.local/bin', '${HOME}/.local/bin', '~/.local/bin', str(home / '.local' / 'bin')}
+    for raw in text.split('\n'):
+        command = raw.partition('#')[0].partition(';')[0].strip()
+        if fish and re.match(r'^(?:fish_add_path|set\s+(?:-\S+\s+)*PATH)\s+', command):
+            entries = command.split()
+        elif not fish and re.match(r'^(?:export\s+)?PATH=', command):
+            entries = command.partition('=')[2].split(':')
+        else:
+            continue
+        if any(entry.strip('"').rstrip('/') in directories for entry in entries):
+            return True
+    return False
+
+
+def writable_rc(rc):
+    # 原子替换仅要求目录可写，仍要尊重用户对文件设置的只读权限。
+    def writable(path):
+        return (path.stat().st_mode & 0o222) != 0 and os.access(path, os.W_OK)
+
+    if rc.is_symlink() or (rc.exists() and (not rc.is_file() or not writable(rc))):
+        return False
+    parent = next(path for path in rc.parents if path.exists() or path.is_symlink())
+    return parent.is_dir() and writable(parent)
+
+
 def update_unix_rc(home, remove=False):
     shell_name = Path(os.environ.get('SHELL', '')).name
     if remove:
@@ -102,15 +130,16 @@ def update_unix_rc(home, remove=False):
         ]
         cleaned = []
         for rc in candidates:
-            if rc.is_symlink() or not rc.is_file():
+            if not rc.is_file() or not writable_rc(rc):
                 continue
             try:
                 text = rc.read_bytes().decode('utf-8')
             except (OSError, UnicodeDecodeError):
                 continue
-            lines = text.splitlines(keepends=True)
+            # Shell 只按 LF 分行。splitlines 会把换页符等注释内容也当成行首。
+            lines = re.split(r'(?<=\n)', text)
             managed = FISH_PATH_LINE if rc.name == 'config.fish' else POSIX_PATH_LINE
-            kept = [line for line in lines if line.rstrip('\r\n') != managed]
+            kept = [line for line in lines if line.removesuffix('\n').removesuffix('\r') != managed]
             if len(kept) != len(lines):
                 mode = rc.stat().st_mode & 0o777
                 replace_file(rc, ''.join(kept).encode('utf-8'), mode)
@@ -119,13 +148,13 @@ def update_unix_rc(home, remove=False):
 
     updated = []
     for rc, line in unix_rc_targets(home, shell_name, sys.platform):
-        if rc.is_symlink() or (rc.exists() and not rc.is_file()):
+        if not writable_rc(rc):
             continue
         try:
             existing = rc.read_bytes().decode('utf-8') if rc.exists() else ''
         except (OSError, UnicodeDecodeError):
             continue
-        if '$HOME/.local/bin' in existing or '~/.local/bin' in existing:
+        if has_unix_path(existing, home, rc.name == 'config.fish'):
             continue
         rc.parent.mkdir(parents=True, exist_ok=True)
         prefix = '' if (not existing or existing.endswith('\n')) else '\n'
@@ -156,13 +185,11 @@ def setup(source, directory, remove=False, windows=False, home=None):
     if target.exists() or marker.exists():
         if not (target.is_file() and marker.is_file()):
             raise InstallError('安装位置已有其他文件，未更改。')
-        lines = marker.read_text(encoding='ascii').splitlines()
-        if len(lines) != 2 or lines[0] != 'xmu-submit ' + digest(target) or lines[1] not in ('0', '1'):
+        record = re.fullmatch(rb'xmu-submit ([0-9a-f]{64})\r?\n([01])(?:\r?\n)?', marker.read_bytes())
+        if not record or record[1] != digest(target).encode('ascii'):
             raise InstallError('安装内容已变更，未覆盖或删除。')
-        added = lines[1] == '1'
+        added = record[2] == b'1'
     elif remove:
-        if not windows:
-            update_unix_rc(home, remove=True)
         print('当前用户尚未安装 XMUOJ submit。')
         return
 
@@ -219,15 +246,17 @@ def setup(source, directory, remove=False, windows=False, home=None):
         print(f'已将 ~/.local/bin 加入 {names}。')
     if not in_path:
         shell_name = Path(os.environ.get('SHELL', '')).name
-        if shell_name == 'zsh' and (home / '.zshrc').exists():
+        if shell_name == 'zsh' and home / '.zshrc' in updated:
             reload_hint = 'source ~/.zshrc'
-        elif shell_name == 'bash' and (home / '.bashrc').exists():
+        elif shell_name == 'bash' and home / '.bashrc' in updated:
             reload_hint = 'source ~/.bashrc'
-        elif shell_name == 'fish' and (home / '.config' / 'fish' / 'config.fish').exists():
+        elif shell_name == 'fish' and home / '.config' / 'fish' / 'config.fish' in updated:
             reload_hint = 'source ~/.config/fish/config.fish'
         else:
-            reload_hint = 'export PATH="$HOME/.local/bin:$PATH"'
-        print(f'新开终端即可直接使用，当前窗口请执行：{reload_hint}')
+            command = (FISH_PATH_LINE if shell_name == 'fish' else POSIX_PATH_LINE).removesuffix(' ' + PATH_MARKER)
+            print(f'当前窗口请执行 {command}，也可直接运行 ~/.local/bin/submit。')
+            return
+        print(f'新开终端即可直接使用，当前窗口请执行 {reload_hint}。')
 
 
 def main(remove=False):

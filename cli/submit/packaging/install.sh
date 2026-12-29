@@ -17,9 +17,9 @@ die() {
 
 sha256_file() {
     if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$1" | awk '{print $1}'
+        sha256sum < "$1" | awk '{print $1}'
     elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$1" | awk '{print $1}'
+        shasum -a 256 < "$1" | awk '{print $1}'
     elif command -v python3 >/dev/null 2>&1; then
         python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"
     else
@@ -55,7 +55,10 @@ remove_rc_lines() {
     cr="$(printf '\r')"
     for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
         [ -L "$rc" ] && continue
-        [ -f "$rc" ] && [ -w "$rc" ] || continue
+        [ -f "$rc" ] || continue
+        for path in "$rc" "${rc%/*}"; do
+            [ -w "$path" ] && [ -n "$(find "$path" -prune \( -perm -200 -o -perm -020 -o -perm -002 \) -print)" ] || continue 2
+        done
         # 只移除 install.py 写入的完整行，保留用户自己的注释和文件权限。
         case "$rc" in
             */config.fish) line='fish_add_path "$HOME/.local/bin" # XMUOJ submit' ;;
@@ -86,13 +89,16 @@ if [ "${1:-}" = "--uninstall" ]; then
     if [ -e "$TARGET" ] || [ -e "$OWNER" ]; then
         [ -f "$TARGET" ] && [ -f "$OWNER" ] || die '安装位置已有其他文件，未更改。'
         actual="$(sha256_file "$TARGET")"
-        first_line="$(sed -n '1p' "$OWNER")"
-        [ "$first_line" = "xmu-submit $actual" ] || die '安装内容已变更，未删除。'
+        LC_ALL=C awk -v expected="xmu-submit $actual" '
+            { sub(/\r$/, "") }
+            NR == 1 && $0 != expected { bad = 1 }
+            NR == 2 && $0 !~ /^[01]$/ { bad = 1 }
+            END { exit (bad || NR != 2) }
+        ' "$OWNER" || die '安装内容已变更，未删除。'
         rm -f "$TARGET" "$OWNER"
         remove_rc_lines
         printf '%s\n' '已卸载 XMUOJ submit。'
     else
-        remove_rc_lines
         printf '%s\n' '当前用户尚未安装 XMUOJ submit。'
     fi
     exit 0
