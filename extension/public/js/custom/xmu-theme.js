@@ -273,8 +273,10 @@
             if (!root.open) return;
             // 切换器可能随导航换行。保留触发位置，只有越界才移动菜单。
             panel.style.translate = '';
+            // 滚动条预留的空隙可能计入根元素的 clientWidth，却不能用于点击菜单。
+            const width = Math.min(document.documentElement.clientWidth, document.body.clientWidth);
             const {left, right} = panel.getBoundingClientRect();
-            const shift = Math.max(8 - left, Math.min(0, document.documentElement.clientWidth - 8 - right));
+            const shift = Math.max(8 - left, Math.min(0, width - 8 - right));
             if (shift) panel.style.translate = shift + 'px';
         };
         const close = () => {

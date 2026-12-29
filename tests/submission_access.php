@@ -2,7 +2,7 @@
 
 // 使用隔离实例的 MariaDB 临时表。纯离线回归使用 php tests/contest_access_guards.php。
 use App\Controller\{XmuManageContestController, XmuPracticeController, XmuProblemsetController};
-use App\Entity\{Contest, Team, User};
+use App\Entity\{Contest, Problem, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuProblemAccess};
 use App\Twig\XmuJuryExtension;
@@ -582,6 +582,16 @@ $reqFile->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'use
 
 // 已登录普通用户：非赛时、无进行中 VP、已开放归档题 #11 可下载单点测试数据。
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $dummyRendered));
+expect($psCtrl->samples($reqFile, 11)->headers->get('Content-Type') === 'application/zip', '普通题应可下载公开样例');
+$db->beginTransaction();
+try {
+    $db->update('problem', ['types' => Problem::TYPE_PASS_FAIL | Problem::TYPE_INTERACTIVE], ['probid' => 11]);
+    $psCtrl->samples($reqFile, 11);
+    throw new RuntimeException('交互题的样例地址仍可直接下载文件');
+} catch (NotFoundHttpException) {
+} finally {
+    $db->rollBack();
+}
 $dlResp = $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in');
 expect($dlResp->getStatusCode() === 200 && $dlResp->getContent() === 'in1', '非赛时已登录用户应可下载已开放归档题的单点输入数据');
 $dlOutResp = $psCtrl->testdataDownloadFile($reqFile, 11, 2, 'out');

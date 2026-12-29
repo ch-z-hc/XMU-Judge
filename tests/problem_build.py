@@ -80,9 +80,47 @@ def check_private_submission(page, root, pid):
     return detail
 
 
+def check_attachments(page, root, pid, sql):
+    # 个人导入不会带入附件。只给本次待删除的合成题添加两个附件，覆盖长文件名。
+    count = sql(f"""INSERT INTO problem_attachment (probid, name, type, mime_type)
+               VALUES ({pid}, CONCAT(REPEAT('a', 230), '.txt'), 'txt', 'text/plain'),
+                      ({pid}, CONCAT(REPEAT('附件', 36), '.txt'), 'txt', 'text/plain');
+               INSERT INTO problem_attachment_content (attachmentid, content)
+                   SELECT attachmentid, 'fixture' FROM problem_attachment WHERE probid={pid};
+               SELECT ROW_COUNT()""")
+    assert count == '2'
+    page.goto(f'{root}/p/{pid}')
+    menu = page.locator('.xmu-problem-attachments')
+    expect(menu.locator('a')).to_have_count(2)
+    button = menu.locator('summary')
+    viewport = page.viewport_size
+    for width in (320, 768, 1366):
+        page.set_viewport_size({'width': width, 'height': 730})
+        button.scroll_into_view_if_needed()
+        button.press('Enter')
+        panel = menu.locator('.menu')
+        expect(panel).to_be_in_viewport(ratio=0.99)
+        assert panel.evaluate("""el => {
+            const {left, right} = el.getBoundingClientRect();
+            return left >= 7 && right <= document.body.clientWidth - 7 &&
+                el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth;
+        }"""), width
+        page.keyboard.press('Tab')
+        expect(menu.locator('a').first).to_be_focused()
+        page.keyboard.press('Escape')
+        expect(button).to_be_focused()
+    for link in menu.locator('a').all():
+        button.press('Enter')
+        with page.expect_download() as download:
+            link.press('Enter')
+        assert download.value.suggested_filename == link.text_content().strip()
+        assert download.value.path().read_bytes() == b'fixture'
+    page.set_viewport_size(viewport)
+
+
 def check_delete(page, root, pid):
     sql = preview_database(root)
-    page.goto(f'{root}/p/{pid}')
+    check_attachments(page, root, pid, sql)
     delete = page.get_by_role('button', name='删除题目', exact=True)
     dialog = page.locator('#delete-problem')
     target = f'{root}/team/p/{pid}/delete'

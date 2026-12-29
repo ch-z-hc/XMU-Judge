@@ -227,6 +227,8 @@ final class XmuProblemEditor
                 }
                 $fields['samples'][] = $sample;
             }
+            // 旧页面没有原组序号。校验失败回填前先找回原组，不能把删除后的行号当成文件序号。
+            $fields['samples'] = self::withOrigins($fields['samples'], $fields['savedSamples']);
         }
         if ($form->has('example')) {
             // 旧标签页仍会发送手写栏。写入或校验失败回显前，先转入新版能继续修改的控件。
@@ -249,29 +251,59 @@ final class XmuProblemEditor
         return str_ends_with($text, "\n") ? $text : $text . "\n";
     }
 
+    private static function withOrigins(array $samples, array $original): array
+    {
+        if (!$original || !$samples || isset($samples[0]['origin'])) {
+            return $samples;
+        }
+        $normalize = static fn(array $pair): array => [self::normalize($pair['input']), self::normalize($pair['output'])];
+        $saved = array_map($normalize, $original);
+        $pending = array_map($normalize, $samples);
+        // 先按原顺序分配完整匹配的组，避免修改过的行占用后面未改的文件。
+        foreach ($pending as $i => $pair) {
+            $index = array_search($pair, $saved, true);
+            if ($index !== false) {
+                $samples[$i]['origin'] = (string)$index;
+                unset($saved[$index], $pending[$i]);
+            }
+        }
+        // 只改一侧时，仅当新旧两边都能唯一对应才跨行匹配。重复答案等歧义仍按原位置处理。
+        $matches = $uses = [];
+        foreach ($pending as $i => [$input, $output]) {
+            foreach ($saved as $index => [$oldInput, $oldOutput]) {
+                if ($input === $oldInput || $output === $oldOutput) {
+                    $matches[$i][$index] = $uses[$index][$i] = true;
+                }
+            }
+        }
+        foreach ($pending as $i => $pair) {
+            $index = array_key_first($matches[$i] ?? []);
+            if ($index === null || count($matches[$i]) !== 1 || count($uses[$index]) !== 1) {
+                $index = isset($matches[$i][$i]) ? $i : '';
+            }
+            $samples[$i]['origin'] = (string)$index;
+        }
+        return $samples;
+    }
+
     public static function pairs(array $fields, array $original = []): array
     {
         if (count($fields['samples']) > 100) {
             throw new DomainException('公开样例最多 100 组，请移除多余的样例。');
         }
-        // 浏览器会转换换行。原组编号区分文本相同、换行不同的样例。旧表单仅能按整对内容匹配。
-        $saved = [];
-        foreach ($original as $i => $pair) {
-            $key = hash('sha256', self::normalize($pair['input']) . "\0" . self::normalize($pair['output']));
-            $saved[$key][$i] = [$pair['input'], $pair['output']];
-        }
         $pairs = $seen = [];
         $bytes = 0;
-        foreach ($fields['samples'] as $i => $pair) {
+        foreach (self::withOrigins($fields['samples'], $original) as $i => $pair) {
             $number = $i + 1;
             $input = self::normalize($pair['input']);
             $output = self::normalize($pair['output']);
             if (!mb_check_encoding($pair, 'UTF-8') || str_contains($input, "\0") || str_contains($output, "\0")) {
                 throw new DomainException("样例 {$number} 须为不含空字符的 UTF-8 文本。");
             }
-            $identity = hash('sha256', $input . "\0" . $output);
-            $index = $pair['origin'] ?? array_key_first($saved[$identity] ?? []);
-            $unchanged = isset($saved[$identity][$index]);
+            // 浏览器会转换换行。原组编号区分文本相同、换行不同的样例。
+            $index = $pair['origin'] ?? '';
+            $old = $original[$index] ?? null;
+            $unchanged = $old && $input === self::normalize($old['input']) && $output === self::normalize($old['output']);
             if (!$unchanged && trim($input) === '' && trim($output) === '') {
                 continue;
             }
@@ -284,11 +316,10 @@ final class XmuProblemEditor
             }
             $seen[$key] = compact('number', 'unchanged');
             if ($unchanged) {
-                [$input, $output] = $saved[$identity][$index];
-                unset($saved[$identity][$index]);
+                [$input, $output] = [$old['input'], $old['output']];
+                unset($original[$index]);
             } else {
                 // 删除前一组会改变表单位置。只改一侧时，按原组保留另一侧的 CRLF 和文件末尾。
-                $old = $original[$pair['origin'] ?? $i] ?? null;
                 $input = $old && $input === self::normalize($old['input'])
                     ? $old['input'] : self::withFinalNewline($input);
                 $output = $old && $output === self::normalize($old['output'])

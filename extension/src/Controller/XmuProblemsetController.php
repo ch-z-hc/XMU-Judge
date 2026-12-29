@@ -886,8 +886,9 @@ final class XmuProblemsetController extends AbstractController
         $rows = $this->db->fetchAllAssociative(
             'SELECT t.ranknumber, tc.input, tc.output
                FROM testcase t JOIN testcase_content tc ON tc.testcaseid = t.testcaseid
-              WHERE t.probid = ? AND t.deleted = 0 AND t.sample = 1 ORDER BY t.ranknumber ASC',
-            [$pid]
+               JOIN problem p ON p.probid = t.probid
+              WHERE t.probid = ? AND t.deleted = 0 AND t.sample = 1 AND (p.types & ?) = 0 ORDER BY t.ranknumber ASC',
+            [$pid, Problem::TYPE_INTERACTIVE]
         );
         if (!$rows) {
             throw $this->createNotFoundException();

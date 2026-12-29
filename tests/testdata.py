@@ -222,7 +222,17 @@ def check(page, root, username, password):
     page.goto(f'{root}/team/p/{pid}/edit')
     page.once('dialog', lambda dialog: dialog.accept())
     page.locator('[data-sample-remove]').first.press('Enter')
+    # 旧标签页不发送原组序号。改一侧后遇到标题校验失败，也须把两组对应到原文件。
+    origins = page.locator('[name="sample_origin[]"]')
+    assert origins.evaluate_all('els => els.map(el => el.value)') == ['1', '2']
+    origins.evaluate_all('els => els.forEach(el => el.remove())')
     page.locator('[name="sample_output[]"]').first.fill('5')
+    page.fill('#title', '<标题>')
+    with page.expect_navigation():
+        page.locator('#submit_button').click()
+    expect(page.locator('#problem_edit_form')).to_have_attribute('data-unsaved', '')
+    assert origins.evaluate_all('els => els.map(el => el.value)') == ['1', '2']
+    page.fill('#title', '测试数据增删')
     page.locator('#submit_button').click()
     page.wait_for_url(show)
     assert files() == {'sample1.in': b'2', 'sample1.ans': b'5\n', 'sample2.in': b'3', 'sample2.ans': b'6\r\n'}
