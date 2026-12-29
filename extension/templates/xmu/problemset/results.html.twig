@@ -3,7 +3,7 @@
   {% if totalCount > 0 %}
     {% set jury = is_granted('ROLE_JURY') %}
     {% set showBuild = jury or mineCount > 0 %}
-    <div class="xmu-problem-table-wrap">
+    <div class="xmu-problem-table-wrap" tabindex="0" role="region" aria-label="题目列表">
       <table class="ui unstackable very basic center aligned table"{{ filteredCount == 0 ? ' hidden' }}>
         <thead>
           <tr>

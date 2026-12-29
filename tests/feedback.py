@@ -84,6 +84,13 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     paste(reporter, image)
     reporter.locator('#previews img').click()
     expect(reporter.locator('dialog')).to_be_visible()
+    reporter.keyboard.press('Tab')
+    zoom = reporter.get_by_role('button', name='放大图片')
+    expect(zoom).to_be_focused()
+    zoom.press('Space')
+    expect(zoom).to_have_attribute('aria-pressed', 'true')
+    zoom.press('Enter')
+    expect(zoom).to_have_attribute('aria-pressed', 'false')
     reporter.keyboard.press('Escape')
     reporter.locator('.remove').click()
     expect(reporter.locator('.send')).to_be_disabled()
@@ -95,6 +102,10 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     assert reporter.evaluate("""() => document.querySelector('textarea').dispatchEvent(
         new KeyboardEvent('keydown', {key:'Enter', isComposing:true, bubbles:true, cancelable:true}))""")
     capture(reporter, 'draft')
+    other_tab = browser.new_page(storage_state=reporter.context.storage_state(), viewport={'width': 390, 'height': 810})
+    other_tab.goto(root + '/feedback?new=1')
+    other_tab.fill('textarea', '保留当前草稿')
+    reporter.bring_to_front()
     first_url = lose_response(reporter)
     expect(reporter.locator('#previews img')).to_be_visible()
     expect(reporter.locator('textarea')).to_have_value(re.compile('比赛列表'))
@@ -103,6 +114,13 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     thread = reporter.url
     assert urlsplit(thread).path == first_url
     expect(reporter.locator('article')).to_have_count(1)
+    other_tab.bring_to_front()
+    other_tab.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    other_tab.locator('.list-toggle').click(timeout=5000)
+    expect(other_tab.locator(f'.entry[href="{first_url}"]')).to_be_visible()
+    other_tab.keyboard.press('Escape')
+    expect(other_tab.locator('textarea')).to_have_value('保留当前草稿')
+    other_tab.close()
     picture = reporter.locator('article img').get_attribute('src')
     assert reporter.request.get(root + picture).headers['content-type'] == 'image/webp'
     layout(reporter)
@@ -232,6 +250,33 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
         reply.scroll_into_view_if_needed()
     assert phone.request.get(root + '/feedback/count').json()['count'] == 0
     print('历史列表、图片查看器和长消息遮挡时保留未读，回复显示后确认已读', flush=True)
+
+    # 输入框增高、添加截图后仍显示最新消息。向上翻阅时保留阅读位置。
+    phone.set_viewport_size({'width': 320, 'height': 520})
+    stream = phone.locator('#stream')
+    stream.evaluate('el => el.scrollTop = el.scrollHeight')
+    phone.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    phone.fill('textarea', '多行反馈\n' * 20)
+    picker.set_input_files([{'name': f'feedback-{i}.png', 'mimeType': 'image/png', 'buffer': image}
+                            for i in range(4)])
+    expect(phone.locator('#previews img')).to_have_count(4)
+    assert phone.locator('#previews img').evaluate_all('els => new Set(els.map(el => el.getBoundingClientRect().top)).size === 1')
+    assert stream.evaluate('el => el.clientHeight > 60 && el.scrollHeight - el.scrollTop - el.clientHeight <= 1')
+    phone.locator('.remove').last.click()
+    phone.locator('.list-toggle').click()
+    phone.evaluate("""() => {
+        const files = new DataTransfer();
+        files.items.add(new File(['image'], 'test.png', {type: 'image/png'}));
+        document.dispatchEvent(new ClipboardEvent('paste', {clipboardData: files}));
+        document.dispatchEvent(new DragEvent('drop', {dataTransfer: files}));
+    }""")
+    phone.keyboard.press('Escape')
+    expect(phone.locator('#previews img')).to_have_count(3)
+    stream.evaluate('el => el.scrollTop = 0')
+    phone.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    phone.fill('textarea', '短消息')
+    assert stream.evaluate('el => el.scrollTop === 0')
+    print('窄屏截图、输入区高度变化、列表遮挡和阅读位置检查通过', flush=True)
 
 
 if __name__ == '__main__':

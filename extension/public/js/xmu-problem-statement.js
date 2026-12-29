@@ -129,51 +129,53 @@ window.xmuPrepareStatement = root => {
             });
         };
 
-        let source = splitContainer;
-        if (source.children.length === 1 && ['MAIN', 'ARTICLE', 'SECTION', 'DIV'].includes(source.firstElementChild.tagName)) {
-            source = source.firstElementChild;
-        }
-        const directChildren = [...source.childNodes];
-        const hasH2 = directChildren.some(n => n.nodeType === 1 && n.tagName === 'H2');
-        if (hasH2) {
-            const sections = [];
-            let current = { title: '题目描述', nodes: [] };
-            directChildren.forEach(node => {
-                if (node.nodeType === 1 && node.tagName === 'H2') {
-                    if (current.nodes.some(n => n.nodeType === 1 || (n.textContent && n.textContent.trim()))) {
-                        sections.push(current);
-                    }
-                    current = { title: node.textContent.trim(), nodes: [] };
-                } else {
-                    current.nodes.push(node);
-                }
-            });
-            if (current.nodes.some(n => n.nodeType === 1 || (n.textContent && n.textContent.trim()))) {
-                sections.push(current);
-            }
-            if (sections.length > 0) {
-                const frag = document.createDocumentFragment();
-                sections.forEach(sec => {
-                    const row = document.createElement('div');
-                    row.className = 'row';
-                    const col = document.createElement('div');
-                    col.className = 'column';
-                    const h2 = document.createElement('h2');
-                    h2.className = 'ui small top attached block header';
-                    h2.textContent = sec.title;
+        const visible = node => node.nodeType === Node.ELEMENT_NODE
+            || (node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+        const content = [...splitContainer.childNodes].filter(visible);
+        const source = content.length === 1 && content[0].matches?.('main, article, section, div')
+            ? content[0] : splitContainer;
+        const children = [...source.childNodes];
+        if (children.some(node => node.nodeName === 'H2')) {
+            const frag = document.createDocumentFragment();
+            const addSection = (heading, nodes) => {
+                const hasBody = nodes.some(visible);
+                if (!hasBody && !heading) return;
+                const row = document.createElement('div');
+                row.className = 'row';
+                const col = document.createElement('div');
+                col.className = 'column';
+                // 保留标题内的公式与行内代码。连续的标题或末尾的标题也属于题面。
+                const h2 = heading ?? document.createElement('h2');
+                if (!heading) h2.textContent = '题目描述';
+                h2.className = hasBody ? 'ui small top attached block header' : 'ui small block header';
+                window.xmuRenderMath(h2);
+                col.append(h2);
+                if (hasBody) {
                     const seg = document.createElement('div');
                     seg.className = 'ui bottom attached segment font-content';
                     const body = document.createElement('div');
                     body.className = 'xmu-statement-body';
-                    sec.nodes.forEach(n => body.appendChild(n));
+                    nodes.forEach(node => body.appendChild(node));
                     convertYbtOjBlocks(body);
-                    seg.appendChild(body);
-                    col.append(h2, seg);
-                    row.appendChild(col);
-                    frag.appendChild(row);
-                });
-                hostRow.replaceWith(frag);
+                    seg.append(body);
+                    col.append(seg);
+                }
+                row.append(col);
+                frag.append(row);
+            };
+            let heading = null;
+            let nodes = [];
+            for (const node of children) {
+                if (node.nodeName === 'H2') {
+                    addSection(heading, nodes);
+                    heading = node;
+                    nodes = [];
+                } else {
+                    nodes.push(node);
+                }
             }
+            addSection(heading, nodes);
+            hostRow.replaceWith(frag);
         } else {
             convertYbtOjBlocks(source);
         }

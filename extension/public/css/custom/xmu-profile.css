@@ -206,8 +206,8 @@
     #xmu-profile-dialog .xmu-profile-awards { margin-top: 1rem; padding-top: .8rem; }
     #xmu-profile-dialog .xmu-profile-awards a { padding-block: .25rem; }
 }
-@media (max-height: 480px) {
-    /* 横屏下让账号和表单一起滚动，给当前输入框留出空间。 */
+@media (max-height: 600px), (max-width: 575.98px) {
+    /* 横屏或窄屏下让长账号和表单一起滚动，给当前输入框与保存按钮留出空间。 */
     #xmu-profile-dialog .modal-content { overflow-y: auto; scroll-padding-block: .5rem 4.5rem; }
     #xmu-profile-dialog .modal-body { overflow: visible; }
     #xmu-profile-dialog .modal-footer { position: sticky; bottom: 0; background: #fff; z-index: 1; }

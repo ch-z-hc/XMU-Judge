@@ -1,7 +1,9 @@
 .xmu-problemset-page .ui.table[hidden],
 .xmu-problemset-page .xmu-problem-table-wrap:has(> table[hidden]),
 .xmu-problemset-page .xmu-pagination[hidden] { display: none; }
-.xmu-problemset-page .xmu-problem-table-wrap { overflow-x: clip; }
+.xmu-problemset-page .xmu-problem-table-wrap { overflow-x: auto; }
+.xmu-problemset-page .xmu-problem-table-wrap:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
+.xmu-problemset-page .xmu-problem-table-wrap :is(th, td).left { min-width: 6rem; }
 .xmu-problemset-page .xmu-problem-table-wrap > .ui.table { margin: 0; }
 @media (min-width: 768px) {
     .xmu-problemset-page:has([data-xmu-prob-pager]:not([hidden])) .xmu-problem-table-wrap {
@@ -147,7 +149,7 @@
     border-color: #dbe3eb;
     box-shadow: none;
 }
-.xmu-problem-page .ui.grid .ui.attached.block.header {
+.xmu-problem-page .ui.grid h2.ui.block.header {
     color: #243d55;
     background: #f4f7fa;
     overflow-wrap: anywhere;

@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Entity\Contest;
 use App\Utils\Utils;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -63,6 +64,33 @@ final class XmuContestRegistration
             $set[(int)$cid] = true;
         }
         return $set;
+    }
+
+    /**
+     * DOMjudge 的同组场次包含未邀请本队的非公开比赛。列表只补入明确邀请或已经报名的场次。
+     * @param array<int, Contest> $active
+     * @param array<int, true> $registered
+     * @return array<int, Contest>
+     */
+    public function visibleContests(int $teamId, array $active, array $registered): array
+    {
+        $private = [];
+        foreach ($active as $cid => $contest) {
+            if (!$contest->getPublic() && !isset($registered[$cid])) {
+                $private[] = $cid;
+            }
+        }
+        if (!$private) {
+            return $active;
+        }
+        $listed = $this->db->fetchFirstColumn(
+            'SELECT cid FROM contestteam WHERE teamid = ? AND cid IN (?)',
+            [$teamId, $private], [1 => ArrayParameterType::INTEGER]
+        );
+        foreach (array_diff($private, $listed) as $cid) {
+            unset($active[$cid]);
+        }
+        return $active;
     }
 
     public const CONFLICT = '你或队员已有时间重叠的比赛或虚拟参赛。';

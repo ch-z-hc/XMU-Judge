@@ -168,12 +168,15 @@ final class XmuJuryExtension extends AbstractExtension
         $items = $this->db->fetchAllAssociative(
             "SELECT c.cid, c.name, c.shortname, c.is_locked AS locked, c.open_to_all_teams,
                     c.starttime, c.endtime, g.division,
+                    c.activatetime <= UNIX_TIMESTAMP() AND
+                        (c.deactivatetime IS NULL OR c.deactivatetime > UNIX_TIMESTAMP()) AS active,
                     CASE WHEN c.enabled = 0 THEN 'disabled'
                          WHEN c.starttime_enabled = 0 THEN 'paused'
                          WHEN c.starttime > UNIX_TIMESTAMP() THEN 'upcoming'
-                         WHEN c.endtime <= UNIX_TIMESTAMP() THEN 'finished'
                          WHEN c.freezetime <= UNIX_TIMESTAMP() AND
+                             (c.deactivatetime IS NULL OR c.deactivatetime > UNIX_TIMESTAMP()) AND
                              (c.unfreezetime IS NULL OR c.unfreezetime > UNIX_TIMESTAMP()) THEN 'frozen'
+                         WHEN c.endtime <= UNIX_TIMESTAMP() THEN 'finished'
                          ELSE 'live' END AS stage
                $from
               ORDER BY FIELD(stage, 'live', 'frozen', 'upcoming', 'paused', 'finished', 'disabled'),

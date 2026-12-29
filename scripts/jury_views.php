@@ -15,6 +15,7 @@ $views['language_add']['{% block content %}'] = <<<'TWIG'
 TWIG;
 $views['language_edit'][$section('language_edit', '    <div class="row">', "    {% include 'jury/partials/language_form.html.twig' %}")] = '';
 $views['partials/language_form'] = [
+    '$extensionsHolder.find(\':input\').length' => '{{ max(form.extensions|keys|merge([-1])) + 1 }}',
     $section('partials/language_form', '<div class="row">', '<script>') =>
         "{% include 'xmu/partials/jury_language_fields.html.twig' %}\n",
     '<button type="button" class="btn btn-secondary"><i class="fas fa-plus"></i></button>' =>
@@ -26,13 +27,7 @@ $views['partials/language_form'] = [
     '$extensionDiv.remove();' => '$extensionDiv.remove(); $addExtensionButton.trigger("focus");',
 ];
 $views['rejudging_form'] = [
-    $section('rejudging_form', '                var data = {};', '                $.ajax({') => <<<'TWIG'
-                const data = $contests.add($problems).add($teams).serializeArray();
-                data.push({name: 'refresh_form', value: 'true'});
-
-TWIG,
-    '$newProblems.select2();' => '$newProblems.filter("select").select2().trigger("xmu:picker-ready");',
-    '$newTeams.select2();' => '$newTeams.filter("select").select2().trigger("xmu:picker-ready");',
+    $section('rejudging_form', '    <script>', '    </script>') . '    </script>' => '',
     $section('rejudging_form', '    <div class="row">', '{% endblock %}') =>
         "    {% include 'xmu/partials/jury_rejudging_fields.html.twig' %}\n",
 ];
@@ -62,6 +57,7 @@ $views['clarification'][$section('clarification', '    <div class="container cla
 foreach (['rejudging' => 'false', 'shadow_differences' => 'true'] as $view => $shadow) {
     $views[$view][$section($view, '<h2 class="mt-4">Details</h2>', '<div data-ajax-refresh-target')] =
         "{% include 'xmu/partials/jury_result_filters.html.twig' with {shadow:$shadow} %}\n    ";
+    $views[$view][$section($view, "$('input[name=viewtype]')", $view === 'rejudging' ? "$('#statistics-toggle')" : "$('.select2').select2();")] = '';
     $views[$view]["$('.select2').select2();"] = '';
 }
 
@@ -259,7 +255,29 @@ $views['rejudging'] += [
     '>none<' => '>无<',
     'automatically applied' => '自动应用',
     'part of a repeated judging' => '重复评测',
-    'unfinished judgings (out of {{ todo + done }})' => '份待完成，共 {{ todo + done }} 份',
+    'unfinished judgings (out of {{ todo + done }})' => '份待完成，共 <span data-total>{{ todo + done }}</span> 份',
+    'role="progressbar"' => 'role="progressbar" aria-label="重判进度"',
+    $section('rejudging', '                var $matrixData =', "            }\n        });") => <<<'JS'
+                const counts = document.querySelector('[data-new-todo]');
+                if (!counts) return;
+                const matrix = $('[data-new-rejudging-matrix]');
+                const buttons = $('[data-new-rejudging-buttons]');
+                const actions = $('[data-rejudging-buttons]');
+                $('[data-rejudging-matrix]').html(matrix.children());
+                // 已完成的重判保留原有对话框，避免自动刷新时中断确认操作并留下遮罩。
+                if (!actions.find('.modal').length || !buttons.find('.modal').length) {
+                    actions.html(buttons.children());
+                }
+                buttons.remove();
+
+                const todo = Number(counts.textContent);
+                const total = Number(counts.dataset.total);
+                const percent = total ? Math.round(100 * (total - todo) / total) : 0;
+                const row = $('[data-todo]').text(todo).closest('tr').toggleClass('d-none', todo <= 0);
+                row.find('[data-total]').text(total);
+                row.find('.progress-bar').attr('aria-valuenow', percent).css('width', percent + '%');
+
+JS,
     'Judgings in this rejudging will be applied automatically.' => '本次重判结果将自动应用。',
     'The following languages are currently not allowed to be judged:' => '以下语言已暂停评测',
     'The following problems are currently not allowed to be judged:' => '以下题目已暂停评测',
@@ -278,6 +296,16 @@ $views['rejudging'] += [
         '另有 {{ stats.judging_runs_differ_overflow }} 份结果不一致的提交。',
 ];
 
+// 宽统计表独立滚动，保留各表标题和筛选区的位置。
+$stats = $section('rejudging', '    {% if stats %}', '    <h2 class="mt-4">Details</h2>');
+$views['rejudging'][$stats] = strtr($stats, $views['rejudging'] + [
+    '<table class="table table-sm table-striped">' => '<div class="table-responsive"><table class="table table-sm table-striped">',
+    '</table>' => '</table></div>',
+]);
+$views['partials/rejudging_submissions'] = [
+    'data-new-todo>' => 'data-new-todo data-total="{{ todo + done }}">',
+];
+
 $views['partials/rejudging_buttons'] = [
     '\'Cancel rejudging\', \'danger\'' => '\'取消重判\', \'outline-danger\'',
     '\'Apply rejudging\', \'success\'' => '\'应用重判结果\', \'primary\'',
@@ -286,6 +314,10 @@ $views['partials/rejudging_buttons'] = [
     'value="Repeat rejudging"' => 'value="确认重判"',
     'This will create a new rejudging with the same submissions as this rejudging.' => '将对同一批提交再次发起重判。',
     'aria-label="Close"' => 'aria-label="关闭"',
+    'id="rejudge-modal"' => 'id="rejudge-modal" aria-labelledby="rejudge-title"',
+    '<div class="modal-dialog"' => '<div class="modal-dialog modal-dialog-scrollable modal-dialog-centered"',
+    '<h5 class="modal-title">' => '<h5 class="modal-title" id="rejudge-title">',
+    '<div class="modal-body">' => '<div class="modal-body d-block">',
     '>Cancel<' => '>取消<',
 ];
 
@@ -295,6 +327,7 @@ $views['partials/rejudging_matrix'] = [
     'old vs. new verdicts' => '行表示原结果，列表示新结果',
     '{{ verdict }} (new)' => '新结果 {{ verdict }}',
     '{{ originalVerdict }} (old)' => '原结果 {{ originalVerdict }}',
+    'newverdict: newVerdict}' => 'newverdict: newVerdict, show_statistics: showStatistics}',
 ];
 
 $views['rejudging_finish'] = [

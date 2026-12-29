@@ -1973,6 +1973,7 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-content details[open] * { box-sizing: border-box; }
 .xjury-content details[open] .row > * { min-width: 0; }
 .xjury-form .select2-container { width: 100% !important; }
+.xjury-form [data-rejudge-field][inert] { opacity: .55; }
 .xjury-form .form-text code { color: var(--jury-ink); font-size: 1em; }
 .xjury-form .select2-container--bootstrap-5 .select2-selection--multiple { min-height: var(--xmu-control-height, 38px); }
 .xjury-form .select2-selection:has([aria-invalid=true]) { border-color: #db726e; }
@@ -2058,7 +2059,6 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-answer-actions form { margin: 0; }
 .xjury-result-filters { margin-block: 1.25rem .8rem; }
 .xjury-result-filters .xmu-segmented { max-width: 100%; flex-wrap: wrap; }
-.xjury-result-filters .xmu-segmented label { flex: auto; margin: 0; position: relative; }
 .xjury-compare {
     display: grid;
     grid-template-columns: repeat(2,minmax(0,14rem)) auto auto;
@@ -2131,7 +2131,7 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-host-edit .form-select { min-width: 6rem; }
 @media (max-width: 575.98px) {
     .xjury-content .xjury-answer-actions .btn { padding-inline: .65rem; }
-    .xjury-result-filters .xmu-segmented label { padding-inline: .5rem; }
+    .xjury-result-filters .xmu-segmented a { padding-inline: .5rem; }
     .xjury-compare { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .xjury-host-edit thead { display: none; }
     .xjury-host-edit tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; padding-block: .75rem; border-bottom: var(--jury-rule); }

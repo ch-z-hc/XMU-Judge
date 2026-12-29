@@ -4,20 +4,25 @@
 {% set route = shadow ? 'jury_shadow_differences' : 'jury_rejudging' %}
 {% set params = shadow ? {} : {rejudgingId:rejudging.rejudgingid} %}
 {% set filters = {view:viewTypes[view]} %}
-{% if shadow %}{% set filters = filters|merge({verificationview:verificationViewTypes[verificationView]}) %}{% endif %}
+{% if shadow %}
+  {% set filters = filters|merge({verificationview:verificationViewTypes[verificationView]}) %}
+{% elseif rejudging.repeat %}
+  {% set filters = filters|merge({show_statistics:showStatistics ? 1 : 0}) %}
+{% endif %}
+{% set selection = params|merge(filters)|merge(shadow ? {external:external, local:local} : {oldverdict:oldverdict, newverdict:newverdict}) %}
 <div class="xjury-result-filters">
-  <div class="xmu-segmented" role="group" aria-label="提交状态">
+  <nav class="xmu-segmented xjury-views" aria-label="提交状态">
     {% for id, type in viewTypes %}
-      <label><input type="radio" name="viewtype" class="visually-hidden" value="{{ type }}" autocomplete="off"{{ id == view ? ' checked' }}>{{ types[type] ?? type }}</label>
+      <a href="{{ path(route, selection|merge({view:type})) }}"{% if id == view %} aria-current="page"{% endif %}>{{ types[type] ?? type }}</a>
     {% endfor %}
-  </div>
+  </nav>
   {% if shadow %}
-    <div class="xmu-segmented" role="group" aria-label="核验状态">
+    <nav class="xmu-segmented xjury-views" aria-label="核验状态">
       {% for id, type in verificationViewTypes %}
-        <label><input type="radio" name="verificationviewtype" class="visually-hidden" value="{{ type }}" autocomplete="off"{{ id == verificationView ? ' checked' }}>{{ types[type] ?? type }}</label>
+        <a href="{{ path(route, selection|merge({verificationview:type})) }}"{% if id == verificationView %} aria-current="page"{% endif %}>{{ types[type] ?? type }}</a>
       {% endfor %}
-    </div>
-  {% elseif rejudging.repeat %}
+    </nav>
+  {% elseif rejudging.repeat and repetitions %}
     <label class="form-switch xjury-switch"><input type="checkbox" class="form-check-input" id="statistics-toggle" autocomplete="off"{{ showStatistics ? ' checked' }}>显示统计</label>
   {% endif %}
 </div>
@@ -29,7 +34,7 @@
       <select class="form-select" id="{{ key }}" name="{{ key }}">
         <option value="all">全部</option>
         {% for verdict,code in verdicts %}
-          <option value="{{ verdict }}"{{ filter[1] == verdict ? ' selected' }}>{{ text.choice('results_remap',verdict,verdict) }}</option>
+          <option value="{{ verdict }}"{{ filter[1] == verdict ? ' selected' }}>{{ verdict == '' ? '已中止' : text.choice('results_remap',verdict,verdict) }}</option>
         {% endfor %}
       </select>
     </div>

@@ -20,15 +20,19 @@
     text-align: center;
 }
 .xmu-home .home-contact { container-type: inline-size; }
+/* 登录后的联系栏为未读数留出空间，避免分隔线单独落在下一行。 */
+@media (min-width: 992px) {
+    .xmu-home .home-contact:has(.xmu-feedback-entry) { --contact-gap: .8rem; font-size: 1.05rem; }
+}
 .xmu-home .home-contact .xmu-feedback-entry {
     position: relative;
     font-size: 1em;
     min-height: 44px;
 }
-@container (max-width: 29.99rem) {
+@container (width < 33rem) {
     .xmu-home .home-contact .xmu-feedback-entry { flex-basis: 100%; margin-top: .25rem; }
 }
-@container (min-width: 30rem) {
+@container (width >= 33rem) {
     .xmu-home .home-contact .xmu-feedback-entry { margin-left: var(--contact-gap); }
     .xmu-home .home-contact .xmu-feedback-entry::before {
         content: "";

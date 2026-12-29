@@ -372,6 +372,28 @@ TWIG,
 TWIG,
     ],
     'jury/jury_macros' => [
+        // 校验失败后 Symfony 保留原来的行号。新行从模板给出的最大行号继续。
+        '$collectionHolder.data(\'index\', $collectionHolder.find(\'tr\').length);' => 'if (!$collectionHolder.length) return;',
+        <<<'JS'
+            $('[data-delete]').on('click', function () {
+                $(this).closest('tr').remove();
+            });
+JS => <<<'JS'
+            const editable = 'select:enabled, input:enabled:not([type=hidden])';
+            $collectionHolder.on('click', '[data-delete]', function () {
+                const row = $(this).closest('tr');
+                const next = row.next().length ? row.next() : row.prev();
+                row.remove();
+                (next.length ? next.find(editable).first() : $('[data-add]')).trigger('focus');
+            });
+JS,
+        <<<'JS'
+                $prototype.find('[data-delete]').on('click', function () {
+                    $(this).closest('tr').remove();
+                });
+JS => '',
+        '$collectionHolder.append($prototype);' =>
+            '$collectionHolder.append($prototype); $prototype.find(editable).first().trigger(\'focus\');',
         // DataTables 会把隐藏列移出 DOM。切换回完整列后也要能提交。
         "$('[data-toggle]').on('change', function() {" => "$(document).on('change', '.xjury-switch input', function() {",
         <<<'TWIG'
@@ -427,7 +449,7 @@ TWIG,
                             {%- if item.link is defined %}<a
 TWIG,
         '{%- elseif row.link is defined and not item.toggle_partial is defined %}<a href="{{ row.link }}">' => <<<'TWIG'
-{% elseif rowLink %}<a href="{{ row.link }}"{% if extra and key != primary %} tabindex="-1"{% endif %}>
+{% elseif rowLink %}<a href="{{ row.link }}"{% if (extra or route == 'jury_rejudgings') and key != primary %} tabindex="-1"{% endif %}>
 TWIG,
         '{%- if item.link is defined or (row.link is defined and not item.toggle_partial is defined) -%}</a>{% endif %}' => <<<'TWIG'
 {%- if item.link is defined or rowLink -%}</a>{% endif %}
@@ -457,7 +479,7 @@ TWIG,
     {% elseif route == 'jury_teams' %}
         {% set fields = fields|filter((column, key) => key != 'affiliation') %}
     {% endif %}
-    {% set primary = {jury_executables:'execid', jury_users: 'username', jury_teams: 'effective_name', jury_judgehosts: 'hostname'}[route]|default('name') %}
+    {% set primary = {jury_executables:'execid', jury_users: 'username', jury_teams: 'effective_name', jury_judgehosts: 'hostname', jury_rejudgings: 'rejudgingid'}[route]|default('name') %}
     {% set extra = {
         jury_contests: ['cid', 'externalid', 'shortname', 'scoreboard_type', 'activatetime', 'process_balloons', 'medals_enabled', 'num_teams'],
         jury_problems: ['externalid', 'num_contests', 'outputlimit', 'type'],
@@ -1207,6 +1229,8 @@ foreach (['partials/team_form', 'partials/contest_form', 'partials/language_form
     $pages["jury/$form"]['$(function () {'] = "document.addEventListener('xmu:jury-content', function () {";
 }
 $pages['jury/partials/contest_form'] += [
+    'data-collection-holder data-after-add="bindColor"' =>
+        'data-collection-holder data-index="{{ max(form.problems|keys|merge([-1])) + 1 }}" data-after-add="bindColor"',
     'data-delete class="btn btn-danger"><i class="fas fa-trash-alt">' =>
         'data-delete class="btn btn-outline-danger" title="移出本场比赛" aria-label="移出本场比赛"><i class="fas fa-trash-alt" aria-hidden="true">',
     '</table>' . "\n\n" . '<script type="text/html" data-prototype>' =>
@@ -1242,6 +1266,14 @@ foreach (require __DIR__ . '/jury_views.php' as $view => $updates) {
     $key = "jury/$view";
     $pages[$key] = ($pages[$key] ?? []) + $updates;
 }
+
+// 同一行的各列指向同一份评测，只把编号加入键盘导航。
+$judgingRow = $section('submission', '{% for judging in judgings %}', '{% endfor %}');
+$pages['jury/submission'][$judgingRow] = strtr($judgingRow, $pages['jury/submission'] + [
+    '<a href="{{ link }}"' => '<a href="{{ link }}" tabindex="-1"',
+    '<a href="{{ link }}">j{{ judging.judgingid }}' =>
+        '<a href="{{ link }}" aria-label="评测 j{{ judging.judgingid }}"{% if selectedJudging and selectedJudging.judgingid == judging.judgingid %} aria-current="true"{% endif %}>j{{ judging.judgingid }}',
+]);
 
 // 调试包和测试点的下载链接只保留一个键盘焦点。
 foreach ([

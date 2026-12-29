@@ -89,7 +89,7 @@
     height: .5rem;
     transform: translateY(-.15rem) rotate(45deg);
 }
-:is(.xmu-registration, #xmu-person-form) .xmu-pick-search [role=listbox].above { top: auto; bottom: calc(100% + .25rem); }
+.xmu-pick-search :is([role=listbox], [role=status]).above { top: auto; bottom: calc(100% + .25rem); }
 .xmu-contest-settings [hidden] { display: none !important; }
 .xmu-contest-settings .ui.header { overflow-wrap: anywhere; }
 .xmu-contest-settings .xmu-page-heading > div:first-child { min-width: 0; flex: 1 1 22rem; }

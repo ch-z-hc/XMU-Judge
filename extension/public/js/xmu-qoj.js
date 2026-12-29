@@ -2,6 +2,7 @@
     const box = document.getElementById('qoj-progress');
     if (!box) return;
     const notice = document.getElementById('qoj-notice');
+    const progressNotice = document.getElementById('qoj-progress-notice');
     const live = document.getElementById('qoj-live');
     let timer, loading = false, failures = 0;
     const file = document.getElementById('qoj-file');
@@ -13,6 +14,7 @@
         const flag = form.elements.namedItem('confirm_ai');
         if (!flag?.disabled) return;
         event.preventDefault();
+        notice.hidden = true;
         const submitter = event.submitter;
         const retry = form.id !== 'qoj-add';
         const before = new FormData(form, submitter);
@@ -25,8 +27,7 @@
             const current = form.isConnected && (!submitter || submitter.form === form) && new FormData(form, submitter);
             if (!current || (!retry && upload !== file.files[0])
                 || ['sources', 'account_version', 'id', 'action'].some(key => before.get(key) !== current.get(key))) {
-                notice.textContent = '任务已更新，请重新确认。';
-                notice.hidden = false;
+                showNotice('任务已更新，请重新确认。');
                 return;
             }
             flag.disabled = false;
@@ -50,7 +51,7 @@
         }
     }
     function toggleFile(open) {
-        offline.hidden = !open;
+        offline.hidden = file.disabled = !open;
         fileToggle.setAttribute('aria-expanded', String(open));
         if (!open) {
             file.value = '';
@@ -78,7 +79,7 @@
         template.remove();
         if (!current || !next) return {ok: true, active};
         if (!force && next.dataset.version !== current.dataset.version) {
-            notice.textContent = 'QOJ 账号状态已变化，请刷新页面。';
+            progressNotice.textContent = 'QOJ 账号状态已变化，请刷新页面。';
             return {ok: false, active};
         }
         if (force || current.dataset.state !== next.dataset.state || current.dataset.checked !== next.dataset.checked) {
@@ -165,11 +166,12 @@
             const summary = message || box.querySelector('.qoj-progress-head h2')?.textContent || '';
             if (summary && live.textContent !== summary) live.textContent = summary;
             failures = 0;
-            notice.hidden = accountOK;
+            progressNotice.hidden = accountOK;
+            if (force && accountOK) notice.hidden = true;
             schedule(active ? 1200 : 20000);
         } catch {
-            notice.textContent = '进度更新中断，正在重连。';
-            notice.hidden = false;
+            progressNotice.textContent = '进度更新中断，正在重连。';
+            progressNotice.hidden = false;
             schedule(Math.min(30000, 2000 * ++failures));
         } finally {
             clearTimeout(deadline);
@@ -302,6 +304,8 @@
         if (!currentWindow?.finishing) closeWindow(true);
     });
     window.addEventListener('pagehide', () => {
+        // 浏览器可能在后退时恢复文件选择，但此时上传区默认收起。
+        if (!offline.hidden) toggleFile(false);
         if (currentWindow && !currentWindow.finishing) closeWindow(true);
     });
     document.addEventListener('visibilitychange', () => schedule(0));

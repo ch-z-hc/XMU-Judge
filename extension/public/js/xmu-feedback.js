@@ -8,6 +8,7 @@
     const viewer = $('#viewer');
     const stream = $('#stream');
     const replies = stream?.getElementsByClassName('theirs');
+    const covered = () => viewer.open || document.body.classList.contains('show-list');
     const state = document.body.dataset;
     const ajax = {'X-Requested-With': 'XMLHttpRequest'};
     const files = [];
@@ -48,14 +49,18 @@
         });
     }
 
+    function zoom(full) {
+        viewer.classList.toggle('full', full);
+        viewer.querySelector('.zoom').setAttribute('aria-pressed', String(full));
+    }
     function view(src) {
         const image = viewer.querySelector('img');
         image.src = src;
-        viewer.classList.remove('full');
+        zoom(false);
         viewer.showModal();
     }
     viewer.addEventListener('click', e => {
-        if (e.target.tagName === 'IMG') viewer.classList.toggle('full');
+        if (e.target.closest('.zoom')) zoom(!viewer.classList.contains('full'));
         else viewer.close();
     });
     viewer.addEventListener('close', () => {
@@ -75,6 +80,7 @@
         text.readOnly = busy;
         text.style.height = 'auto';
         text.style.height = text.scrollHeight + 'px';
+        if (following) bottom();
     }
     function addFiles(items) {
         if (busy || !items.length) return;
@@ -130,7 +136,7 @@
 
     async function markRead() {
         if (!stream || state.inbox === '1' || state.unread !== '1' || lastRead === state.last) return;
-        if (document.hidden || viewer.open || document.body.classList.contains('show-list')) return;
+        if (document.hidden || covered()) return;
         // 最后一条消息可能是自己补充的内容。确认最新管理员回复的正文或图片确实可见。
         const reply = replies[replies.length - 1];
         if (!reply || (!reply.querySelector('.text') && !reply.querySelector('img')?.naturalWidth)) return;
@@ -196,15 +202,20 @@
     }
 
     if (form) {
+        window.addEventListener('resize', update);
         picker.addEventListener('change', () => { addFiles(Array.from(picker.files)); picker.value = ''; });
         document.addEventListener('paste', e => {
-            if (viewer.open || !e.clipboardData?.files.length) return;
+            if (covered() || !e.clipboardData?.files.length) return;
             e.preventDefault();
             addFiles(Array.from(e.clipboardData.files));
         });
         for (const name of ['dragover', 'drop']) document.addEventListener(name, e => {
             if (!e.dataTransfer.types.includes('Files')) return;
             e.preventDefault();
+            if (covered()) {
+                form.classList.remove('dragging');
+                return;
+            }
             form.classList.toggle('dragging', name === 'dragover');
             if (name === 'drop') addFiles(Array.from(e.dataTransfer.files));
         });

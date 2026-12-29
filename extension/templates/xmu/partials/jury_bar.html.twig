@@ -9,7 +9,7 @@
 {% set onMore = route == 'jury_scoreboard' or (jury and not (onContests or onQuestions or onPeople)) %}
 {% set needsContestScope = onLive or route starts with 'analysis_' or route in [
     'jury_balloons', 'jury_problemset', 'jury_judging_verifier', 'jury_contests', 'jury_import_export',
-    'jury_rejudgings', 'jury_refresh_cache', 'jury_shadow_differences', 'jury_external_contest', 'jury_external_contest_manage'
+    'jury_rejudgings', 'jury_rejudging', 'jury_refresh_cache', 'jury_shadow_differences', 'jury_external_contest', 'jury_external_contest_manage'
 ] %}
 
 <nav class="xjury-bar" aria-label="评委后台">

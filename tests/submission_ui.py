@@ -102,6 +102,20 @@ def check(page, root, user, password, pid):
     page.click('button#login')
     page.wait_for_url(lambda url: url != root + '/login')
     logging_in = False
+    # 极长题号和计数时只滚动列表，不挤扁题名或截掉最后一列。
+    page.goto(root + '/p?q=%23' + str(pid))
+    page.set_viewport_size({'width': 320, 'height': 820})
+    assert page.locator('.xmu-problem-table-wrap').evaluate("""box => {
+        const row = box.querySelector('[data-xmu-prob-row]');
+        row.querySelector('b').textContent = '1234567890';
+        row.querySelector('a').textContent = 'Problem'.repeat(10);
+        row.querySelectorAll('td:nth-last-child(-n+2)').forEach(cell => cell.textContent = '1234567890');
+        box.scrollLeft = box.scrollWidth;
+        return box.scrollLeft > 0 && row.querySelector('td.left').clientWidth >= 80 &&
+            row.lastElementChild.getBoundingClientRect().right <= box.getBoundingClientRect().right + 1 &&
+            document.documentElement.scrollWidth <= innerWidth;
+    }""")
+    page.set_viewport_size({'width': 1280, 'height': 820})
     form = page.locator('#submit_code')
     language = form.locator('[name=language]')
     entry = form.locator('[name=entry_point]')
@@ -248,6 +262,7 @@ def check(page, root, user, password, pid):
             entry.fill('MainKt')
             values['entry_point'] = b'MainKt'
         submit('offline', **values)
+        page.set_viewport_size({'width': 390, 'height': 820})
         submit('ok', **values)
 
         # 浏览器可能在 pageshow 后才恢复所选语言，入口字段和语法高亮应保持同步。
@@ -255,15 +270,44 @@ def check(page, root, user, password, pid):
         expect(send).to_be_enabled()
         expect(language).to_have_value(chosen)
         assert not send.get_attribute('data-xmu-sending')
+        expect(form).to_be_in_viewport()
+        expect(text).to_have_value(sample.replace('\r\n', '\n'))
+        size(f'{len(wire)} B')
+        assert not page.evaluate('value => JSON.stringify(history.state).includes(value)', '题🙂')
         if required_lang:
             expect(entry).to_be_visible()
             assert entry.is_enabled() and entry.evaluate('e => e.required')
+            expect(entry).to_have_value('MainKt')
         if monaco:
             editor.wait_for()
+            assert page.evaluate('editor.getValue()') == text.input_value()
             assert page.evaluate('editor.getModel().getModeId()') == language.evaluate(
                 "el => (el.selectedOptions?.[0] ?? el).dataset.mode")
         else:
             assert text.is_visible() and editor.is_hidden()
+
+        file_mode.click()
+        choose_file(b'abc')
+        size('3 B')
+        page.goto(result)
+        page.go_back()
+        expect(file_mode).to_have_attribute('aria-pressed', 'true')
+        expect(text).to_be_disabled()
+        assert upload.evaluate('input => !input.files.length')
+        expect(choice.locator('button')).to_be_hidden()
+        size('0 B')
+        code_mode.click()
+        expect(text).to_have_value(sample.replace('\r\n', '\n'))
+        # 模拟登录状态或账号变化，旧内容不应恢复给另一位使用者。
+        if monaco:
+            form.evaluate("el => el.dataset.owner = 'different'")
+        page.goto(result)
+        if not monaco:
+            page.evaluate("localStorage.setItem('xmu.loginState', 'in:' + Date.now())")
+        page.go_back()
+        expect(text).to_have_value('')
+        expect(entry).to_have_value('')
+        size('0 B')
     assert not errors, errors
     assert submissions == 8
     print(f'已检查 {language_count} 种语言，限制 {limit} KiB。' + ('必填入口检查通过。' if required_lang else '本实例未提供必填入口语言。'))

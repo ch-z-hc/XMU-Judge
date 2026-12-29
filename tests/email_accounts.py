@@ -41,6 +41,10 @@ def layout(page):
         assert page.evaluate('''width => document.documentElement.scrollWidth <= width &&
             [...document.querySelectorAll("main :is(input, button, a)")].every(el =>
                 el.getBoundingClientRect().right <= width + 1)''', width), (page.title(), width)
+        domain = page.locator('#mail-domain')
+        if domain.count() and domain.input_value() == 'stu.xmu.edu.cn':
+            page.evaluate('document.fonts.ready')
+            assert domain.evaluate('el => el.scrollWidth <= el.clientWidth'), (page.title(), width)
     page.set_viewport_size({'width': 390, 'height': 860})
 
 
@@ -77,8 +81,22 @@ def check_retry(page):
     return remaining
 
 
+def paste_code(page):
+    # 复制时带上首尾空白或分组空格，完整的 6 位数字应替换之前的输入，保留前导零。
+    field = page.locator('#mail-code')
+    field.fill('9')
+    field.evaluate(r"""el => {
+        const data = new DataTransfer();
+        data.setData('text/plain', ' 001 234\n');
+        el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+    }""")
+    assert field.input_value() == '001234' and field.evaluate('el => el.checkValidity()')
+    field.fill('')
+
+
 def verify_registration(page, folder, address, *, retry=False):
     request_code(page, address)
+    paste_code(page)
     code = receive(folder, address, '注册个人账号')
     if retry:
         remaining = check_retry(page)
@@ -219,6 +237,7 @@ def check(browser, root, folder, legacy):
     blocked(r, {'email': legacy, 'mail_action': 'send'})
     previous = sum('重置密码' in text for text in mailbox(folder, legacy))
     request_code(r, legacy.upper())
+    paste_code(r)
     notice = r.locator('.xmu-code-status').text_content()
     code = receive(folder, legacy, '重置密码', previous)
     choose(r, code, new, other)
@@ -361,6 +380,7 @@ def check(browser, root, folder, legacy):
     assert changed.locator('#mail-address').is_editable() is False
     assert changed.locator('#send-code').is_disabled()
     assert not changed.locator('#current-password').count()
+    paste_code(changed)
     assert address.lower() not in changed.inner_html('main').lower() and not urlsplit(changed.url).query
     layout(changed)
     limited = changed.request.post(changed.url, form=resend)

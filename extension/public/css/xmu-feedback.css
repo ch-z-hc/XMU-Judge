@@ -21,6 +21,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .top nav { margin-left: auto; gap: 20px; font-size: .92rem; color: var(--muted); }
 .top nav a:hover, .pages a:hover { color: var(--blue); text-decoration: underline; }
 .workspace { display: flex; flex: 1; min-height: 0; }
+/* 空列表保留轮询更新的容器，首次收到其他窗口的反馈时再显示入口。 */
+.workspace:not(:has(#threads a)) :is(#history, .bar) { display: none; }
 .mobile, .shade { display: none; }
 aside { flex: 0 0 clamp(275px, 23vw, 340px); background: var(--soft); border-right: 1px solid var(--line); padding: 0 12px 15px; display: flex; flex-direction: column; min-width: 0; }
 .history-head { min-height: 56px; padding: 0 10px; gap: 12px; justify-content: space-between; border-bottom: 1px solid #edf1f6; }
@@ -84,18 +86,20 @@ form[aria-busy] .send { cursor: progress; }
 form[aria-busy] .send svg { display: none; }
 form[aria-busy] .send::after { content: ""; width: 15px; height: 15px; border: 2px solid; border-left-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-#previews { display: flex; flex-wrap: wrap; gap: 12px; }
-#previews > div { width: min(104px, calc((100% - 48px) / 5)); min-width: 60px; position: relative; margin: 3px 0 14px 4px; }
+#previews { display: flex; gap: 12px; }
+#previews > div { width: 104px; min-width: 0; position: relative; margin: 3px 0 14px 4px; }
 #previews button:first-child { width: 100%; display: block; cursor: zoom-in; }
 #previews img { display: block; width: 100%; height: 72px; object-fit: contain; background: var(--soft); border: 1px solid #d9e3eb; border-radius: 10px; }
-.remove, #viewer button { border-radius: 50%; background: #1e3348; color: white; display: grid; place-content: center; }
+.remove, #viewer .close-viewer { border-radius: 50%; background: #1e3348; color: white; display: grid; place-content: center; }
 .remove { position: absolute; top: -8px; right: -8px; width: 23px; height: 23px; font-size: 17px; border: 2px solid white; }
 #feedback-error:not(:empty) { color: #ad3030; margin: 8px 5px 0; font-size: .9rem; }
 #viewer { background: transparent; margin: auto; padding: 0; border: 0; max-width: 100vw; max-height: 100dvh; }
 #viewer::backdrop { background: #0d1827d6; }
 #viewer img { display: block; max-width: 94vw; max-height: 90dvh; cursor: zoom-in; }
 #viewer.full img { max-width: none; max-height: none; cursor: zoom-out; }
-#viewer button { position: fixed; right: 16px; top: 14px; width: 40px; height: 40px; font-size: 25px; }
+#viewer .zoom { display: block; }
+#viewer .zoom:focus-visible { outline-offset: -3px; }
+#viewer .close-viewer { position: fixed; right: 16px; top: 14px; width: 40px; height: 40px; font-size: 25px; }
 @media (max-width: 760px) {
     .top { gap: 10px; padding: 0 15px; min-height: 52px; }
     .top h1 { font-size: .94rem; padding-left: 10px; }
@@ -123,9 +127,9 @@ form[aria-busy] .send::after { content: ""; width: 15px; height: 15px; border: 2
     .top { min-height: 39px; }
     .bar { min-height: 35px; }
     .write { padding-block: 5px; }
-    .tools { margin-top: 3px; }
+    .tools { margin-top: 6px; }
     form { padding-block: 8px; }
-    #previews > div { width: 40px; margin-bottom: 4px; }
+    #previews > div { width: 40px; margin-bottom: 6px; }
     #previews img { height: 40px; }
     textarea { max-height: 17dvh; }
 }

@@ -2,9 +2,14 @@
 .scoreboard { font-variant-numeric: tabular-nums; }
 .scoreboard .scoreheader th { padding-left: .45rem; padding-right: .45rem; }
 /* 横向滚动容器内的表头相对表格定位，沿用导航栏偏移量会盖住首行。 */
-@media (min-width: 768px) and (max-width: 1199.98px) {
-    .table-responsive-xl .xmu-board .scoreheader th { top: 0 !important; }
+.table-responsive-xl:has(> .desktop-scoreboard.xmu-board) {
+    max-height: calc(100vh - 5rem);
+    max-height: calc(100dvh - 5rem);
+    overflow: auto;
+    scroll-padding-top: 3rem;
 }
+.table-responsive-xl .xmu-board .scoreheader th { top: 0 !important; }
+.desktop-scoreboard.xmu-board .scoretn .forceWidth { min-width: 10ch; }
 .scoreboard:not(.xmu-board) td:has(.submcorrect) { white-space: nowrap; padding-left: .35rem; padding-right: .35rem; }
 /* 色块沿用 DOMjudge 的 4em。空列也给 120% 字号的色块和链接留出同样的宽度。 */
 .xmu-board td.score_cell { min-width: 5em; }
@@ -42,11 +47,16 @@
     padding: 2px;
 }
 .xmu-grid > :not(.xmu-attempts) {
-    display: block;
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    min-height: 28px;
     padding: 0;
     text-align: center;
     font-size: 12px;
-    line-height: 26px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-weight: bold;
     font-variant-numeric: tabular-nums;
     text-decoration: none;
@@ -68,8 +78,8 @@
     border-radius: 3px;
     font-variant-numeric: tabular-nums;
 }
-/* 历史选手可能只显示四位尾号，给手机题格保留足够的点击宽度。 */
-.mobile-scoreboard.xmu-history { width: 100%; max-width: 36rem; }
-.mobile-scoreboard.xmu-history .xmu-grid {
-    grid-template-columns: repeat(clamp(1, var(--problem-count), 6), minmax(0, 1fr));
+/* 只有一名选手时也给题格留出足够的点击宽度。 */
+.mobile-scoreboard.xmu-board { width: 100%; max-width: 36rem; }
+@media (max-width: 479.98px) {
+    .xmu-grid { grid-template-columns: repeat(clamp(1, var(--problem-count), 6), minmax(0, 1fr)); }
 }

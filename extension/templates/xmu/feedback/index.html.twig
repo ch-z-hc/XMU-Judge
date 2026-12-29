@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {% include 'xmu/partials/browser_tab.html.twig' with {pageTitle: inbox ? '反馈管理' : 'Bug 反馈'} only %}
     <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-feedback.css') }}">
-    <script defer src="{{ asset('js/xmu-feedback.js') }}{{ '?' in asset('js/xmu-feedback.js') ? '&amp;' : '?' }}feedback=2"></script>
+    <link rel="stylesheet" href="{{ asset('css/xmu-feedback.css') }}{{ '?' in asset('css/xmu-feedback.css') ? '&amp;' : '?' }}feedback=3">
+    <script defer src="{{ asset('js/xmu-feedback.js') }}{{ '?' in asset('js/xmu-feedback.js') ? '&amp;' : '?' }}feedback=3"></script>
 </head>
 <body data-id="{{ id }}" data-inbox="{{ inbox ? 1 : 0 }}" data-last="{{ thread.last_message|default(0) }}"
       data-unread="{{ thread.unread|default(0) }}">
@@ -21,7 +21,7 @@
         </nav>
     </header>
     <div class="workspace">
-        {% if list or page > 1 %}
+        {% if list or page > 1 or not inbox %}
             {% set listTitle = inbox ? '全部反馈' : '我的反馈' %}
             <aside id="history" aria-labelledby="history-title">
                 <div class="history-head">
@@ -34,7 +34,7 @@
             <button class="shade" aria-label="收起列表" type="button" tabindex="-1"></button>
         {% endif %}
         <main class="{{ not thread ? 'start' }}">
-            {% if list or page > 1 %}
+            {% if list or page > 1 or not inbox %}
                 <div class="bar">
                     <button type="button" class="mobile list-toggle" aria-controls="history" aria-expanded="false" aria-label="{{ listTitle }}">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
@@ -82,8 +82,8 @@
         </main>
     </div>
     <dialog id="viewer" aria-label="查看图片">
-        <button type="button" aria-label="关闭图片" autofocus>×</button>
-        <img alt="反馈图片">
+        <button type="button" class="close-viewer" aria-label="关闭图片" autofocus>×</button>
+        <button type="button" class="zoom" aria-label="放大图片" aria-pressed="false"><img alt="反馈图片"></button>
     </dialog>
 </body>
 </html>

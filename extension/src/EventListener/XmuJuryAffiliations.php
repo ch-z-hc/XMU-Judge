@@ -7,7 +7,7 @@ use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 
-/** 厦大校内赛沿用已有机构数据，评委端不再单独管理或筛选机构。 */
+/** 评委路由参数检查。校内赛沿用已有机构数据，评委端不再单独管理或筛选机构。 */
 final class XmuJuryAffiliations
 {
     #[AsEventListener(event: KernelEvents::CONTROLLER_ARGUMENTS)]
@@ -15,6 +15,10 @@ final class XmuJuryAffiliations
     {
         $request = $event->getRequest();
         $route = (string)$request->attributes->get('_route');
+        // 上游的评测机详情路由未限定数字，错误地址会把字符串传给 int 参数。
+        if ($route === 'jury_judgehost' && filter_var($request->attributes->get('judgehostid'), FILTER_VALIDATE_INT) === false) {
+            throw new NotFoundHttpException();
+        }
         if (str_starts_with($route, 'jury_team_affiliation')) {
             throw new NotFoundHttpException();
         }

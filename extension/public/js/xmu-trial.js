@@ -189,6 +189,10 @@
         }
         function checkChanges(rows) {
             sampleError('');
+            // 展开空列表会提供一个输入框。和保存时一样，忽略尚未填写的新增行。
+            rows = rows.filter(row => original.includes(row)
+                || [...row.querySelectorAll('textarea')].some(area => area.value.trim()));
+            toggle.querySelector('span').textContent = rows.length + ' 组';
             const modified = rows.length !== original.length || rows.some((row, index) => row !== original[index]
                 || [...row.querySelectorAll('textarea')].some(area => area.value !== area.defaultValue));
             if (sampleDirty === modified) return;
@@ -214,7 +218,6 @@
             });
             if (!addButton) return;
             addButton.hidden = rows.length >= 100;
-            toggle.querySelector('span').textContent = rows.length + ' 组';
             checkChanges(rows);
         }
         toggle.onclick = () => {

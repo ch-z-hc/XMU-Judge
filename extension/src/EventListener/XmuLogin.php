@@ -41,21 +41,27 @@ final class XmuLogin
         $section = $query->get('section');
         if ($query->get('team') === '1') {
             $target = $this->urls->generate('xmu_register_team');
+            $retry = ['team' => 1];
         } elseif (($pid = $query->getInt('problem')) > 0) {
             $target = $this->urls->generate('xmu_problemset_show', ['pid' => $pid, '_fragment' => 'submit_code']);
+            $retry = ['problem' => $pid];
         } elseif (($cid = $query->getInt('resume')) > 0) {
-            $target = $this->urls->generate('xmu_after_view', [
-                'cid' => $cid, 'tab' => in_array($section, ['upsolve', 'records'], true) ? $section : 'board',
-            ]);
+            $tab = in_array($section, ['upsolve', 'records'], true) ? $section : 'board';
+            $target = $this->urls->generate('xmu_after_view', ['cid' => $cid, 'tab' => $tab]);
+            $retry = ['resume' => $cid, 'section' => $tab];
         } elseif (($cid = $query->getInt('live')) > 0) {
             $route = ['records' => 'team_index', 'board' => 'team_scoreboard'][$section] ?? 'team_problems';
             $target = $this->urls->generate($route, ['cid' => $cid]);
+            $retry = ['live' => $cid, 'section' => $route === 'team_problems' ? null : $section];
         } elseif ($query->get('contests')) {
             $target = $this->urls->generate('xmu_contests');
+            $retry = ['contests' => 1];
         } else {
             return;
         }
         $request->attributes->set('xmu_login_target', $target);
+        // 登录失败后只恢复已识别的入口参数，不转发任意查询串。
+        $request->attributes->set('xmu_login_retry', $this->urls->generate('login', $retry));
     }
 
     #[AsEventListener(priority: -1024)]

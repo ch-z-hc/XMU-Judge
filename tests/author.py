@@ -135,7 +135,7 @@ def check_problem_editor(page, root):
     pairs = page.locator('[data-sample-pair]')
     first = pairs.first.get_by_role('textbox', name='样例 1 输入')
     expect(first).to_be_focused()
-    first.fill('2  3')
+    first.fill('\n2  3')
     page.locator('[data-sample-add]').press('Enter')
     expect(pairs).to_have_count(2)
     expect(pairs.last.get_by_role('textbox', name='样例 2 输入')).to_be_focused()
@@ -151,11 +151,11 @@ def check_problem_editor(page, root):
     expect(page.locator('.xmu-preview-failure')).to_contain_text('样例 1')
     assert not page.locator('#pv-retry').is_visible()
     edit.press('Enter')
-    assert first.input_value() == '2  3'
+    assert first.input_value() == '\n2  3'
     pairs.first.get_by_role('textbox', name='样例 1 输出').fill('6')
     preview.press('Enter')
     expect(output.locator('.katex')).to_have_count(1)
-    assert output.locator('pre').all_text_contents() == ['2  3\n', '6\n']
+    assert output.locator('pre').all_text_contents() == ['\n2  3\n', '6\n']
     assert page.locator('#pv-title').inner_text() == title.input_value()
     assert not page.locator('#pv-title b').count()
     dialogs = []
@@ -332,12 +332,50 @@ def check_problem_order(page):
         assert values() == original
     rows.last.locator('[data-dir="0"]').press('Enter')
     assert values() == original[:-1]
+    page.set_viewport_size({'width': 320, 'height': 536})
+    search.evaluate("el => el.scrollIntoView({block: 'end'})")
+    search.click()
+    assert picker.get_by_role('listbox').evaluate("""el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= document.getElementById('menuDefault').getBoundingClientRect().bottom &&
+            rect.bottom <= innerHeight && rect.height > 24;
+    }""")
     search.fill('#' + original[-1] + '.')
     search.press('ArrowDown')
     assert search.get_attribute('aria-activedescendant') == 'xmu-pick-' + original[-1]
     search.press('Enter')
     assert values() == original
     assert picker.get_by_role('listbox').is_hidden()
+    page.set_viewport_size({'width': 1440, 'height': 820})
+
+
+def check_build_recovery(page, root):
+    assert page.goto(root + '/p').ok
+    badge = page.locator('[data-build-pid]').first
+    if not badge.count():
+        return
+    pid = badge.get_attribute('data-build-pid')
+    requests = []
+
+    def states(route):
+        requests.append(route.request)
+        if len(requests) == 1:
+            route.fulfill(status=503, body='')
+        else:
+            route.fulfill(json={pid: ['verified', '已通过', '验题通过']})
+
+    path = '**/team/p/build-states?*'
+    page.route(path, states)
+    try:
+        badge.evaluate("""el => {
+            el.dataset.state = 'queued';
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        expect(badge).to_have_attribute('data-state', 'verified', timeout=8000)
+        expect(badge).to_be_visible()
+        assert len(requests) >= 2
+    finally:
+        page.unroute(path, states)
 
 
 def check_testdata(page, root, problem_id):
@@ -392,11 +430,25 @@ def check(page, root, username, password, draft, problem=None):
     calendar.click()
     page.keyboard.press('Escape')
     assert not page.locator('#contest-calendar').is_visible()
+    for day, key, target in [('2028-01-31', 'PageDown', '2028-02-29'),
+                             ('2029-03-31', 'PageUp', '2029-02-28'),
+                             ('2029-12-14', 'PageDown', '2030-01-14'),
+                             ('2100-12-31', 'ArrowRight', '2100-12-31')]:
+        start.fill(day)
+        calendar.click()
+        expect(page.locator('#contest-days :focus')).to_have_attribute('data-date', day)
+        page.keyboard.press(key)
+        expect(page.locator('#contest-days :focus')).to_have_attribute('data-date', target)
+        page.keyboard.press('Escape')
+    start.fill('9999-12-31')
+    assert not start.evaluate('input => input.validity.valid')
+    start.fill(expected.isoformat())
 
     check_contest_add(page, root, draft)
 
     if problem is not None:
         check_testdata(page, root, problem)
+    check_build_recovery(page, root)
     check_problem_editor(page, root)
 
 

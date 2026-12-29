@@ -367,7 +367,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     .xmu-submission-filters.ui.form :is(input[type=text], select) { padding-inline: .5rem; gap: .35em; }
     .xmu-submission-filters.ui.form .ui.button { padding-inline: .65rem; }
 }
-.xmu-submission-list td:is(:nth-child(2), :nth-last-child(2)) { overflow-wrap: anywhere; }
+.xmu-submission-list td:is(:nth-child(2), :nth-last-child(2), [data-label="语言"]) { overflow-wrap: anywhere; }
 .xmu-submission-list .status { display: inline-flex; align-items: center; gap: .45em; text-align: left; }
 .xmu-submission-list .status > i.icon, .xmu-problemset-page .status > i.icon { margin: 0; flex: none; }
 :is(.xmu-problemset-page, .xmu-submission-list) .status.accepted { color: #167449; }
@@ -875,10 +875,11 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
 .xmu-rating .xmu-ranking caption time { margin-left: .85rem; white-space: nowrap; }
 @media (max-width: 479.98px) {
     .xmu-rating-nav, .xmu-rating-nav nav { column-gap: 1rem; }
-    .xmu-rating-nav :is(a, select) { padding-inline: 0; }
+    .xmu-rating-nav :is(a, select, summary, .xmu-rating-year) { padding-inline: 0; }
+    .xmu-rating-nav .xmu-rules summary { padding-inline-end: .18rem; }
 }
-@media (max-width: 359.98px) {
-    .xmu-rating-nav, .xmu-rating-nav nav { column-gap: .375rem; }
+@media (max-width: 379.98px) {
+    .xmu-rating-nav, .xmu-rating-nav nav { column-gap: .25rem; }
     .xmu-rating-nav :is(a, select, summary, .xmu-rating-year) { font-size: .92rem; }
 }
 .xmu-rating table { font-variant-numeric: tabular-nums; font-size: .9375rem; --bs-table-border-color: var(--xmu-line); }
@@ -888,6 +889,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
 .xmu-ranking > thead th:nth-child(3) { width: 6.5rem; }
 .xmu-ranking > thead th:nth-child(n+4) { width: 14%; }
 .xmu-rating-row > td { padding: .625rem .75rem; }
+.xmu-rating-row a:has(> .xmu-team-image) { flex-shrink: 0; }
 .xmu-ranking > thead th:first-child, .xmu-rating-row > td:first-child { text-align: center; }
 .xmu-rating-row:is(:hover,:focus-within) { --bs-table-bg: var(--xmu-hover); }
 .xmu-rating-row.xmu-current { --bs-table-bg: #edf4ff; --bs-table-color: var(--xmu-link); }

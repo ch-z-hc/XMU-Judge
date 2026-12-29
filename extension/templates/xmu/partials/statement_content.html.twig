@@ -6,7 +6,7 @@
 {% elseif statement.mode == 'pdf' %}
     <iframe class="xmu-pdf-frame" title="{{ cp.shortname }}. {{ item.name }}" src="{{ rawUrl }}"></iframe>
 {% elseif statement.mode == 'txt' %}
-    <pre class="xmu-statement-txt">{{ statement.text }}</pre>
+    <pre class="xmu-statement-txt">{{ "\n" }}{{ statement.text }}</pre>
 {% else %}
     <p class="text-secondary py-4 mb-0">暂无可展示的题面内容。</p>
 {% endif %}

@@ -100,6 +100,10 @@ $db = new class extends Connection {
     }
     public function fetchFirstColumn($sql, $params = [], $types = []): array
     {
+        if (str_contains($sql, 'FROM contestteam ')) {
+            [$teamId, $cids] = $params;
+            return array_filter($cids, fn(int $cid) => isset($this->invited[$cid][$teamId]));
+        }
         return str_contains($sql, 'FROM xmu_contest_registration') && isset($this->registered[2][$params[0]]) ? [2] : [];
     }
     public function fetchAllKeyValue($sql, $params = [], $types = []): array { return []; }
@@ -173,6 +177,17 @@ $auth = new class implements AuthorizationCheckerInterface {
 $stack = new RequestStack();
 $csrf = new CsrfTokenManager(storage: new SessionTokenStorage($stack));
 $reg = new XmuContestRegistration($db);
+$db->invited = [4 => [7 => true], 5 => [8 => true]];
+$list = [
+    2 => $live,
+    3 => $makeContest(3, 'registered', -90, 600)->setPublic(false),
+    4 => $makeContest(4, 'invited', -90, 600)->setPublic(false),
+    5 => $makeContest(5, 'unlisted', -90, 600)->setPublic(false)->setOpenToAllTeams(true),
+];
+check(array_keys($reg->visibleContests(7, $list, [3 => true])) === [2, 3, 4],
+    '比赛列表应当保留公开、已报名和明确邀请的场次，排除只邀请其他队伍的同组比赛');
+check(array_keys($reg->visibleContests(8, $list, [])) === [2, 5], '非公开场次的邀请按本队判断');
+$db->invited = [];
 $guard = new XmuContestRegistrationListener($dj, $em, $reg, $auth, $csrf);
 $practice = (new \ReflectionClass(XmuPractice::class))->newInstanceWithoutConstructor();
 (new \ReflectionProperty($practice, 'em'))->setValue($practice, $em);

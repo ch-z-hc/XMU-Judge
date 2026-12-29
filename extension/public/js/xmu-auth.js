@@ -126,6 +126,14 @@
     }
     // 浏览器后退时也可能回填明文验证码。
     if (code) {
+        // 在 maxlength 截断前处理整段粘贴，保留前导零和原生的分段输入行为。
+        code.addEventListener('paste', event => {
+            const digits = event.clipboardData?.getData('text').replace(/\s/g, '');
+            if (!/^[0-9]{6}$/.test(digits)) return;
+            event.preventDefault();
+            code.setRangeText(digits, 0, code.value.length, 'end');
+            code.dispatchEvent(new Event('input', {bubbles: true}));
+        });
         const protectCode = event => {
             if (code.value) event.viewTransition?.skipTransition();
         };

@@ -9,6 +9,20 @@ from playwright.sync_api import expect, sync_playwright
 from email_accounts import verify_registration
 
 
+def check_pickers(page):
+    for name in ['grade', 'college']:
+        field = page.locator(f'input[name="{name}"]')
+        field.click()
+        field.press('ArrowDown')
+        assert field.evaluate("""el => {
+            const selected = document.getElementById(el.getAttribute('aria-activedescendant'));
+            const r = selected.getBoundingClientRect();
+            return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === selected;
+        }"""), name
+        field.press('Escape')
+        assert field.get_attribute('aria-expanded') == 'false'
+
+
 def check_profile(page, root, owner):
     def guarded():
         return page.evaluate("!window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
@@ -38,6 +52,11 @@ def check_profile(page, root, owner):
     assert page.input_value('[name=student_number]') == '00' + owner
     assert page.input_value('[name=grade]') == '2020'
     assert not guarded()
+    for width, height in ((375, 340), (844, 390)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.evaluate("window.scrollTo({top: document.body.scrollHeight, behavior: 'instant'})")
+        check_pickers(page)
+    page.set_viewport_size({'width': 390, 'height': 850})
     picture = {'name': 'avatar.png', 'mimeType': 'image/png', 'buffer': photo.screenshot()}
     default = photo.locator('img').get_attribute('src')
     file.set_input_files(picture)
@@ -71,6 +90,15 @@ def check_profile(page, root, owner):
     page.locator('#menuDefault a[href="/team/profile"]').click()
     modal = page.locator('#xmu-profile-dialog')
     modal.locator('h2#xmu-profile-name').wait_for()
+    # 长显示名不应挤掉底部保存操作，展开选项仍需避开固定操作栏。
+    name = modal.locator('.xmu-profile-account strong')
+    original = name.text_content()
+    name.evaluate("el => el.textContent = '测试昵称'.repeat(32)")
+    page.set_viewport_size({'width': 320, 'height': 520})
+    expect(save_person).to_be_in_viewport(ratio=1)
+    check_pickers(page)
+    name.evaluate('(el, value) => el.textContent = value', original)
+    page.set_viewport_size({'width': 390, 'height': 850})
     page.fill('#xmu-college', '待保存的学院')
     file.set_input_files(picture)
     save(image, save_image, '榜单图片已保存。')
@@ -149,6 +177,10 @@ def check(browser, root, maildir):
         verify_registration(p, maildir, username + '@example.invalid')
         assert not p.locator('main a[href^="/login"]').count()
         assert not p.locator('main form details').count()
+        if username == owner:
+            p.set_viewport_size({'width': 568, 'height': 320})
+            p.evaluate("window.scrollTo({top: document.body.scrollHeight, behavior: 'instant'})")
+            check_pickers(p)
         p.locator('#college').focus()
         p.keyboard.press('Tab')
         assert p.locator('main form button[type=submit]').evaluate('el => el === document.activeElement')
@@ -178,6 +210,17 @@ def check(browser, root, maildir):
     for url in [team_url, root + '/register']:
         blocked = guest.request.post(url, form={'username': login}, max_redirects=0)
         assert blocked.status == 302 and blocked.headers['location'].endswith('/login')
+    # 登录失败后保留入口指定的目的地，尤其是题目提交区和赛后记录。
+    for query in ['problem=1', 'live=1&section=records', 'resume=1&section=upsolve', 'contests=1']:
+        guest.goto(root + '/login?' + query)
+        target = guest.input_value('main input[name="_target_path"]')
+        guest.fill('#username', owner)
+        guest.fill('#inputPassword', password + 'x')
+        with guest.expect_navigation() as nav:
+            guest.click('button#login')
+        assert nav.value.status == 401 and guest.locator('main [role=alert]').is_visible()
+        assert guest.url == root + '/login?' + query
+        assert guest.input_value('main input[name="_target_path"]') == target
     captain.goto(team_url)
     assert captain.url == root + '/login?team=1'
     assert captain.locator('main input[name="_target_path"]').input_value() == '/register/team'

@@ -207,7 +207,7 @@ def check(page, root, username=None, password=None):
             assert final.locator('tr').filter(has_text='叹为观止！').locator('td[data-award]').inner_text() == '金牌'
             rosters = final.locator('.season-members').all_inner_texts()
             assert len(rosters) == 2 and all(len(set(row.split('、'))) == 3 for row in rosters)
-        for width in [320, 360, 390, 768, 1440]:
+        for width in [320, 360, 390, 460, 768, 1440]:
             page.set_viewport_size({'width': width, 'height': 844})
             if ladder.count():
                 assert ladder.evaluate("""table => {
@@ -339,6 +339,22 @@ def check(page, root, username=None, password=None):
     assert page.locator(shortcuts).count() == 2
     assert page.locator('.home-contact a.xmu-feedback-entry[data-feedback-count]').is_visible()
     assert not page.locator('#menuDefault .xmu-feedback-entry').count()
+    # 有未读回复时，反馈入口与联系方式并排或独占一行，不在行首留下分隔线。
+    viewport = page.viewport_size
+    for width in (320, 480, 768, 1280):
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert page.locator('.home-contact').evaluate("""el => {
+            const link = el.querySelector('.xmu-feedback-entry');
+            const badge = link.querySelector('span');
+            badge.hidden = false;
+            badge.textContent = '123';
+            const box = el.getBoundingClientRect(), rect = link.getBoundingClientRect();
+            const last = el.querySelector('button:last-of-type').getBoundingClientRect();
+            return rect.right <= box.right + 1 && (rect.top < last.bottom
+                ? rect.left > last.right
+                : rect.left === box.left && getComputedStyle(link, '::before').content === 'none');
+        }"""), width
+    page.set_viewport_size(viewport)
     page.locator('.home-details a[href="/contests"]').click()
     page.wait_for_url(root + '/contests')
     check_tab()
@@ -480,10 +496,10 @@ def check(page, root, username=None, password=None):
         assert page.locator('.xmu-rules > .segment').is_hidden()
         rules.press('Enter')
         assert page.locator('.xmu-rules[open] .xmu-formulas').is_visible()
-        for width in [320, 390, 420, 768, 1440]:
+        for width in [320, 360, 380, 390, 420, 768, 1440]:
             page.set_viewport_size({'width': width, 'height': 844})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
-            assert page.locator('.xmu-rating-nav').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+            assert page.locator('.xmu-rating-nav').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), width
             assert picker.evaluate('''select => {
                 const year = select.getBoundingClientRect();
                 const rules = document.querySelector('.xmu-rules summary').getBoundingClientRect();
@@ -514,6 +530,15 @@ def check(page, root, username=None, password=None):
                 page.set_viewport_size({'width': width, 'height': 844})
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
                 assert details.locator('tbody tr:first-child td:nth-child(7)').is_visible()
+                assert toggle.evaluate("""button => {
+                    const avatar = button.closest('td').querySelector('.xmu-team-image');
+                    const span = button.querySelector('span');
+                    const name = span.textContent;
+                    span.textContent = 'User'.repeat(12);
+                    const fits = avatar.offsetWidth >= 20 && button.scrollWidth <= button.clientWidth + 1;
+                    span.textContent = name;
+                    return fits;
+                }"""), width
             toggle.click()
             details.wait_for(state='hidden')
         elif page.locator('.xmu-rating-row').count():
@@ -788,13 +813,14 @@ def check(page, root, username=None, password=None):
             page.set_viewport_size({'width': width, 'height': 844})
             assert records.first.evaluate('''row => {
                 const cells = Array.from(row.cells);
+                cells[3].textContent = 'LongLanguageName'.repeat(3);
                 const boxes = cells.map(td => td.getBoundingClientRect());
                 const id = cells[0].querySelector('a');
                 const result = cells[2].querySelector('a');
                 const paired = [[0, 2], [1, 3], [4, 5]].every(([a, b]) =>
                     boxes[a].right <= boxes[b].left + 1 && boxes[a].top < boxes[b].bottom && boxes[b].top < boxes[a].bottom);
-                return document.documentElement.scrollWidth <= innerWidth
-                    && (innerWidth >= 768 || paired)
+                return document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth
+                    && cells[3].scrollWidth <= cells[3].clientWidth + 1 && (innerWidth >= 768 || paired)
                     && (id ? result?.href === id.href && result.tabIndex < 0 : !result);
             }'''), width
         detail = records.locator('td:first-child a').first

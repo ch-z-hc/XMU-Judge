@@ -5,7 +5,7 @@
   {% include 'xmu/partials/loj_head.html.twig' %}
   <link rel="stylesheet" href="{{ asset('css/xmu-qoj.css') }}">
   <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}">
-  <script defer src="{{ asset('js/xmu-qoj.js') }}{{ '?' in asset('js/xmu-qoj.js') ? '&amp;' : '?' }}confirm=1"></script>
+  <script defer src="{{ asset('js/xmu-qoj.js') }}{{ '?' in asset('js/xmu-qoj.js') ? '&amp;' : '?' }}confirm=2"></script>
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
@@ -46,7 +46,7 @@
           <label for="qoj-file">本地文件</label>
           <a class="qoj-example" href="{{ path('xmu_problemset_qoj', {example: 1}) }}" download>JSON 示例</a>
         </div>
-        <input type="file" name="statement" id="qoj-file" accept=".json,.html,.htm">
+        <input type="file" name="statement" id="qoj-file" accept=".json,.html,.htm" autocomplete="off" disabled>
       </div>
     </form>
     <div class="qoj-submit">
@@ -57,6 +57,7 @@
       {% include 'xmu/problemset/_qoj_account.html.twig' %}
     </div>
     <div id="qoj-notice" class="ui warning message" role="status" hidden></div>
+    <div id="qoj-progress-notice" class="ui warning message" role="status" hidden></div>
     <div id="qoj-live" role="status" class="visually-hidden"></div>
     <section id="qoj-progress" aria-label="导入记录" data-url="{{ path('xmu_problemset_qoj',{page:page,progress:1}) }}" data-active="{{ active }}"{% if not jobs and workerState == 'online' %} hidden{% endif %}>
       {% include 'xmu/problemset/_qoj_jobs.html.twig' %}

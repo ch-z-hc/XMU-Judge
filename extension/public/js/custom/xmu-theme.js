@@ -14,7 +14,7 @@
             buildTimer = setTimeout(() => refreshBuilds(waiting), 3000);
         }
     }
-    async function refreshBuilds(selector) {
+    async function refreshBuilds(selector, delay = 3000) {
         pauseBuilds();
         if (document.hidden) return;
         const badges = [...document.querySelectorAll(selector)];
@@ -30,7 +30,12 @@
             for (let i = 0; i < badges.length; i += 50) {
                 const group = badges.slice(i, i + 50);
                 url.searchParams.set('ids', group.map(el => el.dataset.buildPid).join(','));
-                const response = await fetch(url, {signal, cache: 'no-store', redirect: 'error'});
+                const response = await fetch(url, {signal, cache: 'no-store', redirect: 'manual'});
+                // 登录失效或已失去访问权限时停刷，避免反复请求登录页。
+                if (response.type === 'opaqueredirect' || [401, 403, 404].includes(response.status)) {
+                    for (const el of badges) el.hidden = true;
+                    return;
+                }
                 if (!response.ok) throw new Error();
                 const states = await response.json();
                 if (signal.aborted) return;
@@ -50,6 +55,8 @@
             if (signal.aborted) return;
             // 无法核对版本时不继续展示已通过的旧标识。
             for (const el of badges) el.hidden = true;
+            // 分批更新时，前几批可能已脱离等待状态。恢复后重新核对全部可见题目。
+            buildTimer = setTimeout(() => refreshBuilds(buildBadge, Math.min(60000, delay * 2)), delay);
             return;
         }
         watchBuilds();

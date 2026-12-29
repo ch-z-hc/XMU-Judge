@@ -48,16 +48,53 @@
     }
     language.addEventListener('change', chooseLanguage);
     entry.addEventListener('input', () => message(''));
-    chooseLanguage();
-    // 浏览器返回时可能在 pageshow 之后才恢复下拉框，重新同步入口字段和高亮语言。
-    window.addEventListener('pageshow', () => requestAnimationFrame(() => {
+    // 仅在离开和返回页面时启用原生表单恢复。按账号区分字段，源码和入口不写入脚本存储。
+    const saved = history.state?.xmuSubmit;
+    let restoring = false;
+    try {
+        restoring = saved?.login && saved.login === localStorage.getItem('xmu.loginState')
+            && performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+    } catch { /* 浏览器禁用存储时不恢复。 */ }
+    function historyFields(enable) {
+        for (const [input, name] of [[code, 'code'], [entry, 'entry_point']]) {
+            input.name = enable ? name + '-' + form.dataset.owner : name;
+            input.autocomplete = enable ? 'on' : 'off';
+            if (enable) input.disabled = false;
+        }
+    }
+    if (restoring) historyFields(true);
+    else chooseLanguage();
+    window.addEventListener('pagehide', () => {
+        syncCode();
+        // 返回时保留提交方式，源文件始终由用户重新选择。
+        file.value = '';
+        if (typeof xmuPageState !== 'string') return;
+        const {top, bottom} = form.getBoundingClientRect();
+        const xmuSubmit = {login: xmuPageState, file: !file.disabled, visible: top < innerHeight && bottom > 0};
+        try {
+            history.replaceState({...history.state, xmuSubmit}, '');
+            historyFields(true);
+        } catch { /* 无法标记当前历史记录时保持关闭。 */ }
+    });
+    // 浏览器可能在 pageshow 后才回填语言和文本框，Monaco 应以恢复后的内容初始化。
+    window.addEventListener('pageshow', event => requestAnimationFrame(() => {
+        historyFields(false);
         chooseLanguage();
+        if (!event.persisted && restoring) {
+            restoring = false;
+            if (saved.file) form.querySelector('[data-source=file]').click();
+            if (saved.visible && form.getBoundingClientRect().top >= innerHeight) {
+                form.scrollIntoView({block: 'start', behavior: 'instant'});
+            }
+            if (saved.visible || form.getBoundingClientRect().top < innerHeight) loadEditor();
+        }
+        code.disabled = !file.disabled;
         updateSize();
     }));
 
     // 慢网或编辑器加载失败时，原生文本框一直可用。用户已开始输入时不抢焦点。
     async function loadEditor() {
-        if (editor || loading || code.disabled) return;
+        if (editor || loading || code.disabled || restoring) return;
         loading = true;
         try {
             await window.xmuLoadEditor(form);
@@ -93,7 +130,6 @@
     function syncCode() {
         if (editor) code.value = editor.getValue();
     }
-    window.addEventListener('pagehide', syncCode);
 
     function message(text) {
         status.textContent = text;
@@ -122,6 +158,11 @@
     form.addEventListener('submit', event => {
         event.preventDefault();
         if (send.disabled) return;
+        if (restoring) {
+            restoring = false;
+            historyFields(false);
+            chooseLanguage();
+        }
         if (entry.required && !entry.value.trim()) {
             message('请填写程序入口。');
             entry.focus();

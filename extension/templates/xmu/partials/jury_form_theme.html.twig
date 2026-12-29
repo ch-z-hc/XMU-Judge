@@ -1,12 +1,35 @@
 {% use 'form_theme.html.twig' %}
 
 {% block form_errors %}
+  {% set labels = {
+    'Invalid relative time format':'请按 ±H:MM 或 ±H:MM:SS 填写相对时间。',
+    'Only absolute time strings are allowed':'请填写完整的日期、时间和时区。',
+    'Only absolute or relative time strings are allowed':'请填写完整的日期和时间，或使用 +5:00:00 这样的相对时间。',
+    'Contest ends before it even starts.':'结束时间必须晚于开赛时间。',
+    'Freezetime is out of start/endtime range':'封榜时间必须在比赛期间。',
+    'Activate time is later than starttime':'开放入场时间不能晚于开赛时间。',
+    'Unfreezetime set but no freeze time. That makes no sense.':'填写解冻时间前，请先设置封榜时间。',
+    'Unfreezetime must be larger than endtime.':'解冻时间不能早于比赛结束时间。',
+    'Deactivatetime must be larger than unfreezetime.':'关闭入场时间不能早于解冻时间。',
+    'Deactivatetime must be larger than endtime.':'关闭入场时间不能早于比赛结束时间。',
+    "This field is required when 'Process medals' is set.":'请至少选择一个授奖组别。',
+    'Unknown problem provided':'未找到此题，请重新选择。',
+    'Each problem can only be added to a contest once':'同一道题只能添加一次。',
+    'Each shortname should be unique within a contest':'本场比赛中的题号不能重复。',
+    'This is not a valid color.':'请填写有效的颜色。',
+    'The extension should not start with a dot.':'扩展名前不需要加点。',
+    'Only letters, numbers, dashes and underscores are allowed.':'只能使用英文字母、数字、短横线和下划线。',
+    'Required when adding a user':'添加登录账号时必须填写此项。'
+  } %}
   {% for error in errors %}
     {% set params = error.messageParameters %}
     {% if error.messagePluralization is not null %}
       {% set params = params|merge({'%count%':error.messagePluralization}) %}
     {% endif %}
-    {% set message = error.messageTemplate|trans(params, 'validators', 'zh_CN') %}
+    {% set message = labels[error.messageTemplate] ?? error.messageTemplate|trans(params, 'validators', 'zh_CN') %}
+    {% if error.messageTemplate starts with "Can't parse this time:" %}
+      {% set message = '无法识别这个时间，请检查日期、时间和时区。' %}
+    {% endif %}
     <div class="{{ form is rootform ? 'alert alert-danger' : 'invalid-feedback' }} d-block">
       {{ message == error.messageTemplate ? error.message : message|replace({' 。':'。'}) }}
     </div>

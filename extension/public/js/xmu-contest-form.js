@@ -22,9 +22,10 @@ function initContestForm(editor) {
         const d = formatDate(date.value);
         const t = formatTime(time.value);
         const day = parse(d);
-        const validDate = !isNaN(day) && iso(day) === d;
+        const validDate = !isNaN(day) && iso(day) === d && day.getUTCFullYear() <= 2100;
         const validTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
-        date.setCustomValidity(d && !validDate ? '请按 YYYY-MM-DD 格式填写日期。' : '');
+        date.setCustomValidity(day.getUTCFullYear() > 2100 ? '开赛日期不能晚于 2100 年。'
+            : d && !validDate ? '请按 YYYY-MM-DD 格式填写日期。' : '');
         time.setCustomValidity(t && !validTime ? '请填写 00:00 至 23:59 之间的时间。' : '');
         start.value = validDate && validTime ? d + 'T' + t : '';
     }
@@ -35,6 +36,7 @@ function initContestForm(editor) {
     }
 
     function show(day, focus = true) {
+        if (day.getUTCFullYear() < 0 || day.getUTCFullYear() > 2100) return;
         const current = today();
         const cursor = new Date(day);
         cursor.setUTCDate(1);
@@ -60,8 +62,11 @@ function initContestForm(editor) {
     }
 
     function stepMonth(delta, focus) {
-        const day = parse(days.firstElementChild.dataset.date);
-        day.setUTCMonth(day.getUTCMonth() + delta);
+        // 换月时保留当前日，目标月份较短时落在月末。
+        const day = parse(days.querySelector('[tabindex="0"]').dataset.date);
+        const current = day.getUTCDate();
+        day.setUTCMonth(day.getUTCMonth() + delta + 1, 0);
+        day.setUTCDate(Math.min(current, day.getUTCDate()));
         show(day, focus);
     }
 
@@ -312,9 +317,11 @@ function initProblemOrder(select) {
     const indexed = new Map(options.map(({item}) => [item.value, item]));
     const saved = select.form.elements.namedItem('saved_problems')?.value.split(',').filter(Boolean) ?? [];
     const batch = 40;
-    let matches = [], first = 0, active = -1;
+    let matches = [], first = 0, active = -1, handlers;
 
     function close() {
+        handlers?.abort();
+        handlers = null;
         results.hidden = empty.hidden = true;
         search.setAttribute('aria-expanded', 'false');
         search.removeAttribute('aria-activedescendant');
@@ -363,6 +370,8 @@ function initProblemOrder(select) {
         empty.hidden = !!matches.length;
 
         search.setAttribute('aria-expanded', String(!!matches.length));
+        handlers = new AbortController();
+        xmuPositionPicker(search, matches.length ? results : empty, close, handlers.signal);
     }
 
     // 与 XmuContestDraft::defaults 一致。追加时顺延 Q1、Q2 等手工题号，换序时恢复按位置编号。

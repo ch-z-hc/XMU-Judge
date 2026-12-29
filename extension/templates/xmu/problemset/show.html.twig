@@ -132,7 +132,7 @@
           {% elseif statement.mode == 'pdf' %}
             <iframe class="xmu-pdf-frame" title="#{{ problem.probid }}. {{ problem.name }}" src="{{ rawUrl }}"></iframe>
           {% elseif statement.mode == 'txt' %}
-            <pre class="xmu-statement-txt">{{ statement.text }}</pre>
+            <pre class="xmu-statement-txt">{{ "\n" }}{{ statement.text }}</pre>
           {% else %}
             <p>暂无可展示的题面内容。</p>
           {% endif %}
@@ -148,7 +148,7 @@
         <div class="column">
           {% set sourceLimit = privateSubmit ? privateLimit : xmu_source_limit() %}
           <form action="{{ path(privateSubmit ? 'xmu_problemset_private_submit' : 'xmu_problemset_submit', {pid: problem.probid}) }}" method="post" id="submit_code" enctype="multipart/form-data"
-                data-limit="{{ sourceLimit }}" data-lib="{{ asset('js/loj/')|split('?')|first }}"
+                data-owner="{{ app.user.userid }}" data-limit="{{ sourceLimit }}" data-lib="{{ asset('js/loj/')|split('?')|first }}"
                 data-basic-languages="{{ asset('js/monaco/vs/basic-languages') }}"
                 data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
                 data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=2">
@@ -183,14 +183,14 @@
               {% endif %}
               <div class="ui input" id="xmu-entry-field" hidden>
                 <label for="xmu-entry-input" id="xmu-entry-label">程序入口</label>
-                <input type="text" id="xmu-entry-input" name="entry_point" placeholder="Main" disabled>
+                <input type="text" id="xmu-entry-input" name="entry_point" placeholder="Main" autocomplete="off" disabled>
               </div>
             </div>
-            <textarea id="xmu-submit-code" name="code" aria-label="源代码" aria-describedby="xmu-source-size" spellcheck="false" autocapitalize="off" autocomplete="off">{{ app.request.request.get('code', '') }}</textarea>
+            <textarea id="xmu-submit-code" name="code" aria-label="源代码" aria-describedby="xmu-source-size" spellcheck="false" autocapitalize="off" autocomplete="off">{{ "\n" }}{{ app.request.request.get('code', '') }}</textarea>
             <div id="editor" class="editor" hidden></div>
             <div id="xmu-file-panel" hidden>
               <label for="answer">选择源文件</label>
-              <input type="file" id="answer" name="answer" aria-describedby="xmu-source-size" disabled>
+              <input type="file" id="answer" name="answer" aria-describedby="xmu-source-size" autocomplete="off" disabled>
             </div>
             <div id="xmu-submit-error" class="ui negative message" role="alert" hidden></div>
             <div class="xmu-submit-actions">
@@ -205,6 +205,6 @@
   </div>
 </main>
 {% if canSubmit and languages is not empty %}
-<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=8" defer></script>
+<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=9" defer></script>
 {% endif %}
 {% endblock %}

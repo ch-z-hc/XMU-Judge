@@ -9,6 +9,76 @@ from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
 
+def check_board_refresh(page):
+    def refresh():
+        page.evaluate("""async () => {
+            const response = await fetch(location.href, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+            if (!response.ok) throw Error('榜单刷新失败');
+            processAjaxResponse({getResponseHeader: name => response.headers.get(name)}, await response.text());
+        }""")
+
+    # 很宽的榜单在大屏上也只能在表格内横滚，局部刷新后恢复原来的表格。
+    table = page.locator('.desktop-scoreboard').first
+    assert table.evaluate("""table => {
+        for (const row of table.rows) {
+            for (let i = 0; i < 24; ++i) row.append(row.lastElementChild.cloneNode(true));
+        }
+        const box = table.parentElement;
+        return box.scrollWidth > box.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+    }""")
+    refresh()
+    page.set_viewport_size({'width': 768, 'height': 640})
+    assert table.locator('.scoretn .forceWidth').first.evaluate('el => el.clientWidth >= 60')
+    heading = table.locator('.scoreheader a').last
+    heading.focus()
+    left = table.evaluate('el => {el.parentElement.scrollLeft = 64; return el.parentElement.scrollLeft}')
+    refresh()
+    assert table.evaluate('el => el.parentElement.scrollLeft') == left
+    assert heading.evaluate('a => document.activeElement === a')
+    page.set_viewport_size({'width': 320, 'height': 568})
+    details = page.locator('.xmu-grid button[aria-controls]').first
+    if details.count():
+        details.press('Enter')
+        page.locator('.xmu-attempts.show').first.wait_for()
+        refresh()
+        assert details.evaluate("el => el === document.activeElement && el.ariaExpanded === 'true'")
+        assert page.locator('.xmu-attempts.show').first.is_visible()
+        details.press('Enter')
+    assert page.locator('.mobile-scoreboard .xmu-grid').first.evaluate("""grid => {
+        const cells = grid.querySelectorAll(':scope > :not(.xmu-attempts)');
+        for (const el of cells) el.textContent = 'Q03';
+        return [...cells].every(el => el.offsetWidth >= 24 && el.scrollWidth <= el.clientWidth + 1);
+    }""")
+    if page.locator('#filter-toggle').count():
+        # 只有组别时，模拟同时提供学校、国家和组别三组筛选的长选项。
+        page.locator('.filterbox .row').evaluate("""row => {
+            while (row.childElementCount < 3) {
+                const col = row.firstElementChild.cloneNode(true);
+                const select = col.querySelector('select');
+                select.id = select.name = 'test-filter-' + row.childElementCount;
+                col.querySelector('label').htmlFor = select.id;
+                select.options[0].textContent = 'University'.repeat(6);
+                row.append(col);
+            }
+        }""")
+        page.locator('#filter-toggle').click()
+        select = page.locator('.filterbox select').first
+        select.focus()
+        selected = select.select_option(index=0)
+        refresh()
+        assert select.evaluate('el => el === document.activeElement') and select.input_value() == selected[0]
+        for width, height in [(320, 568), (660, 320), (768, 600)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            assert page.locator('.filterbox [name=filter]').evaluate("""el => {
+                const box = el.getBoundingClientRect();
+                const menu = el.closest('.dropdown-menu');
+                return box.top >= 0 && box.bottom <= innerHeight && menu.scrollWidth <= menu.clientWidth + 1;
+            }"""), width
+        page.keyboard.press('Escape')
+        assert not select.is_visible()
+    page.set_viewport_size({'width': 1440, 'height': 900})
+
+
 def start_virtual(page, root, cid):
     """仅在调用者指定的隔离场次中验证确认后立即计时。"""
     path = f'/team/virtual/{cid}'
@@ -277,6 +347,7 @@ def check_virtual(page, root):
         check_section(label)
         assert page.url == target
 
+    check_board_refresh(page)
     heading = page.locator(f'table.desktop-scoreboard .scoreheader a[href="{first_path}"]')
     with page.expect_popup() as opened:
         heading.press('Enter')

@@ -384,6 +384,10 @@ def check_verify_labels(page):
 def check_submission_layout(page):
     assert page.locator('.xjury-submission-meta').is_visible()
     check_verify_labels(page)
+    assert page.locator('.judging-table tbody tr').evaluate_all("""rows => rows.every(row => {
+        const links = [...row.querySelectorAll('a')].filter(link => link.tabIndex >= 0);
+        return links.length === 1 && links[0].getAttribute('aria-label') === '评测 ' + links[0].textContent;
+    })""")
     assert not page.locator('.xjury-content pre.output_text:not([tabindex="0"])').count()
     assert page.locator('.xjury-content span[class^="compile-"]').evaluate_all("""nodes => nodes.every(node =>
         node.classList.contains('compile-' + (
@@ -648,6 +652,92 @@ def check_rejudge_dialog(page, table, identifier):
     page.set_viewport_size(original)
 
 
+def check_rejudge_scope(page):
+    # 本地模拟乱序响应和异常响应，不发送更新重判范围的 POST 请求。
+    assert page.evaluate("""() => {
+        const ajax = $.ajax;
+        const pending = [];
+        $.ajax = () => {
+            const request = $.Deferred();
+            request.abort = () => {};
+            pending.push(request);
+            return request;
+        };
+        try {
+            const contests = $('#rejudging_contests');
+            const save = document.getElementById('rejudging_save');
+            const retry = document.getElementById('rejudge-retry');
+            const rows = value => ['problems', 'teams'].map(field =>
+                '<div data-rejudge-field="' + field + '"><label for="rejudging_' + field + '">' + field +
+                '</label><select multiple id="rejudging_' + field + '"><option selected>' +
+                value + '</option></select></div>').join('');
+            const applied = value => !save.disabled && retry.hidden &&
+                ['problems', 'teams'].every(field => {
+                    const select = document.getElementById('rejudging_' + field);
+                    return select.options[0].value === value && !select.closest('[inert]') &&
+                        select.classList.contains('select2-hidden-accessible');
+                });
+            contests.trigger('change').trigger('change');
+            if (!save.disabled || document.querySelectorAll('[data-rejudge-field][inert]').length !== 2) return false;
+            pending[1].resolve(rows('new'));
+            pending[0].resolve(rows('old'));
+            if (!applied('new')) return false;
+            $('#rejudging_problems').val(['new']);
+            contests.trigger('change');
+            pending[2].resolve('<div></div>');
+            if (!save.disabled || retry.hidden || save.form.dispatchEvent(new Event('submit', {cancelable: true}))) return false;
+            retry.click();
+            pending[3].reject({}, 'timeout');
+            if (!save.disabled || retry.hidden) return false;
+            retry.click();
+            pending[4].resolve(rows('new'));
+            return applied('new') && $('#rejudging_problems').val()[0] === 'new' &&
+                !$('#rejudging_teams').val().length;
+        } finally {
+            $.ajax = ajax;
+        }
+    }""")
+
+
+def check_rejudging(page, visit):
+    links = page.locator('.xjury-content table tbody tr a[href^="/jury/rejudgings/"]:not([tabindex="-1"])')
+    if not links.count():
+        return
+    assert links.evaluate_all("""links => links.every(link => link.textContent.trim()) &&
+        new Set(links.map(a => a.href)).size === links.length""")
+    path = links.first.get_attribute('href').removeprefix('/jury')
+    visit(path + '?show_statistics=0')
+    assert page.locator('.xjury-views a[aria-current="page"]').count() == 1
+    assert page.locator('.xjury-compare option').evaluate_all('options => options.every(o => o.textContent.trim())')
+    if page.locator('#statistics-toggle').count():
+        assert not page.locator('#statistics-toggle').is_checked()
+        assert page.locator('.xjury-compare input[name=show_statistics]').input_value() == '0'
+        assert page.locator('.xjury-views a, .xjury-compare a').evaluate_all("""links => links.every(link =>
+            new URL(link.href).searchParams.get('show_statistics') === '0')""")
+
+    trigger = page.locator('[data-bs-target="#rejudge-modal"]')
+    open_dialog = trigger.count() > 0
+    if open_dialog:
+        trigger.press('Enter')
+        page.locator('#rejudge-modal.show:focus-within').wait_for()
+    # 用当前页面的操作区模拟一次局部刷新，保留对话框及其键盘焦点。
+    assert page.evaluate("""() => {
+        const target = document.querySelector('[data-ajax-refresh-target]');
+        target.innerHTML = '<span data-new-todo data-total="10">4</span>' +
+            '<div data-new-rejudging-buttons>' + document.querySelector('[data-rejudging-buttons]').innerHTML + '</div>' +
+            '<div data-new-rejudging-matrix></div>';
+        window.updateMatrix();
+        const bar = document.querySelector('[role=progressbar]');
+        return bar.style.width === '60%' && bar.getAttribute('aria-valuenow') === '60' &&
+            document.querySelector('[data-total]').textContent === '10';
+    }""")
+    if open_dialog:
+        assert page.locator('#rejudge-modal.show:focus-within').count() == 1
+        page.keyboard.press('Escape')
+        page.locator('.modal-backdrop').wait_for(state='detached')
+        page.locator('[data-bs-target="#rejudge-modal"]:focus').wait_for()
+
+
 def check_schedule_layout(page):
     table = page.get_by_role('table', name='比赛列表')
     if not table.count():
@@ -718,6 +808,8 @@ def check_schedule_layout(page):
 
 
 def check_qoj_import(page, root):
+    from pathlib import Path
+
     assert page.goto(root + '/p/qoj').ok
     size = page.viewport_size
     sources = page.locator('#qoj-sources')
@@ -728,7 +820,7 @@ def check_qoj_import(page, root):
     assert sources.evaluate('el => el.labels.length && el.required')
     assert start.is_visible()
     sources.fill('12345')
-    page.route('**/p/qoj', lambda route: route.abort())
+    page.route('**/p/qoj', lambda route: route.continue_() if route.request.method == 'GET' else route.abort())
     for width in [1440, 768, 320]:
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
@@ -749,6 +841,30 @@ def check_qoj_import(page, root):
         assert upload.is_hidden() and not upload.input_value()
         assert page.locator('#qoj-offline .xmu-file-choice bdi').text_content() == '未选择文件'
         assert page.locator('#qoj-account').is_visible()
+    # 使用磁盘文件才能复现浏览器在后退时恢复文件句柄的行为。
+    toggle.press('Enter')
+    upload.set_input_files(Path(__file__).resolve().parents[1] / 'extension/resources/qoj/example.json')
+    page.goto(root + '/p')
+    page.go_back()
+    assert upload.is_hidden() and not upload.input_value() and upload.is_disabled()
+    assert page.locator('#qoj-account').is_visible()
+    # 确认期间内容变更会取消此次提交，进度轮询不应抹掉重试提示。
+    sources.fill('12345')
+    start.press('Enter')
+    consent.wait_for()
+    sources.evaluate("el => el.value = '23456'")
+    consent.locator('[value=accept]').click()
+    notice = page.locator('#qoj-notice')
+    notice.wait_for()
+    page.route('**/p/qoj?*progress=1', lambda route: route.fulfill(
+        content_type='text/html', headers={'X-XMU-Progress': '1'}, body='<div id="test-refreshed"></div>'), times=1)
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.locator('#test-refreshed').wait_for(state='attached')
+    assert notice.is_visible() and '请重新确认' in notice.inner_text()
+    start.press('Enter')
+    consent.wait_for()
+    assert notice.is_hidden()
+    page.keyboard.press('Escape')
     page.unroute('**/p/qoj')
     page.set_viewport_size(size)
 
@@ -821,7 +937,7 @@ def check(page, root, username, password):
     page.fill('#inputPassword', password)
     page.click('button#login')
 
-    for path in ['/jury/affiliations', '/jury/affiliations/add']:
+    for path in ['/jury/affiliations', '/jury/affiliations/add', '/jury/judgehosts/edit']:
         assert page.request.get(root + path).status == 404, path
 
     check_qoj_import(page, root)
@@ -1126,9 +1242,11 @@ def check(page, root, username, password):
     visit('/contests/add')
     centered(page.locator('form.xjury-form'))
     assert page.locator('#contest_teamCategories option').all_inner_texts() == ['请选择组别', '个人组', '团队组']
-    page.locator('[data-add]').click()
+    add = page.locator('[data-add]')
+    add.press('Enter')
     row = page.locator('[data-collection-holder] tr')
     assert row.count() == 1
+    assert row.locator(':is(select, input):focus').count() == 1
     assert row.locator('[data-delete]').get_attribute('aria-label') == '移出本场比赛'
     assert row.locator('select[aria-label="提交"] option').all_inner_texts() == ['是', '否']
     assert row.locator('select[aria-label="提前停止评测"] option').first.inner_text() == '默认'
@@ -1146,7 +1264,12 @@ def check(page, root, username, password):
             return scrollY > 0 && document.body.scrollTop === 0;
         }'''), width
     page.set_viewport_size({'width': 1440, 'height': 844})
-    row.locator('[data-delete]').click()
+    add.press('Enter')
+    assert row.last.locator(':is(select, input):focus').count() == 1
+    row.first.locator('[data-delete]').press('Enter')
+    assert row.count() == 1 and row.locator(':is(select, input):focus').count() == 1
+    row.locator('[data-delete]').press('Enter')
+    assert add.evaluate('el => el === document.activeElement')
     assert not row.count()
     assert page.locator('#contest_xmuRated').is_visible()
     visit('/teams/add')
@@ -1377,6 +1500,7 @@ def check(page, root, username, password):
         if path == '/rejudgings':
             assert not set(page.locator('thead th').all_inner_texts()).intersection(
                 {'reason', 'repetitions', 'startuser', 'finishuser', 'starttime', 'finishtime'})
+            check_rejudging(page, visit)
         if path == '/contests/add':
             add = page.locator('[data-add]')
             assert add.evaluate('el => el.getBoundingClientRect().right <= innerWidth')
@@ -1401,6 +1525,8 @@ def check(page, root, username, password):
         visit(path)
         form = page.locator('form.xjury-form')
         assert form.get_by_role('button', name=action, exact=True).is_visible(), path
+        if path == '/rejudgings/add':
+            check_rejudge_scope(page)
         form.locator('details').evaluate_all('items => items.forEach(el => el.open = true)')
         for width in [320, 768]:
             page.set_viewport_size({'width': width, 'height': 820})

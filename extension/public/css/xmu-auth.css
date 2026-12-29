@@ -39,7 +39,8 @@
 }
 .xmu-email .ui.form .xmu-email-parts input { min-width: 0; padding-inline: clamp(.4rem, 2vw, 1rem); }
 @media (max-width: 360px) {
-    .xmu-email .ui.form .xmu-email-parts input { min-height: 2.7rem; padding-inline: .32rem; font-size: .93rem; }
+    .xmu-email .xmu-email-parts { gap: .25rem; grid-template-columns: minmax(0, 1fr) auto minmax(9rem, 1fr); }
+    .xmu-email .ui.form .xmu-email-parts input { min-height: 2.7rem; padding-inline: .25rem; font-size: .93rem; }
 }
 .xmu-email .xmu-code-row {
     display: grid;

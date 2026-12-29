@@ -247,10 +247,11 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
         overflow-wrap: anywhere;
     }
 }
-@media (max-width: 459.98px) {
+@media (max-width: 479.98px) {
     .xmu-seasons .season-winners { padding-inline: .25rem; column-gap: .65em; }
     .xmu-seasons .season-scroll { container-type: inline-size; }
     .xmu-seasons th, .xmu-seasons td { padding-inline: .2rem; }
+    .xmu-seasons .season-scroll :is(th, td):not(.season-site) { padding-inline: .125rem; }
     .xmu-seasons .season-site { width: 5.55rem; }
     .xmu-seasons .season-badge { min-width: 0; gap: .18em; }
     .xmu-seasons .season-scroll thead th:nth-child(4) { min-width: 7ch; }

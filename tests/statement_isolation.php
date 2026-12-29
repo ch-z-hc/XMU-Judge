@@ -66,6 +66,10 @@ expect($prepared === ['mode' => 'html-inline', 'html' => XmuProblemArchive::rend
     '在线题面丢失了公式、格式或样例');
 expect(str_contains($prepared['html'], '<code>x &lt; y &amp;&amp; y &gt; z</code>')
     && str_contains($prepared['html'], "<pre> &lt;/pre&gt; &amp;\n第二行\n</pre>"), '行内代码或多行样例未正确转义');
+$leading = XmuProblemArchive::renderMarkdownHtml($markdown, [["\n1\n", "\r\n2\n"]], true);
+$display = prepare($leading);
+expect(str_contains($leading, "<pre>\n1\n</pre>") && str_contains($display['html'], "<pre>\n\n1\n</pre>")
+    && str_contains($display['html'], "<pre>\n\r\n2\n</pre>"), '展示时应保留样例首行空白，原始题面不可改变');
 $table = '<table><thead><tr><th>组别</th><th>范围</th><th>说明</th></tr></thead><tbody>'
     . '<tr><td>1</td><td><math><mi>n</mi></math></td><td><strong>正整数</strong></td></tr>'
     . '<tr><td>2</td><td><code>x &lt; y</code></td><td><pre>1 2</pre></td></tr></tbody></table>';

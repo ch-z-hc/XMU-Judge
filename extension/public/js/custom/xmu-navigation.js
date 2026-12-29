@@ -38,11 +38,60 @@ window.addEventListener('pagehide', event => {
     }
 });
 
+// DOMjudge 会替换整张榜单。保留表格内的阅读位置和正在操作的筛选器，仍执行原有的进度条、表头等回调。
+function xmuKeepBoardState(target) {
+    const board = () => target.querySelector('.desktop-scoreboard')?.closest('.table-responsive-xl');
+    const before = target.dataset.ajaxRefreshBefore;
+    const after = target.dataset.ajaxRefreshAfter;
+    let position, filter, focus, expanded;
+    target.dataset.ajaxRefreshBefore = 'xmuSaveBoardState';
+    target.dataset.ajaxRefreshAfter = 'xmuRestoreBoardState';
+    window.xmuSaveBoardState = () => {
+        window[before]?.();
+        const box = board();
+        position = box && [box.scrollLeft, box.scrollTop];
+        focus = target.contains(document.activeElement) ? document.activeElement : null;
+        expanded = Array.from(target.querySelectorAll('.xmu-grid .xmu-attempts.show'), detail => detail.id);
+        filter = target.querySelector('#filter-toggle.show')?.closest('.dropdown');
+        filter?.remove();
+    };
+    window.xmuRestoreBoardState = () => {
+        window[after]?.();
+        if (position) board()?.scrollTo(...position);
+        const toggle = target.querySelector('#filter-toggle');
+        if (filter && toggle) {
+            toggle.closest('.dropdown').replaceWith(filter);
+            bootstrap.Dropdown.getInstance(filter.querySelector('#filter-toggle'))?.update();
+        } else if (filter) {
+            bootstrap.Dropdown.getInstance(filter.querySelector('#filter-toggle'))?.dispose();
+        }
+        // 只还原展开的题号，提交次数和判题状态取自刚刷新的榜单。
+        for (const id of expanded) {
+            const detail = document.getElementById(id);
+            if (!detail) continue;
+            detail.classList.add('show');
+            detail.previousElementSibling.setAttribute('aria-expanded', 'true');
+        }
+        if (focus && document.activeElement === document.body) {
+            const key = ['id', 'aria-controls', 'data-xmu-attempts', 'href'].find(attr => focus.hasAttribute(attr));
+            const scope = focus.closest('.mobile-scoreboard') ? '.mobile-scoreboard ' : '';
+            const next = focus.isConnected ? focus : key &&
+                target.querySelector(scope + '[' + key + '="' + CSS.escape(focus.getAttribute(key)) + '"]');
+            next?.focus({preventScroll: true});
+        }
+        filter = focus = null;
+    };
+}
+
 // DOMjudge 只在轮询成功时安排下一次刷新。请求中断后沿用原计时器和局部更新，避免重复绑定滚动事件。
 function xmuWatchContestRefresh(url, seconds) {
-    if (!document.querySelector('.xmu-dj-header') || !document.querySelector('[data-ajax-refresh-target]')) return;
+    const target = document.querySelector('[data-ajax-refresh-target]');
+    const jury = document.querySelector('.xjury-page');
+    if (!target || (!jury && !document.querySelector('.xmu-dj-header'))) return;
+    if (target.querySelector('.desktop-scoreboard')) xmuKeepBoardState(target);
     const delay = seconds * 1000;
-    const indicator = $('.xmu-dj-header .loading-indicator');
+    const indicator = $('.loading-indicator');
+    const toggle = $('#refresh-navitem');
     function resume() {
         if (!refreshEnabled) return;
         const timer = refreshHandler;
@@ -55,13 +104,17 @@ function xmuWatchContestRefresh(url, seconds) {
         });
     }
     $.ajaxPrefilter((options, original, request) => {
-        if (options.type !== 'GET' || original.url !== url || original.cache !== false || !indicator.hasClass('ajax-loader')) return;
-        // 用户在请求尚未返回时停刷，原生成功回调仍会排一次定时器。
+        if (options.type !== 'GET' || original.url !== url || original.cache !== false) return;
+        if (indicator.length && !indicator.hasClass('ajax-loader')) return;
+        // 停刷时取消尚未返回的请求，防止原生成功回调再次安排定时器。
         if (!refreshEnabled) {
             indicator.removeClass('ajax-loader');
             request.abort();
             return;
         }
+        const cancel = () => request.abort();
+        toggle.one('click', cancel);
+        request.always(() => toggle.off('click', cancel));
         const timer = refreshHandler;
         options.timeout = 45000;
         request.fail((xhr, reason) => {

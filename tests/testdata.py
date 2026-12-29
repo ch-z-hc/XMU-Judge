@@ -2,7 +2,9 @@
 import argparse
 from getpass import getpass
 from io import BytesIO
+from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
@@ -23,7 +25,8 @@ def check(page, root, username, password):
     page.goto(root + '/team/p/new')
     expect(page.locator('#problem_edit_form .monaco-editor')).to_have_count(4)
     page.fill('#title', '测试数据增删')
-    page.evaluate("monaco.editor.getModels()[0].setValue('给定一个整数，输出它的两倍。')")
+    page.evaluate('text => monaco.editor.getModels()[0].setValue(text)',
+                  '## 计算 $2n$ 和 `n+n`\n\n## 说明\n\n给定一个整数，输出它的两倍。')
     page.fill('[name="sample_input[]"]', '1')
     page.fill('[name="sample_output[]"]', '2')
     page.get_by_role('button', name='只保存').click()
@@ -66,6 +69,20 @@ def check(page, root, username, password):
 
     before = files()
     assert before == {'sample1.in': b'1\n', 'sample1.ans': b'2\n'}
+    # 浏览器返回时追加类型重置为正式点，不能同时保留之前选为公开样例的磁盘文件。
+    with TemporaryDirectory() as folder:
+        selected = Path(folder, 'sample.in')
+        selected.write_bytes(b'1')
+        picker = page.locator('#upload_file')
+        if not picker.is_visible():
+            page.locator('.xmu-data-upload summary').click()
+        picker.set_input_files(selected)
+        page.locator('#data-kind label').filter(has_text='公开样例').click()
+        page.goto(show)
+        page.go_back()
+        assert not picker.input_value()
+        expect(page.locator('#data-kind')).to_be_hidden()
+
     expect(page.locator('#data-format')).to_contain_text('每批最多 32 MiB，每题累计最多 256 MiB')
     page.locator('#upload_file').evaluate("""picker => {
         const files = new DataTransfer();
@@ -80,6 +97,18 @@ def check(page, root, username, password):
     expect(page.locator('#data-format')).to_contain_text('替换全部数据，解压后最多 32 MiB')
     secret = [upload('10.out', b'20\r\n'), upload('2.in', b'2'), upload('2.ans', b'4'), upload('10.in', b'10\r\n')]
     original = fields()
+    # 核对期间不能清空文件，否则确认框显示的文件与服务端已核对的内容不一致。
+    pending = []
+    page.route(url, pending.append, times=1)
+    with page.expect_request(url):
+        preview(secret)
+    clear = page.locator('#form_upload .xmu-file-choice button')
+    assert clear.is_visible() and clear.is_disabled()
+    pending.pop().continue_()
+    expect(page.locator('#upload-confirm [data-appended-files]')).to_have_text('2.in、10.in')
+    page.keyboard.press('Escape')
+    expect(clear).to_be_enabled()
+    assert files() == before
     preview([secret[1]])
     expect(page.locator('#upload-error')).to_be_visible()
     assert files() == before
@@ -103,12 +132,15 @@ def check(page, root, username, password):
 
     # 先按自然序追加正式点，再追加公开样例。保留原始换行和原有样例。
     append(secret, 1, 2)
-    append([upload('4.in', b'4\n'), upload('4.out', b'8\n')], 2, 2, public=True)
+    append([upload('4.in', b'\n4\n'), upload('4.out', b'8\n')], 2, 2, public=True)
     expected = {**before, '1.in': b'2', '1.ans': b'4', '2.in': b'10\r\n', '2.ans': b'20\r\n',
-                'sample2.in': b'4\n', 'sample2.ans': b'8\n'}
+                'sample2.in': b'\n4\n', 'sample2.ans': b'8\n'}
     assert files() == expected
     page.goto(show)
-    assert page.locator('.xmu-statement-body pre').all_text_contents() == ['1\n', '2\n', '4\n', '8\n']
+    assert page.locator('main h2 .katex').count() == 1
+    assert page.locator('main h2 code').all_text_contents() == ['n+n']
+    assert page.get_by_role('heading', name='说明', exact=True).is_visible()
+    assert page.locator('.xmu-statement-body pre').all_text_contents() == ['1\n', '2\n', '\n4\n', '8\n']
     check_testdata(page, root, pid)
 
     deletion = {**fields(), 'action': 'delete', 'ranks[]': '1', 'delete_count': '1', 'confirmed': '1'}
@@ -147,7 +179,7 @@ def check(page, root, username, password):
         assert page.url == url
 
     remove(middle)
-    assert files() == {**before, '1.in': b'10\r\n', '1.ans': b'20\r\n', 'sample2.in': b'4\n', 'sample2.ans': b'8\n'}
+    assert files() == {**before, '1.in': b'10\r\n', '1.ans': b'20\r\n', 'sample2.in': b'\n4\n', 'sample2.ans': b'8\n'}
     assert page.request.get(download + '/2/in').body() == b'10\r\n'
     remove('#select-all')
     page.remove_listener('request', track)
@@ -157,6 +189,24 @@ def check(page, root, username, password):
     page.goto(show)
     assert not page.locator('.xmu-statement-body pre').count()
     expect(page.locator('.xmu-statement-body')).to_contain_text('输出它的两倍')
+
+    # 没有样例时，展开、收起或清空新增的空行不应锁住验题。
+    page.locator(f'a[href="/team/p/{pid}/trial"]').first.click()
+    toggle = page.locator('#trial-toggle-samples')
+    actions = page.locator('#trial-sample-actions')
+    toggle.press('Enter')
+    field = page.locator('#trial-preview [name="sample_input[]"]')
+    expect(field).to_be_focused()
+    expect(toggle).to_contain_text('0 组')
+    expect(actions).to_be_hidden()
+    field.fill('1')
+    expect(toggle).to_contain_text('1 组')
+    expect(actions).to_be_visible()
+    field.fill('')
+    toggle.press('Space')
+    expect(toggle).to_contain_text('0 组')
+    expect(actions).to_be_hidden()
+    expect(page.locator('#trial-message')).not_to_contain_text('未保存')
 
 
 if __name__ == '__main__':

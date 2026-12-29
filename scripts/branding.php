@@ -103,7 +103,7 @@ $changes = [
     'base' => [
         '{% if refresh is defined and refresh %}' => <<<'TWIG'
 {% if refresh is defined and refresh %}
-        {% if refresh.ajax|default(false) and routeName in ['team_index', 'team_scoreboard', 'public_index', 'xmu_virtual_view', 'xmu_after_view'] %}
+        {% if refresh.ajax|default(false) and (routeName starts with 'jury_' or routeName in ['team_index', 'team_scoreboard', 'public_index', 'xmu_virtual_view', 'xmu_after_view']) %}
         window.xmuWatchContestRefresh?.('{{ refresh.url|e('js') }}', {{ refresh.after }});
         {% endif %}
 TWIG,

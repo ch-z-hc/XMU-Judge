@@ -5,6 +5,7 @@ use App\Controller\{XmuManageContestController, XmuPracticeController, XmuProble
 use App\Entity\{Contest, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuProblemAccess};
+use App\Twig\XmuJuryExtension;
 use Doctrine\DBAL\DriverManager;
 use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\HttpKernel\Event\{ControllerArgumentsEvent, RequestEvent};
@@ -34,7 +35,7 @@ $db = DriverManager::getConnection([
     'user' => $user,
 ]);
 
-foreach (['contest', 'contestproblem', 'problem', 'language', 'contestlanguage', 'problemlanguage', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'xmu_roster', 'xmu_problem_author', 'xmu_problem_deleted', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
+foreach (['contest', 'contestteamcategory', 'contestproblem', 'problem', 'language', 'contestlanguage', 'problemlanguage', 'team', 'team_category', 'user', 'submission', 'submission_file', 'judging', 'testcase', 'testcase_content', 'judging_run', 'judging_run_output', 'xmu_upsolve', 'xmu_contest_registration', 'xmu_virtual_participation', 'xmu_virtual_submission', 'xmu_roster', 'xmu_problem_author', 'xmu_problem_deleted', 'xmu_contest_author', 'xmu_history_player', 'xmu_history_submission', 'xmu_history_detail', 'xmu_person'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_schema_$table");
 }
@@ -695,6 +696,61 @@ $psCtrl->submissionDetail($reqDetail, 11, 101);
 expect($rendered['params']['submission']['practice_id'] === null, '同题同号的本地提交仍应可查看');
 $history = $psRef->getProperty('history')->getValue($psCtrl);
 
+// 队名、用户名按输入内容查找，百分号和下划线也是名称的一部分。
+$db->update('team', ['display_name' => 'A_%'], ['teamid' => 10]);
+foreach (['A_%' => [10], 'Alp' => [10], 'B_ta' => [], '%' => [10]] as $text => $teamIds) {
+    $req = Request::create('/public/submissions', 'GET', ['problem_id' => 11, 'submitter' => $text]);
+    $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
+    $psCtrl->submissions($req);
+    expect(array_column($rendered['params']['items'], 'teamid') === $teamIds,
+        '评测列表的提交人筛选应当按字面匹配');
+}
+$db->update('team', ['display_name' => 'Alpha'], ['teamid' => 10]);
+
+// 同一道归档题另用于私有赛和进行中的比赛，题库应与未筛选的评测列表保持一致。
+$checkStats = static function (int $total, int $accepted, string $status) use ($psCtrl, $reqDetail, &$rendered): void {
+    $req = Request::create('/public/p?q=%2311');
+    $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
+    $psCtrl->index($req);
+    $row = $rendered['params']['problems'][0];
+    $req = Request::create('/public/submissions?problem_id=11');
+    $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
+    $psCtrl->submissions($req);
+    $items = $rendered['params']['items'];
+    expect(count($items) === $total && count(array_filter($items, static fn($r) => $r['result'] === 'correct')) === $accepted,
+        '评测列表只应返回当前可见的记录');
+    expect($row['subCount'] === $total && $row['acCount'] === $accepted && $row['userStatus'] === $status,
+        '题库通过数、提交数和个人状态应与评测列表的可见范围一致');
+};
+$checkStats(4, 3, 'ac');
+$db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, allow_judge, lazy_eval_results)
+                       VALUES (20, 11, 'B', 1, 1, 0)");
+$db->executeStatement('UPDATE submission SET probid = 11 WHERE cid = 20');
+$db->executeStatement("INSERT INTO judging (judgingid, cid, submitid, result, valid, uuid) VALUES
+    (3, 20, 200, 'correct', 1, '00000000-0000-0000-0000-000000000003')");
+$checkStats(5, 3, 'ac');
+$db->update('contest', ['public' => 1, 'freezetime' => $now - 30, 'unfreezetime' => $now + 3600], ['cid' => 20]);
+$checkStats(5, 3, 'ac');
+// 已结束但未解冻的场次仍需提供评委榜单。展示期已结束时不能再给出切换入口。
+$juryView = [];
+$juryAuth = $mockContainer(['ROLE_JURY'], null, $juryView)->get('security.authorization_checker');
+$jury = new XmuJuryExtension($db, $juryAuth);
+$schedule = array_column($jury->schedule()['items'], null, 'cid');
+expect($schedule[20]['stage'] === 'frozen' && $schedule[20]['active'], '评委列表应保留封榜状态与榜单入口');
+expect($schedule[11]['stage'] === 'paused' && !$schedule[14]['active'], '评委列表须区分延期与停止展示');
+$db->update('contest', ['freezetime' => null, 'unfreezetime' => null], ['cid' => 20]);
+expect(array_column($jury->schedule()['items'], 'stage', 'cid')[20] === 'finished', '解冻后显示比赛结束');
+$checkStats(6, 4, 'ac');
+$db->update('contest', ['endtime' => $now + 3600], ['cid' => 20]);
+$checkStats(2, 1, 'ac');
+$registration->register(20, 10);
+$checkStats(1, 0, 'pending');
+$db->delete('xmu_contest_registration', ['cid' => 20, 'teamid' => 10]);
+$db->update('contest', ['public' => 0, 'endtime' => $now - 1], ['cid' => 20]);
+$db->delete('judging', ['judgingid' => 3]);
+$db->executeStatement('UPDATE submission SET probid = 25 WHERE cid = 20');
+$db->delete('contestproblem', ['cid' => 20, 'probid' => 11]);
+
 // 从题库移除后，原场次和历史提交保留，但旧表单也不能把题加进新比赛。
 $manageRef = new ReflectionClass(XmuManageContestController::class);
 $manage = $manageRef->newInstanceWithoutConstructor();
@@ -970,9 +1026,12 @@ $checkArchive = static function (
         'xmu_divisions' => ['xmu-solo' => '个人赛', 'xmu-team' => '团队赛'],
         'archive' => [4 => true, 5 => true], 'virtualStates' => [4 => ['state' => 'upcoming'], 5 => ['state' => 'live']],
         'entries' => [
-            3 => ['group' => $group, 'contest' => ['cid' => 3, 'freezeData' => ['started' => false]]],
-            4 => ['group' => $group, 'contest' => ['cid' => 4, 'freezeData' => ['started' => true, 'stopped' => true]]],
-            5 => ['group' => $group, 'contest' => ['cid' => 5, 'freezeData' => ['started' => true, 'stopped' => true]]],
+            3 => ['group' => $group, 'contest' => ['cid' => 3, 'starttimeEnabled' => true,
+                'freezeData' => ['started' => false, 'stopped' => false]]],
+            4 => ['group' => $group, 'contest' => ['cid' => 4, 'starttimeEnabled' => true,
+                'freezeData' => ['started' => true, 'stopped' => true, 'showFrozen' => false]]],
+            5 => ['group' => $group, 'contest' => ['cid' => 5, 'starttimeEnabled' => true,
+                'freezeData' => ['started' => true, 'stopped' => true, 'showFrozen' => false]]],
         ],
     ];
     $list = $views->render('xmu/partials/contest_list.html.twig', $rows);
@@ -981,14 +1040,24 @@ $checkArchive = static function (
         && str_contains($list, 'action="/xmu_contest_register"') === ($account === $group),
         "比赛列表身份与报名入口不符 $label");
     if ($account === $group) {
+        $paused = $rows;
+        $paused['entries'][3]['contest']['starttimeEnabled'] = false;
+        $paused['entries'][3]['contest']['endtime'] = 123456789;
+        $deferred = $views->render('xmu/partials/contest_list.html.twig', $paused);
+        expect(str_contains($deferred, '延期开赛') && !str_contains($deferred, '123456789')
+            && str_contains($deferred, 'action="/xmu_contest_register"'), "延期场次应隐藏旧时间并保留报名 $label");
         $frozen = $rows;
         unset($frozen['archive'][5], $frozen['virtualStates'][5]);
+        $frozen['entries'][5]['contest']['freezeData']['showFrozen'] = true;
+        $frozen['entries'][5]['contest']['freezeData']['showFinal'] = false;
         $frozen['entries'][5]['frozenBoard'] = true;
         $frozen['registered'] = [5 => true];
         expect(str_contains($views->render('xmu/partials/contest_list.html.twig', $frozen), 'href="/team_scoreboard"'),
             "延迟解冻时已报名队伍保留封榜入口 $label");
         $frozen['registered'] = [];
-        expect(!str_contains($views->render('xmu/partials/contest_list.html.twig', $frozen), 'href="/team_scoreboard"'),
+        $frozenList = $views->render('xmu/partials/contest_list.html.twig', $frozen);
+        expect(!str_contains($frozenList, 'href="/team_scoreboard"') && str_contains($frozenList, '封榜中')
+            && substr_count($frozenList, 'action="/xmu_contest_register"') === 1,
             "延迟解冻时无资格队伍不能获得封榜入口 $label");
     }
     $available = array_replace($rows, ['virtualStates' => [], 'officialEnded' => [5 => true]]);

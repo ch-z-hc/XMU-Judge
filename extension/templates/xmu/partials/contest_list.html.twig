@@ -69,7 +69,15 @@
       {% else %}
         {% set c = entry.contest %}
         {% set group = entry.group %}
-        {% set stage = not c.freezeData.started ? 'upcoming' : (c.freezeData.stopped ? 'finished' : 'live') %}
+        {% if not c.starttimeEnabled %}
+          {% set stage = 'paused' %}
+        {% elseif not c.freezeData.started %}
+          {% set stage = 'upcoming' %}
+        {% elseif c.freezeData.showFrozen and not c.freezeData.showFinal %}
+          {% set stage = 'frozen' %}
+        {% else %}
+          {% set stage = c.freezeData.stopped ? 'finished' : 'live' %}
+        {% endif %}
         {% if entry.frozenBoard|default(false) %}
           {% set stage = 'frozen' %}
           {% set url = path('team_scoreboard', {cid:id}) %}
@@ -83,7 +91,7 @@
       {% set contestTitle = include('xmu/partials/contest_name.html.twig', {contest:c, group:group}, with_context = false) %}
       {% set label = xmu_divisions[group]|default(c.open_to_all_teams|default(false) ? '不限' : '其他') %}
       {% set isRegistered = registered is defined and registered[id] is defined %}
-      {% set registrationOpen = participant and entry.draft is not defined and stage in ['live', 'upcoming'] %}
+      {% set registrationOpen = participant and entry.draft is not defined and not c.freezeData.stopped %}
       {% set mismatched = registrationOpen and accountGroup != group %}
       {% set canEnter = juryList or entry.draft is defined or archive[id] is defined or isAdmin|default(false)
           or (isRegistered and ((registrationOpen and not mismatched) or entry.frozenBoard|default(false))) %}
@@ -114,13 +122,13 @@
           {% endif %}
           {% if (juryList or entry.draft is defined) and c.locked %}<span class="ui mini basic label">已锁定</span>{% endif %}
           {% if juryList %}
-            {% if stage in ['live', 'frozen'] %}
+            {% if c.active and stage in ['live', 'frozen'] %}
               <a class="xjury-row-board" href="{{ path('jury_xmu_contest_scoreboard', {contestId: c.cid}) }}"
                  aria-label="查看 {{ contestTitle }} 榜单">榜单</a>
             {% endif %}
           {% endif %}
         </td>
-        {% for time in [c.starttime, c.endtime] %}
+        {% for time in stage == 'paused' ? [null, null] : [c.starttime, c.endtime] %}
           <td>{% if time %}<time datetime="{{ time|printtime('c') }}">{{ time|printtime('Y-m-d H:i:s') }}</time>{% else %}待定{% endif %}</td>
         {% endfor %}
         {% if participant %}

@@ -1,10 +1,43 @@
+// 注册、资料和比赛配题共用下拉框定位。软键盘弹出、滚动或横竖屏切换时重新计算可见区域。
+function xmuPositionPicker(input, list, close, signal) {
+    const pane = input.closest('.modal-body');
+    const dialog = pane?.closest('.modal-content');
+    const footer = dialog?.querySelector('.modal-footer');
+    const menu = pane ? null : document.getElementById('menuDefault');
+    function position() {
+        if (list.hidden) return;
+        const box = input.getBoundingClientRect();
+        const view = window.visualViewport;
+        const top = view?.offsetTop || 0;
+        const bounds = pane?.getBoundingClientRect();
+        // 固定导航的外层会随页面滚走。弹窗在窄屏上则由整块内容滚动，底部操作栏固定。
+        const start = Math.max(top, menu?.getBoundingClientRect().bottom ?? 0,
+            bounds?.top ?? 0, dialog?.getBoundingClientRect().top ?? 0);
+        const end = Math.min(top + (view?.height || innerHeight), bounds?.bottom ?? Infinity,
+            footer?.getBoundingClientRect().top ?? Infinity);
+        const above = box.top - start - 8;
+        const below = end - box.bottom - 8;
+        if (above <= -box.height || below <= -box.height) return close();
+        const flip = below < 240 && above > below;
+        list.classList.toggle('above', flip);
+        list.style.maxHeight = 'min(17rem, ' + Math.max(0, flip ? above : below) + 'px)';
+    }
+    const config = {signal};
+    for (const view of [window, window.visualViewport]) {
+        view?.addEventListener('resize', position, config);
+        view?.addEventListener('scroll', position, config);
+    }
+    for (const container of [document.body, pane, dialog]) container?.addEventListener('scroll', position, config);
+    input.closest('.modal')?.addEventListener('hide.bs.modal', close, config);
+    position();
+}
+
 (() => {
     'use strict';
     // 保留原生 datalist 作为无脚本回退，增强后仍只提交输入框的值。
     function enhance(input) {
         const source = input.list;
         if (!source) return;
-        const pane = input.closest('.modal-body');
         const options = Array.from(source.options, item => item.value);
         const years = input.name === 'grade';
         const list = document.createElement('div');
@@ -35,20 +68,6 @@
             input.removeAttribute('aria-activedescendant');
             active = -1;
         }
-        function position() {
-            if (list.hidden) return;
-            const box = input.getBoundingClientRect();
-            const view = window.visualViewport;
-            const top = view?.offsetTop || 0;
-            const bounds = pane?.getBoundingClientRect();
-            const header = bounds?.top ?? document.querySelector('.xmu-navigation')?.getBoundingClientRect().bottom ?? 0;
-            const above = box.top - Math.max(top, header) - 8;
-            const below = Math.min(top + (view?.height || innerHeight), bounds?.bottom ?? Infinity) - box.bottom - 8;
-            if (above <= -box.height || below <= -box.height) return close();
-            const flip = below < 240 && above > below;
-            list.classList.toggle('above', flip);
-            list.style.maxHeight = 'min(17rem, ' + Math.max(0, flip ? above : below) + 'px)';
-        }
         function show(query = '') {
             close();
             const matches = options.filter(text => years ? text.startsWith(query) : text.includes(query));
@@ -64,14 +83,7 @@
             list.scrollTop = 0;
             input.setAttribute('aria-expanded', 'true');
             handlers = new AbortController();
-            const config = {signal: handlers.signal};
-            for (const view of [window, window.visualViewport]) {
-                view?.addEventListener('resize', position, config);
-                view?.addEventListener('scroll', position, config);
-            }
-            pane?.addEventListener('scroll', position, config);
-            input.closest('.modal')?.addEventListener('hide.bs.modal', close, config);
-            position();
+            xmuPositionPicker(input, list, close, handlers.signal);
         }
         function choose(row) {
             if (row && input.value !== row.textContent) {

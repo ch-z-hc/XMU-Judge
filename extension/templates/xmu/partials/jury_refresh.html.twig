@@ -1,39 +1,4 @@
-{# 此处位于评委正文末尾的独立脚本块内。只处理 DOMjudge 定时请求的同页面 GET。 #}
-const toggle = $('#refresh-navitem');
-const address = url => {
-    const target = new URL(url, location.href);
-    target.searchParams.delete('_');
-    target.hash = '';
-    return target.href;
-};
-const refreshAddress = address({{ refresh.url|json_encode(constant('JSON_HEX_TAG'))|raw }});
-$(document).on('ajaxSend', (event, request, settings) => {
-    if (!refreshEnabled || settings.type !== 'GET' || settings.cache !== false || address(settings.url) !== refreshAddress) return;
-    // 已发出的请求在成功回调中会再次启动定时器。关闭自动刷新时一起取消。
-    const cancel = () => {
-        request.abort();
-        $('.loading-indicator').removeClass('ajax-loader');
-    };
-    toggle.one('click', cancel);
-    request.always(() => toggle.off('click', cancel));
-});
-
-{% if app.request.attributes.get('_route') in ['jury_scoreboard', 'jury_team'] %}
-const target = content.querySelector('[data-ajax-refresh-target]');
-if (target) {
-    const board = () => target.querySelector('.desktop-scoreboard')?.closest('.table-responsive-xl');
-    let position;
-    target.dataset.ajaxRefreshBefore = 'xmuSaveBoardPosition';
-    target.dataset.ajaxRefreshAfter = 'xmuRestoreBoardPosition';
-    window.xmuSaveBoardPosition = () => {
-        const box = board();
-        position = box && [box.scrollLeft, box.scrollTop];
-    };
-    window.xmuRestoreBoardPosition = () => {
-        if (position) board()?.scrollTo(...position);
-    };
-}
-{% elseif app.request.attributes.get('_route') == 'jury_submissions' %}
+{% if app.request.attributes.get('_route') == 'jury_submissions' %}
 const target = content.querySelector('[data-ajax-refresh-target]');
 if (target) {
     target.dataset.ajaxRefreshBefore = 'xmuSaveSubmissionFocus';

@@ -70,8 +70,7 @@
     }
 
     function busy(value) {
-        button.disabled = file.disabled = value;
-        kind.querySelectorAll('input').forEach(input => input.disabled = value);
+        form.querySelectorAll('button, input:not([type=hidden])').forEach(control => control.disabled = value);
         button.textContent = value ? '正在核对…' : '核对数据';
         updateSelection();
     }

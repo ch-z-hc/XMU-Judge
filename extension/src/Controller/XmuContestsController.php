@@ -26,9 +26,17 @@ final class XmuContestsController extends AbstractController
     ): Response {
         $identity = $request->attributes->get('xmu');
         $team = $identity ? $dj->getUser()?->getTeam() : null;
+        $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
+        $registered = [];
         $active = $dj->getCurrentContests(onlyPublic: true);
         if ($team) {
-            $active += $dj->getCurrentContests($team->getTeamid());
+            $teamId = $team->getTeamid();
+            $active += $dj->getCurrentContests($teamId);
+            if (!$isAdmin) {
+                // 保留已报名场次，包括结束后还在展示期的封榜入口。
+                $registered = $registration->registeredContestIds($teamId, array_keys($active));
+                $active = $registration->visibleContests($teamId, $active, $registered);
+            }
         }
         $archive = $practice->archive();
         $current = $ended = [];
@@ -53,13 +61,8 @@ final class XmuContestsController extends AbstractController
         }
 
         $accountGroup = $team?->getCategory()?->getExternalid();
-        $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
         $canCreate = $isAdmin;
         $hasLiveContest = $practice->hasLiveContest();
-        // 展示期内已结束但尚未解冻的比赛仍须用报名记录判断原生榜单入口。
-        $registered = $team && !$isAdmin
-            ? $registration->registeredContestIds($team->getTeamid(), array_keys($active))
-            : [];
         $endedIds = array_keys($ended);
         $officialEnded = $team && !$isAdmin
             ? $virtual->officialContestIds($team->getTeamid(), $endedIds)

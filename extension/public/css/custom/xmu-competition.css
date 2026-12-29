@@ -58,6 +58,34 @@
     white-space: normal;
     overflow-wrap: anywhere;
 }
+.xmu-dj-header ~ .container-fluid .dropdown-menu[aria-labelledby="filter-toggle"] {
+    max-width: calc(100vw - 2.5rem);
+    max-height: calc(100dvh - 5rem);
+    overflow: auto;
+}
+.xmu-dj-header ~ .container-fluid .filterbox .col { min-width: 0; }
+.xmu-dj-header ~ .container-fluid .filterbox select { max-width: 100%; max-height: 12rem; }
+.xmu-dj-header ~ .container-fluid .filterbox option { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 575.98px) {
+    .xmu-dj-header ~ .container-fluid .filterbox .col { flex-basis: 100%; }
+    .xmu-dj-header ~ .container-fluid .filterbox select { max-height: 9rem; }
+    /* 多组筛选竖排时给三组标题和底部操作留出空间。 */
+    .xmu-dj-header ~ .container-fluid .filterbox .row:has(> .col + .col) select {
+        max-height: clamp(3.5rem, (100dvh - 22rem) / 3, 9rem);
+    }
+}
+@media (max-height: 499.98px) {
+    /* 横屏时按钮上方和下方都可能放不下筛选面板。 */
+    .xmu-dj-header ~ .container-fluid .dropdown-menu[aria-labelledby="filter-toggle"] {
+        position: fixed !important;
+        inset: 4rem 0 0 !important;
+        margin: auto !important;
+        transform: none !important;
+        width: fit-content;
+        height: fit-content;
+    }
+    .xmu-dj-header ~ .container-fluid .filterbox select { max-height: min(7rem, 100dvh - 11rem); }
+}
 /* 中等宽度下 Bootstrap 弹窗只有 500px，均分两列以容纳语言占位文字。 */
 @media (min-width: 576px) and (max-width: 991.98px) {
     .xmu-dj-header ~ .modal .row:has(#submit_problem_language) > :is(.col-sm-7, .col-sm-5) {

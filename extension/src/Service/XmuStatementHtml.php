@@ -31,12 +31,18 @@ final class XmuStatementHtml
         return self::FRAME_START . htmlspecialchars(self::META . $html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . self::FRAME_END;
     }
 
+    // 浏览器会丢弃 pre 的首个换行。只在已校验或站内生成的展示片段中补齐，保留题面和样例原文。
+    public static function preservePreNewlines(string $html): string
+    {
+        return preg_replace('~<pre(?: class="xmu-statement-txt")?>(?=[\r\n])~', "$0\n", $html);
+    }
+
     /** @return array{mode: 'html-inline', html: string}|array{mode: 'html-sandbox', srcdoc: string} */
     public static function prepare(string $html): array
     {
         $body = self::body($html);
         if ($body !== null && self::validBody($body)) {
-            return ['mode' => 'html-inline', 'html' => $body];
+            return ['mode' => 'html-inline', 'html' => self::preservePreNewlines($body)];
         }
 
         // 只解开本站格式的一层包装。即使包装被伪造，解码后的内容也始终留在受限的 iframe 中。

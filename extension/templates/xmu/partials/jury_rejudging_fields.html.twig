@@ -5,9 +5,13 @@
 <section class="row row-cols-1 row-cols-md-2">
   {{ form_row(form.priority, {label:'优先级'}) }}
   {{ form_row(form.repeat, {label:'重判次数'}) }}
-  {{ form_row(form.contests, {label:'比赛'}) }}
-  {{ form_row(form.problems, {label:'题目'}) }}
-  {{ form_row(form.teams, {label:'选手或队伍'}) }}
+  <div class="mb-3">
+    {{ form_row(form.contests, {label:'比赛', row_attr:{class:'mb-0'}}) }}
+    <span class="form-text" role="status" id="rejudge-status"></span>
+    <button type="button" class="btn btn-link btn-sm" id="rejudge-retry" hidden>重试</button>
+  </div>
+  {{ form_row(form.problems, {label:'题目', row_attr:{'data-rejudge-field':'problems'}}) }}
+  {{ form_row(form.teams, {label:'选手或队伍', row_attr:{'data-rejudge-field':'teams'}}) }}
   {{ form_row(form.users, {label:'登录账号'}) }}
   {{ form_row(form.languages, {label:'编程语言'}) }}
   {{ form_row(form.verdicts, {label:'评测结果'}) }}
@@ -24,3 +28,64 @@
 </details>
 {{ form_row(form.save, {label:'发起重判'}) }}
 {{ form_end(form) }}
+<script>
+{
+    const form = document.currentScript.previousElementSibling;
+    const contests = form.querySelector('#rejudging_contests');
+    const save = form.querySelector('#rejudging_save');
+    const status = form.querySelector('#rejudge-status');
+    const retry = form.querySelector('#rejudge-retry');
+    let pending;
+
+    function failed() {
+        status.textContent = '题目和队伍未能更新，请重试。';
+        status.classList.add('text-danger');
+        retry.hidden = false;
+    }
+
+    function refreshScope() {
+        // 快速切换时只应用最后一次响应，更新成功前不能沿用上一场的重判范围。
+        pending?.abort();
+        save.disabled = true;
+        status.classList.remove('text-danger');
+        status.textContent = '正在更新题目和队伍…';
+        retry.hidden = true;
+        const rows = Array.from(form.querySelectorAll('[data-rejudge-field]'));
+        rows.forEach(row => row.inert = true);
+        // 上一场的题目或队伍可能不在新范围内，随请求提交会导致表单校验失败。
+        const data = $(contests).serializeArray();
+        data.push({name:'refresh_form', value:'true'});
+        const request = pending = $.ajax({url:form.action, type:form.method, data, timeout:30000});
+        request.done(html => {
+            if (pending !== request) return;
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const updates = rows.map(row => doc.getElementById('rejudging_' + row.dataset.rejudgeField)
+                ?.closest('[data-rejudge-field]'));
+            if (updates.length !== 2 || !updates.every(Boolean)) return failed();
+            updates.forEach((row, index) => {
+                // 同时兼容只有一项的复选框和多项下拉框，仅恢复新旧范围共有的选项。
+                const previous = $(rows[index]);
+                const selected = previous.find('option:selected, input:checked').map((i, item) => item.value).get();
+                $(row).find('select[multiple], input[type=checkbox]').val(selected);
+                previous.find('select.select2-hidden-accessible').select2('destroy');
+                rows[index].replaceWith(row);
+                $(row).find('select[multiple]').select2().trigger('xmu:picker-ready');
+            });
+            status.textContent = '';
+            save.disabled = false;
+        }).fail((xhr, reason) => {
+            if (pending === request && reason !== 'abort') failed();
+        }).always(() => {
+            if (pending === request) pending = null;
+        });
+    }
+    $(contests).on('change', refreshScope);
+    retry.addEventListener('click', () => {
+        (contests.nextElementSibling?.querySelector('.select2-search__field') || contests).focus();
+        refreshScope();
+    });
+    form.addEventListener('submit', event => {
+        if (save.disabled) event.preventDefault();
+    });
+}
+</script>

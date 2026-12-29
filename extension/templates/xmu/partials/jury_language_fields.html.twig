@@ -5,7 +5,7 @@
   {{ form_row(form.name, {label:'语言名称'}) }}
   {% if form.langid is defined %}{{ form_row(form.langid, {label:'语言 ID'}) }}{% endif %}
   {{ form_row(form.compileExecutable, {label:'编译脚本', placeholder:'未指定'}) }}
-  {{ form_row(form.timeFactor, {label:'时间倍率'}) }}
+  {{ form_row(form.timeFactor, {label:'时间倍率', attr:{inputmode:'decimal'}}) }}
   {{ form_row(form.allowSubmit, {label:'允许提交'}) }}
   {{ form_row(form.allowJudge, {label:'启用评测'}) }}
   {{ form_row(form.requireEntryPoint, {label:'需要指定程序入口'}) }}
