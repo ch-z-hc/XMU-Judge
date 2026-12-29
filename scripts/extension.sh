@@ -99,6 +99,7 @@ if [[ ! -f composer.json ]]; then
     esac
     export COMPOSER="$config"
 fi
+php "$project/scripts/submission-files.php"
 # DOMjudge 9.0.2 导出静态榜单时，在内部请求和离线链接替换中写死了 JSON 路径。
 if grep -qF '/public/submissions-data' src/Service/DOMJudgeService.php; then
     sed -i 's|/public/submissions-data|/submissions-data|g' src/Service/DOMJudgeService.php

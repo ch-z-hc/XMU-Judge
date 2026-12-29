@@ -82,7 +82,7 @@ mariadb --no-defaults --socket="$MYSQL_UNIX_PORT" domjudge \
   -e "INSERT IGNORE INTO configuration (name, value) VALUES ('allow_team_submission_download', 'true')"
 extension_hash=$(
   cd "$PROJECT"
-  { sha256sum scripts/extension.sh scripts/branding.php scripts/jury.php scripts/jury_views.php; find extension -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum
+  { sha256sum scripts/extension.sh scripts/submission-files.php scripts/branding.php scripts/jury.php scripts/jury_views.php; find extension -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum
 )
 if [[ ! -e $SERVER/webapp/src/Controller/XmuRatingController.php || ! -f $BASE/extension.sha256 || $(<"$BASE/extension.sha256") != "$extension_hash" ]]; then
   bash "$PROJECT/scripts/extension.sh" "$SERVER/webapp" "$BASE/domjudge-9.0.2.tar.gz"

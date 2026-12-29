@@ -133,10 +133,22 @@ section "第 2 层：DOMjudge 9.0.2 类库离线测试与模板锚点契约"
 "${PHP_CMD[@]}" tests/problem_download.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/images.php "$WEBAPP"
 
-# 在临时目录复制上游 templates/ 验证 branding.php / jury.php / jury_views.php 全部锚点精确匹配，不触碰运行目录。
+# 只在临时副本上验证 API 和模板适配，保持运行目录不变。
 if [[ -d "$WEBAPP/templates" ]]; then
     tmp=$(mktemp -d)
     trap 'rm -rf -- "$tmp"' EXIT
+    api=src/Controller/API/SubmissionController.php
+    mkdir -p "$tmp/src/Controller/API"
+    cp "$WEBAPP/$api" "$tmp/$api"
+    (
+        cd "$tmp"
+        "${PHP_CMD[@]}" "$ROOT/scripts/submission-files.php"
+        "${PHP_CMD[@]}" -l "$api"
+        cp "$api" first-install.php
+        "${PHP_CMD[@]}" "$ROOT/scripts/submission-files.php"
+        cmp "$api" first-install.php
+    )
+    echo "DOMjudge 9.0.2 提交 API 适配及重复安装检查通过。"
     cp -a "$WEBAPP/templates" "$tmp/templates"
     rm -rf "$tmp/templates/xmu"
     (cd "$tmp" && "${PHP_CMD[@]}" "$ROOT/scripts/branding.php")
