@@ -4,7 +4,7 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <meta name="description" content="XMU Judge 命令行提交安装与站内造题、验题流程说明。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=9">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=10">
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
@@ -89,12 +89,14 @@
 
   const tabs = Array.from(tablist.querySelectorAll('[role="tab"][data-guide-os]'));
   const panels = Array.from(box.querySelectorAll('[role="tabpanel"][data-guide-os-panel]'));
+  const commands = box.querySelector('.guide-box-body');
   const copyBtn = box.querySelector('button[data-guide-copy]');
   const copyIcon = copyBtn?.querySelector('i.icon');
   const copyLabel = copyBtn?.querySelector('span');
   const defaultLabel = copyLabel?.textContent || '复制';
   let currentOs = 'win';
   let copyTimer = null;
+  let copyId = 0;
 
   const resetCopy = () => {
     clearTimeout(copyTimer);
@@ -106,7 +108,9 @@
   };
 
   const select = (os, moveFocus = false) => {
+    if (os !== currentOs) commands.scrollLeft = 0;
     currentOs = os;
+    copyId++;
     for (const tab of tabs) {
       const active = tab.dataset.guideOs === os;
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
@@ -148,15 +152,19 @@
     const target = panel?.querySelector('code');
     const text = target?.textContent?.trim();
     if (!target || !copyLabel || !text) return;
+    // 切换系统或重新复制后，旧请求不能选中隐藏命令或更改当前提示。
+    const id = ++copyId;
     let copied = false;
     try {
       await navigator.clipboard.writeText(text);
       copied = true;
     } catch {
+      if (id !== copyId) return;
       window.getSelection()?.selectAllChildren(target);
       try { copied = document.execCommand('copy'); } catch {}
       if (copied) window.getSelection()?.removeAllRanges();
     }
+    if (id !== copyId) return;
     clearTimeout(copyTimer);
     copyBtn.classList.toggle('is-copied', copied);
     if (copyIcon) copyIcon.className = copied ? 'check icon' : 'copy outline icon';

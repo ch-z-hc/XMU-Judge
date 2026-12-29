@@ -1,5 +1,26 @@
 (() => {
     'use strict';
+    // 防止慢网时连续回车或双击重复提交。保留提交按钮的表单值，取消导航后也能重试。
+    let pending;
+    const restore = () => {
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        pending.form.removeAttribute('aria-busy');
+        pending.button?.classList.remove('loading');
+        pending = null;
+    };
+    document.addEventListener('submit', event => {
+        if (event.defaultPrevented || !event.target.matches('main.xmu-registration form')) return;
+        if (pending) {
+            event.preventDefault();
+            return;
+        }
+        pending = {form: event.target, button: event.submitter, timer: setTimeout(restore, 2000)};
+        pending.form.setAttribute('aria-busy', 'true');
+        pending.button?.classList.add('loading');
+    });
+    window.addEventListener('pageshow', restore);
+
     const registration = document.querySelector('#reg-username[data-check]');
     if (registration) {
         const field = registration.closest('.field');
@@ -145,6 +166,11 @@
     const confirm = document.getElementById('confirm-code');
     send.addEventListener('click', event => {
         if (!address.reportValidity() || (domain && !domain.reportValidity())) event.preventDefault();
+    });
+    // 注册和找回密码共用发送与确认表单，发送时不附带已填写的验证码和新密码。
+    address.form.addEventListener('formdata', ({formData}) => {
+        if (formData.get('mail_action') !== 'send') return;
+        for (const key of ['code', 'password', 'confirm_password']) formData.delete(key);
     });
     address.form.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing && event.target.tagName === 'INPUT') {

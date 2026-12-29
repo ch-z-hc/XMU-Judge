@@ -241,6 +241,15 @@
         sync();
     }
 
+    // 原生 details 的 toggle 异步派发，首次展开后可能已经移焦或点到了菜单外。
+    function closeOtherMenus(event) {
+        for (const menu of document.querySelectorAll('details.xmu-action-menu[open]')) {
+            if (!menu.contains(event.target)) menu.open = false;
+        }
+    }
+    document.addEventListener('click', closeOtherMenus, true);
+    document.addEventListener('focusin', closeOtherMenus);
+
     // 展开菜单仍使用原生 Tab 顺序。横屏或页面滚动后，避开固定导航再决定展开方向。
     function setupActionMenu(root) {
         const trigger = root.querySelector('summary');
@@ -272,24 +281,22 @@
             root.open = false;
             trigger.focus({preventScroll: true});
         };
-        const closeOutside = event => {
-            if (!root.contains(event.target)) root.open = false;
-        };
 
         let listeners;
-        root.addEventListener('toggle', () => {
+        const sync = () => {
             listeners?.abort();
             if (!root.open) return;
             if (!panel.contains(document.activeElement)) panel.scrollTop = 0;
             align();
+            if (!root.open) return;
             listeners = new AbortController();
             const {signal} = listeners;
-            document.addEventListener('click', closeOutside, {capture: true, signal});
-            document.addEventListener('focusin', closeOutside, {signal});
             window.addEventListener('resize', align, {signal});
             window.addEventListener('scroll', position, {passive: true, signal});
             document.body.addEventListener('scroll', position, {passive: true, signal});
-        });
+        };
+        root.addEventListener('toggle', sync);
+        if (root.open) sync();
         panel.addEventListener('click', event => {
             if (event.target.closest('.item')) close();
         });
@@ -319,10 +326,14 @@
         if (trigger) event.target.addEventListener('hidden.bs.modal', () => trigger.focus(), {once: true});
     });
 
+    // 文档解析完即接管菜单，避免等待题目编辑器等延迟脚本时无法按 Esc 或重新定位。
+    const setupMenus = () => document.querySelectorAll('details.xmu-action-menu').forEach(setupActionMenu);
+    if (document.readyState === 'loading') document.addEventListener('readystatechange', setupMenus, {once: true});
+    else setupMenus();
+
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-xmu-tabs-root]').forEach(setupPanelTabs);
         document.querySelectorAll('[data-xmu-tabs-root], .xmu-problem-import').forEach(setupZipLimit);
-        document.querySelectorAll('details.xmu-action-menu').forEach(setupActionMenu);
         document.querySelectorAll(
             '.ui.main :is(#xmu-file-panel, .ui.form .field, .xjury-form, .xjury-import, .xjury-transfer, form[name=problem_attachment]) ' +
             'input[type=file]:not([multiple], [hidden], .visually-hidden, .d-none), .xmu-data-upload input[type=file][multiple]'

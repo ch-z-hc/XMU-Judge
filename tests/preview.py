@@ -7,6 +7,43 @@ from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
 
+def check_guide(page):
+    page.set_viewport_size({'width': 320, 'height': 568})
+    page.evaluate('document.fonts.ready')
+    win = page.get_by_role('tab', name='Windows')
+    unix = page.get_by_role('tab', name='macOS / Linux')
+    copy = page.get_by_role('button', name='复制安装命令')
+    box = page.locator('.guide-box-body')
+    # 模拟拒绝复制和延迟回调，不触碰系统剪贴板。
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'clipboard', {value: {
+            writeText: text => new Promise(resolve => {
+                window.copied = text;
+                window.finishCopy = resolve;
+            })
+        }});
+        document.execCommand = () => false;
+    }""")
+    win.press('Enter')
+    box.evaluate('el => el.scrollLeft = el.scrollWidth')
+    assert box.evaluate('el => el.scrollLeft > 0')
+    copy.press('Enter')
+    assert page.evaluate('window.copied') == 'irm https://xmuxcpc.cn/tools/submit/install.ps1 | iex'
+    win.press('ArrowRight')
+    assert unix.evaluate("el => el.matches(':focus[aria-selected=true]')")
+    assert box.evaluate('el => el.scrollLeft === 0')
+    page.evaluate('window.finishCopy()')
+    assert copy.inner_text() == '复制'
+    page.evaluate('() => { navigator.clipboard.writeText = () => Promise.reject() }')
+    copy.press('Enter')
+    assert copy.inner_text() == '已选中，请复制'
+    assert page.evaluate('getSelection().toString()') == page.get_by_role('tabpanel').inner_text()
+    assert page.get_by_role('tabpanel').inner_text() == 'curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh'
+    assert unix.evaluate('''tab => tab.getBoundingClientRect().right <=
+        document.querySelector('[data-guide-copy]').getBoundingClientRect().left''')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+
 def check(page, root, username=None, password=None):
     restricted = ', '.join(f'#menuDefault a[href="{path}"]' for path in ['/contests', '/p', '/submissions', '/rating'])
     shortcuts = '.home-details a[href="/p"], .home-details a[href="/contests"]'
@@ -34,10 +71,20 @@ def check(page, root, username=None, password=None):
     brand = page.get_by_role('link', name='XMU Judge 首页').get_by_role('img', name='XMU Judge')
     assert brand.is_visible() and brand.inner_text() == 'XMU_'
     assert page.locator('.home-contact strong').all_inner_texts() == ['1025742238', '3385874961']
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard', {value: {
+        writeText: async text => { window.copied = text; }
+    }})""")
     for number in ['1025742238', '3385874961']:
         button = page.get_by_role('button', name='复制 QQ 号 ' + number, exact=True)
         assert button.evaluate('el => el.querySelector("strong") === document.getElementById(el.dataset.xmuCopyTarget)')
         assert button.locator('strong').inner_text() == number
+        button.press('Enter')
+        assert page.evaluate('window.copied') == number and button.get_by_role('status').inner_text() == '已复制'
+        assert button.evaluate("""el => {
+            const style = getComputedStyle(el);
+            const edge = el.getBoundingClientRect().bottom + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+            return el.querySelector('[role="status"]').getBoundingClientRect().top >= edge;
+        }""")
     assert page.locator('.home-intro img').evaluate('img => img.complete && img.naturalWidth > 0')
     assert '团体程序设计天梯赛' in page.locator('.home-description').inner_text()
     assert '天梯赛' in page.locator('meta[name="description"]').get_attribute('content')
@@ -77,6 +124,12 @@ def check(page, root, username=None, password=None):
 
     brand_link = page.locator('#menuDefault a.header')
     brand_left = brand_link.bounding_box()['x']
+    page.locator('#menuDefault a[href="/guide"]').press('Enter')
+    page.wait_for_url(root + '/guide')
+    check_tab()
+    check_guide(page)
+    page.set_viewport_size({'width': 390, 'height': 844})
+    assert abs(brand_link.bounding_box()['x'] - brand_left) < 1
     page.locator('#menuDefault a[href="/seasons"]').click()
     page.wait_for_url(root + '/seasons')
     assert abs(brand_link.bounding_box()['x'] - brand_left) < 1
@@ -339,6 +392,25 @@ def check(page, root, username=None, password=None):
     assert page.locator(shortcuts).count() == 2
     assert page.locator('.home-contact a.xmu-feedback-entry[data-feedback-count]').is_visible()
     assert not page.locator('#menuDefault .xmu-feedback-entry').count()
+    # 在异步 toggle 派发前移出焦点或点到菜单外，账号菜单也应及时关闭。
+    account = page.locator('#menuDefault .xmu-account details')
+    assert account.evaluate("""menu => {
+        const trigger = menu.querySelector('summary');
+        const guide = document.querySelector('#menuDefault a[href="/guide"]');
+        trigger.focus();
+        trigger.click();
+        if (!menu.open) return false;
+        guide.focus();
+        if (menu.open || document.activeElement !== guide) return false;
+        trigger.click();
+        if (!menu.open) return false;
+        document.querySelector('main').click();
+        return !menu.open;
+    }""")
+    account.locator('summary').press('ArrowDown')
+    assert account.locator('.menu a:focus').count() == 1
+    page.keyboard.press('Escape')
+    assert account.evaluate("menu => !menu.open && menu.querySelector('summary') === document.activeElement")
     # 有未读回复时，反馈入口与联系方式并排或独占一行，不在行首留下分隔线。
     viewport = page.viewport_size
     for width in (320, 480, 768, 1280):

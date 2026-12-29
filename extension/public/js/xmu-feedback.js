@@ -74,8 +74,15 @@
         view(link.href);
     });
 
+    function protectDraft(event) {
+        event.preventDefault();
+        event.returnValue = true;
+    }
     function update() {
-        send.disabled = busy || (!text.value.trim() && !files.length);
+        const empty = !text.value.trim() && !files.length;
+        if (empty) window.removeEventListener('beforeunload', protectDraft);
+        else window.addEventListener('beforeunload', protectDraft);
+        send.disabled = busy || empty;
         picker.disabled = busy;
         text.readOnly = busy;
         text.style.height = 'auto';
@@ -240,6 +247,7 @@
             form.setAttribute('aria-busy', 'true');
             update();
             error('');
+            let opening = false;
             try {
                 const result = await fetch(form.action, {method: 'POST', body: data, headers: ajax});
                 if (result.redirected || result.status === 403) {
@@ -252,22 +260,36 @@
                 }
                 if (!result.ok) throw new Error();
                 const sent = await result.json();
-                if (!stream) {
-                    location.assign(sent.url);
-                    return;
-                }
+                if (!sent?.key || (!stream && !sent.url)) throw new Error();
+                // 等服务端确认后再清空，跳转新对话或加载回复时无需提示放弃草稿。
                 form.elements.key.value = sent.key;
                 text.value = '';
                 files.length = 0;
                 $('#previews').replaceChildren();
+                update();
+                if (!stream) {
+                    // 详情加载途中按停止，仍能从这里打开已经发出的反馈。
+                    const link = document.createElement('a');
+                    link.href = sent.url;
+                    link.textContent = '反馈已发送，查看对话';
+                    $('.write h2').replaceChildren(link);
+                    form.hidden = true;
+                    opening = true;
+                    link.focus();
+                    location.assign(link.href);
+                    return;
+                }
                 await refresh(true);
             } catch {
                 error('发送失败，内容已保留，请稍后重试。');
             } finally {
-                busy = false;
-                form.removeAttribute('aria-busy');
-                update();
-                text.focus({preventScroll: true});
+                // 跳转已经开始，此时重新解锁输入框会让新输入的内容随着页面切换丢失。
+                if (!opening) {
+                    busy = false;
+                    form.removeAttribute('aria-busy');
+                    update();
+                    text.focus({preventScroll: true});
+                }
             }
         });
         update();

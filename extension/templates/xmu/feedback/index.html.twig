@@ -6,7 +6,7 @@
     {% include 'xmu/partials/browser_tab.html.twig' with {pageTitle: inbox ? '反馈管理' : 'Bug 反馈'} only %}
     <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-feedback.css') }}{{ '?' in asset('css/xmu-feedback.css') ? '&amp;' : '?' }}feedback=3">
-    <script defer src="{{ asset('js/xmu-feedback.js') }}{{ '?' in asset('js/xmu-feedback.js') ? '&amp;' : '?' }}feedback=3"></script>
+    <script defer src="{{ asset('js/xmu-feedback.js') }}{{ '?' in asset('js/xmu-feedback.js') ? '&amp;' : '?' }}feedback=4"></script>
 </head>
 <body data-id="{{ id }}" data-inbox="{{ inbox ? 1 : 0 }}" data-last="{{ thread.last_message|default(0) }}"
       data-unread="{{ thread.unread|default(0) }}">

@@ -60,7 +60,9 @@ def reveal(page):
 
 
 def request_code(page, address):
+    fields = {'_token', 'email', 'mail_action'}
     if page.locator('#mail-domain').count():
+        fields.add('email_domain')
         local, domain = address.split('@')
         assert page.input_value('#mail-domain') == 'stu.xmu.edu.cn'
         page.fill('#mail-address', local)
@@ -68,7 +70,12 @@ def request_code(page, address):
             page.fill('#mail-domain', domain)
     else:
         page.fill('#mail-address', address)
-    visit_form(page, '#send-code')
+        page.fill('#new-password', secrets.token_urlsafe(18))
+        page.fill('#repeat-password', secrets.token_urlsafe(18))
+    page.fill('#mail-code', '001234')
+    with page.expect_request(lambda request: request.method == 'POST' and request.url == page.url) as pending:
+        visit_form(page, '#send-code')
+    assert set(parse_qs(pending.value.post_data, keep_blank_values=True)) == fields
     assert page.locator('#send-code').is_disabled()
     assert page.locator('.xmu-code-status').is_visible()
 
@@ -79,6 +86,27 @@ def check_retry(page):
     remaining = int(button.get_attribute('data-retry-after'))
     assert 0 < remaining <= 60
     return remaining
+
+
+def check_repeat_send(page):
+    page.fill('#mail-address', 'repeat@example.invalid')
+    # 在页面最后一层拦截，不实际发信。连续回车时第二次提交应已被取消。
+    page.evaluate("""() => {
+        window.attempts = [];
+        window.addEventListener('submit', event => {
+            window.attempts.push(event.defaultPrevented);
+            event.preventDefault();
+        });
+    }""")
+    page.keyboard.press('Enter')
+    page.keyboard.press('Enter')
+    assert page.evaluate('window.attempts') == [False, True]
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    assert page.locator('#send-code').evaluate(
+        "button => !button.form.hasAttribute('aria-busy') && !button.classList.contains('loading')")
+    page.keyboard.press('Enter')
+    assert page.evaluate('window.attempts') == [False, True, False]
+    page.reload()
 
 
 def paste_code(page):
@@ -234,6 +262,7 @@ def check(browser, root, folder, legacy):
     assert r.url == root + '/forgot-password'
     layout(r)
     reveal(r)
+    check_repeat_send(r)
     blocked(r, {'email': legacy, 'mail_action': 'send'})
     previous = sum('重置密码' in text for text in mailbox(folder, legacy))
     request_code(r, legacy.upper())
@@ -320,7 +349,9 @@ def check(browser, root, folder, legacy):
     layout(team)
 
     choose(r, code, new)
-    visit_form(r, '#confirm-code')
+    with r.expect_navigation() as navigation:
+        r.locator('#repeat-password').press('Enter')
+    assert navigation.value.ok
     assert r.url == root + '/login'
     login(r, root, legacy, new)
     replay = tab()

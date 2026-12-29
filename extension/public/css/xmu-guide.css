@@ -50,7 +50,7 @@
 .xmu-guide .guide-tabs {
     display: flex;
     align-items: stretch;
-    min-width: 0;
+    flex: none;
 }
 .xmu-guide .guide-tabs > button {
     display: inline-flex;
@@ -78,7 +78,7 @@
 
 .xmu-guide .guide-copy {
     display: inline-flex;
-    flex: none;
+    min-width: 0;
     align-items: center;
     align-self: center;
     gap: .3rem;
@@ -89,7 +89,7 @@
     background: transparent;
     color: #526477;
     font: 500 .88rem/1.2 var(--xmu-font);
-    white-space: nowrap;
+    text-wrap: balance;
     cursor: pointer;
     transition: color .15s ease, background-color .15s ease;
 }
@@ -175,7 +175,7 @@
 
 @media (max-width: 479.98px) {
     .xmu-guide .guide-box-head { padding-inline: .15rem .35rem; }
-    .xmu-guide .guide-tabs > button { padding-inline: .7rem; font-size: .88rem; }
+    .xmu-guide .guide-tabs > button { padding-inline: .5rem; font-size: .88rem; }
     .xmu-guide .guide-copy { padding-inline: .5rem; font-size: .85rem; }
     .xmu-guide .guide-box-body { padding: .85rem .9rem; }
     .xmu-guide .guide-steps > li { padding: .85rem .9rem; gap: .7rem; }

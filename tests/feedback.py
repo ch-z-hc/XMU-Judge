@@ -57,6 +57,9 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
             page.keyboard.press('Enter')
         assert res.value.status == 200, res.value.status
 
+    def guarded(page):
+        return page.evaluate("!window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
+
     def lose_response(page):
         # 让服务器先落库，只丢弃浏览器收到的响应。
         saved = []
@@ -69,6 +72,7 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
         page.focus('textarea')
         page.keyboard.press('Enter')
         expect(page.locator('#feedback-error')).to_contain_text('内容已保留')
+        assert guarded(page)
         assert len(saved) == 1 and saved[0].status == 200
         return saved[0].json()['url']
 
@@ -81,7 +85,9 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     reporter.set_viewport_size({'width': 1280, 'height': 810})
     reporter.goto(root + '/feedback?new=1')
     expect(reporter.locator('.send')).to_be_disabled()
+    assert not guarded(reporter)
     paste(reporter, image)
+    assert guarded(reporter)
     reporter.locator('#previews img').click()
     expect(reporter.locator('dialog')).to_be_visible()
     reporter.keyboard.press('Tab')
@@ -94,6 +100,7 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     reporter.keyboard.press('Escape')
     reporter.locator('.remove').click()
     expect(reporter.locator('.send')).to_be_disabled()
+    assert not guarded(reporter)
     paste(reporter, image)
     reporter.fill('textarea', '比赛列表在手机上显示不全')
     reporter.keyboard.press('Shift+Enter')
@@ -106,18 +113,39 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     other_tab.goto(root + '/feedback?new=1')
     other_tab.fill('textarea', '保留当前草稿')
     reporter.bring_to_front()
+    reporter.route(reporter.locator('form').evaluate('el => el.action'), lambda route: route.fulfill(json={}), times=1)
+    send(reporter)
+    expect(reporter.locator('#feedback-error')).to_contain_text('内容已保留')
+    assert guarded(reporter)
     first_url = lose_response(reporter)
     expect(reporter.locator('#previews img')).to_be_visible()
     expect(reporter.locator('textarea')).to_have_value(re.compile('比赛列表'))
+    # 确认新对话后，直至原页面完全离开都不能再往旧输入框打字。
+    reporter.evaluate("""() => addEventListener('pagehide', () => {
+        sessionStorage.setItem('leaving-readonly', String(document.querySelector('textarea').readOnly));
+    }, {once: true})""")
+    reporter.route(root + first_url, lambda route: route.abort('aborted'), times=1)
     send(reporter)
+    reopen = reporter.get_by_role('link', name='反馈已发送，查看对话')
+    expect(reopen).to_be_visible()
+    assert not guarded(reporter) and reporter.locator('textarea').is_hidden()
+    reopen.press('Enter')
     reporter.wait_for_url(re.compile(r'/feedback/\d+$'))
+    assert reporter.evaluate("sessionStorage.getItem('leaving-readonly')") == 'true'
     thread = reporter.url
     assert urlsplit(thread).path == first_url
     expect(reporter.locator('article')).to_have_count(1)
     other_tab.bring_to_front()
     other_tab.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     other_tab.locator('.list-toggle').click(timeout=5000)
-    expect(other_tab.locator(f'.entry[href="{first_url}"]')).to_be_visible()
+    entry = other_tab.locator(f'.entry[href="{first_url}"]')
+    expect(entry).to_be_visible()
+    # 切到其他对话前允许取消，取消后保留尚未发送的内容。
+    assert guarded(other_tab)
+    dialogs = []
+    other_tab.once('dialog', lambda d: (dialogs.append(d.type), d.dismiss()))
+    entry.press('Enter')
+    assert dialogs == ['beforeunload']
     other_tab.keyboard.press('Escape')
     expect(other_tab.locator('textarea')).to_have_value('保留当前草稿')
     other_tab.close()
@@ -157,6 +185,7 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     staff.fill('textarea', '收到，方便说一下手机型号和浏览器吗？')
     send(staff)
     expect(staff.locator('article.mine')).to_have_count(1)
+    assert not guarded(staff)
     expect(staff.locator('article.mine img')).to_be_visible()
     expect(staff.locator('.entry[aria-current]')).to_contain_text('已回复')
     layout(staff)
