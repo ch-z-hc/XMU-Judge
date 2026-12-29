@@ -1,22 +1,22 @@
 # XMU Judge
 
-厦门大学程序设计竞赛训练平台，基于 [DOMjudge 9.0.2](https://www.domjudge.org/download) 构建。
+厦门大学程序设计竞赛训练平台，基于 [DOMjudge 9.0.2](https://www.domjudge.org/download)。
 
-在厦大校园网内，可从 [XMU XCPC 首页](https://xmuxcpc.cn/) 查看[赛季成绩](https://xmuxcpc.cn/seasons)，登录后可[参加比赛](https://xmuxcpc.cn/contests)或在[题库](https://xmuxcpc.cn/p)练习。
+在厦大校园网打开 [XMU XCPC 首页](https://xmuxcpc.cn/)，可查看[赛季成绩](https://xmuxcpc.cn/seasons)和[使用指南](https://xmuxcpc.cn/guide)。登录后可[参加比赛](https://xmuxcpc.cn/contests)或在[题库](https://xmuxcpc.cn/p)练习。
 
 <picture>
   <source media="(max-width: 960px)" srcset="docs/showcase-mobile.png">
-  <img src="docs/showcase.png" alt="XMU Judge 功能示意图（模拟数据）。虚拟参赛按原赛进度回放榜单，QOJ 自动造题后验题标程和错解，出题人用 AI 改稿并复测，赛季积分取最近 8 场有效积分赛中最高的 6 场均分。">
+  <img src="docs/showcase.png" alt="XMU Judge 模拟数据。虚拟赛榜单回放、QOJ 自动造题与错解验证、AI 改稿复测和赛季积分。">
 </picture>
 
 ## 功能
 
-- 支持个人赛与团队赛、虚拟参赛和赛后补题。
-- 提供公开题库、在线提交、评测详情查看与测试数据下载。
-- 支持 [QOJ 自动造题](docs/qoj.md)、[验题与错解对拍](docs/problem-building.md)。管理员和个人出题人每次确认后，AI 自动补齐标程、输入校验器、生成器和参数、边界数据及对拍程序，按题意判断是否需要特判。改稿须经本机复测和本人核对，草稿判题器由管理员审核后另行启用。
+- 个人赛和团队赛均支持虚拟参赛。赛后补题不改变排名。
+- 在网页或[命令行](cli/submit/README.md)提交代码，按权限查看评测详情、下载测试点。
+- 个人账号可自建私有题或[从 QOJ 导入](docs/qoj.md)，用标程和错解[验题与对拍](docs/problem-building.md)。AI 补全程序和数据需逐次确认、复测并人工核对，草稿判题器由管理员审核启用。
+- 管理员和评委可发布训练赛，支持赛前检查与赛后滚榜。
 - 个人与团队分别计算赛季积分，取最近 8 场有效积分赛中最高的 6 场均分。
-- 收录 2019–20 赛季起的 ICPC / CCPC 区域赛与总决赛校队成绩。
-- 管理员与评委可创建和发布训练赛，支持赛前检查与赛后滚榜；个人账号可在题库创建或导入私有题。
+- 收录 2019–20 赛季起的 ICPC、CCPC 校队成绩和天梯赛个人奖项。
 
 ## 文档
 

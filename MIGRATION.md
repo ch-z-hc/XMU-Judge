@@ -8,6 +8,8 @@
 
 从源码生成迁移包时，在仓库根目录运行 `python3 scripts/package.py`，Windows 可使用 `py -3 scripts/package.py`。脚本读取当前工作区并校验必需文件，默认生成 `XMU-Judge-transfer.zip`。如文件已存在，请另指定输出名，例如 `python3 scripts/package.py transfer-2.zip`。
 
+迁移包不含 Windows 预览启动脚本和 `cli/submit/`。站内指南中的命令行工具从 `https://xmuxcpc.cn/tools/submit/` 下载。需要发布工具时，请按源码仓库中 `cli/submit/README.md` 的「构建」一节单独打包和校验。
+
 ## 安装或更新扩展
 
 **先备份目标数据库和 DOMserver 目录。** 新实例请按[官方 DOMserver 文档](https://www.domjudge.org/docs/manual/9.0/install-domserver.html)安装并初始化默认角色和语言。已有其他比赛且只需题库时，请直接看[单独导入试题](#单独导入试题)。
@@ -73,7 +75,7 @@ MariaDB 的 `max_allowed_packet` 至少设为 128 MiB。校内机同步用 `scri
 
 `qoj.sql` 建立自动造题队列和服务心跳表。部署扩展后，按 [QOJ 自动造题](docs/qoj.md) 安装本机沙箱和后台服务，核对 Codex 登录状态。未启动后台服务时，排队任务保留在数据库中。
 
-使用该题的所有启用比赛结束并解冻后，普通选手可从符合条件的本人提交详情逐个下载公开测试点。正式比赛进行期间，或本人、所在队伍正在虚拟参赛且该场包含这道题时，普通选手暂时无法查看或下载对应数据。完整 ZIP 仅限管理员和有该题管理权限的作者下载。正式比赛请使用独立的未公开数据。
+使用该题的所有启用比赛结束并解冻后，登录用户可从符合条件的提交详情逐个下载公开测试点。普通选手只能预览自己提交的程序输出。正式比赛进行期间，或本人、所在队伍正在虚拟参赛且该场包含这道题时，普通选手暂时无法查看或下载对应数据。完整 ZIP 仅限管理员和有该题管理权限的作者下载。正式比赛请使用独立的未公开数据。
 
 `display.sql` 会隐藏学校名称和校徽，关闭 DOMjudge 原生赛时提交详情中的样例运行反馈，仅在编译失败时提供编译日志。题面样例不受影响。首次安装或从旧版升级时执行一次即可。之后如需保留自定义显示设置，跳过此脚本。
 
@@ -114,7 +116,7 @@ php fixtures/seed.php --webapp "$WEBAPP"
 php fixtures/seed.php --webapp "$WEBAPP" --type=team --start='2027-03-01 13:00:00' --rated
 ```
 
-使用 `--rated` 时必须同时指定 `--type` 和 `--start`，不能与 `--preview` 共用。请按北京时间填写未来的开赛时间。团队赛用 `--type=team`，个人赛用 `--type=solo`。普通训练赛省略 `--rated`。
+使用 `--rated` 时必须同时指定 `--type` 和 `--start`，不能与 `--preview` 共用。请按北京时间填写未来的开赛时间。团队赛用 `--type=team`，个人赛用 `--type=solo`。普通训练赛省略 `--rated`。指定 `--type` 但省略 `--start` 时，脚本把开赛时间设为 10 分钟前。
 
 默认赛长 5 小时，最后 1 小时封榜，比赛结束时解冻。只有最终通过的题目才计罚时。首次通过前，每次计罚的错误提交增加 20 分钟，编译错误不计罚时。
 
