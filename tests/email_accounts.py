@@ -99,6 +99,8 @@ def check_repeat_send(page):
         });
     }""")
     page.keyboard.press('Enter')
+    # 首屏图片等加载完成不代表离开后返回，不能解除发送中的防重。
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")
     page.keyboard.press('Enter')
     assert page.evaluate('window.attempts') == [False, True]
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
@@ -106,6 +108,30 @@ def check_repeat_send(page):
         "button => !button.form.hasAttribute('aria-busy') && !button.classList.contains('loading')")
     page.keyboard.press('Enter')
     assert page.evaluate('window.attempts') == [False, True, False]
+    page.reload()
+    if not page.evaluate("window.navigation && 'sourceElement' in NavigateEvent.prototype"):
+        return
+    # 保持真实导航未完成，超过快速连击窗口后停止加载。中止信号到达后应立即解锁。
+    held = []
+    url = page.url
+    page.route(url, held.append, times=1)
+    page.fill('#mail-address', 'repeat@example.invalid')
+    page.evaluate("""() => navigation.addEventListener('navigate', event => {
+        window.submitSignal = event.signal;
+        setTimeout(() => {
+            window.busyWhileWaiting = document.querySelector('#send-code').form.hasAttribute('aria-busy');
+            window.stop();
+        }, 2200);
+    }, {once: true})""")
+    with page.expect_event('requestfailed', predicate=lambda r: r.url == url and r.method == 'POST'):
+        page.keyboard.press('Enter')
+    assert page.evaluate('window.busyWhileWaiting')
+    # 部分 WebKit 版本取消了请求但未发出中止信号，仍需恢复表单。
+    if not page.evaluate('window.submitSignal.aborted'):
+        page.locator('#send-code:not(.loading)').wait_for()
+    assert page.locator('#send-code').evaluate(
+        "button => !button.form.hasAttribute('aria-busy') && !button.classList.contains('loading')")
+    held[0].abort('aborted')
     page.reload()
 
 

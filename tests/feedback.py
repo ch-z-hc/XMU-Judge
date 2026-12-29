@@ -14,9 +14,10 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     assert target.port and target.port not in (80, 443, 3188, 8080)
     assert len({owner[0], other[0], admin[0]}) == 3
 
-    def login(account, width=1280, via_home=False):
-        page = browser.new_page(locale='zh-CN', viewport={'width': width, 'height': 810},
-                                permissions=['clipboard-write', 'clipboard-read'])
+    def login(account, width=1280, via_home=False, page=None):
+        if page is None:
+            page = browser.new_context(locale='zh-CN', viewport={'width': width, 'height': 810},
+                                       permissions=['clipboard-write', 'clipboard-read']).new_page()
         page.set_default_timeout(9000)
         page.goto(root + ('/' if via_home else '/login'))
         if via_home:
@@ -79,11 +80,22 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     reporter = login(owner, via_home=True)
     assert reporter.url.startswith(root + '/feedback')
     reporter.goto(root + '/contests')
-    wide = reporter.locator('main table').first.screenshot()
+    sample = reporter.locator('main :is(table, .ui.placeholder.segment)').first
+    wide = sample.screenshot()
     reporter.set_viewport_size({'width': 390, 'height': 810})
-    image = reporter.locator('main table').first.screenshot()
+    image = sample.screenshot()
     reporter.set_viewport_size({'width': 1280, 'height': 810})
-    reporter.goto(root + '/feedback?new=1')
+    # 弱网下用户可能在脚本就绪前选好图片，接管表单后仍需预览并允许单独发送。
+    held = []
+    reporter.route('**/js/xmu-feedback.js*', held.append, times=1)
+    reporter.goto(root + '/feedback?new=1', wait_until='commit')
+    reporter.locator('input[type=file]').set_input_files({'name': 'early.png', 'mimeType': 'image/png', 'buffer': image})
+    held[0].continue_()
+    reporter.wait_for_load_state('domcontentloaded')
+    expect(reporter.locator('#previews img')).to_be_visible()
+    expect(reporter.locator('.send')).to_be_enabled()
+    assert guarded(reporter)
+    reporter.locator('.remove').click()
     expect(reporter.locator('.send')).to_be_disabled()
     assert not guarded(reporter)
     paste(reporter, image)
@@ -152,10 +164,26 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     picture = reporter.locator('article img').get_attribute('src')
     assert reporter.request.get(root + picture).headers['content-type'] == 'image/webp'
     layout(reporter)
+    reporter.go_back()
+    expect(reporter.locator('textarea')).to_be_editable()
+    expect(reporter.locator('textarea')).to_have_value('')
+    assert not guarded(reporter) and not reporter.locator('#previews img').count()
+    # 确认放弃后在另一标签页注销、换账号，再后退时不应恢复上个账号的内容。
+    reporter.fill('textarea', '上个账号已放弃的内容')
+    reporter.once('dialog', lambda dialog: dialog.accept())
+    reporter.locator('.top nav a[href="/"]').click()
+    reporter.wait_for_url(root + '/')
+    sibling = reporter.context.new_page()
+    sibling.goto(root + reporter.locator('#menuDefault a[href^="/logout"]').get_attribute('href'))
+    outsider = login(other, page=sibling)
+    reporter.bring_to_front()
+    reporter.go_back()
+    expect(reporter.locator('textarea')).to_have_value('')
+    expect(reporter.locator('.send')).to_be_disabled()
+    assert not guarded(reporter) and not reporter.locator(f'.entry[href="{first_url}"]').count()
     reporter.close()
     print('粘贴、预览、移除、输入法选词、换行和回车发送通过', flush=True)
 
-    outsider = login(other)
     assert outsider.request.get(thread).status == 404
     assert outsider.request.get(root + picture).status == 404
     assert outsider.request.get(root + '/jury/feedback').status == 403
@@ -178,14 +206,35 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     staff.locator('.xmu-feedback-entry').click()
     staff.wait_for_url(thread.replace('/feedback/', '/jury/feedback/'))
     expect(staff.locator('article.theirs')).to_contain_text('比赛列表')
-    staff.locator('article img').click()
+    # 等待回执时已移焦到截图，失败后按回车仍应查看图片，不能再次发送。
+    held = []
+    staff.route(staff.url, held.append, times=1)
+    staff.fill('textarea', '尚未发送的回复')
+    with staff.expect_request(lambda r: r.method == 'POST' and r.url == staff.url):
+        staff.keyboard.press('Enter')
+    staff.keyboard.press('Shift+Tab')
+    expect(staff.locator('.attachments a')).to_be_focused()
+    held[0].fulfill(status=422, body='模拟发送失败')
+    expect(staff.locator('#feedback-error')).to_contain_text('模拟发送失败')
+    expect(staff.locator('.attachments a')).to_be_focused()
+    staff.keyboard.press('Enter')
     expect(staff.locator('dialog')).to_be_visible()
+    expect(staff.locator('textarea')).to_have_value('尚未发送的回复')
     staff.keyboard.press('Escape')
     paste(staff, wide)
     staff.fill('textarea', '收到，方便说一下手机型号和浏览器吗？')
+    # 消息已送达但列表刷新尚未返回时，应能继续起草下一条回复。
+    held = []
+    staff.route(staff.url + '?since=*', held.append, times=1)
     send(staff)
-    expect(staff.locator('article.mine')).to_have_count(1)
+    expect(staff.locator('textarea')).to_be_editable()
     assert not guarded(staff)
+    staff.fill('textarea', '继续输入')
+    held[0].continue_()
+    expect(staff.locator('article.mine')).to_have_count(1)
+    expect(staff.locator('textarea')).to_have_value('继续输入')
+    assert guarded(staff)
+    staff.fill('textarea', '')
     expect(staff.locator('article.mine img')).to_be_visible()
     expect(staff.locator('.entry[aria-current]')).to_contain_text('已回复')
     layout(staff)
@@ -291,6 +340,16 @@ def check(browser, root, owner, other, admin, capture=lambda page, name: None):
     expect(phone.locator('#previews img')).to_have_count(4)
     assert phone.locator('#previews img').evaluate_all('els => new Set(els.map(el => el.getBoundingClientRect().top)).size === 1')
     assert stream.evaluate('el => el.clientHeight > 60 && el.scrollHeight - el.scrollTop - el.clientHeight <= 1')
+    phone.set_viewport_size({'width': 568, 'height': 240})
+    picker.set_input_files({'name': 'extra.png', 'mimeType': 'image/png', 'buffer': image})
+    expect(phone.locator('#feedback-error')).to_contain_text('最多发送')
+    assert stream.evaluate('el => el.clientHeight >= 28 && el.scrollHeight - el.scrollTop - el.clientHeight <= 1')
+    assert phone.evaluate("""() => document.documentElement.scrollWidth <= innerWidth &&
+        [...document.querySelectorAll('textarea, .send, .remove, #feedback-error')].every(el => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        })""")
+    phone.set_viewport_size({'width': 320, 'height': 520})
     phone.locator('.remove').last.click()
     phone.locator('.list-toggle').click()
     phone.evaluate("""() => {

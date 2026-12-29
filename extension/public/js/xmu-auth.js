@@ -19,7 +19,19 @@
         pending.form.setAttribute('aria-busy', 'true');
         pending.button?.classList.add('loading');
     });
-    window.addEventListener('pageshow', restore);
+    // 已开始的表单导航在慢网下可能仍在等待。停止加载时立即允许重试，
+    // 未提供导航信号的浏览器保留短暂防重，未通知中止的请求也有超时兜底。
+    window.navigation?.addEventListener('navigate', event => {
+        const current = pending;
+        const source = event.sourceElement;
+        if (!current || !event.formData || (source?.form ?? source) !== current.form) return;
+        clearTimeout(current.timer);
+        current.timer = setTimeout(restore, 5000);
+        event.signal.addEventListener('abort', () => {
+            if (pending === current) restore();
+        }, {once: true});
+    });
+    window.addEventListener('pageshow', event => { if (event.persisted) restore(); });
 
     const registration = document.querySelector('#reg-username[data-check]');
     if (registration) {

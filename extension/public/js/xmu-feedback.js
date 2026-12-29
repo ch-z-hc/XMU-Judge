@@ -198,7 +198,10 @@
             state.unread = data.unread ? '1' : '0';
             markRead();
         } catch {
-            if (force) error('已发送，暂时无法加载新消息，请刷新查看。');
+            // 上一条消息的加载结果不应覆盖下一条草稿或其错误提示。
+            if (force && !busy && !requested && !text.value && !files.length && !$('#feedback-error').textContent) {
+                error('已发送，暂时无法加载新消息，请刷新查看。');
+            }
         } finally {
             polling = false;
             if (requested) {
@@ -210,7 +213,13 @@
 
     if (form) {
         window.addEventListener('resize', update);
-        picker.addEventListener('change', () => { addFiles(Array.from(picker.files)); picker.value = ''; });
+        // 延迟脚本执行前已经选好的图片也要移入预览队列，发送时才不会漏掉。
+        const pick = () => {
+            addFiles(Array.from(picker.files));
+            picker.value = '';
+        };
+        picker.addEventListener('change', pick);
+        if (picker.files.length) pick();
         document.addEventListener('paste', e => {
             if (covered() || !e.clipboardData?.files.length) return;
             e.preventDefault();
@@ -279,7 +288,8 @@
                     location.assign(link.href);
                     return;
                 }
-                await refresh(true);
+                // 对话内发送已经确认，拉取新消息不应锁住下一条输入。
+                refresh(true);
             } catch {
                 error('发送失败，内容已保留，请稍后重试。');
             } finally {
@@ -288,7 +298,10 @@
                     busy = false;
                     form.removeAttribute('aria-busy');
                     update();
-                    text.focus({preventScroll: true});
+                    // 发送按钮禁用时可能失焦。等待期间已移到其他控件就保留用户选择。
+                    if (document.activeElement === document.body || document.activeElement === send) {
+                        text.focus({preventScroll: true});
+                    }
                 }
             }
         });

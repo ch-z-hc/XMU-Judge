@@ -133,6 +133,19 @@ form[aria-busy] .send::after { content: ""; width: 15px; height: 15px; border: 2
     #previews img { height: 40px; }
     textarea { max-height: 17dvh; }
 }
+@media (max-height: 300px) and (min-width: 440px) {
+    /* 矮屏横放时让截图与输入框并排，保留可滚动的对话和发送失败提示。 */
+    main:not(.start) form:has(#previews > div) {
+        display: grid;
+        grid-template-columns: minmax(0, max-content) minmax(12rem, 1fr);
+        column-gap: 18px;
+    }
+    #previews { grid-row: 1 / 3; align-self: center; }
+    #messages { padding-block: .35rem; }
+    textarea { max-height: 1.65em; }
+    .keys { display: none; }
+    .send { margin-left: auto; }
+}
 @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto; }
     ::view-transition-group(root) { animation-duration: .14s; }
