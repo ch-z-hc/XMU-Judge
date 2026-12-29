@@ -126,6 +126,7 @@ section "第 2 层：DOMjudge 9.0.2 类库离线测试与模板锚点契约"
 "${PHP_CMD[@]}" tests/schema_safety.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/contest_access_guards.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/account_writes.php "$WEBAPP"
+"${PHP_CMD[@]}" tests/worker_events.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/review_statement.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/statement_isolation.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/virtual_participation.php "$WEBAPP" --offline
