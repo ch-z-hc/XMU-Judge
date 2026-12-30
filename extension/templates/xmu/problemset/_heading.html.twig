@@ -9,12 +9,12 @@
   </h1>
   <div class="xmu-page-actions">
     {% if totalSize is defined and tcRows %}
-      <a class="ui mini labeled icon primary button" download
+      <a class="ui small primary button" download
          href="{{ path('xmu_problemset_testdata_download_zip', {pid:problem.probid}) }}">
         <i class="download icon" aria-hidden="true"></i>下载全部（{{ totalSize|printSize }}）
       </a>
     {% endif %}
-    <a class="ui mini labeled icon button" href="{{ contest ? path('xmu_manage_edit', {id:contest, _fragment:'problem-' ~ problem.probid}) : path('xmu_problemset_show', {pid:problem.probid}) }}">
+    <a class="ui small basic button" href="{{ contest ? path('xmu_manage_edit', {id:contest, _fragment:'problem-' ~ problem.probid}) : path('xmu_problemset_show', {pid:problem.probid}) }}">
       <i class="angle left icon" aria-hidden="true"></i>{{ contest ? '返回比赛设置' : '返回题目' }}
     </a>
   </div>

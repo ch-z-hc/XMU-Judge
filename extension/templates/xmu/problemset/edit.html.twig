@@ -5,7 +5,7 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-problem-edit.css') }}{{ '?' in asset('css/xmu-problem-edit.css') ? '&amp;' : '?' }}edit=6">
+    <link rel="stylesheet" href="{{ asset('css/xmu-problem-edit.css') }}{{ '?' in asset('css/xmu-problem-edit.css') ? '&amp;' : '?' }}edit=7">
     {% if not isNew %}
       <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
     {% endif %}
@@ -47,13 +47,13 @@
     <header class="xmu-page-heading">
       <h1 class="ui small header" id="statement-heading">{{ block('title') }}</h1>
       {% if fromTrial %}
-        <a href="{{ path('xmu_problemset_trial', {pid:problem.probid}|merge(contest ? {contest:contest} : {})) }}">返回验题</a>
+        <a class="ui small basic button" href="{{ path('xmu_problemset_trial', {pid:problem.probid}|merge(contest ? {contest:contest} : {})) }}">返回验题</a>
       {% elseif contest %}
-        <a href="{{ path('xmu_manage_edit', {id:contest}|merge(isNew ? {} : {_fragment:'problem-' ~ problem.probid})) }}">返回比赛草稿</a>
+        <a class="ui small basic button" href="{{ path('xmu_manage_edit', {id:contest}|merge(isNew ? {} : {_fragment:'problem-' ~ problem.probid})) }}">返回比赛草稿</a>
       {% elseif isNew %}
-        <a href="{{ path('xmu_problemset') }}">返回题库</a>
+        <a class="ui small basic button" href="{{ path('xmu_problemset') }}">返回题库</a>
       {% else %}
-        <a href="{{ path('xmu_problemset_show', {pid:problem.probid}) }}">返回题目</a>
+        <a class="ui small basic button" href="{{ path('xmu_problemset_show', {pid:problem.probid}) }}">返回题目</a>
       {% endif %}
     </header>
 
@@ -135,13 +135,13 @@
       </section>
 
       <div class="xmu-author-actions">
-        <button type="button" class="statement-link" id="preview_tab" aria-controls="preview" hidden>预览题面</button>
-        <button type="button" class="statement-link" id="edit_tab" aria-controls="problem-editor" hidden>返回编辑</button>
+        <button type="button" class="ui small basic button" id="preview_tab" aria-controls="preview" hidden>预览题面</button>
+        <button type="button" class="ui small basic button" id="edit_tab" aria-controls="problem-editor" hidden>返回编辑</button>
         <div class="statement-save">
           {% if isNew %}
-            <button type="submit" class="ui basic button">只保存</button>
+            <button type="submit" class="ui small basic button">只保存</button>
           {% endif %}
-          <button type="submit" id="submit_button" class="ui primary button"{% if isNew %} name="next" value="trial"{% endif %}>
+          <button type="submit" id="submit_button" class="ui small primary button"{% if isNew %} name="next" value="trial"{% endif %}>
             {{ isNew ? '保存并进入验题' : (fromTrial ? '保存并返回验题' : '保存修改') }}
           </button>
         </div>

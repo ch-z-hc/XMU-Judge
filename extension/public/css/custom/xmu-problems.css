@@ -215,11 +215,11 @@
 }
 @media (max-width: 420px) {
     .xmu-testdata-page .xmu-page-actions:has([download]) { width: 100%; }
-    .xmu-testdata-page .xmu-page-actions .ui.labeled.icon.button {
+    .xmu-testdata-page .xmu-page-actions .ui.button {
         flex: 1 0 auto;
-        padding-inline: .65rem !important;
+        padding-inline: .65rem;
     }
-    .xmu-testdata-page .xmu-page-actions .ui.labeled.icon.button > i.icon { display: none; }
+    .xmu-testdata-page .xmu-page-actions .ui.button > i.icon { display: none; }
 }
 .xmu-problem-heading h1.ui.header { font-size: 1.55rem; line-height: 1.4; margin-bottom: .55rem; }
 .xmu-problem-meta, .xmu-problem-meta > div {

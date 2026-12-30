@@ -11,7 +11,7 @@
     {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-page-heading">
       <h1 class="ui small header">导入题面和数据</h1>
-      <a href="{{ path('xmu_manage_example') }}" download><i class="download icon" aria-hidden="true"></i>下载示例题包</a>
+      <a class="ui small basic button" href="{{ path('xmu_manage_example') }}" download><i class="download icon" aria-hidden="true"></i>下载示例题包</a>
     </header>
     {{ form_start(importForm, {action: path('xmu_problemset_new', {mode: 'zip'}), attr: {class: 'ui form'}}) }}
       {{ form_errors(importForm) }}
@@ -23,10 +23,10 @@
         {{ form_errors(importForm.archive) }}
       </div>
       <div class="xmu-page-actions">
-        <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary labeled icon button">
+        <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary button">
           <i class="upload icon" aria-hidden="true"></i>导入题面和数据
         </button>
-        <a href="{{ path('xmu_problemset') }}" class="ui small button">返回题库</a>
+        <a href="{{ path('xmu_problemset') }}" class="ui small basic button">返回题库</a>
       </div>
       {% do importForm.upload.setRendered() %}
     {{ form_end(importForm) }}

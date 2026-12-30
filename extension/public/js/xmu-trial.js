@@ -792,9 +792,10 @@
         run.title = !assist ? run.dataset.reason || 'AI 检查暂不可用。' : '';
         run.hidden = busy() || !!assist?.running() || reviewing
             || (fields.hidden && !unverified && (release || offer || (ready && job.state === 'applied')));
-        run.classList.toggle('basic', !!offer);
-        run.classList.toggle('primary', !offer);
-        run.textContent = offer || unverified || assist?.hasReview() ? '重新验题'
+        const secondaryRun = !!offer || (ready && !unverified);
+        run.classList.toggle('basic', secondaryRun);
+        run.classList.toggle('primary', !secondaryRun);
+        run.textContent = offer || unverified || ready || assist?.hasReview() ? '重新验题'
             : assist && !code(src('solution')).trim() ? 'AI 补全并验题' : '开始验题';
         get('publish').hidden = !offer && (disabled || !release);
         append.hidden = !offer;

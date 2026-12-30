@@ -13,7 +13,7 @@
   <div class="padding">
     <header class="xmu-page-heading">
       <h1 class="ui small header">从 QOJ 导入</h1>
-      <a class="ui small button" href="{{ path('xmu_problemset') }}">返回题库</a>
+      <a class="ui small basic button" href="{{ path('xmu_problemset') }}">返回题库</a>
     </header>
     {% include 'xmu/partials/flashes.html.twig' %}
     <dialog id="qoj-confirm" class="xmu-data-confirm" aria-labelledby="qoj-confirm-title" aria-describedby="qoj-confirm-info">
@@ -52,7 +52,7 @@
     <div class="qoj-submit">
       <div class="xmu-page-actions">
         <button class="ui small primary button" type="submit" form="qoj-add" aria-haspopup="dialog">开始导入</button>
-        <button type="button" class="qoj-link" aria-controls="qoj-offline" aria-expanded="false" data-file-toggle>上传文件</button>
+        <button type="button" class="ui small basic button" aria-controls="qoj-offline" aria-expanded="false" data-file-toggle>上传文件</button>
       </div>
       {% include 'xmu/problemset/_qoj_account.html.twig' %}
     </div>

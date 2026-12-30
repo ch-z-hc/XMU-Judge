@@ -171,11 +171,11 @@
 
     {% if personal %}
       <div class="xmu-detail-links">
-        <a class="ui button" href="{{ path('xmu_problemset_private_submissions', {pid:submission.probid}) }}">提交记录</a>
+        <a class="ui small basic button" href="{{ path('xmu_problemset_private_submissions', {pid:submission.probid}) }}">提交记录</a>
       </div>
     {% elseif submission.practice_id %}
       <div class="xmu-detail-links">
-        <a class="ui button" href="{{ path('xmu_after_view', {cid: submission.practice_id}) }}">返回原比赛</a>
+        <a class="ui small basic button" href="{{ path('xmu_after_view', {cid: submission.practice_id}) }}">返回原比赛</a>
       </div>
     {% endif %}
   </div>

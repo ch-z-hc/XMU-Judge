@@ -32,8 +32,17 @@ dialog.xmu-data-confirm {
 }
 .xmu-problem-impact p { margin: .35rem 0 0; }
 .xmu-data-confirm a[download] { display: inline-block; white-space: nowrap; }
-.xmu-data-confirm form { margin: 1.2rem 0 0; display: flex; justify-content: flex-end; gap: .65rem; }
-.xmu-data-confirm form .ui.button { margin: 0; }
+.xmu-data-confirm form { margin: 1.2rem 0 0; display: flex; justify-content: flex-end; gap: .6rem; }
+.xmu-data-confirm form .ui.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: .45rem .95rem;
+    margin: 0;
+    font-size: .92rem;
+    line-height: 1.25;
+}
 .xmu-data-confirm :is(a, button):focus-visible { outline: 2px solid #1979bd; outline-offset: 2px; }
 @media (max-width: 380px) {
     dialog.xmu-data-confirm { padding: 1rem; }

@@ -133,7 +133,17 @@
     background: white;
 }
 #problem_edit_form .statement-save { margin-left: auto; }
-#problem_edit_form .statement-save .ui.button { margin: 0; padding-inline: 1.2rem; white-space: nowrap; }
+#problem_edit_form .xmu-author-actions .ui.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: .45rem 1.05rem;
+    margin: 0;
+    font-size: .92rem;
+    line-height: 1.25;
+    white-space: nowrap;
+}
 @media (max-width: 991.98px) {
     .xmu-problem-edit { --statement-gap: 12px; }
     #problem-editor .statement-settings { grid-template-columns: minmax(0, 1fr) 138px 144px; }

@@ -1,21 +1,78 @@
 .ui.main .xmu-page-heading, .ui.main .xmu-page-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: .65rem;
+    gap: .5rem;
     align-items: center;
 }
 .ui.main .xmu-page-heading {
-    gap: .8rem 1.2rem;
+    gap: .75rem 1.1rem;
     justify-content: space-between;
     padding-bottom: .85rem;
     margin-bottom: 1.2rem;
     border-bottom: 1px solid #e1e6eb;
 }
 .ui.main .xmu-page-heading .ui.header { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.ui.main .xmu-page-actions .ui.button { margin: 0; }
+.ui.main .xmu-page-heading > .ui.button,
+.ui.main .xmu-page-actions .ui.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .38em;
+    min-height: 34px;
+    padding: .42rem .85rem;
+    margin: 0;
+    font-size: .9rem;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.ui.main :is(.xmu-page-heading, .xmu-page-actions) .ui.button > i.icon {
+    margin: 0;
+    height: auto;
+    line-height: 1;
+    opacity: .85;
+}
 .ui.main .ui.button:is(.primary, .blue):not(.basic, .inverted, .disabled, :disabled) {
     background-color: #1979bd;
     &:is(:hover, :focus, :active) { background-color: #126ba9; }
+}
+.ui.main .ui.basic.button:not(.red, .primary, .blue, .green, .orange, .inverted) {
+    background: #fff !important;
+    color: #273f56 !important;
+    font-weight: 500;
+    box-shadow: 0 0 0 1px #cbd7e2 inset !important;
+    transition: background-color .14s ease, color .14s ease, box-shadow .14s ease;
+    &:hover:not(:disabled, .disabled) {
+        background: #f3f8fc !important;
+        color: #145e96 !important;
+        box-shadow: 0 0 0 1px #9cc4e2 inset !important;
+    }
+    &:active:not(:disabled, .disabled) {
+        background: #e8f3fb !important;
+        color: #0f4f80 !important;
+        box-shadow: 0 0 0 1px #7eb3db inset !important;
+    }
+}
+.ui.main .ui.basic.primary.button {
+    background: #fff !important;
+    color: #1979bd !important;
+    font-weight: 500;
+    box-shadow: 0 0 0 1px #99c5e6 inset !important;
+    &:hover:not(:disabled, .disabled) {
+        background: #eef6fc !important;
+        color: #126ba9 !important;
+        box-shadow: 0 0 0 1px #6da9d6 inset !important;
+    }
+}
+.ui.main .ui.basic.red.button {
+    background: #fff !important;
+    color: #b4342b !important;
+    font-weight: 500;
+    box-shadow: 0 0 0 1px #e7b5b1 inset !important;
+    &:hover:not(:disabled, .disabled) {
+        background: #fdf2f1 !important;
+        color: #96251d !important;
+        box-shadow: 0 0 0 1px #d98e88 inset !important;
+    }
 }
 .ui.main .xmu-page-heading a:hover:not(.button) { text-decoration: underline; }
 .ui.main :is(.xmu-page-actions, .xmu-page-heading) :focus-visible {

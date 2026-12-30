@@ -5,10 +5,10 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=17">
+    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=18">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=12">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=13">
     {% endif %}
 {% endblock %}
 
@@ -69,7 +69,7 @@
   <div class="padding">
     <header class="xmu-page-heading">
       <h1 class="ui small header">我的验题草稿 #{{ problem.probid }}. {{ problem.name }}</h1>
-      <a href="{{ topic }}">返回题目</a>
+      <a class="ui small basic button" href="{{ topic }}">返回题目</a>
     </header>
     {% if lockReason %}<p class="trial-readonly">{{ lockReason }}题目和数据已锁定，仅可取回自己保存的程序。</p>{% endif %}
     {% if paused %}
@@ -128,9 +128,16 @@
       </h1>
       <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
       <div class="xmu-page-actions">
-        {% if agentEnabled|default(false) %}<button type="button" class="trial-link" id="assist-settings">AI 接口</button>{% endif %}
-        {% if canManage %}<a href="{{ edit }}">编辑题面</a>{% endif %}
-        <a href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
+        {% if agentEnabled|default(false) %}
+          {% set apiConfigured = assistConfig.configured|default(false) %}
+          <button type="button" class="ui small basic button xmu-api-trigger" id="assist-settings"
+                  data-configured="{{ apiConfigured ? '1' : '0' }}">
+            <span class="xmu-api-tag">AI 接口</span>
+            <span class="xmu-api-name">{{ apiConfigured ? (assistConfig.provider == 'codex' ? '本机 Codex' : (assistConfig.providerLabel|default('自定义'))) : '待配置' }}</span>
+          </button>
+        {% endif %}
+        {% if canManage %}<a class="ui small basic button" href="{{ edit }}">编辑题面</a>{% endif %}
+        <a class="ui small basic button" href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
       </div>
       <div id="trial-issues"></div>
     </header>
@@ -224,8 +231,8 @@
       <header>
         <h2 id="trial-report-title">验题结果</h2>
         <span id="trial-comparison"></span>
-        <button type="button" class="trial-link" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
-        <button type="button" class="trial-link" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
+        <button type="button" class="ui small basic button" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
+        <button type="button" class="ui small basic button" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
         <div id="trial-publish" hidden>
           {% if not reportOnly %}
             <div id="trial-release" hidden>
@@ -296,6 +303,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=22" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=23" defer></script>
 {% endif %}
 {% endblock %}

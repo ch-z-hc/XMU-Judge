@@ -7,7 +7,7 @@
   <header>
     <h2 id="assist-title">AI 检查</h2>
     <span id="assist-progress" role="status"></span>
-    <button type="button" class="trial-link" id="assist-fold" aria-controls="assist-body" aria-expanded="true">收起</button>
+    <button type="button" class="ui small basic button" id="assist-fold" aria-controls="assist-body" aria-expanded="true">收起</button>
   </header>
   <div id="assist-body">
     <p id="assist-comparison" hidden></p>
@@ -36,7 +36,7 @@
   <h2 id="assist-confirm-title">AI 检查并验题？</h2>
   <div id="assist-api-bar" class="assist-api-bar" hidden>
     <span id="assist-api-summary"></span>
-    <button type="button" class="trial-link" id="assist-api-toggle">切换接口</button>
+    <button type="button" class="ui mini basic button" id="assist-api-toggle">切换接口</button>
   </div>
   <div id="assist-api-form" class="assist-api-form" hidden>
     <label class="assist-api-field">
@@ -62,11 +62,11 @@
       <label for="assist-api-key">API Key</label>
       <div class="assist-api-key-row">
         <input id="assist-api-key" type="password" maxlength="512" autocomplete="off" spellcheck="false">
-        <button type="button" class="trial-link" id="assist-api-eye" aria-pressed="false">显示</button>
+        <button type="button" class="assist-api-eye-btn" id="assist-api-eye" aria-pressed="false">显示</button>
       </div>
     </div>
     <div class="assist-api-extra">
-      <button type="button" class="trial-link" id="assist-api-clear" hidden>清除已保存密钥</button>
+      <button type="button" class="assist-api-clear-btn" id="assist-api-clear" hidden>清除已保存密钥</button>
     </div>
     <p id="assist-api-error" class="assist-api-error" role="alert" hidden></p>
   </div>
@@ -82,4 +82,4 @@
   </form>
 </dialog>
 <script type="application/json" id="assist-config">{{ assistConfig|default({})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=19"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=20"></script>

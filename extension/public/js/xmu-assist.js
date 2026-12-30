@@ -642,9 +642,13 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     }
     function renderApiSummary() {
         if (settingsButton) {
-            settingsButton.textContent = config.configured
-                ? (config.provider === 'codex' ? 'AI 接口：本机 Codex' : `AI 接口：${config.providerLabel || '自定义'}`)
-                : '配置 AI 接口';
+            const nameEl = settingsButton.querySelector('.xmu-api-name');
+            const value = config.configured
+                ? (config.provider === 'codex' ? '本机 Codex' : (config.providerLabel || '自定义'))
+                : '待配置';
+            if (nameEl) nameEl.textContent = value;
+            else settingsButton.textContent = `AI 接口 ${value}`;
+            settingsButton.dataset.configured = config.configured ? '1' : '0';
         }
         if (!config.configured) {
             apiBar.hidden = true;
