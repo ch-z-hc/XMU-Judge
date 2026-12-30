@@ -26,17 +26,17 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial [hidden] { display: none !important; }
 .xmu-trial *, .xmu-trial *::before, .xmu-trial *::after { box-sizing: border-box; }
 
-/* 页头：左侧标题与纯文本元信息两行排布，右侧操作栏垂直居中 */
-.xmu-trial .padding > .xmu-page-heading { margin-bottom: 1.5rem; }
+/* 页头：第一行标题与纯文字导航链接，第二行自然排布参数与配置信息 */
+.xmu-trial .padding > .xmu-page-heading { margin-bottom: 1.45rem; }
 .ui.main.xmu-trial .trial-heading {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: .38rem 1rem;
-    padding-bottom: 1rem;
+    gap: .45rem 1.25rem;
+    padding-bottom: .95rem;
 }
 .xmu-trial .trial-heading h1.ui.header {
-    grid-column: 1 / 3;
+    grid-column: 1;
     grid-row: 1;
     display: flex;
     flex-wrap: wrap;
@@ -48,36 +48,45 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     color: var(--ink);
     margin: 0;
 }
-.xmu-trial .trial-heading h1 .xmu-build-state { margin-inline-start: 0; }
+.xmu-trial .trial-heading h1 .xmu-build-state {
+    margin-inline-start: 0;
+    gap: .45em;
+    padding: .2em .62em;
+}
+.xmu-trial .trial-heading h1 .xmu-build-state:is([data-state="applied"], [data-state="verified"])::before {
+    width: .36em;
+    height: .66em;
+    margin: -.16em .1em 0 .04em;
+    border-width: 0 .16em .16em 0;
+    transform: rotate(45deg);
+}
 .xmu-trial h1 a { font-weight: 600; color: inherit; }
-.xmu-trial .trial-heading .trial-limits {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start;
-}
-.xmu-trial .trial-heading #trial-issues {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: start;
-}
-.xmu-trial .trial-heading #trial-issues:has(details) {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    justify-self: stretch;
-    margin-top: .35rem;
-}
 .xmu-trial .trial-heading .xmu-page-actions {
-    grid-column: 3;
-    grid-row: 1 / span 2;
+    grid-column: 2;
+    grid-row: 1;
     align-self: center;
     justify-self: end;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .5rem;
+    gap: .45rem 1.25rem;
+    font-size: .92rem;
     white-space: nowrap;
 }
-.xmu-trial .xmu-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.xmu-trial .trial-heading .trial-meta {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem 1.25rem;
+}
+.xmu-trial .trial-heading #trial-issues:has(details) {
+    order: 3;
+    flex: 1 0 100%;
+    margin-top: .2rem;
+}
+.xmu-trial .xmu-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.25rem; font-size: .92rem; }
 .xmu-trial :where(.trial-actions, .trial-actions > div, .trial-report-title-group, .trial-report-actions,
     #trial-publish, #trial-release, .trial-tools, .trial-source-tools, .trial-pair > header,
     .trial-section-head, .trial-sample-head, #trial-report > header) {
@@ -406,16 +415,14 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial .trial-readonly { margin: 0 0 1rem; }
 
-/* 验题结果：平铺在白底页面上，去掉多层嵌套框与多余修饰 */
+/* 验题结果：平铺在白底页面上，次级操作统一为简洁文字链接 */
 .xmu-trial #trial-report {
     margin-bottom: 1.75rem;
     outline: 0;
 }
 .xmu-trial #trial-report > header {
     justify-content: space-between;
-    padding-bottom: .65rem;
-    margin-bottom: .8rem;
-    border-bottom: 1px solid var(--line);
+    margin-bottom: .75rem;
 }
 .xmu-trial .trial-report-title-group {
     align-items: baseline;
@@ -423,7 +430,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     min-width: 0;
 }
 .xmu-trial #trial-report h2 {
-    font-size: 1.1rem;
+    font-size: 1.12rem;
     line-height: 1.4;
     font-weight: 600;
     color: var(--ink);
@@ -437,25 +444,48 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial #trial-comparison:empty { display: none; }
 .xmu-trial .trial-report-actions {
     margin-left: auto;
-    gap: .5rem 1rem;
+    gap: .45rem 1.25rem;
 }
 .xmu-trial .trial-report-actions .trial-link {
-    font-size: .9rem;
-    font-weight: 500;
+    font-size: .92rem;
+    font-weight: 400;
+    padding: .15rem 0;
 }
 .xmu-trial .trial-report-actions > div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .5rem;
+    gap: .45rem 1.25rem;
 }
 .xmu-trial .trial-report-actions > div:not(:has(button:not([hidden]), a:not([hidden]))) { display: none; }
-.xmu-trial #trial-report > header .ui.button {
+.xmu-trial #trial-report > header .ui.basic.button {
+    display: inline-flex;
+    align-items: center;
+    min-height: auto;
+    padding: .15rem 0;
+    margin: 0;
+    border: 0 !important;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--blue) !important;
+    font-size: .92rem;
+    font-weight: 400;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+.xmu-trial #trial-report > header .ui.basic.button:hover:not(:disabled, .disabled) {
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--blue) !important;
+    text-decoration: underline;
+}
+.xmu-trial #trial-report > header .ui.primary.button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-height: 32px;
-    padding: .36rem .85rem;
+    padding: .36rem .9rem;
     margin: 0;
     font-size: .88rem;
     line-height: 1.25;
@@ -543,7 +573,8 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     border-radius: .35rem;
     padding: .65rem .85rem;
 }
-.xmu-trial .trial-pass, .xmu-trial #trial-message:is([data-state="ready"], [data-state="applied"]) { color: var(--ok); }
+.xmu-trial .trial-pass { color: var(--ok); }
+.xmu-trial #trial-message:is([data-state="ready"], [data-state="applied"]) { color: var(--ink-body); font-weight: 400; }
 .xmu-trial .trial-fail, .xmu-trial #trial-message[data-state="failed"], .xmu-trial #trial-error { color: var(--error); }
 .xmu-trial .trial-stale :is(.trial-pass, .trial-fail, h2),
 .xmu-trial .trial-stale #trial-verdict > p.trial-pass,
@@ -794,27 +825,29 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 @media (max-width: 767px) {
     html:has(#trial) { scroll-padding-block: 7.2rem 8rem; }
     .ui.main.xmu-trial .trial-heading {
-        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr);
         gap: .45rem .85rem;
     }
     .xmu-trial .trial-heading h1.ui.header {
-        grid-column: 1 / -1;
+        grid-column: 1;
         grid-row: 1;
         font-size: 1.2rem;
     }
-    .xmu-trial .trial-heading .trial-limits { grid-column: 1; grid-row: 2; }
-    .xmu-trial .trial-heading #trial-issues { grid-column: 2; grid-row: 2; }
-    .xmu-trial .trial-heading #trial-issues:has(details) { grid-column: 1 / -1; grid-row: 3; }
+    .xmu-trial .trial-heading .trial-meta {
+        grid-column: 1;
+        grid-row: 2;
+        gap: .35rem .9rem;
+    }
     .xmu-trial .trial-heading .xmu-page-actions {
-        grid-column: 1 / -1;
-        grid-row: 4;
-        justify-self: stretch;
+        grid-column: 1;
+        grid-row: 3;
+        justify-self: start;
         white-space: normal;
-        margin-top: .15rem;
+        gap: .4rem 1rem;
     }
     .xmu-trial #trial-fields { grid-template-columns: minmax(0, 1fr); }
     .xmu-trial .trial-panel { padding: .85rem .9rem; }
-    .xmu-trial .trial-report-actions { width: 100%; margin-left: 0; justify-content: space-between; }
+    .xmu-trial .trial-report-actions { width: 100%; margin-left: 0; justify-content: flex-start; gap: .45rem 1.1rem; }
     .xmu-trial :is(.trial-fold, .trial-samples) { padding: 0 .65rem; }
     .xmu-trial .trial-code, .xmu-trial .trial-solution .trial-code { height: clamp(12rem, 30vh, 19rem); }
     .xmu-trial .trial-fold > summary { padding-block: .72rem; }
