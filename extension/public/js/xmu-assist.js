@@ -18,8 +18,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const apiProtocol = get('api-protocol');
     const apiUrl = get('api-url');
     const apiModelWrap = get('api-model-wrap');
+    const apiModelLabel = get('api-model-label');
+    const apiModelSelect = get('api-model-select');
     const apiModel = get('api-model');
-    const apiModels = get('api-models');
     const apiKeyWrap = get('api-key-wrap');
     const apiKey = get('api-key');
     const apiEye = get('api-eye');
@@ -618,10 +619,56 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         if (hint) details.push(hint);
         return details.length ? `${label}（${details.join('，')}）` : label;
     }
+    function selectedModel() {
+        if (apiProvider.value === 'codex') return '';
+        if (!apiModelSelect.hidden && apiModelSelect.value !== '__custom__') return apiModelSelect.value;
+        return apiModel.value.trim();
+    }
+    function syncModelControl(preferred = null, focusCustom = false) {
+        const id = apiProvider.value;
+        const meta = providerMeta(id);
+        const presets = meta?.models ?? [];
+        apiModel.placeholder = meta?.placeholder || '填写模型名称';
+        if (presets.length) {
+            if (preferred !== null) {
+                apiModelSelect.replaceChildren();
+                for (const item of presets) {
+                    const option = document.createElement('option');
+                    option.value = item;
+                    option.textContent = item;
+                    apiModelSelect.append(option);
+                }
+                const customOption = document.createElement('option');
+                customOption.value = '__custom__';
+                customOption.textContent = '自定义模型…';
+                apiModelSelect.append(customOption);
+                if (preferred && presets.includes(preferred)) {
+                    apiModelSelect.value = preferred;
+                    apiModel.value = '';
+                } else if (preferred) {
+                    apiModelSelect.value = '__custom__';
+                    apiModel.value = preferred;
+                } else {
+                    apiModelSelect.value = meta?.defaultModel && presets.includes(meta.defaultModel)
+                        ? meta.defaultModel : presets[0];
+                    apiModel.value = '';
+                }
+            }
+            apiModelSelect.hidden = false;
+            apiModel.hidden = apiModelSelect.value !== '__custom__';
+            if (apiModelLabel) apiModelLabel.htmlFor = apiModelSelect.id;
+            if (focusCustom && !apiModel.hidden) apiModel.focus();
+        } else {
+            apiModelSelect.hidden = true;
+            apiModel.hidden = false;
+            if (preferred !== null) apiModel.value = preferred;
+            if (apiModelLabel) apiModelLabel.htmlFor = apiModel.id;
+        }
+    }
     function disclosureText(recheck) {
         const editing = !apiForm.hidden;
         const providerId = editing ? apiProvider.value : config.provider;
-        const modelName = (editing ? apiModel.value : config.model || '').trim();
+        const modelName = editing ? selectedModel() : (config.model || '').trim();
         const customUrl = (editing ? apiUrl.value : config.baseUrl || '').trim();
         if (providerId === 'codex') {
             return recheck
@@ -650,6 +697,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             else settingsButton.textContent = `AI 接口 ${value}`;
             settingsButton.dataset.configured = config.configured ? '1' : '0';
         }
+        apiClear.hidden = !config.hasKey || (!settingsMode && apiForm.hidden);
         if (!config.configured) {
             apiBar.hidden = true;
             return;
@@ -658,7 +706,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         apiToggle.textContent = apiForm.hidden ? (config.provider === 'codex' ? '切换接口' : '修改接口') : '收起设置';
         apiBar.hidden = settingsMode;
     }
-    function syncProviderFields(autoModel = false) {
+    function syncProviderFields(resetModel = false) {
         const id = apiProvider.value;
         const meta = providerMeta(id);
         const isCodex = id === 'codex';
@@ -666,29 +714,16 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         apiCustom.hidden = !isCustom;
         apiModelWrap.hidden = isCodex;
         apiKeyWrap.hidden = isCodex;
-        apiModels.replaceChildren();
-        for (const item of meta?.models ?? []) {
-            const option = document.createElement('option');
-            option.value = item;
-            apiModels.append(option);
-        }
-        apiModel.placeholder = meta?.placeholder || '填写模型名称';
-        if (autoModel && !isCodex) {
-            if (id === config.provider && config.model) {
-                apiModel.value = config.model;
-            } else {
-                const defaults = new Set((config.providers ?? []).map(item => item.defaultModel).filter(Boolean));
-                if (!apiModel.value.trim() || defaults.has(apiModel.value.trim())) {
-                    apiModel.value = meta?.defaultModel || '';
-                }
-            }
+        if (!isCodex && resetModel) {
+            const preferred = id === config.provider && config.model ? config.model : (meta?.defaultModel || '');
+            syncModelControl(preferred);
         }
         if (sameSavedTarget(id, apiUrl.value)) {
             apiKey.placeholder = `已保存（${config.keyHint || '已保存'}），留空沿用`;
         } else {
             apiKey.placeholder = '粘贴 API Key';
         }
-        apiClear.hidden = !config.hasKey;
+        apiClear.hidden = !config.hasKey || (!settingsMode && apiForm.hidden);
         if (!settingsMode) get('disclosure').textContent = disclosureText(currentRecheck);
     }
     function populateApiForm() {
@@ -712,13 +747,10 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         apiProvider.value = preferred;
         apiProtocol.value = config.protocol && config.protocols?.[config.protocol] ? config.protocol : 'openai';
         apiUrl.value = config.provider === 'custom' ? (config.baseUrl || '') : '';
-        apiModel.value = config.provider === preferred && config.model
-            ? config.model
-            : (providerMeta(preferred)?.defaultModel || '');
         apiKey.value = '';
         resetKeyVisibility();
         text(apiError, '');
-        syncProviderFields(false);
+        syncProviderFields(true);
     }
     async function saveApiConfig() {
         if (savingConfig || !configUrl) return false;
@@ -731,7 +763,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             body.set('base_url', apiUrl.value.trim());
         }
         if (apiProvider.value !== 'codex') {
-            body.set('model', apiModel.value.trim());
+            body.set('model', selectedModel());
             body.set('api_key', apiKey.value.trim());
         }
         const submitBtn = confirm.querySelector('[value=run]');
@@ -805,6 +837,10 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         confirm.showModal();
     }
     apiProvider.onchange = () => syncProviderFields(true);
+    apiModelSelect.onchange = () => {
+        syncModelControl(null, true);
+        if (!settingsMode) get('disclosure').textContent = disclosureText(currentRecheck);
+    };
     apiUrl.oninput = () => syncProviderFields(false);
     apiModel.oninput = () => { if (!settingsMode) get('disclosure').textContent = disclosureText(currentRecheck); };
     apiEye.onclick = () => {

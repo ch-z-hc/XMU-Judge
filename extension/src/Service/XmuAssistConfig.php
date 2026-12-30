@@ -33,7 +33,7 @@ final class XmuAssistConfig
             'protocol' => 'openai',
             'baseUrl' => 'https://api.openai.com/v1',
             'defaultModel' => 'gpt-5.4',
-            'models' => ['gpt-5.4', 'gpt-5', 'gpt-4.1', 'o4-mini'],
+            'models' => ['gpt-5.4', 'gpt-5', 'gpt-4.1', 'o3', 'o4-mini'],
             'placeholder' => '例如 gpt-5.4',
         ],
         'anthropic' => [
@@ -80,9 +80,9 @@ final class XmuAssistConfig
             'label' => '火山方舟（豆包）',
             'protocol' => 'openai',
             'baseUrl' => 'https://ark.cn-beijing.volces.com/api/v3',
-            'defaultModel' => '',
+            'defaultModel' => 'doubao-seed-1-6-250615',
             'models' => ['doubao-seed-1-6-250615', 'deepseek-r1-250528'],
-            'placeholder' => '模型名或接入点 ID，如 doubao-seed-1-6-250615',
+            'placeholder' => '模型名或接入点 ID，如 ep-...',
         ],
         'siliconflow' => [
             'label' => '硅基流动（SiliconFlow）',

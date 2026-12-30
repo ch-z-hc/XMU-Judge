@@ -53,20 +53,17 @@
         <input id="assist-api-url" type="url" maxlength="256" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">
       </label>
     </div>
-    <label id="assist-api-model-wrap" class="assist-api-field" hidden>
-      <span>模型</span>
-      <input id="assist-api-model" type="text" maxlength="128" list="assist-api-models" autocomplete="off" spellcheck="false">
-      <datalist id="assist-api-models"></datalist>
-    </label>
+    <div id="assist-api-model-wrap" class="assist-api-field" hidden>
+      <label for="assist-api-model-select" id="assist-api-model-label">模型</label>
+      <select id="assist-api-model-select" autocomplete="off"></select>
+      <input id="assist-api-model" type="text" maxlength="128" autocomplete="off" spellcheck="false" hidden>
+    </div>
     <div id="assist-api-key-wrap" class="assist-api-field" hidden>
       <label for="assist-api-key">API Key</label>
       <div class="assist-api-key-row">
         <input id="assist-api-key" type="password" maxlength="512" autocomplete="off" spellcheck="false">
         <button type="button" class="assist-api-eye-btn" id="assist-api-eye" aria-pressed="false">显示</button>
       </div>
-    </div>
-    <div class="assist-api-extra">
-      <button type="button" class="assist-api-clear-btn" id="assist-api-clear" hidden>清除已保存密钥</button>
     </div>
     <p id="assist-api-error" class="assist-api-error" role="alert" hidden></p>
   </div>
@@ -77,9 +74,10 @@
   <label id="assist-feedback" hidden>补充要求（选填）<textarea id="assist-note" rows="2" maxlength="500"></textarea></label>
   <p id="assist-replace" hidden></p>
   <form method="dialog" id="assist-confirm-form">
+    <button type="button" class="assist-api-clear-btn" id="assist-api-clear" hidden>清除已保存密钥</button>
     <button type="submit" value="cancel" class="ui small basic button" autofocus>取消</button>
     <button type="submit" value="run" class="ui small primary button">开始验题</button>
   </form>
 </dialog>
 <script type="application/json" id="assist-config">{{ assistConfig|default({})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=20"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=21"></script>
