@@ -6,9 +6,9 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=18">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=19">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=15">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=16">
     {% endif %}
 {% endblock %}
 
@@ -229,20 +229,24 @@
     </fieldset>
     <section id="trial-report" aria-labelledby="trial-report-title" tabindex="-1" hidden>
       <header>
-        <h2 id="trial-report-title">验题结果</h2>
-        <span id="trial-comparison"></span>
-        <button type="button" class="ui small basic button" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
-        <button type="button" class="ui small basic button" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
-        <div id="trial-publish" hidden>
-          {% if not reportOnly %}
-            <div id="trial-release" hidden>
-              <a class="ui small {{ canApply ? 'basic' : 'primary' }} button" id="trial-download" download>下载验题包</a>
-              {% if canApply %}
-                <button class="ui small primary button" type="button" id="trial-apply" aria-haspopup="dialog">应用到题目</button>
-              {% endif %}
-            </div>
-          {% endif %}
-          <button class="ui small primary button" type="button" id="trial-append" aria-haspopup="dialog" hidden></button>
+        <div class="trial-report-title-group">
+          <h2 id="trial-report-title">验题结果</h2>
+          <span id="trial-comparison"></span>
+        </div>
+        <div class="trial-report-actions">
+          <button type="button" class="ui small basic button" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
+          <button type="button" class="ui small basic button" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
+          <div id="trial-publish" hidden>
+            {% if not reportOnly %}
+              <div id="trial-release" hidden>
+                <a class="ui small {{ canApply ? 'basic' : 'primary' }} button" id="trial-download" download>下载验题包</a>
+                {% if canApply %}
+                  <button class="ui small primary button" type="button" id="trial-apply" aria-haspopup="dialog">应用到题目</button>
+                {% endif %}
+              </div>
+            {% endif %}
+            <button class="ui small primary button" type="button" id="trial-append" aria-haspopup="dialog" hidden></button>
+          </div>
         </div>
       </header>
       <p id="trial-missing" hidden></p>
@@ -303,6 +307,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=23" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=24" defer></script>
 {% endif %}
 {% endblock %}

@@ -21,6 +21,7 @@
     };
     const fields = get('fields');
     const actions = root.querySelector('.trial-actions');
+    const runGroup = actions.querySelector(':scope > div');
     const run = get('run');
     const append = get('append');
     const officialChecker = root.dataset.officialChecker === '1';
@@ -541,6 +542,7 @@
     // 一个测试点和它的详情共用 tbody，筛选时保留各点的展开状态。
     function renderRow(body, row, programs, expandFailure) {
         const tr = body.insertRow();
+        if (row.sample) tr.classList.add('trial-row-sample');
         const toggle = node('button', row.label, 'trial-link');
         toggle.type = 'button';
         const heading = node('th', '');
@@ -554,11 +556,16 @@
         cell.colSpan = programs.length + 1;
         const detail = node('div', '', 'trial-detail');
         cell.append(detail);
+        const io = node('div', '', 'trial-io');
         for (const [label, value] of [['输入', row.input], ['答案', row.output]]) {
-            detail.append(node('strong', label), node('pre', value));
+            const box = node('div', '', 'trial-io-box');
+            box.append(node('strong', label), node('pre', value));
+            io.append(box);
         }
+        detail.append(io);
         const usage = node('div', '', 'trial-usage');
         let rowFailed = false;
+        let rowHit = false;
         row.results.forEach((result, i) => {
             const {name, expected} = programs[i];
             const verdict = result.verdict;
@@ -566,19 +573,28 @@
             const hit = verdict === expected;
             const good = hit && (!row.sample || expected === 'AC');
             const bad = !hit && verdict !== 'AC' && (!row.sample || expected === 'AC');
+            const expectedHit = hit && expected !== 'AC' && !row.sample;
             if (bad) rowFailed = true;
-            td.append(node('span', verdict, 'trial-verdict-badge ' + (good ? 'trial-pass' : bad ? 'trial-fail' : 'trial-neutral')));
-            if (hit && expected !== 'AC') td.append(node('small', row.sample ? '样例不计入' : '符合预期'));
-            const stat = result.ms + ' ms　' + result.kb + ' KiB';
+            if (expectedHit) rowHit = true;
+            const wrap = node('div', '', 'trial-cell');
+            const tone = good ? (expectedHit ? 'trial-pass trial-hit' : 'trial-pass') : bad ? 'trial-fail' : 'trial-neutral';
+            wrap.append(node('span', verdict, 'trial-verdict-badge ' + tone));
+            if (hit && expected !== 'AC') wrap.append(node('small', row.sample ? '样例不计入' : '符合预期'));
+            wrap.append(node('span', result.ms + ' ms', 'trial-stat'));
+            td.append(wrap);
+            const stat = result.ms + ' ms · ' + result.kb + ' KiB';
             td.title = stat;
-            usage.append(node('span', name + '　' + stat));
+            usage.append(node('span', name + ' ' + result.ms + ' ms / ' + result.kb + ' KiB'));
             if (result.detail || result.difference) {
-                detail.append(node('strong', name + (verdict === 'WA' ? ' 的实际输出' : ' 的错误信息')));
-                if (result.difference) detail.append(node('p', result.difference));
-                if (result.detail) detail.append(node('pre', result.detail));
+                const extraBox = node('div', '', 'trial-detail-extra');
+                extraBox.append(node('strong', name + (verdict === 'WA' ? ' 的实际输出' : ' 的错误信息')));
+                if (result.difference) extraBox.append(node('p', result.difference));
+                if (result.detail) extraBox.append(node('pre', result.detail));
+                detail.append(extraBox);
             }
         });
         if (rowFailed) tr.classList.add('trial-row-fail');
+        else if (rowHit) tr.classList.add('trial-row-hit');
         detail.append(usage);
         function expand(open) {
             extra.hidden = !open;
@@ -620,6 +636,8 @@
             const name = i ? roles[expected] + ' ' + i : '标程';
             return {name, expected};
         });
+        table.style.setProperty('--cols', String(programs.length));
+        table.dataset.wide = programs.length > 5 ? '1' : '0';
         const header = table.createTHead().insertRow();
         header.append(node('th', '测试点'));
         const official = report.rows.filter(row => !row.sample);
@@ -628,8 +646,9 @@
         // 同类程序得到相同结论时合并说明，表格仍逐份列出全部程序。
         const conclusions = new Map();
         programs.forEach(({name, expected}, i) => {
-            const column = node('th', name);
-            if (i) column.append(node('span', '（预期 ' + expected + '）'));
+            const column = node('th', '');
+            column.append(node('span', name, 'trial-col-name'));
+            if (i) column.append(node('span', '预期 ' + expected, 'trial-col-expect'));
             header.append(column);
             if (pointFailure || (!i && programs.length > 1)) return;
             function summarize(reason, passed) {
@@ -654,13 +673,26 @@
             }
         });
         for (const {role, reason, passed, ids} of [...conclusions.values()].sort((a, b) => a.passed - b.passed)) {
-            const label = role + (ids.length ? ' ' + ids.join('、') + ' ' : '') + (ids.length > 1 ? '均' : '');
-            verdict.append(node('p', label + reason, passed ? 'trial-pass' : 'trial-fail'));
+            const subject = role + (ids.length ? ' ' + ids.join('、') : '');
+            const tail = (ids.length > 1 ? ' 均' : ids.length ? ' ' : '') + reason;
+            const item = node('p', '', passed ? 'trial-pass' : 'trial-fail');
+            item.append(node('strong', subject, 'trial-verdict-role'), document.createTextNode(tail));
+            verdict.append(item);
         }
         if (report.bounds?.variables > 0) {
             const {variables, min, max} = report.bounds;
-            const bounds = node('p', '校验器报告的正式点边界　下界 ' + min + '/' + variables + '　上界 ' + max + '/' + variables);
+            const bounds = node('p', '');
             bounds.id = 'trial-bounds';
+            const chip = (label, hit) => {
+                const el = node('span', label + ' ' + hit + '/' + variables, 'trial-bound-chip');
+                el.dataset.full = hit >= variables ? '1' : '0';
+                return el;
+            };
+            bounds.append(
+                node('span', '校验器报告的正式点边界', 'trial-bounds-label'),
+                chip('下界', min),
+                chip('上界', max),
+            );
             verdict.append(bounds);
         }
         for (const cell of header.cells) cell.scope = 'col';
@@ -827,6 +859,11 @@
             const inReport = fields.hidden && !reviewing && !assist?.running();
             if (inReport !== (actions.parentElement === report)) {
                 (inReport ? report.querySelector('header') : report).after(actions);
+            }
+            if (inReport) {
+                if (runGroup.parentElement !== get('publish').parentElement) get('publish').before(runGroup);
+            } else if (runGroup.parentElement !== actions) {
+                actions.append(runGroup);
             }
             const target = active && last.state === 'failed' ? correction() : null;
             const fix = target?.source;
