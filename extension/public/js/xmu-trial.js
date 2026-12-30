@@ -1062,23 +1062,9 @@
             change.textContent = fix ? ({data: '修改数据', manual: '修改数据', keep: '调整沿用范围',
                 seeds: '修改生成参数', generator: '修改生成器', validator: '修改校验器',
                 checker: '查看判题器', solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '返回验题结果';
-            const fieldsBar = get('fields-bar');
-            const showTopBack = !fields.hidden && !fix && !busy();
-            if (fieldsBar) {
-                fieldsBar.hidden = !showTopBack;
-                if (showTopBack) {
-                    if (change.parentElement !== fieldsBar) fieldsBar.append(change);
-                } else {
-                    const reportActions = report.querySelector('.trial-report-actions');
-                    if (reportActions && change.parentElement !== reportActions) {
-                        if (editStmt && editStmt.parentElement === reportActions) editStmt.after(change);
-                        else reportActions.prepend(change);
-                    }
-                }
-            }
             const backReport = get('back-report');
             if (backReport) {
-                backReport.hidden = fields.hidden || busy() || !!reviewing;
+                backReport.hidden = fields.hidden || !report.hidden || busy() || !!reviewing;
                 backReport.disabled = locked || sampleDirty;
             }
         } else {
@@ -1086,7 +1072,6 @@
             root.classList.remove('trial-has-checklist');
             get('issues').hidden = !currentLint.length;
             if (heading && badge.parentElement !== heading) heading.append(badge);
-            if (get('fields-bar')) get('fields-bar').hidden = true;
             if (get('back-report')) get('back-report').hidden = true;
         }
         const msg = get('message');

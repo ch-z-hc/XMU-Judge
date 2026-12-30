@@ -253,19 +253,6 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial #trial-fields:disabled :is(button, select) { opacity: .65; cursor: default; }
 .xmu-trial #trial-fields > section { min-width: 0; }
-.xmu-trial .trial-fields-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: .5rem 1rem;
-    margin-bottom: -.55rem;
-}
-.xmu-trial .trial-fields-title {
-    font-size: 1.12rem;
-    font-weight: 600;
-    color: var(--ink);
-}
 .xmu-trial .trial-panel {
     background: transparent;
     border: 0;
@@ -554,7 +541,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     gap: .5rem;
 }
 .xmu-trial .trial-report-actions > div:not(:has(button:not([hidden]), a:not([hidden]))) { display: none; }
-.xmu-trial :is(#trial-report > header, .trial-fields-bar) :is(.trial-link, .ui.basic.button) {
+.xmu-trial #trial-report > header :is(.trial-link, .ui.basic.button) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -574,7 +561,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     text-decoration: none;
     transition: background-color .14s ease, color .14s ease;
 }
-.xmu-trial :is(#trial-report > header, .trial-fields-bar) :is(.trial-link, .ui.basic.button):hover:not(:disabled, .disabled) {
+.xmu-trial #trial-report > header :is(.trial-link, .ui.basic.button):hover:not(:disabled, .disabled) {
     background: #e3ecf5 !important;
     box-shadow: none !important;
     color: var(--ink) !important;
@@ -588,7 +575,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     background: #d7e9f8 !important;
     color: #0b4f87 !important;
 }
-.xmu-trial :is(#trial-report > header, .trial-fields-bar) :is(#trial-change, #trial-edit-sample, #trial-run, #trial-download)::before {
+.xmu-trial #trial-report > header :is(#trial-change, #trial-edit-sample, #trial-run, #trial-download)::before {
     content: "";
     flex: none;
     width: 14px;

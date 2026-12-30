@@ -6,7 +6,7 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=35">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=36">
     {% if agentEnabled|default(false) %}
         <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=21">
     {% endif %}
@@ -130,9 +130,6 @@
       {% include 'xmu/problemset/_trial_assist.html.twig' %}
     {% endif %}
     <fieldset id="trial-fields">
-      <div class="trial-fields-bar" id="trial-fields-bar" hidden>
-        <span class="trial-fields-title">编辑程序和数据</span>
-      </div>
       <section class="trial-panel trial-programs-panel" aria-labelledby="trial-programs-title">
         <header class="trial-section-head">
           <h2 id="trial-programs-title">程序</h2>
@@ -296,6 +293,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=34" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=35" defer></script>
 {% endif %}
 {% endblock %}
