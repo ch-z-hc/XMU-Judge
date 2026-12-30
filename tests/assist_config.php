@@ -127,6 +127,19 @@ $updated = $config->save(20, ['provider' => 'deepseek', 'model' => 'deepseek-cha
 $expect($updated['model'] === 'deepseek-chat' && $config->resolveForWorker(20)['apiKey'] === 'sk-test-1234567890',
     '同服务商留空未能沿用密钥');
 
+// 预设服务商修改为自定义代理地址时，不能沿用旧密钥且须通过 SSRF 校验。
+$reject(fn() => $config->save(20, [
+    'provider' => 'deepseek', 'base_url' => 'https://relay.example.com/v1', 'model' => 'deepseek-v4-pro', 'api_key' => '',
+]), '预设服务商改地址时不应复用旧密钥');
+$reject(fn() => $config->save(20, [
+    'provider' => 'moonshot', 'base_url' => 'https://127.0.0.1/v1', 'model' => 'kimi-k3.1-pro', 'api_key' => 'sk-test-1234567890',
+]), '预设服务商自定义内网地址应被拦截');
+$moonshotIntl = $config->save(20, [
+    'provider' => 'moonshot', 'base_url' => 'https://api.moonshot.ai/v1', 'model' => 'kimi-k3.1-pro', 'api_key' => 'sk-kimi-1234567890',
+]);
+$expect($moonshotIntl['baseUrl'] === 'https://api.moonshot.ai/v1'
+    && $config->resolveForWorker(20)['baseUrl'] === 'https://api.moonshot.ai/v1', '预设服务商自定义公网地址保存失败');
+
 // 切换服务商时绝不能沿用旧服务商的密钥。
 $reject(fn() => $config->save(20, ['provider' => 'openai', 'model' => 'gpt-5', 'api_key' => '']),
     '切换服务商时留空不应复用旧密钥');

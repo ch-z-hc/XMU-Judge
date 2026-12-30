@@ -1,0 +1,14 @@
+[Unit]
+Description=XMU Judge 模型列表查询入口
+
+[Socket]
+ListenStream=/run/xmu-judge-assist-models.sock
+SocketUser=xmu
+SocketGroup=xmujudge
+SocketMode=0660
+Accept=yes
+MaxConnections=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

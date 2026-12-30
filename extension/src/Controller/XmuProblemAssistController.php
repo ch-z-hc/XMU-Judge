@@ -43,6 +43,14 @@ final class XmuProblemAssistController extends AbstractController
                         'api_key' => $form->getString('api_key'),
                     ]), 200, $headers);
                 }
+                if ($action === 'models') {
+                    return $this->json($config->fetchModels($uid, [
+                        'provider' => $form->getString('provider'),
+                        'protocol' => $form->getString('protocol'),
+                        'base_url' => $form->getString('base_url'),
+                        'api_key' => $form->getString('api_key'),
+                    ]), 200, $headers);
+                }
                 if ($action === 'clear') {
                     return $this->json($config->clear($uid), 200, $headers);
                 }

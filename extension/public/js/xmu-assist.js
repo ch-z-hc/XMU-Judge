@@ -6,22 +6,28 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const button = root.querySelector('#trial-run');
     const panel = get('panel');
     const confirm = get('confirm');
-    const confirmForm = get('confirm-form');
     const disclosureWrap = get('disclosure-wrap');
     const disclosure = get('disclosure').textContent;
     const apiBar = get('api-bar');
     const apiSummary = get('api-summary');
     const apiToggle = get('api-toggle');
+    const settingsDialog = get('settings-dialog');
+    const settingsClose = get('settings-close');
+    const settingsForm = get('settings-form');
+    const settingsSave = get('settings-save');
+    const providerList = get('provider-list');
+    const paneTitle = get('pane-title');
+    const paneBadge = get('pane-badge');
+    const codexNote = get('codex-note');
     const apiForm = get('api-form');
-    const apiProvider = get('api-provider');
-    const apiCustom = get('api-custom');
-    const apiProtocol = get('api-protocol');
+    const protocolWrap = get('api-protocol-wrap');
+    const protocolTabs = get('api-protocol-tabs');
     const apiUrl = get('api-url');
-    const apiModelWrap = get('api-model-wrap');
-    const apiModelLabel = get('api-model-label');
-    const apiModelSelect = get('api-model-select');
+    const apiUrlReset = get('api-url-reset');
     const apiModel = get('api-model');
-    const apiKeyWrap = get('api-key-wrap');
+    const modelList = get('model-list');
+    const modelStatus = get('model-status');
+    const fetchModelsBtn = get('fetch-models');
     const apiKey = get('api-key');
     const apiEye = get('api-eye');
     const apiClear = get('api-clear');
@@ -35,7 +41,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     } catch {
         config = {};
     }
-    let settingsMode = false, savingConfig = false, currentRecheck = false;
+    let activeProvider = '', activeProtocol = 'openai';
+    let savingConfig = false, fetchingModels = false, pendingResume = null;
+    const fetchedModels = new Map();
     const changes = get('changes');
     const accept = get('accept');
     const verification = get('verification');
@@ -597,91 +605,48 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     function providerMeta(id) {
         return (config.providers ?? []).find(item => item.id === id) || null;
     }
+    function normalizeUrl(url) {
+        return (url || '').trim().replace(/\/+$/, '');
+    }
     function resetKeyVisibility() {
         apiKey.type = 'password';
         apiEye.textContent = '显示';
         apiEye.setAttribute('aria-pressed', 'false');
     }
+    function effectiveSavedBaseUrl() {
+        if (config.baseUrl) return normalizeUrl(config.baseUrl);
+        return normalizeUrl(providerMeta(config.provider)?.defaultBaseUrl || '');
+    }
     function sameSavedTarget(providerId, rawUrl) {
         if (!config.hasKey || config.provider !== providerId) return false;
-        if (providerId !== 'custom') return true;
-        return rawUrl.trim().replace(/\/+$/, '') === (config.baseUrl || '').trim().replace(/\/+$/, '');
+        const target = normalizeUrl(rawUrl) || normalizeUrl(providerMeta(providerId)?.defaultBaseUrl || '');
+        return target !== '' && target === effectiveSavedBaseUrl();
     }
     function targetSummary(providerId, modelName, customUrl, hint) {
         if (providerId === 'codex') return '本机 Codex';
         const meta = providerMeta(providerId);
         const label = meta?.label || config.providerLabel || '自定义接口';
         const details = [];
-        if (providerId === 'custom' && customUrl) {
+        if (customUrl) {
             try { details.push(new URL(customUrl).host); } catch { /* 忽略未填完的地址。 */ }
         }
         if (modelName) details.push(modelName);
         if (hint) details.push(hint);
         return details.length ? `${label}（${details.join('，')}）` : label;
     }
-    function selectedModel() {
-        if (apiProvider.value === 'codex') return '';
-        if (!apiModelSelect.hidden && apiModelSelect.value !== '__custom__') return apiModelSelect.value;
-        return apiModel.value.trim();
-    }
-    function syncModelControl(preferred = null, focusCustom = false) {
-        const id = apiProvider.value;
-        const meta = providerMeta(id);
-        const presets = meta?.models ?? [];
-        apiModel.placeholder = meta?.placeholder || '填写模型名称';
-        if (presets.length) {
-            if (preferred !== null) {
-                apiModelSelect.replaceChildren();
-                for (const item of presets) {
-                    const option = document.createElement('option');
-                    option.value = item;
-                    option.textContent = item;
-                    apiModelSelect.append(option);
-                }
-                const customOption = document.createElement('option');
-                customOption.value = '__custom__';
-                customOption.textContent = '自定义模型…';
-                apiModelSelect.append(customOption);
-                if (preferred && presets.includes(preferred)) {
-                    apiModelSelect.value = preferred;
-                    apiModel.value = '';
-                } else if (preferred) {
-                    apiModelSelect.value = '__custom__';
-                    apiModel.value = preferred;
-                } else {
-                    apiModelSelect.value = meta?.defaultModel && presets.includes(meta.defaultModel)
-                        ? meta.defaultModel : presets[0];
-                    apiModel.value = '';
-                }
-            }
-            apiModelSelect.hidden = false;
-            apiModel.hidden = apiModelSelect.value !== '__custom__';
-            if (apiModelLabel) apiModelLabel.htmlFor = apiModelSelect.id;
-            if (focusCustom && !apiModel.hidden) apiModel.focus();
-        } else {
-            apiModelSelect.hidden = true;
-            apiModel.hidden = false;
-            if (preferred !== null) apiModel.value = preferred;
-            if (apiModelLabel) apiModelLabel.htmlFor = apiModel.id;
-        }
-    }
     function disclosureText(recheck) {
-        const editing = !apiForm.hidden;
-        const providerId = editing ? apiProvider.value : config.provider;
-        const modelName = editing ? selectedModel() : (config.model || '').trim();
-        const customUrl = (editing ? apiUrl.value : config.baseUrl || '').trim();
-        if (providerId === 'codex') {
+        if (config.provider === 'codex') {
             return recheck
                 ? '先在本机复测。仍失败时才将题目和草稿发给 OpenAI，使用本站 Codex 额度，最多一次。'
                 : disclosure;
         }
-        const meta = providerMeta(providerId);
+        const meta = providerMeta(config.provider);
         const label = meta?.label || config.providerLabel || '自定义接口';
         let host = '';
-        if (providerId === 'custom' && customUrl) {
-            try { host = new URL(customUrl).host; } catch { /* 忽略无效地址。 */ }
+        if (config.baseUrl) {
+            try { host = new URL(config.baseUrl).host; } catch { /* 忽略无效地址。 */ }
         }
-        const desc = [host, modelName].filter(Boolean).join(' / ');
+        const desc = [host, (config.model || '').trim()].filter(Boolean).join(' / ');
         const target = desc ? `${label}（${desc}）` : label;
         return recheck
             ? `先在本机复测。仍失败时才将题目和草稿发给 ${target}，使用你配置的 API 密钥，最多一次。`
@@ -697,78 +662,184 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             else settingsButton.textContent = `AI 接口 ${value}`;
             settingsButton.dataset.configured = config.configured ? '1' : '0';
         }
-        apiClear.hidden = !config.hasKey || (!settingsMode && apiForm.hidden);
         if (!config.configured) {
             apiBar.hidden = true;
             return;
         }
         apiSummary.textContent = '接口：' + targetSummary(config.provider, config.model, config.baseUrl, config.keyHint);
-        apiToggle.textContent = apiForm.hidden ? (config.provider === 'codex' ? '切换接口' : '修改接口') : '收起设置';
-        apiBar.hidden = settingsMode;
+        apiToggle.textContent = config.provider === 'codex' ? '切换接口' : '修改接口';
+        apiBar.hidden = false;
     }
-    function syncProviderFields(resetModel = false) {
-        const id = apiProvider.value;
-        const meta = providerMeta(id);
-        const isCodex = id === 'codex';
-        const isCustom = id === 'custom';
-        apiCustom.hidden = !isCustom;
-        apiModelWrap.hidden = isCodex;
-        apiKeyWrap.hidden = isCodex;
-        if (!isCodex && resetModel) {
-            const preferred = id === config.provider && config.model ? config.model : (meta?.defaultModel || '');
-            syncModelControl(preferred);
+    function currentModelsForProvider(id) {
+        if (fetchedModels.has(id)) return fetchedModels.get(id);
+        return providerMeta(id)?.models ?? [];
+    }
+    function renderModelList(filterQuery = '') {
+        const id = activeProvider;
+        const all = currentModelsForProvider(id);
+        const selected = apiModel.value.trim();
+        const query = filterQuery.trim().toLowerCase();
+        const items = query ? all.filter(item => item.toLowerCase().includes(query)) : all;
+        modelList.replaceChildren();
+        if (!all.length) {
+            if (!selected) {
+                const hint = node('div', '点击右上角「获取模型」拉取列表，或直接输入模型 ID。', 'assist-model-empty');
+                modelList.append(hint);
+            }
+            return;
         }
-        if (sameSavedTarget(id, apiUrl.value)) {
+        if (!items.length) {
+            modelList.append(node('div', `未匹配到预设，保存时将直接使用「${selected}」。`, 'assist-model-empty'));
+            return;
+        }
+        for (const item of items) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'assist-model-option';
+            row.setAttribute('role', 'option');
+            row.setAttribute('aria-selected', String(item === selected));
+            row.append(node('span', item));
+            if (item === selected) row.append(node('em', '已选'));
+            row.onclick = () => {
+                apiModel.value = item;
+                renderModelList('');
+            };
+            modelList.append(row);
+        }
+    }
+    function renderProtocolTabs() {
+        protocolTabs.replaceChildren();
+        for (const [id, label] of Object.entries(config.protocols ?? {})) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = label;
+            btn.setAttribute('role', 'radio');
+            btn.setAttribute('aria-checked', String(id === activeProtocol));
+            btn.setAttribute('aria-pressed', String(id === activeProtocol));
+            btn.onclick = () => {
+                activeProtocol = id;
+                paneBadge.textContent = config.protocols?.[id] || id;
+                renderProtocolTabs();
+            };
+            protocolTabs.append(btn);
+        }
+    }
+    function renderProviderSidebar() {
+        providerList.replaceChildren();
+        for (const item of config.providers ?? []) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'assist-provider-item';
+            btn.setAttribute('aria-current', String(item.id === activeProvider));
+            btn.append(node('span', item.label));
+            if (config.configured && config.provider === item.id) {
+                btn.append(node('span', '', 'assist-provider-dot'));
+            }
+            btn.onclick = () => selectProvider(item.id);
+            providerList.append(btn);
+            if (item.id === 'codex') {
+                providerList.append(node('div', '', 'assist-provider-sep'));
+            }
+        }
+    }
+    function updateUrlResetVisibility() {
+        const meta = providerMeta(activeProvider);
+        const def = normalizeUrl(meta?.defaultBaseUrl || '');
+        const cur = normalizeUrl(apiUrl.value);
+        apiUrlReset.hidden = !def || !cur || cur === def;
+        if (sameSavedTarget(activeProvider, apiUrl.value)) {
             apiKey.placeholder = `已保存（${config.keyHint || '已保存'}），留空沿用`;
         } else {
             apiKey.placeholder = '粘贴 API Key';
         }
-        apiClear.hidden = !config.hasKey || (!settingsMode && apiForm.hidden);
-        if (!settingsMode) get('disclosure').textContent = disclosureText(currentRecheck);
     }
-    function populateApiForm() {
-        apiProvider.replaceChildren();
-        for (const item of config.providers ?? []) {
-            const option = document.createElement('option');
-            option.value = item.id;
-            option.textContent = item.label;
-            apiProvider.append(option);
+    function selectProvider(id) {
+        activeProvider = id;
+        const meta = providerMeta(id);
+        const isCodex = id === 'codex';
+        const isCustom = id === 'custom';
+        paneTitle.textContent = meta?.label || '自定义接口';
+        activeProtocol = isCustom
+            ? (config.provider === 'custom' && config.protocols?.[config.protocol] ? config.protocol : 'openai')
+            : (meta?.protocol || 'openai');
+        paneBadge.textContent = isCodex ? '本机账号' : (config.protocols?.[activeProtocol] || activeProtocol);
+        codexNote.hidden = !isCodex;
+        apiForm.hidden = isCodex;
+        protocolWrap.hidden = !isCustom;
+        if (isCustom) renderProtocolTabs();
+
+        if (!isCodex) {
+            const defaultBase = meta?.defaultBaseUrl || '';
+            apiUrl.value = config.provider === id && config.baseUrl ? config.baseUrl : defaultBase;
+            apiUrl.placeholder = defaultBase || 'https://api.example.com/v1';
+            apiModel.placeholder = meta?.placeholder || '选择下方模型或输入模型 ID';
+            const live = fetchedModels.get(id);
+            if (config.provider === id && config.model) {
+                apiModel.value = config.model;
+            } else if (live?.length) {
+                apiModel.value = live[0];
+            } else {
+                apiModel.value = meta?.defaultModel || '';
+            }
+            apiKey.value = '';
+            resetKeyVisibility();
+            updateUrlResetVisibility();
+            text(modelStatus, live ? `已同步 ${live.length} 个模型` : '');
+            renderModelList('');
         }
-        apiProtocol.replaceChildren();
-        for (const [id, label] of Object.entries(config.protocols ?? {})) {
-            const option = document.createElement('option');
-            option.value = id;
-            option.textContent = label;
-            apiProtocol.append(option);
-        }
-        const preferred = config.provider && providerMeta(config.provider)
-            ? config.provider
-            : (config.canCodex ? 'codex' : (config.providers?.[0]?.id || 'deepseek'));
-        apiProvider.value = preferred;
-        apiProtocol.value = config.protocol && config.protocols?.[config.protocol] ? config.protocol : 'openai';
-        apiUrl.value = config.provider === 'custom' ? (config.baseUrl || '') : '';
-        apiKey.value = '';
-        resetKeyVisibility();
+        apiClear.hidden = !config.hasKey;
         text(apiError, '');
-        syncProviderFields(true);
+        renderProviderSidebar();
+    }
+    async function fetchLiveModels() {
+        if (fetchingModels || !configUrl || activeProvider === 'codex') return;
+        const body = new FormData();
+        body.set('_token', configToken);
+        body.set('action', 'models');
+        body.set('provider', activeProvider);
+        if (activeProvider === 'custom') body.set('protocol', activeProtocol);
+        body.set('base_url', apiUrl.value.trim());
+        body.set('api_key', apiKey.value.trim());
+        fetchingModels = true;
+        fetchModelsBtn.disabled = true;
+        fetchModelsBtn.textContent = '获取中…';
+        text(apiError, '');
+        text(modelStatus, '');
+        try {
+            const result = await request(configUrl, body);
+            if (result.error) {
+                text(apiError, result.error);
+                return;
+            }
+            const models = Array.isArray(result.models) ? result.models : [];
+            fetchedModels.set(activeProvider, models);
+            text(modelStatus, `已同步 ${models.length} 个模型`);
+            if (models.length && !apiModel.value.trim()) {
+                apiModel.value = models[0];
+            }
+            renderModelList('');
+        } catch {
+            text(apiError, '暂时无法获取模型列表，请检查网络或直接输入模型 ID。');
+        } finally {
+            fetchingModels = false;
+            fetchModelsBtn.disabled = false;
+            fetchModelsBtn.textContent = '获取模型';
+        }
     }
     async function saveApiConfig() {
         if (savingConfig || !configUrl) return false;
         const body = new FormData();
         body.set('_token', configToken);
         body.set('action', 'save');
-        body.set('provider', apiProvider.value);
-        if (apiProvider.value === 'custom') {
-            body.set('protocol', apiProtocol.value);
+        body.set('provider', activeProvider);
+        if (activeProvider === 'custom') body.set('protocol', activeProtocol);
+        if (activeProvider !== 'codex') {
             body.set('base_url', apiUrl.value.trim());
-        }
-        if (apiProvider.value !== 'codex') {
-            body.set('model', selectedModel());
+            body.set('model', apiModel.value.trim());
             body.set('api_key', apiKey.value.trim());
         }
-        const submitBtn = confirm.querySelector('[value=run]');
         savingConfig = true;
-        submitBtn.disabled = true;
+        settingsSave.disabled = true;
         apiClear.disabled = true;
         text(apiError, '');
         try {
@@ -787,7 +858,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             return false;
         } finally {
             savingConfig = false;
-            submitBtn.disabled = false;
+            settingsSave.disabled = false;
             apiClear.disabled = false;
         }
     }
@@ -806,7 +877,11 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 return;
             }
             config = result;
-            populateApiForm();
+            fetchedModels.clear();
+            const preferred = config.provider && providerMeta(config.provider)
+                ? config.provider
+                : (config.canCodex ? 'codex' : (config.providers?.[0]?.id || 'openai'));
+            selectProvider(preferred);
             renderApiSummary();
         } catch {
             text(apiError, '暂时无法清除已保存密钥，请稍后重试。');
@@ -815,34 +890,36 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             apiClear.disabled = false;
         }
     }
-    function openSettings() {
-        if (confirm.open || !configUrl) return;
-        settingsMode = true;
-        currentRecheck = false;
-        populateApiForm();
-        get('confirm-title').textContent = 'AI 接口设置';
-        apiBar.hidden = true;
-        apiForm.hidden = false;
-        disclosureWrap.hidden = true;
-        get('feedback').hidden = true;
-        get('replace').hidden = true;
-        confirm.querySelector('[value=run]').textContent = '保存设置';
-        confirm.returnValue = '';
-        confirm.onclose = () => {
-            settingsMode = false;
+    function openSettings(resume = null) {
+        if (!configUrl || settingsDialog.open) return;
+        pendingResume = resume;
+        const preferred = config.provider && providerMeta(config.provider)
+            ? config.provider
+            : (config.canCodex ? 'codex' : (config.providers?.[0]?.id || 'openai'));
+        selectProvider(preferred);
+        settingsSave.textContent = resume ? '保存并继续' : '保存设置';
+        settingsDialog.returnValue = '';
+        settingsDialog.onclose = () => {
+            const next = pendingResume;
+            pendingResume = null;
             apiKey.value = '';
             resetKeyVisibility();
             renderApiSummary();
+            if (settingsDialog.returnValue === 'saved' && next) {
+                ask(next.revise);
+            }
         };
-        confirm.showModal();
+        settingsDialog.showModal();
     }
-    apiProvider.onchange = () => syncProviderFields(true);
-    apiModelSelect.onchange = () => {
-        syncModelControl(null, true);
-        if (!settingsMode) get('disclosure').textContent = disclosureText(currentRecheck);
+    settingsClose.onclick = () => settingsDialog.close('cancel');
+    apiUrl.oninput = updateUrlResetVisibility;
+    apiUrlReset.onclick = () => {
+        const def = providerMeta(activeProvider)?.defaultBaseUrl || '';
+        apiUrl.value = def;
+        updateUrlResetVisibility();
     };
-    apiUrl.oninput = () => syncProviderFields(false);
-    apiModel.oninput = () => { if (!settingsMode) get('disclosure').textContent = disclosureText(currentRecheck); };
+    apiModel.oninput = () => renderModelList(apiModel.value);
+    fetchModelsBtn.onclick = fetchLiveModels;
     apiEye.onclick = () => {
         const show = apiKey.type === 'password';
         apiKey.type = show ? 'text' : 'password';
@@ -853,30 +930,25 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     apiForm.addEventListener('keydown', event => {
         if (event.key === 'Enter' && event.target.tagName === 'INPUT') {
             event.preventDefault();
-            confirmForm.requestSubmit(confirm.querySelector('[value=run]'));
+            settingsForm.requestSubmit(settingsSave);
         }
     });
-    apiToggle.onclick = () => {
-        const open = apiForm.hidden;
-        if (open) populateApiForm();
-        apiForm.hidden = !open;
-        renderApiSummary();
-        get('disclosure').textContent = disclosureText(currentRecheck);
-    };
-    confirmForm.addEventListener('submit', async event => {
+    settingsForm.addEventListener('submit', async event => {
         const submitter = event.submitter;
         if (submitter && submitter.value === 'cancel') return;
-        if (!settingsMode && apiForm.hidden) return;
         event.preventDefault();
         if (await saveApiConfig()) {
-            confirm.close(settingsMode ? 'saved' : 'run');
+            settingsDialog.close('saved');
         }
     });
-    if (settingsButton) settingsButton.onclick = openSettings;
+    if (settingsButton) settingsButton.onclick = () => openSettings(null);
     renderApiSummary();
 
     function ask(revise = false) {
-        if (!available() || running() || confirm.open) return;
+        if (!available() || running() || confirm.open || settingsDialog.open) return;
+        if (configUrl && !config.configured) {
+            return openSettings({revise});
+        }
         const reviewed = job;
         const wasFolded = folded;
         const input = collect();
@@ -888,12 +960,11 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const recheck = repair && job.review.recheckFirst;
         const supplement = repair && needsMaterials();
         const generate = revise && draftOnly();
-        settingsMode = false;
-        currentRecheck = recheck;
-        const needSetup = !!configUrl && !config.configured;
-        if (needSetup) populateApiForm();
-        apiForm.hidden = !needSetup;
         renderApiSummary();
+        apiToggle.onclick = () => {
+            confirm.close('switch');
+            openSettings({revise});
+        };
         disclosureWrap.hidden = false;
         get('confirm-title').textContent = recheck ? '复测并按需修复？' : supplement ? '让 AI 补全并复测？'
             : repair ? '让 AI 修复并复测？' : generate ? '按所选题意生成草稿？'
@@ -908,8 +979,6 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         get('replace').hidden = repair || !job.review || canRetry();
         confirm.returnValue = '';
         confirm.onclose = () => {
-            apiKey.value = '';
-            resetKeyVisibility();
             if (confirm.returnValue !== 'run') return;
             if (job !== reviewed || folded !== wasFolded || collect() !== input || (revise && choices !== selection())
                 || (retry && (!canRetry() || dirty()))) {

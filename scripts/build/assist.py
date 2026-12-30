@@ -161,9 +161,9 @@ def validate_api_url(url, provider, resolve_dns=True):
     url = url.strip().rstrip('/')
     if not url or len(url) > 256 or any(ord(c) <= 32 or ord(c) == 127 for c in url):
         return 'blocked_url'
-    if provider in PRESET_BASES:
-        return None if url == PRESET_BASES[provider] else 'blocked_url'
-    if provider != 'custom':
+    if provider in PRESET_BASES and url == PRESET_BASES[provider]:
+        return None
+    if provider not in PRESET_BASES and provider != 'custom':
         return 'blocked_url'
     parsed = urlsplit(url)
     if parsed.scheme.lower() != 'https':
@@ -276,9 +276,35 @@ def classify_http_error(code, body_text):
     return 'network'
 
 
-def http_post_json(url, headers, payload, timeout, proxy_url):
-    data = json.dumps(payload, ensure_ascii=False).encode()
-    req = Request(url, data=data, headers=headers, method='POST')
+def build_models_endpoint(base_url, protocol):
+    base = base_url.strip().rstrip('/')
+    if protocol == 'openai':
+        if base.endswith('/chat/completions'):
+            base = base[:-len('/chat/completions')]
+        elif base.endswith('/responses'):
+            base = base[:-len('/responses')]
+        return base if base.endswith('/models') else base + '/models'
+    if protocol == 'anthropic':
+        if base.endswith('/messages'):
+            base = base[:-len('/messages')]
+        elif not base.endswith('/v1') and not base.endswith('/models'):
+            base = base + '/v1'
+        return base if base.endswith('/models') else base + '/models'
+    if protocol == 'gemini':
+        if ':generateContent' in base:
+            idx = base.find('/models/')
+            if idx != -1:
+                base = base[:idx]
+        parsed = urlsplit(base)
+        if not parsed.path or parsed.path == '/':
+            base = base + '/v1beta'
+        return base if base.endswith('/models') else base + '/models'
+    raise ValueError('unsupported protocol')
+
+
+def http_json(url, headers, payload=None, timeout=15, proxy_url='', max_bytes=HTTP_RESPONSE_LIMIT):
+    data = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
+    req = Request(url, data=data, headers=headers, method='POST' if payload is not None else 'GET')
     handlers = [NoRedirectHandler(), HTTPSHandler(context=ssl.create_default_context())]
     if proxy_url:
         handlers.append(ProxyHandler({'https': proxy_url, 'http': proxy_url}))
@@ -287,8 +313,8 @@ def http_post_json(url, headers, payload, timeout, proxy_url):
     opener = build_opener(*handlers)
     try:
         with opener.open(req, timeout=timeout) as resp:
-            raw = resp.read(HTTP_RESPONSE_LIMIT + 1)
-            if len(raw) > HTTP_RESPONSE_LIMIT:
+            raw = resp.read(max_bytes + 1)
+            if len(raw) > max_bytes:
                 return 0, None, 'response'
             return resp.status, json.loads(raw.decode('utf-8')), None
     except HTTPError as err:
@@ -303,6 +329,88 @@ def http_post_json(url, headers, payload, timeout, proxy_url):
         return 0, None, 'timeout'
     except (URLError, OSError, ValueError):
         return 0, None, 'network'
+
+
+def http_post_json(url, headers, payload, timeout, proxy_url):
+    return http_json(url, headers, payload=payload, timeout=timeout, proxy_url=proxy_url)
+
+
+SKIP_MODEL_TOKENS = (
+    'embedding', 'whisper', 'tts-', '-tts', 'dall-e', 'moderation',
+    'transcribe', 'realtime', 'audio-', 'sora', 'seedream', 'seedance',
+    'imagen', 'veo-', 'aqa', 'text-bison', 'chat-bison', 'rerank',
+)
+
+
+def is_text_model_id(model_id):
+    low = model_id.lower()
+    return not any(tok in low for tok in SKIP_MODEL_TOKENS)
+
+
+def list_models_once(backend, proxy_url=None, resolve_dns=True):
+    provider = backend.get('provider', '')
+    protocol = backend.get('protocol', '')
+    base_url = backend.get('baseUrl', '')
+    api_key = backend.get('apiKey', '')
+
+    if protocol not in ('openai', 'anthropic', 'gemini') or not api_key:
+        return {'error': 'bad_request'}
+    url_error = validate_api_url(base_url, provider, resolve_dns=resolve_dns)
+    if url_error:
+        return {'error': url_error}
+    try:
+        endpoint = build_models_endpoint(base_url, protocol)
+    except ValueError:
+        return {'error': 'bad_request'}
+    if proxy_url is None:
+        proxy_url = resolve_proxy()
+
+    if protocol == 'openai':
+        headers = {'Authorization': f'Bearer {api_key}', 'Accept': 'application/json', 'User-Agent': 'XMU-Judge-Assist/1.0'}
+    elif protocol == 'anthropic':
+        headers = {
+            'x-api-key': api_key, 'anthropic-version': '2023-06-01',
+            'Accept': 'application/json', 'User-Agent': 'XMU-Judge-Assist/1.0',
+        }
+    else:
+        headers = {'x-goog-api-key': api_key, 'Accept': 'application/json', 'User-Agent': 'XMU-Judge-Assist/1.0'}
+        endpoint += '?pageSize=200'
+
+    status, body, transport_err = http_json(endpoint, headers, payload=None, timeout=15, proxy_url=proxy_url)
+    if transport_err:
+        return {'error': transport_err}
+    if status != 200 or not isinstance(body, dict):
+        return {'error': classify_http_error(status, body if isinstance(body, str) else '')}
+
+    raw_items = body.get('models') if protocol == 'gemini' else body.get('data')
+    if not isinstance(raw_items, list):
+        return {'error': 'response'}
+
+    seen = set()
+    preferred = []
+    fallback = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        if protocol == 'gemini':
+            methods = item.get('supportedGenerationMethods')
+            if isinstance(methods, list) and 'generateContent' not in methods:
+                continue
+            mid = str(item.get('name', ''))
+            if mid.startswith('models/'):
+                mid = mid[len('models/'):]
+        else:
+            mid = str(item.get('id', ''))
+        mid = mid.strip()
+        if not mid or len(mid) > 128 or mid in seen or not all(33 <= ord(c) <= 126 for c in mid):
+            continue
+        seen.add(mid)
+        if is_text_model_id(mid):
+            preferred.append(mid)
+        else:
+            fallback.append(mid)
+    models = sorted(preferred)[:200] if preferred else sorted(fallback)[:200]
+    return {'models': models}
 
 
 def resolve_proxy():
@@ -555,11 +663,16 @@ def review(content, work):
 
 if __name__ == '__main__':
     answer = None
+    models_only = '--models' in sys.argv[1:]
     try:
-        data = sys.stdin.buffer.readline(LIMIT + 1)
-        if len(data) <= LIMIT and data.endswith(b'\n') and isinstance(json.loads(data), dict):
-            with tempfile.TemporaryDirectory(dir='/tmp') as folder:
-                answer = review(data, Path(folder))
+        data = sys.stdin.buffer.readline((16 * 1024 if models_only else LIMIT) + 1)
+        if data.endswith(b'\n'):
+            parsed = json.loads(data)
+            if models_only and len(data) <= 16 * 1024 and isinstance(parsed, dict):
+                answer = list_models_once(parsed)
+            elif not models_only and len(data) <= LIMIT and isinstance(parsed, dict):
+                with tempfile.TemporaryDirectory(dir='/tmp') as folder:
+                    answer = review(data, Path(folder))
     except (ValueError, OSError, TypeError, AttributeError):
         pass
     try:

@@ -14,7 +14,8 @@ SPEC.loader.exec_module(assist)
 def test_url_and_ssrf():
     for provider, base in assist.PRESET_BASES.items():
         assert assist.validate_api_url(base, provider, resolve_dns=False) is None
-        assert assist.validate_api_url('https://evil.example.com/v1', provider, resolve_dns=False) == 'blocked_url'
+        assert assist.validate_api_url('https://relay.example.com/v1', provider, resolve_dns=False) is None
+        assert assist.validate_api_url('https://127.0.0.1/v1', provider, resolve_dns=False) == 'blocked_url'
 
     assert assist.validate_api_url('https://relay.example.com/v1', 'custom', resolve_dns=False) is None
     assert assist.validate_api_url('https://relay.example.com:8443/v1', 'custom', resolve_dns=False) is None
@@ -167,6 +168,38 @@ def test_redirect_blocked():
     raise AssertionError('302 重定向未被拦截')
 
 
+def test_list_models():
+    assert assist.build_models_endpoint('https://api.moonshot.cn/v1', 'openai') == 'https://api.moonshot.cn/v1/models'
+    assert assist.build_models_endpoint('https://relay.example.com/v1/chat/completions', 'openai') == 'https://relay.example.com/v1/models'
+    assert assist.build_models_endpoint('https://api.anthropic.com/v1', 'anthropic') == 'https://api.anthropic.com/v1/models'
+    assert assist.build_models_endpoint('https://generativelanguage.googleapis.com/v1beta', 'gemini') == 'https://generativelanguage.googleapis.com/v1beta/models'
+
+    with patch.object(assist, 'http_json', return_value=(200, {'data': [
+        {'id': 'kimi-k3.1-pro'}, {'id': 'text-embedding-3'}, {'id': 'kimi-k3.2-flash'}, {'id': 'tts-1'},
+    ]}, None)):
+        out = assist.list_models_once({
+            'provider': 'moonshot', 'protocol': 'openai',
+            'baseUrl': 'https://api.moonshot.cn/v1', 'apiKey': 'sk-test',
+        }, proxy_url='', resolve_dns=False)
+    assert out == {'models': ['kimi-k3.1-pro', 'kimi-k3.2-flash']}
+
+    with patch.object(assist, 'http_json', return_value=(200, {'models': [
+        {'name': 'models/gemini-4-carbon', 'supportedGenerationMethods': ['generateContent']},
+        {'name': 'models/embedding-001', 'supportedGenerationMethods': ['embedContent']},
+        {'name': 'models/gemini-4-neon', 'supportedGenerationMethods': ['generateContent']},
+    ]}, None)):
+        out = assist.list_models_once({
+            'provider': 'gemini', 'protocol': 'gemini',
+            'baseUrl': 'https://generativelanguage.googleapis.com/v1beta', 'apiKey': 'AIza-test',
+        }, proxy_url='', resolve_dns=False)
+    assert out == {'models': ['gemini-4-carbon', 'gemini-4-neon']}
+
+    assert assist.list_models_once({
+        'provider': 'custom', 'protocol': 'openai',
+        'baseUrl': 'https://127.0.0.1/v1', 'apiKey': 'sk-test',
+    }, proxy_url='', resolve_dns=False) == {'error': 'blocked_url'}
+
+
 if __name__ == '__main__':
     test_url_and_ssrf()
     test_endpoints()
@@ -174,4 +207,5 @@ if __name__ == '__main__':
     test_error_classification()
     test_protocol_fallbacks()
     test_redirect_blocked()
-    print('AI 接口协议、JSON 解析与 SSRF 防护测试通过。')
+    test_list_models()
+    print('AI 接口协议、模型列表查询、JSON 解析与 SSRF 防护测试通过。')

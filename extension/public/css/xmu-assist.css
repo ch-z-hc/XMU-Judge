@@ -138,7 +138,7 @@
     border-radius: .3rem;
 }
 dialog#assist-confirm {
-    width: min(28.5rem, 93vw);
+    width: min(29rem, 93vw);
     padding: 1.35rem 1.5rem 1.25rem;
     border-radius: .6rem;
     box-shadow: 0 1.2rem 3.2rem rgba(16, 42, 67, .22), 0 2px 8px rgba(16, 42, 67, .08);
@@ -180,20 +180,152 @@ dialog#assist-confirm {
     font-size: .82rem;
     white-space: nowrap;
 }
+#assist-confirm-form {
+    align-items: center;
+    margin-top: 1.2rem;
+    padding-top: .95rem;
+    border-top: 1px solid #edf2f7;
+}
+
+/* 双栏 AI 接口设置弹窗：左侧服务商列表，右侧密钥、地址与可搜索模型列表 */
+dialog.assist-settings-dialog {
+    width: min(44rem, 94vw);
+    max-height: min(40rem, 90dvh);
+    padding: 0;
+    border-radius: .65rem;
+    box-shadow: 0 1.4rem 3.6rem rgba(15, 39, 64, .24), 0 2px 10px rgba(15, 39, 64, .08);
+    overflow: hidden;
+}
+dialog.assist-settings-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+.assist-settings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.35rem;
+    border-bottom: 1px solid #e6edf4;
+    flex: none;
+}
+.assist-settings-head h2 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 600;
+    color: #162b40;
+}
+.assist-dialog-close {
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: .35rem;
+    background: transparent;
+    color: #6b7f93;
+    font-size: 1.35rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color .14s ease, color .14s ease;
+}
+.assist-dialog-close:hover { background: #eff4f9; color: #162b40; }
+.assist-settings-layout {
+    display: grid;
+    grid-template-columns: 11.2rem minmax(0, 1fr);
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+.assist-provider-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: .55rem .5rem;
+    background: #f7fafd;
+    border-right: 1px solid #e6edf4;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.assist-provider-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .4rem;
+    width: 100%;
+    padding: .4rem .68rem;
+    border: 0;
+    border-radius: .38rem;
+    background: transparent;
+    color: #364d63;
+    font: inherit;
+    font-size: .88rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color .12s ease, color .12s ease;
+}
+.assist-provider-item:hover { background: #ebf2f9; color: #162b40; }
+.assist-provider-item[aria-current="true"] {
+    background: #e4f1fc;
+    color: #0e5c9a;
+    font-weight: 600;
+}
+.assist-provider-item .assist-provider-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #178a52;
+    flex: none;
+}
+.assist-provider-sep {
+    height: 1px;
+    margin: .35rem .5rem;
+    background: #e2eaf2;
+    flex: none;
+}
+.assist-provider-pane {
+    padding: 1.1rem 1.35rem 1.15rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-width: 0;
+    scrollbar-width: thin;
+}
+.assist-pane-head {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    margin-bottom: .95rem;
+}
+.assist-pane-head h3 {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 600;
+    color: #162b40;
+}
+.assist-pane-badge {
+    padding: .14rem .5rem;
+    border-radius: 999px;
+    background: #eef4fa;
+    color: #4f6780;
+    font-size: .78rem;
+    font-weight: 500;
+}
+.assist-codex-note {
+    padding: .9rem 1rem;
+    border-radius: .45rem;
+    background: #f5f9fd;
+    border: 1px solid #d7e6f5;
+    color: #294560;
+    font-size: .9rem;
+    line-height: 1.6;
+}
+.assist-codex-note p { margin: 0; }
 .assist-api-form {
     display: grid;
-    gap: .9rem;
-    margin-top: 1rem;
-}
-.assist-api-bar:not([hidden]) + .assist-api-form {
-    margin-top: .9rem;
-    padding-top: .9rem;
-    border-top: 1px solid #ebf0f5;
-}
-.assist-api-grid {
-    display: grid;
-    grid-template-columns: minmax(8.2rem, 9.5rem) minmax(0, 1fr);
-    gap: .65rem;
+    gap: .88rem;
 }
 .assist-api-field {
     display: grid;
@@ -202,30 +334,62 @@ dialog#assist-confirm {
     color: #1e354b;
 }
 .assist-api-field > span,
-.assist-api-field > label {
-    font-size: .85rem;
+.assist-api-field > label,
+.assist-field-head > label {
+    font-size: .84rem;
     font-weight: 600;
-    color: #4a6075;
+    color: #4b6177;
     line-height: 1.3;
 }
-#assist-confirm .assist-api-field :is(select, input) {
+.assist-field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+.assist-inline-action {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: #1979bd;
+    font: inherit;
+    font-size: .82rem;
+    cursor: pointer;
+}
+.assist-inline-action:hover { text-decoration: underline; }
+.assist-model-tools {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+.assist-model-status {
+    font-size: .8rem;
+    color: #157347;
+}
+.assist-model-tools .ui.button {
+    min-height: 26px;
+    padding: .18rem .6rem;
+    margin: 0;
+    font-size: .8rem;
+}
+#assist-settings-dialog .assist-api-field input {
     width: 100%;
     min-width: 0;
-    min-height: 38px;
-    padding: .45rem .75rem;
+    min-height: 36px;
+    padding: .42rem .72rem;
     border: 1px solid #cdd8e3;
     border-radius: .38rem;
     background-color: #fff;
     color: #1d354c;
     font: inherit;
-    font-size: .92rem;
+    font-size: .9rem;
     line-height: 1.4;
     transition: border-color .14s ease, box-shadow .14s ease;
 }
-#assist-confirm .assist-api-field input::placeholder { color: #8b9db0; opacity: 1; }
-#assist-confirm .assist-api-field :is(select, input):hover { border-color: #9dc2df; }
-#assist-confirm .assist-api-field :is(select, input):focus,
-#assist-confirm .assist-api-field :is(select, input):focus-visible {
+#assist-settings-dialog .assist-api-field input::placeholder { color: #8c9eb0; opacity: 1; }
+#assist-settings-dialog .assist-api-field input:hover { border-color: #9dc2df; }
+#assist-settings-dialog .assist-api-field input:focus,
+#assist-settings-dialog .assist-api-field input:focus-visible {
     outline: none;
     border-color: #2185d0;
     box-shadow: 0 0 0 3px rgba(33, 133, 208, .14);
@@ -234,41 +398,84 @@ dialog#assist-confirm {
     position: relative;
     min-width: 0;
 }
-#assist-confirm .assist-api-key-row input { padding-right: 3.8rem; }
-#assist-confirm .assist-api-eye-btn {
+#assist-settings-dialog .assist-api-key-row input { padding-right: 3.6rem; }
+#assist-settings-dialog .assist-api-eye-btn {
     position: absolute;
     right: 3px;
     top: 3px;
     bottom: 3px;
-    padding: 0 .68rem;
+    padding: 0 .65rem;
     border: 0;
     border-radius: .28rem;
     background: transparent;
     color: #1769aa;
     font: inherit;
-    font-size: .85rem;
+    font-size: .83rem;
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color .14s ease, color .14s ease;
 }
-#assist-confirm .assist-api-eye-btn:hover { background: #eef6fc; color: #12568c; }
-#assist-confirm .assist-api-eye-btn:focus-visible { outline: 2px solid #2185d0; outline-offset: -2px; }
-.assist-api-clear-btn {
-    margin-right: auto;
+#assist-settings-dialog .assist-api-eye-btn:hover { background: #eef6fc; color: #12568c; }
+#assist-settings-dialog .assist-api-eye-btn:focus-visible { outline: 2px solid #2185d0; outline-offset: -2px; }
+#assist-api-protocol-tabs { width: fit-content; }
+#assist-api-protocol-tabs > button { min-height: 30px; padding: .2rem .75rem; font-size: .84rem; }
+.assist-model-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 9.8rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: .3rem;
+    border: 1px solid #dfe7ef;
+    border-radius: .42rem;
+    background: #fafcfe;
+    scrollbar-width: thin;
+}
+.assist-model-list:empty { display: none; }
+.assist-model-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    width: 100%;
+    padding: .38rem .62rem;
     border: 0;
-    background: none;
-    padding: .3rem .2rem;
-    color: #6a7d90;
+    border-radius: .3rem;
+    background: transparent;
+    color: #263f57;
     font: inherit;
     font-size: .86rem;
-    white-space: nowrap;
+    text-align: left;
     cursor: pointer;
-    transition: color .14s ease;
+    transition: background-color .1s ease, color .1s ease;
 }
-.assist-api-clear-btn:hover { color: var(--error); text-decoration: underline; }
+.assist-model-option:hover { background: #edf4fb; color: #132a40; }
+.assist-model-option[aria-selected="true"] {
+    background: #e3f1fc;
+    color: #0e5c9a;
+    font-weight: 600;
+}
+.assist-model-option span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.assist-model-option em {
+    font-style: normal;
+    font-size: .76rem;
+    color: #1979bd;
+    flex: none;
+}
+.assist-model-empty {
+    padding: .45rem .6rem;
+    color: #6a7e92;
+    font-size: .83rem;
+}
 .assist-api-error {
-    margin: 0;
+    margin: .75rem 0 0;
     padding: .48rem .72rem;
     border-radius: .38rem;
     color: var(--error);
@@ -277,16 +484,35 @@ dialog#assist-confirm {
     font-size: .86rem;
     line-height: 1.45;
 }
-#assist-confirm-form {
+.assist-settings-foot {
+    display: flex;
     align-items: center;
-    margin-top: 1.2rem;
-    padding-top: .95rem;
-    border-top: 1px solid #edf2f7;
+    justify-content: flex-end;
+    gap: .6rem;
+    margin: 0 !important;
+    padding: .85rem 1.35rem;
+    border-top: 1px solid #e6edf4;
+    background: #fbfdff;
+    flex: none;
 }
-#assist-confirm-form .ui.button {
-    min-height: 36px;
-    padding: .44rem 1rem;
-    font-size: .9rem;
+.assist-api-clear-btn {
+    margin-right: auto;
+    border: 0;
+    background: none;
+    padding: .3rem .2rem;
+    color: #6a7d90;
+    font: inherit;
+    font-size: .85rem;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color .14s ease;
+}
+.assist-api-clear-btn:hover { color: var(--error); text-decoration: underline; }
+#assist-confirm-form .ui.button,
+.assist-settings-foot .ui.button {
+    min-height: 34px;
+    padding: .4rem .95rem;
+    font-size: .88rem;
     border-radius: .36rem;
 }
 #assist-comparison { margin: 0 0 .45rem; overflow-wrap: anywhere; }
@@ -409,8 +635,26 @@ dialog#assist-confirm {
 @media (max-width: 900px) {
     .xmu-assist #assist-verification { flex-basis: 100%; }
 }
+@media (max-width: 680px) {
+    .assist-settings-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+    .assist-provider-nav {
+        flex-direction: row;
+        overflow-x: auto;
+        overflow-y: hidden;
+        border-right: 0;
+        border-bottom: 1px solid #e6edf4;
+        padding: .5rem .75rem;
+        gap: .35rem;
+    }
+    .assist-provider-item { width: auto; flex: none; padding: .36rem .68rem; }
+    .assist-provider-sep { width: 1px; height: 1.2rem; margin: auto .15rem; }
+    .assist-provider-pane { padding: .95rem 1rem; }
+    .assist-settings-head, .assist-settings-foot { padding-inline: 1rem; }
+}
 @media (max-width: 600px) {
-    .assist-api-grid { grid-template-columns: minmax(0, 1fr); }
     .xmu-assist { padding: .85rem .8rem; }
     .xmu-assist #assist-progress { order: 1; }
     .xmu-assist #assist-diffs { grid-template-columns: minmax(0, 1fr); }

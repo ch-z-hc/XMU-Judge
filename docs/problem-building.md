@@ -180,8 +180,8 @@ sudo -u xmudb /etc/xmu-judge/cli mariadb --no-defaults --socket=/run/xmu-judge-d
 sudo install -D -m0644 scripts/build/assist.py /usr/local/libexec/xmu-judge-assist.py
 sudo install -m0644 scripts/build/xmu-judge-assist*.service scripts/build/xmu-judge-assist*.socket /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now xmu-judge-assist-model.socket xmu-judge-assist.service
-systemctl is-active xmu-judge-assist-model.socket xmu-judge-assist.service
+sudo systemctl enable --now xmu-judge-assist-model.socket xmu-judge-assist-models.socket xmu-judge-assist.service
+systemctl is-active xmu-judge-assist-model.socket xmu-judge-assist-models.socket xmu-judge-assist.service
 sudo -u xmudb /etc/xmu-judge/cli mariadb --no-defaults --socket=/run/xmu-judge-db/mysql.sock domjudge \
   -e "SELECT IS_USED_LOCK('xmu_assist_worker') IS NOT NULL AS worker_ready"
 ```

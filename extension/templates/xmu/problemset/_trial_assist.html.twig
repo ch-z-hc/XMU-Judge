@@ -32,40 +32,12 @@
   </div>
 </section>
 <p id="trial-review-warning" role="status" hidden></p>
+
 <dialog class="xmu-data-confirm" id="assist-confirm" aria-labelledby="assist-confirm-title" aria-describedby="assist-disclosure">
   <h2 id="assist-confirm-title">AI 检查并验题？</h2>
   <div id="assist-api-bar" class="assist-api-bar" hidden>
     <span id="assist-api-summary"></span>
     <button type="button" class="ui mini basic button" id="assist-api-toggle">切换接口</button>
-  </div>
-  <div id="assist-api-form" class="assist-api-form" hidden>
-    <label class="assist-api-field">
-      <span>服务商</span>
-      <select id="assist-api-provider" autocomplete="off"></select>
-    </label>
-    <div id="assist-api-custom" class="assist-api-grid" hidden>
-      <label class="assist-api-field">
-        <span>接口协议</span>
-        <select id="assist-api-protocol" autocomplete="off"></select>
-      </label>
-      <label class="assist-api-field">
-        <span>接口地址</span>
-        <input id="assist-api-url" type="url" maxlength="256" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">
-      </label>
-    </div>
-    <div id="assist-api-model-wrap" class="assist-api-field" hidden>
-      <label for="assist-api-model-select" id="assist-api-model-label">模型</label>
-      <select id="assist-api-model-select" autocomplete="off"></select>
-      <input id="assist-api-model" type="text" maxlength="128" autocomplete="off" spellcheck="false" hidden>
-    </div>
-    <div id="assist-api-key-wrap" class="assist-api-field" hidden>
-      <label for="assist-api-key">API Key</label>
-      <div class="assist-api-key-row">
-        <input id="assist-api-key" type="password" maxlength="512" autocomplete="off" spellcheck="false">
-        <button type="button" class="assist-api-eye-btn" id="assist-api-eye" aria-pressed="false">显示</button>
-      </div>
-    </div>
-    <p id="assist-api-error" class="assist-api-error" role="alert" hidden></p>
   </div>
   <details id="assist-disclosure-wrap">
     <summary id="assist-disclosure">将题目和草稿发给 OpenAI，使用本站 Codex 额度。</summary>
@@ -74,10 +46,66 @@
   <label id="assist-feedback" hidden>补充要求（选填）<textarea id="assist-note" rows="2" maxlength="500"></textarea></label>
   <p id="assist-replace" hidden></p>
   <form method="dialog" id="assist-confirm-form">
-    <button type="button" class="assist-api-clear-btn" id="assist-api-clear" hidden>清除已保存密钥</button>
     <button type="submit" value="cancel" class="ui small basic button" autofocus>取消</button>
     <button type="submit" value="run" class="ui small primary button">开始验题</button>
   </form>
 </dialog>
+
+<dialog class="xmu-data-confirm assist-settings-dialog" id="assist-settings-dialog" aria-labelledby="assist-settings-title">
+  <header class="assist-settings-head">
+    <h2 id="assist-settings-title">AI 接口设置</h2>
+    <button type="button" class="assist-dialog-close" id="assist-settings-close" aria-label="关闭">×</button>
+  </header>
+  <div class="assist-settings-layout">
+    <nav class="assist-provider-nav" id="assist-provider-list" aria-label="模型服务商"></nav>
+    <div class="assist-provider-pane">
+      <div class="assist-pane-head">
+        <h3 id="assist-pane-title"></h3>
+        <span class="assist-pane-badge" id="assist-pane-badge"></span>
+      </div>
+      <div id="assist-codex-note" class="assist-codex-note" hidden>
+        <p>使用服务器本机已登录的 Codex 账号执行 AI 验题，无需配置 API Key 或模型。</p>
+      </div>
+      <div id="assist-api-form" class="assist-api-form">
+        <div id="assist-api-protocol-wrap" class="assist-api-field" hidden>
+          <span>接口协议</span>
+          <div id="assist-api-protocol-tabs" class="xmu-segmented" role="radiogroup" aria-label="接口协议"></div>
+        </div>
+        <div class="assist-api-field">
+          <label for="assist-api-key">API Key</label>
+          <div class="assist-api-key-row">
+            <input id="assist-api-key" type="password" maxlength="512" autocomplete="off" spellcheck="false">
+            <button type="button" class="assist-api-eye-btn" id="assist-api-eye" aria-pressed="false">显示</button>
+          </div>
+        </div>
+        <div class="assist-api-field">
+          <div class="assist-field-head">
+            <label for="assist-api-url">接口地址</label>
+            <button type="button" class="assist-inline-action" id="assist-api-url-reset" hidden>恢复默认</button>
+          </div>
+          <input id="assist-api-url" type="url" maxlength="256" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="assist-api-field">
+          <div class="assist-field-head">
+            <label for="assist-api-model">模型</label>
+            <div class="assist-model-tools">
+              <span id="assist-model-status" class="assist-model-status" role="status" hidden></span>
+              <button type="button" class="ui mini basic button" id="assist-fetch-models">获取模型</button>
+            </div>
+          </div>
+          <input id="assist-api-model" type="text" maxlength="128" placeholder="选择下方模型或输入模型 ID" autocomplete="off" spellcheck="false">
+          <div id="assist-model-list" class="assist-model-list" role="listbox" aria-label="可选模型"></div>
+        </div>
+      </div>
+      <p id="assist-api-error" class="assist-api-error" role="alert" hidden></p>
+    </div>
+  </div>
+  <form method="dialog" id="assist-settings-form" class="assist-settings-foot">
+    <button type="button" class="assist-api-clear-btn" id="assist-api-clear" hidden>清除已保存密钥</button>
+    <button type="submit" value="cancel" class="ui small basic button">取消</button>
+    <button type="submit" value="save" class="ui small primary button" id="assist-settings-save">保存设置</button>
+  </form>
+</dialog>
+
 <script type="application/json" id="assist-config">{{ assistConfig|default({})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=21"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=22"></script>
