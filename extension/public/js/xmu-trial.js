@@ -30,6 +30,7 @@
     const labels = JSON.parse(badge.dataset.labels);
     let samples = Number(root.dataset.samples);
     const tests = Number(root.dataset.tests);
+    const timeLimit = Number(root.dataset.timelimit || 0);
     let linked = root.dataset.linked === '1';
     const editors = new Map();
     const languages = {cpp: 'cpp', cpp23: 'cpp', py3: 'python'};
@@ -38,6 +39,7 @@
     let draft = job.draft ?? {};
     let checker, removedChecker;
     let last, saved, poll, verify, recheck, assist, reviewWarning, preparing;
+    let currentLint = [];
     let pending = false;
     let dirty = false;
     let sampleDirty = false;
@@ -566,17 +568,20 @@
     }
 
     function renderLint(items) {
+        currentLint = items ?? [];
         const area = get('issues');
-        if (!items.length) {
-            area.replaceChildren(node('span', '题面检查通过', 'trial-pass'));
+        if (!currentLint.length) {
+            area.replaceChildren();
+            area.hidden = true;
             return;
         }
         const details = document.createElement('details');
         details.open = location.hash === '#trial-issues' || !!area.querySelector('details[open]');
         const list = document.createElement('ul');
-        for (const item of items) list.append(node('li', item));
-        details.append(node('summary', '题面检查（' + items.length + ' 项）'), list);
+        for (const item of currentLint) list.append(node('li', item));
+        details.append(node('summary', '题面检查（' + currentLint.length + ' 项）'), list);
         area.replaceChildren(details);
+        area.hidden = root.classList.contains('trial-has-checklist');
     }
 
     // 一个测试点和它的详情共用 tbody，筛选时保留各点的展开状态。
@@ -656,21 +661,161 @@
         get('table').parentElement.scrollTo(0, 0);
     };
 
+    function formatMem(kb) {
+        if (!Number.isFinite(kb) || kb <= 0) return '—';
+        return kb >= 1024 ? (kb / 1024).toFixed(1) + ' MiB' : kb + ' KiB';
+    }
+
+    function openPointRow(rowIndex) {
+        const points = get('points');
+        if (points) points.open = true;
+        if (filter.checked) {
+            filter.checked = false;
+            filter.onchange();
+        }
+        const body = get('table').tBodies[rowIndex];
+        const toggle = body?.querySelector('th[scope="row"] button');
+        if (!toggle) return;
+        if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+        toggle.scrollIntoView({block: 'center', behavior: 'smooth'});
+    }
+
+    function renderSummary(programs, rows, bounds) {
+        const host = get('summary');
+        if (!host) return;
+        host.replaceChildren();
+        const list = document.createElement('ul');
+        list.className = 'trial-checklist';
+        list.setAttribute('aria-label', '验题清单');
+
+        const addRow = (status, name, expectTag, statusNodes, metricsParts = []) => {
+            const li = document.createElement('li');
+            li.className = 'trial-check-item';
+            li.dataset.status = status;
+            const icon = node('span', '', 'trial-check-icon');
+            icon.setAttribute('aria-hidden', 'true');
+            const nameWrap = node('span', '', 'trial-check-name');
+            nameWrap.append(node('strong', name));
+            if (expectTag) nameWrap.append(node('span', expectTag, 'trial-check-expect'));
+            const statusWrap = node('span', '', 'trial-check-status');
+            for (const part of statusNodes) statusWrap.append(part);
+            li.append(icon, nameWrap, statusWrap);
+            if (metricsParts.length) {
+                const metrics = node('span', '', 'trial-check-metrics');
+                for (const part of metricsParts) metrics.append(node('span', part));
+                li.append(metrics);
+            }
+            list.append(li);
+            return li;
+        };
+
+        // 1. 题面检查
+        const lintItems = currentLint ?? [];
+        if (!lintItems.length) {
+            addRow('pass', '题面检查', '', [node('span', '通过', 'trial-check-ok')]);
+        } else {
+            const details = document.createElement('details');
+            details.className = 'trial-check-lint';
+            details.append(node('summary', lintItems.length + ' 项提醒'));
+            const ul = document.createElement('ul');
+            for (const item of lintItems) ul.append(node('li', item));
+            details.append(ul);
+            addRow('warn', '题面检查', '', [details]);
+        }
+
+        // 2. 各程序检查结果
+        const officialRows = rows.map((row, idx) => ({row, idx})).filter(({row}) => !row.sample);
+        programs.forEach(({name, expected}, i) => {
+            const results = rows.map(r => r.results[i]).filter(Boolean);
+            const maxMs = results.length ? Math.max(...results.map(r => Number(r.ms) || 0)) : null;
+            const maxKb = results.length ? Math.max(...results.map(r => Number(r.kb) || 0)) : null;
+            const parts = [];
+            let status = 'pass';
+
+            if (expected === 'AC') {
+                const failIdx = rows.findIndex(r => r.results[i]?.verdict !== 'AC');
+                if (failIdx < 0) {
+                    parts.push(node('span', rows.length + '/' + rows.length + ' 通过', 'trial-check-ok'));
+                } else {
+                    status = 'fail';
+                    const failRow = rows[failIdx];
+                    const failVerdict = failRow.results[i]?.verdict ?? 'FAIL';
+                    const jump = node('button', failRow.label, 'trial-link trial-sum-jump');
+                    jump.type = 'button';
+                    jump.onclick = () => openPointRow(failIdx);
+                    parts.push(jump, node('span', ' ' + failVerdict, 'trial-check-err'));
+                }
+            } else {
+                const hits = officialRows.filter(({row}) => row.results[i]?.verdict === expected);
+                const badSample = rows.findIndex(r => r.sample && r.results[i]?.verdict !== 'AC' && r.results[i]?.verdict !== expected);
+                if (hits.length) {
+                    const label = hits.length === 1
+                        ? '命中 ' + expected
+                        : '命中 ' + hits.length + '/' + officialRows.length + ' 正式点';
+                    const jump = node('button', hits[0].row.label, 'trial-link trial-sum-jump');
+                    jump.type = 'button';
+                    jump.onclick = () => openPointRow(hits[0].idx);
+                    parts.push(node('span', label, 'trial-check-ok'), document.createTextNode(' '), jump);
+                } else {
+                    status = 'fail';
+                    const allAC = officialRows.every(({row}) => row.results[i]?.verdict === 'AC');
+                    const text = allAC ? '全部通过（未命中 ' + expected + '）' : '未命中 ' + expected;
+                    parts.push(node('span', text, 'trial-check-err'));
+                    if (badSample >= 0) {
+                        const jump = node('button', rows[badSample].label, 'trial-link trial-sum-jump');
+                        jump.type = 'button';
+                        jump.onclick = () => openPointRow(badSample);
+                        parts.push(document.createTextNode(' '), jump);
+                    }
+                }
+            }
+
+            const metricsParts = [];
+            if (maxMs !== null) metricsParts.push(maxMs + ' ms');
+            const mem = formatMem(maxKb);
+            if (mem !== '—') metricsParts.push(mem);
+            const rowEl = addRow(status, name, i ? '预期 ' + expected : '', parts, metricsParts);
+            if (expected === 'AC' && timeLimit > 0 && maxMs !== null && maxMs >= timeLimit * 0.5) {
+                rowEl.querySelector('.trial-check-metrics')?.classList.add(maxMs >= timeLimit ? 'trial-check-err' : 'trial-check-warn');
+            }
+        });
+
+        // 3. 边界覆盖（仅未覆盖全时提示）
+        if (bounds?.variables > 0 && (bounds.min < bounds.variables || bounds.max < bounds.variables)) {
+            addRow('warn', '边界覆盖', '', [
+                node('span', '下界 ' + bounds.min + '/' + bounds.variables + '   上界 ' + bounds.max + '/' + bounds.variables, 'trial-check-warn'),
+            ]);
+        }
+
+        host.append(list);
+        host.hidden = false;
+    }
+
     function renderResult() {
         const {state, report, message} = last;
         const table = get('table');
         const verdict = get('verdict');
+        const summary = get('summary');
+        const points = get('points');
         table.replaceChildren();
         verdict.replaceChildren();
+        if (summary) {
+            summary.replaceChildren();
+            summary.hidden = true;
+        }
         filter.checked = false;
         get('filter').hidden = true;
         get('report').hidden = false;
-        table.parentElement.hidden = !report?.rows?.length;
+        const hasRows = !!report?.rows?.length;
+        if (points) {
+            points.hidden = !hasRows;
+            points.open = state === 'failed';
+        }
         const pointFailure = state === 'failed' && report?.rows?.length === 1 && report.rows[0].results[0]?.verdict !== 'AC';
-        if (state === 'failed' && (pointFailure || !report?.issues?.length || !report?.rows?.length)) {
+        if (state === 'failed' && (pointFailure || !report?.issues?.length || !hasRows)) {
             verdict.append(node('pre', message, 'trial-fail'));
         }
-        if (table.parentElement.hidden) return;
+        if (!hasRows) return;
         const programs = report.programs.map((title, i) => {
             const expected = report.expected?.[i] ?? title.match(/预期\s*(AC|WA|TLE)/)?.[1] ?? 'AC';
             const name = i ? roles[expected] + ' ' + i : '标程';
@@ -683,59 +828,20 @@
         const official = report.rows.filter(row => !row.sample);
         last.tests = official.length;
         last.samples = report.rows.length - last.tests;
-        // 同类程序得到相同结论时合并说明，表格仍逐份列出全部程序。
-        const conclusions = new Map();
+        if (!pointFailure) renderSummary(programs, report.rows, report.bounds);
+        if (get('points-summary')) {
+            const parts = [];
+            if (last.samples) parts.push(last.samples + ' 组样例');
+            if (last.tests) parts.push(last.tests + ' 个正式点');
+            get('points-summary').textContent = '逐点明细（' + (parts.join('、') || report.rows.length + ' 组') + '）';
+        }
+        // 已有清单时，不再重复在 verdict 堆叠通过文案或边界行。
         programs.forEach(({name, expected}, i) => {
             const column = node('th', '');
             column.append(node('span', name, 'trial-col-name'));
             if (i) column.append(node('span', '预期 ' + expected, 'trial-col-expect'));
             header.append(column);
-            if (pointFailure || (!i && programs.length > 1)) return;
-            function summarize(reason, passed) {
-                const role = i ? roles[expected] : '标程';
-                const key = role + reason;
-                if (!conclusions.has(key)) conclusions.set(key, {role, reason, passed, ids: []});
-                if (i) conclusions.get(key).ids.push(i);
-            }
-            if (expected === 'AC') {
-                const fail = report.rows.find(row => row.results[i].verdict !== 'AC');
-                if (fail) summarize('在' + fail.label + ' 得到 ' + fail.results[i].verdict + '，请检查程序。', false);
-                else summarize('通过全部 ' + report.rows.length + ' 组数据。', true);
-                return;
-            }
-            const hits = official.filter(row => row.results[i].verdict === expected).length;
-            if (hits) summarize('在 ' + hits + ' 个正式点得到 ' + expected + '，符合预期。', true);
-            else {
-                const allAC = official.every(row => row.results[i].verdict === 'AC');
-                const reason = allAC ? '通过了全部正式点' : '未在正式点得到 ' + expected;
-                const suggestion = allAC ? '请补充能识别它的正式点。' : '请检查程序和判定详情。';
-                summarize(reason + '。' + suggestion, false);
-            }
         });
-        for (const {role, reason, passed, ids} of [...conclusions.values()].sort((a, b) => a.passed - b.passed)) {
-            if (passed) continue;
-            const subject = role + (ids.length ? ' ' + ids.join('、') : '');
-            const tail = (ids.length > 1 ? ' 均' : ids.length ? ' ' : '') + reason;
-            const item = node('p', '', 'trial-fail');
-            item.append(node('strong', subject, 'trial-verdict-role'), document.createTextNode(tail));
-            verdict.append(item);
-        }
-        if (report.bounds?.variables > 0 && (report.bounds.min < report.bounds.variables || report.bounds.max < report.bounds.variables)) {
-            const {variables, min, max} = report.bounds;
-            const bounds = node('p', '');
-            bounds.id = 'trial-bounds';
-            const chip = (label, hit) => {
-                const el = node('span', label + ' ' + hit + '/' + variables, 'trial-bound-chip');
-                el.dataset.full = hit >= variables ? '1' : '0';
-                return el;
-            };
-            bounds.append(
-                node('span', '边界未覆盖全', 'trial-bounds-label'),
-                chip('下界', min),
-                chip('上界', max),
-            );
-            verdict.append(bounds);
-        }
         for (const cell of header.cells) cell.scope = 'col';
         let failures = 0;
         for (const row of report.rows) {
@@ -899,6 +1005,7 @@
             warning.textContent = warning.hidden ? '' : reviewWarning.warning;
         }
 
+        const heading = root.querySelector('.trial-heading h1');
         if (last) {
             const report = get('report');
             const inReport = fields.hidden && !reviewing && !assist?.running();
@@ -913,10 +1020,19 @@
             const target = active && last.state === 'failed' ? correction() : null;
             const fix = target?.source;
             report.hidden = !fields.hidden && last.state !== 'failed' && !busy();
+            const hasChecklist = !get('summary').hidden && !report.hidden;
+            root.classList.toggle('trial-has-checklist', hasChecklist);
+            get('issues').hidden = hasChecklist || !currentLint.length;
+            const titleGroup = report.querySelector('.trial-report-title-group');
+            if (!report.hidden && titleGroup) {
+                if (badge.parentElement !== titleGroup) get('report-title').after(badge);
+            } else if (heading && badge.parentElement !== heading) {
+                heading.append(badge);
+            }
             get('report').classList.toggle('trial-stale', !active || unverified);
             get('report').dataset.state = !active ? 'stale' : unverified ? 'unverified' : last.state;
-            get('report-title').textContent = unverified || state === 'review' || job.preparing ? '上次验题'
-                : active ? '验题结果' : '上次验题（已失效）';
+            get('report-title').textContent = !active || unverified || state === 'review' || job.preparing
+                ? '上次验题' : '验题结果';
             const missing = job.verification?.missing;
             get('missing').hidden = !unverified;
             get('missing').textContent = !unverified ? '' : missing?.length ? '缺少' + missing.join('、') : '请重新验题。';
@@ -928,7 +1044,7 @@
             change.disabled = locked || sampleDirty;
             change.hidden = fix === 'sample' || busy();
             change.setAttribute('aria-expanded', String(!fields.hidden));
-            change.dataset.mode = fields.hidden ? 'open' : 'close';
+            change.dataset.mode = (!fields.hidden && !fix) ? 'close' : 'open';
             change.textContent = fix ? ({data: '修改数据', manual: '修改数据', keep: '调整沿用范围',
                 seeds: '修改生成参数', generator: '修改生成器', validator: '修改校验器',
                 checker: '查看判题器', solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '返回验题结果';
@@ -949,6 +1065,9 @@
                 backReport.disabled = locked || sampleDirty;
             }
         } else {
+            root.classList.remove('trial-has-checklist');
+            get('issues').hidden = !currentLint.length;
+            if (heading && badge.parentElement !== heading) heading.append(badge);
             if (get('fields-bar')) get('fields-bar').hidden = true;
             if (get('back-report')) get('back-report').hidden = true;
         }
@@ -1289,7 +1408,12 @@
     renderLint(job.initialLint ?? job.report?.lint ?? []);
     display();
     if (!fields.hidden) all('[data-source]').forEach(mount);
-    if (location.hash === '#trial-issues') get('issues').scrollIntoView({block: 'center'});
+    if (location.hash === '#trial-issues') {
+        const target = !get('issues').hidden ? get('issues') : get('summary');
+        const lintDetails = target?.querySelector('details');
+        if (lintDetails) lintDetails.open = true;
+        target?.scrollIntoView({block: 'center'});
+    }
     if (root.querySelector('#assist-panel') && window.xmuTrialAssist) {
         assist = window.xmuTrialAssist(root, {
             collect, serialize, restore, version: () => job.version, dirty: () => dirty || sampleDirty,

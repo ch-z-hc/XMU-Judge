@@ -6,7 +6,7 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=30">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=34">
     {% if agentEnabled|default(false) %}
         <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=20">
     {% endif %}
@@ -109,6 +109,7 @@
       data-token="{{ csrf_token(intent) }}" data-fingerprint="{{ fingerprint }}" data-impact="{{ impact.token|default('') }}"
       data-url="{{ path('xmu_problemset_trial', params) }}"
       data-samples="{{ samples }}" data-tests="{{ tests }}" data-linked="{{ linkedSamples ? '1' : '0' }}"
+      data-timelimit="{{ (problem.timelimit * 1000)|round }}"
       data-official-checker="{{ officialChecker ? '1' : '0' }}"
       data-lib="{{ asset('js/loj/')|split('?')|first }}"
       data-basic-languages="{{ asset('js/monaco/vs/basic-languages') }}"
@@ -132,10 +133,7 @@
                   title="当前 AI 接口：{{ apiLabel }}">AI 接口{% if not apiConfigured %}（待配置）{% endif %}</button>
         {% endif %}
       </div>
-      <div class="trial-meta">
-        <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
-        <div id="trial-issues"></div>
-      </div>
+      <div id="trial-issues" hidden></div>
     </header>
     {% if agentEnabled|default(false) %}
       {% include 'xmu/problemset/_trial_assist.html.twig' %}
@@ -245,13 +243,17 @@
       </header>
       <p id="trial-missing" hidden></p>
       <div id="trial-verdict"></div>
-      <label id="trial-filter" hidden>
-        <input type="checkbox" aria-controls="trial-table" autocomplete="off">
-        只看异常点
-      </label>
-      <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定" hidden>
-        <table id="trial-table" aria-label="逐点验题"></table>
-      </div>
+      <div id="trial-summary" hidden></div>
+      <details id="trial-points" class="trial-points" hidden>
+        <summary id="trial-points-summary"></summary>
+        <label id="trial-filter" hidden>
+          <input type="checkbox" aria-controls="trial-table" autocomplete="off">
+          只看异常点
+        </label>
+        <div class="trial-scroll" tabindex="0" role="region" aria-label="各测试点判定">
+          <table id="trial-table" aria-label="逐点验题"></table>
+        </div>
+      </details>
     </section>
     <div class="trial-actions">
       <span id="trial-error" role="alert" hidden></span>
@@ -302,6 +304,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=29" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=33" defer></script>
 {% endif %}
 {% endblock %}
