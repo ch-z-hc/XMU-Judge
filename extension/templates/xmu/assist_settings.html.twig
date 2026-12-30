@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}AI 接口设置{% endblock %}
+{% block extrahead %}
+    {{ parent() }}
+    {% include 'xmu/partials/loj_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=21">
+{% endblock %}
+{% block menu %}
+    {% include 'xmu/navigation.html.twig' with {activeContest: null, teamView: false} %}
+{% endblock %}
+
+{% block body %}
+<main class="ui main container xmu-assist-page" id="assist-settings-page"
+      data-config-url="{{ path('xmu_assist_config') }}"
+      data-config-token="{{ csrf_token('xmu-assist-config') }}">
+  <div class="padding">
+    <header class="assist-page-head">
+      <h1 class="ui small header">AI 接口设置</h1>
+    </header>
+    <div class="assist-page-card">
+      {% include 'xmu/partials/_assist_settings_body.html.twig' %}
+      <form id="assist-settings-form" class="assist-settings-foot">
+        <button type="button" class="assist-api-clear-btn" id="assist-api-clear" hidden>清除已保存密钥</button>
+        <span id="assist-save-status" class="assist-save-status" role="status" hidden></span>
+        <button type="submit" value="save" class="ui small primary button" id="assist-settings-save">保存设置</button>
+      </form>
+    </div>
+  </div>
+  <script type="application/json" id="assist-config">{{ assistConfig|default({})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
+</main>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=24"></script>
+{% endblock %}

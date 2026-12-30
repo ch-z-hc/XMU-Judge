@@ -133,6 +133,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+.xmu-trial .trial-heading .xmu-page-actions:empty { display: none; }
 .xmu-trial .trial-heading #trial-issues {
     grid-column: 1 / -1;
     grid-row: 3;
@@ -151,7 +152,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial .trial-report-title-group { gap: .5rem; }
 
-/* 验题结果标题旁的状态标记：通过直接打勾，未通过打叉，其余状态轻量文字呈现 */
+/* 验题结果标题旁的状态标记：已通过时直接由下方打勾清单表达，不再重复图标；其余异常/草稿状态轻量文字提示 */
 .ui.main.xmu-trial #trial-report #trial-state:not([hidden]) {
     margin: 0;
     padding: 0;
@@ -162,55 +163,23 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     color: var(--subtle);
     gap: .36rem;
 }
-.ui.main.xmu-trial #trial-report #trial-state:is([data-state="applied"], [data-state="verified"]):not([hidden]),
-.ui.main.xmu-trial #trial-report #trial-state[data-state="failed"]:not([hidden]) {
-    width: 20px;
-    height: 20px;
-    justify-content: center;
-    border-radius: 50%;
-    font-size: 0;
-    line-height: 0;
-    color: transparent;
-    overflow: hidden;
-}
 .ui.main.xmu-trial #trial-report #trial-state:is([data-state="applied"], [data-state="verified"]):not([hidden]) {
-    background: #e6f5ed;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 .ui.main.xmu-trial #trial-report #trial-state:is([data-state="applied"], [data-state="verified"])::before {
-    content: "";
-    width: 12px;
-    height: 12px;
-    margin: 0;
-    border: 0;
-    transform: none;
-    background: var(--ok);
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center / contain no-repeat;
+    display: none;
 }
 .ui.main.xmu-trial #trial-report #trial-state[data-state="failed"]:not([hidden]) {
-    background: #fce5e3;
-}
-.ui.main.xmu-trial #trial-report #trial-state[data-state="failed"]::before {
-    content: "";
-    width: 12px;
-    height: 12px;
-    margin: 0;
-    border: 0;
-    transform: none;
-    background: var(--error);
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='18' y1='6' x2='6' y2='18'/%3E%3Cline x1='6' y1='6' x2='18' y2='18'/%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='18' y1='6' x2='6' y2='18'/%3E%3Cline x1='6' y1='6' x2='18' y2='18'/%3E%3C/svg%3E") center / contain no-repeat;
+    color: var(--error);
 }
 .ui.main.xmu-trial #trial-report #trial-state[data-state="ready"]:not([hidden]) {
     color: var(--ok);
-}
-.ui.main.xmu-trial #trial-report #trial-state[data-state="ready"]::before {
-    content: "";
-    flex: none;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #e6f5ed url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23157347' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center / 11px 11px no-repeat;
 }
 .ui.main.xmu-trial #trial-report #trial-state:is([data-state="stale"], [data-state="unverified"]):not([hidden]) {
     color: var(--warn);
@@ -1201,7 +1170,8 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
         white-space: normal;
         margin: .1rem 0 0 -.45rem;
     }
-    .xmu-trial .trial-heading #trial-issues {
+    .xmu-trial .trial-heading .xmu-page-actions:empty { display: none; }
+.xmu-trial .trial-heading #trial-issues {
         grid-column: 1;
         grid-row: 4;
     }

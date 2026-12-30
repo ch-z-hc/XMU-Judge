@@ -941,6 +941,15 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         }
     });
     if (settingsButton) settingsButton.onclick = () => openSettings(null);
+    const navSettings = document.querySelector('[data-assist-settings]');
+    if (navSettings) {
+        navSettings.addEventListener('click', event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            navSettings.closest('details')?.removeAttribute('open');
+            openSettings(null);
+        });
+    }
     renderApiSummary();
 
     function ask(revise = false) {
@@ -1033,3 +1042,296 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         cancel: () => { if (running()) post('discard'); },
     };
 };
+
+// 独立「AI 接口设置」页面（从顶栏账号菜单进入）复用同一套服务商/模型/密钥交互逻辑。
+(() => {
+    const page = document.getElementById('assist-settings-page');
+    if (!page) return;
+    const get = id => page.querySelector('#assist-' + id);
+    const node = (tag, value, className = '') => {
+        const el = document.createElement(tag);
+        el.textContent = value;
+        el.className = className;
+        return el;
+    };
+    const text = (el, value) => {
+        if (!el) return;
+        el.hidden = !value;
+        el.textContent = value || '';
+    };
+    const configUrl = page.dataset.configUrl || '';
+    const configToken = page.dataset.configToken || '';
+    let config = {};
+    try {
+        config = JSON.parse(page.querySelector('#assist-config')?.textContent || '{}') || {};
+    } catch {
+        config = {};
+    }
+    const providerList = get('provider-list');
+    const paneTitle = get('pane-title');
+    const paneBadge = get('pane-badge');
+    const codexNote = get('codex-note');
+    const apiForm = get('api-form');
+    const protocolWrap = get('api-protocol-wrap');
+    const protocolTabs = get('api-protocol-tabs');
+    const apiUrl = get('api-url');
+    const apiUrlReset = get('api-url-reset');
+    const apiModel = get('api-model');
+    const modelList = get('model-list');
+    const modelStatus = get('model-status');
+    const fetchModelsBtn = get('fetch-models');
+    const apiKey = get('api-key');
+    const apiEye = get('api-eye');
+    const apiClear = get('api-clear');
+    const apiError = get('api-error');
+    const settingsForm = get('settings-form');
+    const settingsSave = get('settings-save');
+    const saveStatus = get('save-status');
+
+    let activeProvider = '', activeProtocol = 'openai';
+    let saving = false, fetching = false;
+    const fetchedModels = new Map();
+
+    const providerMeta = id => (config.providers ?? []).find(item => item.id === id) || null;
+    const normalizeUrl = url => (url || '').trim().replace(/\/+$/, '');
+    const resetKeyVisibility = () => {
+        apiKey.type = 'password';
+        apiEye.textContent = '显示';
+        apiEye.setAttribute('aria-pressed', 'false');
+    };
+    const effectiveSavedBaseUrl = () => config.baseUrl
+        ? normalizeUrl(config.baseUrl)
+        : normalizeUrl(providerMeta(config.provider)?.defaultBaseUrl || '');
+    const sameSavedTarget = (providerId, rawUrl) => {
+        if (!config.hasKey || config.provider !== providerId) return false;
+        const target = normalizeUrl(rawUrl) || normalizeUrl(providerMeta(providerId)?.defaultBaseUrl || '');
+        return target !== '' && target === effectiveSavedBaseUrl();
+    };
+    const currentModelsForProvider = id => fetchedModels.has(id)
+        ? fetchedModels.get(id) : (providerMeta(id)?.models ?? []);
+
+    function renderModelList(filterQuery = '') {
+        const all = currentModelsForProvider(activeProvider);
+        const selected = apiModel.value.trim();
+        const query = filterQuery.trim().toLowerCase();
+        const items = query ? all.filter(item => item.toLowerCase().includes(query)) : all;
+        modelList.replaceChildren();
+        if (!all.length) {
+            if (!selected) modelList.append(node('div', '点击右上角「获取模型」拉取列表，或直接输入模型 ID。', 'assist-model-empty'));
+            return;
+        }
+        if (!items.length) {
+            modelList.append(node('div', `未匹配到预设，保存时将直接使用「${selected}」。`, 'assist-model-empty'));
+            return;
+        }
+        for (const item of items) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'assist-model-option';
+            row.setAttribute('role', 'option');
+            row.setAttribute('aria-selected', String(item === selected));
+            row.append(node('span', item));
+            if (item === selected) row.append(node('em', '已选'));
+            row.onclick = () => {
+                apiModel.value = item;
+                renderModelList('');
+            };
+            modelList.append(row);
+        }
+    }
+    function renderProtocolTabs() {
+        protocolTabs.replaceChildren();
+        for (const [id, label] of Object.entries(config.protocols ?? {})) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = label;
+            btn.setAttribute('role', 'radio');
+            btn.setAttribute('aria-checked', String(id === activeProtocol));
+            btn.setAttribute('aria-pressed', String(id === activeProtocol));
+            btn.onclick = () => {
+                activeProtocol = id;
+                paneBadge.textContent = config.protocols?.[id] || id;
+                renderProtocolTabs();
+            };
+            protocolTabs.append(btn);
+        }
+    }
+    function renderProviderSidebar() {
+        providerList.replaceChildren();
+        for (const item of config.providers ?? []) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'assist-provider-item';
+            btn.setAttribute('aria-current', String(item.id === activeProvider));
+            btn.append(node('span', item.label));
+            if (config.configured && config.provider === item.id) btn.append(node('span', '', 'assist-provider-dot'));
+            btn.onclick = () => selectProvider(item.id);
+            providerList.append(btn);
+            if (item.id === 'codex') providerList.append(node('div', '', 'assist-provider-sep'));
+        }
+    }
+    function updateUrlResetVisibility() {
+        const meta = providerMeta(activeProvider);
+        const def = normalizeUrl(meta?.defaultBaseUrl || '');
+        const cur = normalizeUrl(apiUrl.value);
+        apiUrlReset.hidden = !def || !cur || cur === def;
+        apiKey.placeholder = sameSavedTarget(activeProvider, apiUrl.value)
+            ? `已保存（${config.keyHint || '已保存'}），留空沿用` : '粘贴 API Key';
+    }
+    function selectProvider(id) {
+        activeProvider = id;
+        const meta = providerMeta(id);
+        const isCodex = id === 'codex';
+        const isCustom = id === 'custom';
+        paneTitle.textContent = meta?.label || '自定义接口';
+        activeProtocol = isCustom
+            ? (config.provider === 'custom' && config.protocols?.[config.protocol] ? config.protocol : 'openai')
+            : (meta?.protocol || 'openai');
+        paneBadge.textContent = isCodex ? '本机账号' : (config.protocols?.[activeProtocol] || activeProtocol);
+        codexNote.hidden = !isCodex;
+        apiForm.hidden = isCodex;
+        protocolWrap.hidden = !isCustom;
+        if (isCustom) renderProtocolTabs();
+        if (!isCodex) {
+            const defaultBase = meta?.defaultBaseUrl || '';
+            apiUrl.value = config.provider === id && config.baseUrl ? config.baseUrl : defaultBase;
+            apiUrl.placeholder = defaultBase || 'https://api.example.com/v1';
+            apiModel.placeholder = meta?.placeholder || '选择下方模型或输入模型 ID';
+            const live = fetchedModels.get(id);
+            apiModel.value = config.provider === id && config.model ? config.model
+                : (live?.length ? live[0] : (meta?.defaultModel || ''));
+            apiKey.value = '';
+            resetKeyVisibility();
+            updateUrlResetVisibility();
+            text(modelStatus, live ? `已同步 ${live.length} 个模型` : '');
+            renderModelList('');
+        }
+        apiClear.hidden = !config.hasKey;
+        text(apiError, '');
+        renderProviderSidebar();
+    }
+    async function postConfig(body) {
+        const response = await fetch(configUrl, {
+            method: 'POST', body, credentials: 'same-origin',
+            headers: {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+        });
+        const data = await response.json();
+        if (!response.ok && !data?.error) throw new Error();
+        return data;
+    }
+    fetchModelsBtn.onclick = async () => {
+        if (fetching || !configUrl || activeProvider === 'codex') return;
+        const body = new FormData();
+        body.set('_token', configToken);
+        body.set('action', 'models');
+        body.set('provider', activeProvider);
+        if (activeProvider === 'custom') body.set('protocol', activeProtocol);
+        body.set('base_url', apiUrl.value.trim());
+        body.set('api_key', apiKey.value.trim());
+        fetching = true;
+        fetchModelsBtn.disabled = true;
+        fetchModelsBtn.textContent = '获取中…';
+        text(apiError, '');
+        text(modelStatus, '');
+        try {
+            const result = await postConfig(body);
+            if (result.error) return text(apiError, result.error);
+            const models = Array.isArray(result.models) ? result.models : [];
+            fetchedModels.set(activeProvider, models);
+            text(modelStatus, `已同步 ${models.length} 个模型`);
+            if (models.length && !apiModel.value.trim()) apiModel.value = models[0];
+            renderModelList('');
+        } catch {
+            text(apiError, '暂时无法获取模型列表，请检查网络或直接输入模型 ID。');
+        } finally {
+            fetching = false;
+            fetchModelsBtn.disabled = false;
+            fetchModelsBtn.textContent = '获取模型';
+        }
+    };
+    settingsForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (saving || !configUrl) return;
+        const body = new FormData();
+        body.set('_token', configToken);
+        body.set('action', 'save');
+        body.set('provider', activeProvider);
+        if (activeProvider === 'custom') body.set('protocol', activeProtocol);
+        if (activeProvider !== 'codex') {
+            body.set('base_url', apiUrl.value.trim());
+            body.set('model', apiModel.value.trim());
+            body.set('api_key', apiKey.value.trim());
+        }
+        saving = true;
+        settingsSave.disabled = true;
+        apiClear.disabled = true;
+        text(apiError, '');
+        text(saveStatus, '');
+        try {
+            const result = await postConfig(body);
+            if (result.error) return text(apiError, result.error);
+            config = result;
+            apiKey.value = '';
+            resetKeyVisibility();
+            updateUrlResetVisibility();
+            apiClear.hidden = !config.hasKey;
+            renderProviderSidebar();
+            text(saveStatus, '已保存');
+        } catch {
+            text(apiError, '暂时无法保存 AI 接口配置，请检查网络和登录状态。');
+        } finally {
+            saving = false;
+            settingsSave.disabled = false;
+            apiClear.disabled = false;
+        }
+    });
+    apiClear.onclick = async () => {
+        if (saving || !configUrl) return;
+        const body = new FormData();
+        body.set('_token', configToken);
+        body.set('action', 'clear');
+        saving = true;
+        apiClear.disabled = true;
+        text(apiError, '');
+        text(saveStatus, '');
+        try {
+            const result = await postConfig(body);
+            if (result.error) return text(apiError, result.error);
+            config = result;
+            fetchedModels.clear();
+            const preferred = config.provider && providerMeta(config.provider)
+                ? config.provider
+                : (config.canCodex ? 'codex' : (config.providers?.[0]?.id || 'openai'));
+            selectProvider(preferred);
+            text(saveStatus, '已清除');
+        } catch {
+            text(apiError, '暂时无法清除已保存密钥，请稍后重试。');
+        } finally {
+            saving = false;
+            apiClear.disabled = false;
+        }
+    };
+    apiUrl.oninput = updateUrlResetVisibility;
+    apiUrlReset.onclick = () => {
+        apiUrl.value = providerMeta(activeProvider)?.defaultBaseUrl || '';
+        updateUrlResetVisibility();
+    };
+    apiModel.oninput = () => renderModelList(apiModel.value);
+    apiEye.onclick = () => {
+        const show = apiKey.type === 'password';
+        apiKey.type = show ? 'text' : 'password';
+        apiEye.textContent = show ? '隐藏' : '显示';
+        apiEye.setAttribute('aria-pressed', String(show));
+    };
+    apiForm.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.target.tagName === 'INPUT') {
+            event.preventDefault();
+            settingsForm.requestSubmit(settingsSave);
+        }
+    });
+
+    const initial = config.provider && providerMeta(config.provider)
+        ? config.provider
+        : (config.canCodex ? 'codex' : (config.providers?.[0]?.id || 'openai'));
+    selectProvider(initial);
+})();

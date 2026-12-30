@@ -6,9 +6,9 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=34">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=35">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=20">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=21">
     {% endif %}
 {% endblock %}
 
@@ -123,16 +123,7 @@
             : (job.blockPrevious|default(false) ? 'review' : (job.state in ['ready', 'applied'] ? job.verification.state|default('unverified') : job.state)) %}
         {% include 'xmu/partials/build_state.html.twig' with {state:state, live:true} only %}
       </h1>
-      <div class="xmu-page-actions">
-        {% if canManage %}<a class="trial-ghost trial-ico-edit" href="{{ edit }}">编辑题面</a>{% endif %}
-        {% if agentEnabled|default(false) %}
-          {% set apiConfigured = assistConfig.configured|default(false) %}
-          {% set apiLabel = apiConfigured ? (assistConfig.provider == 'codex' ? '本机 Codex' : (assistConfig.providerLabel|default('自定义'))) : '待配置' %}
-          <button type="button" class="trial-ghost xmu-api-trigger" id="assist-settings"
-                  data-configured="{{ apiConfigured ? '1' : '0' }}"
-                  title="当前 AI 接口：{{ apiLabel }}">AI 接口{% if not apiConfigured %}（待配置）{% endif %}</button>
-        {% endif %}
-      </div>
+      <div class="xmu-page-actions" id="trial-head-actions"></div>
       <div id="trial-issues" hidden></div>
     </header>
     {% if agentEnabled|default(false) %}
@@ -226,6 +217,7 @@
           <span id="trial-comparison"></span>
         </div>
         <div class="trial-report-actions">
+          {% if canManage %}<a class="trial-link trial-ico-edit" id="trial-edit-statement" href="{{ edit }}">编辑题面</a>{% endif %}
           <button type="button" class="trial-link" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
           <button type="button" class="trial-link" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
           <div id="trial-publish" hidden>
@@ -304,6 +296,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=33" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=34" defer></script>
 {% endif %}
 {% endblock %}

@@ -380,7 +380,7 @@ dialog.assist-settings-dialog[open] {
     margin: 0;
     font-size: .8rem;
 }
-#assist-settings-dialog .assist-api-field input {
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input {
     width: 100%;
     min-width: 0;
     min-height: 36px;
@@ -394,10 +394,10 @@ dialog.assist-settings-dialog[open] {
     line-height: 1.4;
     transition: border-color .14s ease, box-shadow .14s ease;
 }
-#assist-settings-dialog .assist-api-field input::placeholder { color: #8c9eb0; opacity: 1; }
-#assist-settings-dialog .assist-api-field input:hover { border-color: #9dc2df; }
-#assist-settings-dialog .assist-api-field input:focus,
-#assist-settings-dialog .assist-api-field input:focus-visible {
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input::placeholder { color: #8c9eb0; opacity: 1; }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input:hover { border-color: #9dc2df; }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input:focus,
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input:focus-visible {
     outline: none;
     border-color: #2185d0;
     box-shadow: 0 0 0 3px rgba(33, 133, 208, .14);
@@ -406,8 +406,8 @@ dialog.assist-settings-dialog[open] {
     position: relative;
     min-width: 0;
 }
-#assist-settings-dialog .assist-api-key-row input { padding-right: 3.6rem; }
-#assist-settings-dialog .assist-api-eye-btn {
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-key-row input { padding-right: 3.6rem; }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn {
     position: absolute;
     right: 3px;
     top: 3px;
@@ -424,8 +424,8 @@ dialog.assist-settings-dialog[open] {
     cursor: pointer;
     transition: background-color .14s ease, color .14s ease;
 }
-#assist-settings-dialog .assist-api-eye-btn:hover { background: #eef6fc; color: #12568c; }
-#assist-settings-dialog .assist-api-eye-btn:focus-visible { outline: 2px solid #2185d0; outline-offset: -2px; }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn:hover { background: #eef6fc; color: #12568c; }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn:focus-visible { outline: 2px solid #2185d0; outline-offset: -2px; }
 #assist-api-protocol-tabs { width: fit-content; }
 #assist-api-protocol-tabs > button { min-height: 30px; padding: .2rem .75rem; font-size: .84rem; }
 .assist-model-list {
@@ -502,6 +502,38 @@ dialog.assist-settings-dialog[open] {
     border-top: 1px solid #e6edf4;
     background: #fbfdff;
     flex: none;
+}
+.assist-save-status {
+    font-size: .86rem;
+    font-weight: 500;
+    color: #157347;
+}
+.xmu-assist-page {
+    --error: #b82e24;
+    --error-soft: #fdf4f3;
+    --error-line: #efc9c5;
+}
+.xmu-assist-page > .padding {
+    max-width: 50rem;
+    margin-inline: auto;
+}
+.xmu-assist-page .assist-page-head {
+    margin-bottom: 1rem;
+}
+.xmu-assist-page .assist-page-head h1.ui.header {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #162b40;
+}
+.xmu-assist-page .assist-page-card {
+    border: 1px solid #dfe7ef;
+    border-radius: .6rem;
+    background: #fff;
+    overflow: hidden;
+}
+.xmu-assist-page .assist-settings-layout {
+    min-height: 24rem;
 }
 .assist-api-clear-btn {
     margin-right: auto;

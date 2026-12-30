@@ -244,7 +244,7 @@
             {% if signedIn %}
                 {% set canManageTeams = identity and identity.category == 'xmu-solo' and app.user.roleList == ['team'] %}
                 {% set invitations = canManageTeams ? xmu_invite_count(identity.userId) : 0 %}
-                <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_change_email', 'xmu_sessions'] ? ' active' }}">
+                <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_change_email', 'xmu_sessions', 'xmu_assist_settings'] ? ' active' }}">
                     <summary>
                         <span class="visually-hidden">账号菜单，</span>
                         <span class="xmu-account-name">{{ member ? member.effectiveName : app.user.username }}</span>
@@ -259,6 +259,9 @@
                             <a class="item{{ route in ['xmu_profile', 'xmu_change_email'] ? ' active' }}" href="{{ path('xmu_profile') }}"{% if route == 'xmu_profile' %} aria-current="page"{% else %} data-ajax-modal aria-haspopup="dialog"{% endif %}><i class="edit icon" aria-hidden="true"></i>修改资料</a>
                         {% endif %}
                         <a class="item{{ route == 'xmu_sessions' ? ' active' }}" href="{{ path('xmu_sessions') }}"{% if route == 'xmu_sessions' %} aria-current="page"{% endif %}><i class="desktop icon" aria-hidden="true"></i>登录管理</a>
+                        {% if xmu_can_assist() %}
+                            <a class="item{{ route == 'xmu_assist_settings' ? ' active' }}" href="{{ path('xmu_assist_settings') }}"{% if route == 'xmu_assist_settings' %} aria-current="page"{% endif %} data-assist-settings><i class="sliders horizontal icon" aria-hidden="true"></i>AI 接口</a>
+                        {% endif %}
                         {% if juryArea %}
                             {% if member %}<a class="item" href="{{ path('team_index') }}"><i class="user icon" aria-hidden="true"></i>参赛端</a>{% endif %}
                             <button type="button" class="item d-none" id="notify_enable"><i class="bell icon" aria-hidden="true"></i>开启通知</button>

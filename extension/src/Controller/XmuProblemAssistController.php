@@ -14,6 +14,25 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY') or is_granted('ROLE_ADMIN')"))]
 final class XmuProblemAssistController extends AbstractController
 {
+    #[Route('/team/assist/settings', name: 'xmu_assist_settings', methods: ['GET'])]
+    public function settings(XmuAssistConfig $config, XmuProblemAccess $access): Response
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User || !$user->getEnabled() || !$this->isGranted('IS_AUTHENTICATED_FULLY')
+            || $this->isGranted('IS_IMPERSONATOR')) {
+            throw $this->createAccessDeniedException();
+        }
+        $uid = $user->getUserid();
+        if (!isset($access->trialActors([$uid])[$uid])) {
+            throw $this->createAccessDeniedException();
+        }
+        $response = $this->render('xmu/assist_settings.html.twig', [
+            'assistConfig' => $config->view($uid),
+        ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
+    }
+
     #[Route('/team/assist/config', name: 'xmu_assist_config', methods: ['GET', 'POST'])]
     public function config(Request $request, XmuAssistConfig $config, XmuProblemAccess $access): Response
     {

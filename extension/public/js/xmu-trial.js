@@ -1006,6 +1006,19 @@
         }
 
         const heading = root.querySelector('.trial-heading h1');
+        const headActions = get('head-actions');
+        const editStmt = get('edit-statement');
+        const placeEditStmt = inReportBar => {
+            if (!editStmt) return;
+            if (inReportBar) {
+                const reportActions = get('report')?.querySelector('.trial-report-actions');
+                editStmt.className = 'trial-link trial-ico-edit';
+                if (reportActions && editStmt.parentElement !== reportActions) reportActions.prepend(editStmt);
+            } else if (headActions) {
+                editStmt.className = 'trial-ghost trial-ico-edit';
+                if (editStmt.parentElement !== headActions) headActions.append(editStmt);
+            }
+        };
         if (last) {
             const report = get('report');
             const inReport = fields.hidden && !reviewing && !assist?.running();
@@ -1020,6 +1033,7 @@
             const target = active && last.state === 'failed' ? correction() : null;
             const fix = target?.source;
             report.hidden = !fields.hidden && last.state !== 'failed' && !busy();
+            placeEditStmt(!report.hidden);
             const hasChecklist = !get('summary').hidden && !report.hidden;
             root.classList.toggle('trial-has-checklist', hasChecklist);
             get('issues').hidden = hasChecklist || !currentLint.length;
@@ -1056,7 +1070,10 @@
                     if (change.parentElement !== fieldsBar) fieldsBar.append(change);
                 } else {
                     const reportActions = report.querySelector('.trial-report-actions');
-                    if (reportActions && change.parentElement !== reportActions) reportActions.prepend(change);
+                    if (reportActions && change.parentElement !== reportActions) {
+                        if (editStmt && editStmt.parentElement === reportActions) editStmt.after(change);
+                        else reportActions.prepend(change);
+                    }
                 }
             }
             const backReport = get('back-report');
@@ -1065,6 +1082,7 @@
                 backReport.disabled = locked || sampleDirty;
             }
         } else {
+            placeEditStmt(false);
             root.classList.remove('trial-has-checklist');
             get('issues').hidden = !currentLint.length;
             if (heading && badge.parentElement !== heading) heading.append(badge);
