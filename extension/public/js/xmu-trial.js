@@ -554,7 +554,7 @@
         src('generator').querySelector('[data-code-state]').textContent = generated
             ? generated + ' 个正式点' : seeds ? '待补代码' : '';
         const summary = get('data-summary');
-        summary.hidden = !added || kept?.tests === '';
+        summary.hidden = !dirty || !added || kept?.tests === '';
         summary.textContent = '本次验题含 ' + sampleCount + ' 组样例、' + testCount + ' 个正式点。';
         const warning = get('data-warning');
         warning.textContent = kept?.tests === '' ? '上次沿用的数据已变化，请重新选择范围。'
@@ -713,13 +713,14 @@
             }
         });
         for (const {role, reason, passed, ids} of [...conclusions.values()].sort((a, b) => a.passed - b.passed)) {
+            if (passed) continue;
             const subject = role + (ids.length ? ' ' + ids.join('、') : '');
             const tail = (ids.length > 1 ? ' 均' : ids.length ? ' ' : '') + reason;
-            const item = node('p', '', passed ? 'trial-pass' : 'trial-fail');
+            const item = node('p', '', 'trial-fail');
             item.append(node('strong', subject, 'trial-verdict-role'), document.createTextNode(tail));
             verdict.append(item);
         }
-        if (report.bounds?.variables > 0) {
+        if (report.bounds?.variables > 0 && (report.bounds.min < report.bounds.variables || report.bounds.max < report.bounds.variables)) {
             const {variables, min, max} = report.bounds;
             const bounds = node('p', '');
             bounds.id = 'trial-bounds';
@@ -729,7 +730,7 @@
                 return el;
             };
             bounds.append(
-                node('span', '校验器报告的正式点边界', 'trial-bounds-label'),
+                node('span', '边界未覆盖全', 'trial-bounds-label'),
                 chip('下界', min),
                 chip('上界', max),
             );
@@ -911,6 +912,7 @@
             }
             const target = active && last.state === 'failed' ? correction() : null;
             const fix = target?.source;
+            report.hidden = !fields.hidden && last.state !== 'failed' && !busy();
             get('report').classList.toggle('trial-stale', !active || unverified);
             get('report').dataset.state = !active ? 'stale' : unverified ? 'unverified' : last.state;
             get('report-title').textContent = unverified || state === 'review' || job.preparing ? '上次验题'
@@ -918,8 +920,7 @@
             const missing = job.verification?.missing;
             get('missing').hidden = !unverified;
             get('missing').textContent = !unverified ? '' : missing?.length ? '缺少' + missing.join('、') : '请重新验题。';
-            get('comparison').textContent = !active ? '' : job.report?.privateChecker ? '草稿特判'
-                : officialChecker ? '题目判题规则' : '';
+            get('comparison').textContent = !active ? '' : job.report?.privateChecker ? '草稿特判' : '';
             get('edit-sample').hidden = fix !== 'sample';
             get('edit-sample').textContent = get('save-samples') ? '修改样例' : '查看样例';
             get('edit-sample').disabled = locked || sampleDirty;
@@ -973,9 +974,8 @@
         else if (ready && checker) msg.textContent = '判题器仅在草稿生效，正式启用需管理员审核。';
         else if (ready && job.report?.reportOnly && !job.report.currentData && tests && get('keep')?.value !== 'all') {
             msg.textContent = '追加正式点需沿用全部原数据，请调整沿用范围后重新验题。';
-        } else if (ready) msg.textContent = '样例 ' + last.samples + ' 组，正式点 ' + last.tests + ' 个。'
-            + (!needsApply ? '已覆盖当前全部数据。'
-                : release && get('apply') ? '尚未应用到题目。' : '当前题目数据未更改。');
+        } else if (ready) msg.textContent = !needsApply ? ''
+            : release && get('apply') ? '草稿已通过，尚未应用到题目。' : '';
         else if (!assist) msg.textContent = run.title;
         else if (job.state === 'failed') msg.textContent = '验题未通过，请根据结果修改后重试。';
         else msg.textContent = job.message;

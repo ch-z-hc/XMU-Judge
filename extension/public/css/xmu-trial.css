@@ -247,17 +247,12 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     align-items: center;
     justify-content: space-between;
     gap: .5rem 1rem;
-    margin-bottom: -.65rem;
+    margin-bottom: -.55rem;
 }
 .xmu-trial .trial-fields-title {
-    font-size: 1.08rem;
+    font-size: 1.12rem;
     font-weight: 600;
     color: var(--ink);
-}
-.xmu-trial .trial-keep-fixed {
-    color: var(--subtle);
-    font-size: .88rem;
-    font-weight: 400;
 }
 .xmu-trial .trial-panel {
     background: transparent;
