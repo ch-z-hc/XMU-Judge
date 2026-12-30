@@ -246,25 +246,10 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     border: 0;
     padding: 0;
 }
-.xmu-trial .trial-solution {
-    border: 1px solid var(--line);
-    border-radius: .45rem;
-    background: var(--surface);
-    overflow: hidden;
-    transition: border-color .14s ease;
-}
-.xmu-trial .trial-solution:focus-within { border-color: #84b7df; }
 .xmu-trial .trial-section-head {
-    min-height: 44px;
-    padding: .5rem .95rem;
-    margin: 0;
-    background: var(--surface-soft);
-    border-bottom: 1px solid var(--line);
-}
-.xmu-trial .trial-data-panel > .trial-section-head {
     min-height: auto;
     padding: 0 0 .65rem;
-    margin-bottom: .85rem;
+    margin: 0 0 .85rem;
     background: transparent;
     border-bottom: 1px solid var(--line);
 }
@@ -309,8 +294,9 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     transition: border-color .14s ease;
 }
 .xmu-trial .trial-data-panel > .trial-fold,
-.xmu-trial #trial-extra .trial-fold + .trial-fold {
-    margin-top: .7rem;
+.xmu-trial #trial-extra .trial-fold + .trial-fold,
+.xmu-trial #trial-extra:not(:empty) {
+    margin-top: .65rem;
 }
 .xmu-trial .trial-fold[open],
 .xmu-trial .trial-samples:has(#trial-preview:not([hidden])) {
@@ -346,14 +332,12 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial :is(.trial-fold[open] > summary, #trial-toggle-samples[aria-expanded=true])::before {
     transform: rotate(45deg) translateY(-1px);
 }
-.xmu-trial :is(.trial-fold > summary, #trial-toggle-samples) span,
-.xmu-trial .trial-solution [data-code-state] {
+.xmu-trial :is(.trial-fold > summary, #trial-toggle-samples) span {
     color: var(--subtle);
     font-size: .85rem;
     font-weight: 400;
 }
 .xmu-trial .trial-fold > summary span:first-of-type { margin-left: auto; }
-.xmu-trial .trial-solution [data-code-state] { margin-left: .45rem; }
 .xmu-trial .trial-fold > summary span:empty { display: none; }
 .xmu-trial .trial-tag {
     font-style: normal;
@@ -410,12 +394,11 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 
 .xmu-trial .trial-tools {
-    gap: .5rem 1.25rem;
-    margin: .75rem 0 .25rem;
+    gap: .5rem 1.15rem;
+    margin: 0;
     font-size: .88rem;
 }
 .xmu-trial .trial-tools:has(> button:not([hidden])) { display: flex; }
-.xmu-trial #trial-extra:not(:empty) { margin-top: .75rem; }
 
 .xmu-trial .trial-samples { container-type: inline-size; }
 .xmu-trial .trial-sample-head { justify-content: space-between; gap: .45rem; }

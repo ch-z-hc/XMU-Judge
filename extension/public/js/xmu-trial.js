@@ -830,7 +830,11 @@
         showFields(!!fix || fields.hidden);
         controls();
         if (fields.hidden) return get('report').focus();
-        focusCorrection(fix);
+        if (fix) focusCorrection(fix);
+        else {
+            src('solution').querySelector('summary')?.focus({preventScroll: true});
+            fields.scrollIntoView({block: 'nearest'});
+        }
     };
 
     function controls() {
@@ -1149,10 +1153,9 @@
         for (const pair of source.manual ?? []) add('manual', pair);
         if (source.validator?.code || (source.validator && source.validator.lang !== 'cpp')) add('validator', source.validator);
         for (const program of source.trials ?? []) add('trial', program);
-        const generating = !!(source.generator?.code || source.seeds);
-        src('generator').open = generating;
-        get('inputs').open = !!source.manual?.length || (!tests && !generating);
-        if (get('inputs').open) openManual();
+        src('solution').open = false;
+        src('generator').open = false;
+        get('inputs').open = false;
         numberBlocks();
     }
     function restore(source) {

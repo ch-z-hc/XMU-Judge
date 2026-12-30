@@ -6,26 +6,20 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=26">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=27">
     {% if agentEnabled|default(false) %}
         <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=20">
     {% endif %}
 {% endblock %}
 
 {% macro source(role, name) %}
-{% if role == 'solution' %}
-<div class="trial-source trial-solution" data-source="solution">
-  <header class="trial-source-tools trial-section-head">
-    <h2 id="trial-programs-title">{{ name }} <span data-code-state></span></h2>
-{% else %}
-<details class="trial-source trial-fold" data-source="{{ role }}">
+<details class="trial-source trial-fold{{ role == 'solution' ? ' trial-solution' : '' }}" data-source="{{ role }}">
   <summary>
     <strong data-name>{{ name }}</strong>
     <span data-code-state></span>
     <span data-lang-name></span>
   </summary>
   <div class="trial-source-tools">
-{% endif %}
     {% if role == 'trial' %}
       <select data-expected aria-label="预期结果">
         <option value="wa">错解（WA）</option>
@@ -44,7 +38,7 @@
     {% if role in ['trial','validator'] %}
       <button type="button" class="trial-link" data-remove aria-label="移除{{ name }}">移除</button>
     {% endif %}
-  {% if role == 'solution' %}</header>{% else %}</div>{% endif %}
+  </div>
   <div class="trial-code">
     <textarea class="trial-fallback" aria-label="{{ name }}代码" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
     <div class="editor" hidden></div>
@@ -55,7 +49,7 @@
       <textarea rows="3" id="trial-seeds" spellcheck="false" autocomplete="off"></textarea>
     </div>
   {% endif %}
-{% if role == 'solution' %}</div>{% else %}</details>{% endif %}
+</details>
 {% endmacro %}
 
 {% block content %}
@@ -148,11 +142,14 @@
     {% endif %}
     <fieldset id="trial-fields">
       <section class="trial-panel trial-programs-panel" aria-labelledby="trial-programs-title">
+        <header class="trial-section-head">
+          <h2 id="trial-programs-title">程序</h2>
+          <div class="trial-tools">
+            <button type="button" class="trial-link" data-add="validator">＋ 输入校验器</button>
+            <button type="button" class="trial-link" data-add="trial">＋ 对拍程序</button>
+          </div>
+        </header>
         {{ _self.source('solution', '标程') }}
-        <div class="trial-tools">
-          <button type="button" class="trial-link" data-add="validator">＋ 输入校验器</button>
-          <button type="button" class="trial-link" data-add="trial">＋ 对拍程序</button>
-        </div>
         <div id="trial-extra"></div>
         <details id="trial-checker" class="trial-fold" hidden>
           <summary><strong>草稿判题器</strong><span id="trial-checker-info"></span></summary>
@@ -309,6 +306,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=26" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=27" defer></script>
 {% endif %}
 {% endblock %}
