@@ -55,6 +55,34 @@
     const editorReady = window.xmuLoadEditor(root).then(() => true, () => false);
     let tabModeSet = false;
     const code = block => editors.get(block)?.getValue() ?? block.querySelector('.trial-fallback').value;
+    function resizeText(input, minRows = 3, maxRows = 12) {
+        if (!input) return;
+        const lines = input.value ? input.value.split('\n').length : 1;
+        input.rows = Math.max(minRows, Math.min(maxRows, lines));
+    }
+    function fitCode(block) {
+        const box = block?.querySelector('.trial-code');
+        if (!box) return;
+        const editor = editors.get(block);
+        const model = editor?.getModel();
+        const value = model ? model.getValueLength() : code(block);
+        const lines = value ? (model?.getLineCount() ?? code(block).split('\n').length) : 1;
+        const isSolution = block.dataset.source === 'solution';
+        const minLines = isSolution ? 12 : 10;
+        const capLines = isSolution ? 32 : 26;
+        const toggle = block.querySelector('[data-expand]');
+        const canExpand = lines > capLines;
+        if (!canExpand) delete block.dataset.expanded;
+        const expanded = canExpand && block.dataset.expanded === '1';
+        if (toggle) {
+            toggle.hidden = !canExpand;
+            toggle.textContent = expanded ? '收起高度' : '展开全部';
+            toggle.setAttribute('aria-expanded', String(expanded));
+        }
+        const shown = expanded ? Math.min(lines, 160) : Math.max(minLines, Math.min(lines, capLines));
+        box.style.height = (shown * 22 + 16) + 'px';
+        editor?.layout();
+    }
     function describe(block) {
         const lang = block.querySelector('[data-language]');
         const editor = editors.get(block);
@@ -66,6 +94,7 @@
         }
         const language = block.querySelector('[data-lang-name]');
         if (language) language.textContent = value ? lang.selectedOptions[0].textContent : '';
+        fitCode(block);
     }
     async function mount(block) {
         if (!(await editorReady) || block.matches('details:not([open])') || fields.hidden || !block.isConnected) return;
@@ -83,8 +112,9 @@
                 tabModeSet = true;
             }
             editor.updateOptions({ariaLabel: fallback.getAttribute('aria-label'), minimap: {enabled: false},
-                lineNumbersMinChars: 3, lineDecorationsWidth: 0,
-                readOnly: fields.disabled, scrollBeyondLastLine: false, renderLineHighlight: 'none'});
+                lineNumbersMinChars: 3, lineDecorationsWidth: 6,
+                readOnly: fields.disabled, scrollBeyondLastLine: false, renderLineHighlight: 'none',
+                scrollbar: {alwaysConsumeMouseWheel: false, verticalScrollbarSize: 8, horizontalScrollbarSize: 8}});
             const box = target.parentElement;
             box.onmousedown = event => {
                 if (event.target === box) {
@@ -94,6 +124,7 @@
             };
             editors.set(block, editor);
             fallback.hidden = true;
+            fitCode(block);
             editor.onDidChangeModelContent(() => { describe(block); changed(); });
         } catch {
             target.hidden = true;
@@ -131,7 +162,14 @@
             if (editor) monaco.editor.setModelLanguage(editor.getModel(), languages[lang.value]);
             describe(block);
         });
-        block.addEventListener('toggle', () => mount(block));
+        block.addEventListener('toggle', () => { fitCode(block); mount(block); });
+        const expandBtn = block.querySelector('[data-expand]');
+        if (expandBtn) {
+            expandBtn.onclick = () => {
+                block.dataset.expanded = block.dataset.expanded === '1' ? '0' : '1';
+                fitCode(block);
+            };
+        }
         const file = block.querySelector('[type=file]');
         block.querySelector('[data-load]').onclick = () => file.click();
         file.addEventListener('change', async () => {
@@ -404,6 +442,8 @@
             const [input, output] = block.querySelectorAll('textarea');
             input.value = value.input ?? '';
             output.value = value.output ?? '';
+            resizeText(input, 3, 12);
+            resizeText(output, 3, 12);
             if (value.sample === true) block.dataset.sample = '1';
         } else {
             setup(block, value);
@@ -1100,6 +1140,7 @@
     function fillData(source) {
         showChecker(source.checker);
         get('seeds').value = source.seeds ?? '';
+        resizeText(get('seeds'), 3, 10);
         const keep = get('keep');
         if (keep && source.keep) {
             const value = (linked || !samples) && source.keep === 'samples' ? 'none' : source.keep;
@@ -1148,6 +1189,8 @@
     for (const button of all('[data-add]')) button.onclick = () => add(button.dataset.add, {}, true);
     fields.addEventListener('input', event => {
         if (event.target.closest('.editor, #trial-samples') || event.target.type === 'file') return;
+        if (event.target.matches('.trial-pair textarea')) resizeText(event.target, 3, 12);
+        else if (event.target.id === 'trial-seeds') resizeText(event.target, 3, 10);
         if (event.target.matches('[data-expected]')) numberBlocks();
         changed();
     });
