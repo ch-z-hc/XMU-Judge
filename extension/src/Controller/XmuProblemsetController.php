@@ -6,7 +6,7 @@ use App\Entity\{Contest, Problem, ProblemAttachment, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuBuildFiles, XmuBuildJobs, XmuContestDraft, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuStatementHtml, XmuStatementLint};
-use App\Service\{XmuAssistJobs, XmuPrivateSubmissions, XmuTrialException};
+use App\Service\{XmuAssistConfig, XmuAssistJobs, XmuPrivateSubmissions, XmuTrialException};
 use App\Utils\Utils;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\ORM\EntityManagerInterface;
@@ -1281,7 +1281,7 @@ final class XmuProblemsetController extends AbstractController
     #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY')"))]
     #[Route('/team/p/{pid<\d+>}/trial', name: 'xmu_problemset_trial', methods: ['GET', 'POST'])]
     public function trial(Request $request, int $pid, XmuBuildJobs $jobs, XmuBuildFiles $files, XmuStatementLint $lint,
-                          XmuAssistJobs $assist): Response
+                          XmuAssistJobs $assist, XmuAssistConfig $assistConfig): Response
     {
         $uid = $this->requireSoloUid($request);
         if (!$this->isGranted('IS_AUTHENTICATED_FULLY') || $this->isGranted('IS_IMPERSONATOR')) {
@@ -1389,6 +1389,7 @@ final class XmuProblemsetController extends AbstractController
                 'reportOnly' => !$canManage || $snapshot['reportOnly'],
                 'linkedSamples' => XmuProblemArchive::linkedSamples($problem),
                 'agentEnabled' => $agentEnabled,
+                'assistConfig' => $agentEnabled ? $assistConfig->view($uid) : null,
                 'officialChecker' => $snapshot['checker'] !== null,
                 'agentDisabledReason' => $agentEnabled ? '' : 'AI 检查服务暂时离线，请稍后重试。',
                 'impact' => $impact, 'sampleFields' => $fields,

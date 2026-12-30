@@ -71,7 +71,7 @@ MariaDB 的 `max_allowed_packet` 至少设为 128 MiB。校内机同步用 `scri
 
 `private_submission.sql` 创建私有题的个人提交表 `xmu_private_submission`，可重复执行。旧站升级前先验证受限备份，确认比赛和队列空闲，再建表、部署扩展并重启 `xmu-judge-build`。提交源码和结果仅供本人查看，删除题目或账号时一并删除。备份须限制访问。回退前等私有提交处理完，保留新表与已有记录。
 
-`assist.sql` 创建 AI 检查任务表，须在部署前一并执行。按[题库验题](docs/problem-building.md)安装校验过的 testlib、独立运行套接字和后台进程。
+`assist.sql` 创建 AI 检查任务表 `xmu_problem_assist` 与用户接口配置表 `xmu_assist_config`，可重复执行，须在部署前一并执行。按[题库验题](docs/problem-building.md)安装校验过的 testlib、独立运行套接字和后台进程。
 
 `qoj.sql` 建立自动造题队列和服务心跳表。部署扩展后，按 [QOJ 自动造题](docs/qoj.md) 安装本机沙箱和后台服务，核对 Codex 登录状态。未启动后台服务时，排队任务保留在数据库中。
 

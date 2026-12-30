@@ -20,6 +20,7 @@ final class XmuAssistJobs
         private readonly XmuProblemEditor $editor,
         private readonly XmuBuildFiles $files,
         private readonly XmuBuildJobs $build,
+        private readonly ?XmuAssistConfig $config = null,
     ) {}
 
     public static function encode(array $value): string
@@ -248,6 +249,7 @@ final class XmuAssistJobs
             if (!$this->online()) {
                 throw new DomainException('检查服务暂时离线，请稍后重新发起。');
             }
+            $this->config?->requireReady($uid);
             $this->verifyVersion($pid, $uid, $version);
             $last = $this->db->fetchAssociative('SELECT state, request_id FROM xmu_problem_assist
                 WHERE probid = ? AND userid = ? FOR UPDATE', [$pid, $uid]);

@@ -77,13 +77,15 @@ final class XmuAssistModel
         return $result;
     }
 
-    public function review(array $context, callable $progress): array
+    public function review(array $context, callable $progress, ?array $backend = null): array
     {
-        $data = XmuAssistJobs::encode($context) . "\n";
+        $prompt = XmuAssistJobs::encode($context) . "\n";
         // 上下文同时容纳题面、源码、测试预览及模型的完整替换字段。绝不截断要修改的源码。
-        if (strlen($data) > self::REQUEST_BYTES) {
+        if (strlen($prompt) > self::REQUEST_BYTES) {
             throw new DomainException('题面和程序过长，未发送到模型。请精简当前草稿后重试。');
         }
+        $useApi = $backend !== null && ($backend['type'] ?? 'codex') === 'api';
+        $data = $useApi ? XmuAssistJobs::encode($context + ['_backend' => $backend]) . "\n" : $prompt;
         $socket = @stream_socket_client('unix://' . (getenv('XMU_ASSIST_SOCKET') ?: '/run/xmu-judge-assist-model.sock'),
             $errno, $error, 4);
         if (!$socket) {
@@ -122,9 +124,19 @@ final class XmuAssistModel
                     $proposal = json_decode($line, true, 12);
                     if (is_array($proposal) && isset($proposal['error'])) {
                         throw new DomainException(match ($proposal['error']) {
-                            'timeout' => '模型响应超时，请精简当前草稿后重试。',
+                            'timeout' => '模型响应超时，请精简当前草稿或更换更快的模型后重试。',
                             'tools' => '本次响应包含工具调用，已丢弃。',
-                            'codex' => 'Codex 调用失败，请检查登录状态和可用额度。',
+                            'codex' => 'Codex 调用失败，请检查本机登录状态和可用额度。',
+                            'auth' => 'API 认证失败，请检查 API Key、权限或余额。',
+                            'rate_limit' => 'API 触发限流或额度不足，请稍后重试或检查账户余额。',
+                            'model_not_found' => '模型不可用或接口地址有误，请检查模型名称和接口地址。',
+                            'bad_request' => 'API 请求被拒绝，请检查模型名称与接口协议配置。',
+                            'server' => '模型服务商返回服务端错误，请稍后重试。',
+                            'network' => '无法连接到配置的 API 接口，请检查接口地址和网络状态。',
+                            'blocked_url' => '接口地址不受支持，仅允许公网 HTTPS 地址。',
+                            'response' => $useApi
+                                ? '模型未返回有效格式的 JSON 建议，建议更换支持结构化输出或推理能力更强的模型。'
+                                : '模型未返回有效格式的建议，请稍后重试。',
                             default => '模型未返回有效格式的建议，请稍后重试。',
                         });
                     }
@@ -134,7 +146,9 @@ final class XmuAssistModel
                     break;
                 }
             }
-            throw new DomainException('Codex 未返回有效建议，请检查模型服务、账号登录和额度。');
+            throw new DomainException($useApi
+                ? 'API 未返回有效建议，请检查接口地址、模型名称和密钥。'
+                : 'Codex 未返回有效建议，请检查模型服务、账号登录和额度。');
         } finally {
             fclose($socket);
         }

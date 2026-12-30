@@ -6,7 +6,35 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     const button = root.querySelector('#trial-run');
     const panel = get('panel');
     const confirm = get('confirm');
+    const confirmForm = get('confirm-form');
+    const disclosureWrap = get('disclosure-wrap');
     const disclosure = get('disclosure').textContent;
+    const apiBar = get('api-bar');
+    const apiSummary = get('api-summary');
+    const apiToggle = get('api-toggle');
+    const apiForm = get('api-form');
+    const apiProvider = get('api-provider');
+    const apiCustom = get('api-custom');
+    const apiProtocol = get('api-protocol');
+    const apiUrl = get('api-url');
+    const apiModelWrap = get('api-model-wrap');
+    const apiModel = get('api-model');
+    const apiModels = get('api-models');
+    const apiKeyWrap = get('api-key-wrap');
+    const apiKey = get('api-key');
+    const apiEye = get('api-eye');
+    const apiClear = get('api-clear');
+    const apiError = get('api-error');
+    const settingsButton = root.querySelector('#assist-settings');
+    const configUrl = panel.dataset.configUrl || '';
+    const configToken = panel.dataset.configToken || '';
+    let config = {};
+    try {
+        config = JSON.parse(root.querySelector('#assist-config')?.textContent || '{}') || {};
+    } catch {
+        config = {};
+    }
+    let settingsMode = false, savingConfig = false, currentRecheck = false;
     const changes = get('changes');
     const accept = get('accept');
     const verification = get('verification');
@@ -565,6 +593,248 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         }
     }
 
+    function providerMeta(id) {
+        return (config.providers ?? []).find(item => item.id === id) || null;
+    }
+    function resetKeyVisibility() {
+        apiKey.type = 'password';
+        apiEye.textContent = '显示';
+        apiEye.setAttribute('aria-pressed', 'false');
+    }
+    function sameSavedTarget(providerId, rawUrl) {
+        if (!config.hasKey || config.provider !== providerId) return false;
+        if (providerId !== 'custom') return true;
+        return rawUrl.trim().replace(/\/+$/, '') === (config.baseUrl || '').trim().replace(/\/+$/, '');
+    }
+    function targetSummary(providerId, modelName, customUrl, hint) {
+        if (providerId === 'codex') return '本机 Codex';
+        const meta = providerMeta(providerId);
+        const label = meta?.label || config.providerLabel || '自定义接口';
+        const details = [];
+        if (providerId === 'custom' && customUrl) {
+            try { details.push(new URL(customUrl).host); } catch { /* 忽略未填完的地址。 */ }
+        }
+        if (modelName) details.push(modelName);
+        if (hint) details.push(hint);
+        return details.length ? `${label}（${details.join('，')}）` : label;
+    }
+    function disclosureText(recheck) {
+        const editing = !apiForm.hidden;
+        const providerId = editing ? apiProvider.value : config.provider;
+        const modelName = (editing ? apiModel.value : config.model || '').trim();
+        const customUrl = (editing ? apiUrl.value : config.baseUrl || '').trim();
+        if (providerId === 'codex') {
+            return recheck
+                ? '先在本机复测。仍失败时才将题目和草稿发给 OpenAI，使用本站 Codex 额度，最多一次。'
+                : disclosure;
+        }
+        const meta = providerMeta(providerId);
+        const label = meta?.label || config.providerLabel || '自定义接口';
+        let host = '';
+        if (providerId === 'custom' && customUrl) {
+            try { host = new URL(customUrl).host; } catch { /* 忽略无效地址。 */ }
+        }
+        const desc = [host, modelName].filter(Boolean).join(' / ');
+        const target = desc ? `${label}（${desc}）` : label;
+        return recheck
+            ? `先在本机复测。仍失败时才将题目和草稿发给 ${target}，使用你配置的 API 密钥，最多一次。`
+            : `将题目和草稿发给 ${target}，使用你配置的 API 密钥。`;
+    }
+    function renderApiSummary() {
+        if (settingsButton) {
+            settingsButton.textContent = config.configured
+                ? (config.provider === 'codex' ? 'AI 接口：本机 Codex' : `AI 接口：${config.providerLabel || '自定义'}`)
+                : '配置 AI 接口';
+        }
+        if (!config.configured) {
+            apiBar.hidden = true;
+            return;
+        }
+        apiSummary.textContent = '接口：' + targetSummary(config.provider, config.model, config.baseUrl, config.keyHint);
+        apiToggle.textContent = apiForm.hidden ? (config.provider === 'codex' ? '切换接口' : '修改接口') : '收起设置';
+        apiBar.hidden = settingsMode;
+    }
+    function syncProviderFields(autoModel = false) {
+        const id = apiProvider.value;
+        const meta = providerMeta(id);
+        const isCodex = id === 'codex';
+        const isCustom = id === 'custom';
+        apiCustom.hidden = !isCustom;
+        apiModelWrap.hidden = isCodex;
+        apiKeyWrap.hidden = isCodex;
+        apiModels.replaceChildren();
+        for (const item of meta?.models ?? []) {
+            const option = document.createElement('option');
+            option.value = item;
+            apiModels.append(option);
+        }
+        apiModel.placeholder = meta?.placeholder || '填写模型名称';
+        if (autoModel && !isCodex) {
+            if (id === config.provider && config.model) {
+                apiModel.value = config.model;
+            } else {
+                const defaults = new Set((config.providers ?? []).map(item => item.defaultModel).filter(Boolean));
+                if (!apiModel.value.trim() || defaults.has(apiModel.value.trim())) {
+                    apiModel.value = meta?.defaultModel || '';
+                }
+            }
+        }
+        if (sameSavedTarget(id, apiUrl.value)) {
+            apiKey.placeholder = `已保存（${config.keyHint || '已保存'}），留空沿用`;
+        } else {
+            apiKey.placeholder = '粘贴 API Key';
+        }
+        apiClear.hidden = !config.hasKey;
+        if (!settingsMode) get('disclosure').textContent = disclosureText(currentRecheck);
+    }
+    function populateApiForm() {
+        apiProvider.replaceChildren();
+        for (const item of config.providers ?? []) {
+            const option = document.createElement('option');
+            option.value = item.id;
+            option.textContent = item.label;
+            apiProvider.append(option);
+        }
+        apiProtocol.replaceChildren();
+        for (const [id, label] of Object.entries(config.protocols ?? {})) {
+            const option = document.createElement('option');
+            option.value = id;
+            option.textContent = label;
+            apiProtocol.append(option);
+        }
+        const preferred = config.provider && providerMeta(config.provider)
+            ? config.provider
+            : (config.canCodex ? 'codex' : (config.providers?.[0]?.id || 'deepseek'));
+        apiProvider.value = preferred;
+        apiProtocol.value = config.protocol && config.protocols?.[config.protocol] ? config.protocol : 'openai';
+        apiUrl.value = config.provider === 'custom' ? (config.baseUrl || '') : '';
+        apiModel.value = config.provider === preferred && config.model
+            ? config.model
+            : (providerMeta(preferred)?.defaultModel || '');
+        apiKey.value = '';
+        resetKeyVisibility();
+        text(apiError, '');
+        syncProviderFields(false);
+    }
+    async function saveApiConfig() {
+        if (savingConfig || !configUrl) return false;
+        const body = new FormData();
+        body.set('_token', configToken);
+        body.set('action', 'save');
+        body.set('provider', apiProvider.value);
+        if (apiProvider.value === 'custom') {
+            body.set('protocol', apiProtocol.value);
+            body.set('base_url', apiUrl.value.trim());
+        }
+        if (apiProvider.value !== 'codex') {
+            body.set('model', apiModel.value.trim());
+            body.set('api_key', apiKey.value.trim());
+        }
+        const submitBtn = confirm.querySelector('[value=run]');
+        savingConfig = true;
+        submitBtn.disabled = true;
+        apiClear.disabled = true;
+        text(apiError, '');
+        try {
+            const result = await request(configUrl, body);
+            if (result.error) {
+                text(apiError, result.error);
+                return false;
+            }
+            config = result;
+            apiKey.value = '';
+            resetKeyVisibility();
+            renderApiSummary();
+            return true;
+        } catch {
+            text(apiError, '暂时无法保存 AI 接口配置，请检查网络和登录状态。');
+            return false;
+        } finally {
+            savingConfig = false;
+            submitBtn.disabled = false;
+            apiClear.disabled = false;
+        }
+    }
+    async function clearApiConfig() {
+        if (savingConfig || !configUrl) return;
+        const body = new FormData();
+        body.set('_token', configToken);
+        body.set('action', 'clear');
+        savingConfig = true;
+        apiClear.disabled = true;
+        text(apiError, '');
+        try {
+            const result = await request(configUrl, body);
+            if (result.error) {
+                text(apiError, result.error);
+                return;
+            }
+            config = result;
+            populateApiForm();
+            renderApiSummary();
+        } catch {
+            text(apiError, '暂时无法清除已保存密钥，请稍后重试。');
+        } finally {
+            savingConfig = false;
+            apiClear.disabled = false;
+        }
+    }
+    function openSettings() {
+        if (confirm.open || !configUrl) return;
+        settingsMode = true;
+        currentRecheck = false;
+        populateApiForm();
+        get('confirm-title').textContent = 'AI 接口设置';
+        apiBar.hidden = true;
+        apiForm.hidden = false;
+        disclosureWrap.hidden = true;
+        get('feedback').hidden = true;
+        get('replace').hidden = true;
+        confirm.querySelector('[value=run]').textContent = '保存设置';
+        confirm.returnValue = '';
+        confirm.onclose = () => {
+            settingsMode = false;
+            apiKey.value = '';
+            resetKeyVisibility();
+            renderApiSummary();
+        };
+        confirm.showModal();
+    }
+    apiProvider.onchange = () => syncProviderFields(true);
+    apiUrl.oninput = () => syncProviderFields(false);
+    apiModel.oninput = () => { if (!settingsMode) get('disclosure').textContent = disclosureText(currentRecheck); };
+    apiEye.onclick = () => {
+        const show = apiKey.type === 'password';
+        apiKey.type = show ? 'text' : 'password';
+        apiEye.textContent = show ? '隐藏' : '显示';
+        apiEye.setAttribute('aria-pressed', String(show));
+    };
+    apiClear.onclick = clearApiConfig;
+    apiForm.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.target.tagName === 'INPUT') {
+            event.preventDefault();
+            confirmForm.requestSubmit(confirm.querySelector('[value=run]'));
+        }
+    });
+    apiToggle.onclick = () => {
+        const open = apiForm.hidden;
+        if (open) populateApiForm();
+        apiForm.hidden = !open;
+        renderApiSummary();
+        get('disclosure').textContent = disclosureText(currentRecheck);
+    };
+    confirmForm.addEventListener('submit', async event => {
+        const submitter = event.submitter;
+        if (submitter && submitter.value === 'cancel') return;
+        if (!settingsMode && apiForm.hidden) return;
+        event.preventDefault();
+        if (await saveApiConfig()) {
+            confirm.close(settingsMode ? 'saved' : 'run');
+        }
+    });
+    if (settingsButton) settingsButton.onclick = openSettings;
+    renderApiSummary();
+
     function ask(revise = false) {
         if (!available() || running() || confirm.open) return;
         const reviewed = job;
@@ -578,13 +848,19 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         const recheck = repair && job.review.recheckFirst;
         const supplement = repair && needsMaterials();
         const generate = revise && draftOnly();
+        settingsMode = false;
+        currentRecheck = recheck;
+        const needSetup = !!configUrl && !config.configured;
+        if (needSetup) populateApiForm();
+        apiForm.hidden = !needSetup;
+        renderApiSummary();
+        disclosureWrap.hidden = false;
         get('confirm-title').textContent = recheck ? '复测并按需修复？' : supplement ? '让 AI 补全并复测？'
             : repair ? '让 AI 修复并复测？' : generate ? '按所选题意生成草稿？'
             : revise ? '按建议生成改稿？' : 'AI 检查并验题？';
-        get('disclosure').textContent = recheck
-            ? '先在本机复测。仍失败时才将题目和草稿发给 OpenAI，使用本站 Codex 额度，最多一次。' : disclosure;
+        get('disclosure').textContent = disclosureText(recheck);
         get('context').textContent = repair ? '，以及上次建议、失败类型和补充要求' : '，以及上次建议、本次选择和补充要求';
-        confirm.querySelector('details').open = false;
+        disclosureWrap.open = false;
         get('context').hidden = get('feedback').hidden = !revise;
         confirm.querySelector('[value=run]').textContent = recheck ? '开始复测' : supplement ? '补全并复测'
             : repair ? '修复并复测' : revise ? '生成并复测' : '开始验题';
@@ -592,6 +868,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         get('replace').hidden = repair || !job.review || canRetry();
         confirm.returnValue = '';
         confirm.onclose = () => {
+            apiKey.value = '';
+            resetKeyVisibility();
             if (confirm.returnValue !== 'run') return;
             if (job !== reviewed || folded !== wasFolded || collect() !== input || (revise && choices !== selection())
                 || (retry && (!canRetry() || dirty()))) {

@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
     <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=17">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=11">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=12">
     {% endif %}
 {% endblock %}
 
@@ -128,6 +128,7 @@
       </h1>
       <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
       <div class="xmu-page-actions">
+        {% if agentEnabled|default(false) %}<button type="button" class="trial-link" id="assist-settings">AI 接口</button>{% endif %}
         {% if canManage %}<a href="{{ edit }}">编辑题面</a>{% endif %}
         <a href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
       </div>

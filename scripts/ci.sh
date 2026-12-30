@@ -105,6 +105,7 @@ python3 -B tests/backup_db.py
 python3 -B tests/transfer.py
 python3 -B tests/problems.py
 python3 -B tests/qoj.py
+python3 -IB tests/assist_api.py
 python3 -IB tests/trial_diagnostics.py
 python3 -B -m unittest discover -s cli/submit/tests -q
 echo "第 1 层全部通过。"
@@ -124,6 +125,7 @@ fi
 
 section "第 2 层：DOMjudge 9.0.2 类库离线测试与模板锚点契约"
 "${PHP_CMD[@]}" tests/schema_safety.php "$WEBAPP"
+"${PHP_CMD[@]}" tests/assist_config.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/contest_access_guards.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/account_writes.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/worker_events.php "$WEBAPP"

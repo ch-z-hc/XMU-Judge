@@ -122,6 +122,78 @@
 #assist-confirm details { margin-top: .5rem; color: var(--subtle); font-size: .92rem; line-height: 1.6; }
 #assist-disclosure { margin-inline-start: 1.1em; list-style-position: outside; text-wrap: balance; cursor: pointer; }
 #assist-disclosure:hover { color: var(--blue); }
+.assist-api-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .35rem .75rem;
+    margin-top: .55rem;
+    padding: .45rem .7rem;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    font-size: .9rem;
+    color: #1e354b;
+}
+.assist-api-form {
+    display: grid;
+    gap: .65rem;
+    margin-top: .7rem;
+    padding: .75rem .85rem;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: .4rem;
+}
+.assist-api-grid {
+    display: grid;
+    grid-template-columns: minmax(8.5rem, 10rem) minmax(0, 1fr);
+    gap: .55rem .7rem;
+}
+.assist-api-field {
+    display: grid;
+    gap: .28rem;
+    min-width: 0;
+    font-size: .9rem;
+    color: #1e354b;
+}
+.assist-api-field > span,
+.assist-api-field > label {
+    font-weight: 500;
+}
+.assist-api-field select,
+.assist-api-field input {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: .42rem .65rem;
+    border: 1px solid #cbd7e2;
+    border-radius: .3rem;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+}
+.assist-api-key-row {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+.assist-api-key-row input { flex: 1; }
+.assist-api-key-row button { flex: none; white-space: nowrap; }
+.assist-api-extra {
+    display: flex;
+    justify-content: flex-end;
+}
+.assist-api-extra:not(:has(button:not([hidden]))) { display: none; }
+.assist-api-error {
+    margin: 0;
+    padding: .42rem .65rem;
+    border-radius: .3rem;
+    color: var(--error);
+    background: var(--error-soft);
+    border: 1px solid var(--error-line);
+    font-size: .88rem;
+}
 #assist-comparison { margin: 0 0 .45rem; overflow-wrap: anywhere; }
 #assist-feedback { display: block; margin-top: .8rem; }
 #assist-note {
@@ -240,6 +312,7 @@
     .xmu-assist #assist-verification { flex-basis: 100%; }
 }
 @media (max-width: 600px) {
+    .assist-api-grid { grid-template-columns: minmax(0, 1fr); }
     .xmu-assist { padding: .85rem .8rem; }
     .xmu-assist #assist-progress { order: 1; }
     .xmu-assist #assist-diffs { grid-template-columns: minmax(0, 1fr); }

@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Service\XmuAssistJobs;
+use App\Service\{XmuAssistConfig, XmuAssistJobs, XmuProblemAccess};
 use DomainException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\ExpressionLanguage\Expression;
@@ -14,6 +14,46 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted(new Expression("is_granted('ROLE_TEAM') or is_granted('ROLE_JURY') or is_granted('ROLE_ADMIN')"))]
 final class XmuProblemAssistController extends AbstractController
 {
+    #[Route('/team/assist/config', name: 'xmu_assist_config', methods: ['GET', 'POST'])]
+    public function config(Request $request, XmuAssistConfig $config, XmuProblemAccess $access): Response
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User || !$user->getEnabled() || !$this->isGranted('IS_AUTHENTICATED_FULLY')
+            || $this->isGranted('IS_IMPERSONATOR')) {
+            throw $this->createAccessDeniedException();
+        }
+        $uid = $user->getUserid();
+        if (!isset($access->trialActors([$uid])[$uid])) {
+            throw $this->createAccessDeniedException();
+        }
+        $headers = ['Cache-Control' => 'private, no-store'];
+        try {
+            if ($request->isMethod('POST')) {
+                $form = $request->request;
+                if (!$this->isCsrfTokenValid('xmu-assist-config', $form->getString('_token'))) {
+                    throw $this->createAccessDeniedException();
+                }
+                $action = $form->getString('action');
+                if ($action === 'save') {
+                    return $this->json($config->save($uid, [
+                        'provider' => $form->getString('provider'),
+                        'protocol' => $form->getString('protocol'),
+                        'base_url' => $form->getString('base_url'),
+                        'model' => $form->getString('model'),
+                        'api_key' => $form->getString('api_key'),
+                    ]), 200, $headers);
+                }
+                if ($action === 'clear') {
+                    return $this->json($config->clear($uid), 200, $headers);
+                }
+                throw new DomainException('无效的配置操作。');
+            }
+            return $this->json($config->view($uid), 200, $headers);
+        } catch (DomainException $error) {
+            return $this->json(['error' => $error->getMessage()], 422, $headers);
+        }
+    }
+
     #[Route('/team/p/{pid<\d+>}/trial/assist', name: 'xmu_problemset_assist', methods: ['GET', 'POST'])]
     public function check(Request $request, int $pid, XmuAssistJobs $jobs): Response
     {

@@ -45,6 +45,7 @@ final class XmuProblemReview
         private readonly XmuBuildFiles $files,
         private readonly XmuBuildSandbox $sandbox,
         private readonly XmuProblemTrial $trial,
+        private readonly ?XmuAssistConfig $config = null,
     ) {}
 
     private function samples(int $pid, int $count): array
@@ -1254,7 +1255,7 @@ final class XmuProblemReview
             $state['comparison'] = $resume['comparison'] ?? null;
         }
         $result = self::repair($state, $canEdit,
-            function (array $input) use ($context, $progress, $privacy, $existing): array {
+            function (array $input) use ($uid, $context, $progress, $privacy, $existing): array {
                 $progress('正在检查题目', true);
                 $request = $context + $input;
                 if ($input['lint']) {
@@ -1269,7 +1270,8 @@ final class XmuProblemReview
                         && !empty($request['draft']['manual'][$input['repair']['manualIndex'] - 1]['truncated'])))) {
                     throw new DomainException('题面或待修复数据无法完整送审，未发送给 AI。');
                 }
-                $reply = $this->model->review($request, $progress);
+                $backend = $this->config ? $this->config->resolveForWorker($uid) : ['type' => 'codex'];
+                $reply = $this->model->review($request, $progress, $backend);
                 if ($request['readOnly'] ?? false) {
                     return ['readOnly' => true, 'omitted' => $request['omitted'], 'summary' => $reply['summary'] ?? ''];
                 }

@@ -1,5 +1,5 @@
 [Unit]
-Description=XMU Judge 单题 Codex 审查
+Description=XMU Judge 单题 AI 审查
 
 [Service]
 User=xmu
@@ -7,6 +7,7 @@ Group=xmu
 StandardInput=socket
 StandardOutput=socket
 StandardError=null
+Environment=XMU_ASSIST_PROXY=http://127.0.0.1:7897
 ExecStart=/usr/bin/python3 -IB /usr/local/libexec/xmu-judge-assist.py
 ProtectSystem=strict
 ProtectHome=tmpfs

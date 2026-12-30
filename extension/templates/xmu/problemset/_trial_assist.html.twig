@@ -1,5 +1,7 @@
 <section id="assist-panel" class="xmu-assist" tabindex="-1" hidden aria-labelledby="assist-title"
          data-url="{{ path('xmu_problemset_assist', {pid:problem.probid}) }}"
+         data-config-url="{{ path('xmu_assist_config') }}"
+         data-config-token="{{ csrf_token('xmu-assist-config') }}"
          data-policy="{{ constant('App\\Service\\XmuProblemReview::POLICY') }}"
          data-token="{{ csrf_token('xmu-assist-' ~ problem.probid) }}">
   <header>
@@ -32,15 +34,52 @@
 <p id="trial-review-warning" role="status" hidden></p>
 <dialog class="xmu-data-confirm" id="assist-confirm" aria-labelledby="assist-confirm-title" aria-describedby="assist-disclosure">
   <h2 id="assist-confirm-title">AI 检查并验题？</h2>
-  <details>
+  <div id="assist-api-bar" class="assist-api-bar" hidden>
+    <span id="assist-api-summary"></span>
+    <button type="button" class="trial-link" id="assist-api-toggle">切换接口</button>
+  </div>
+  <div id="assist-api-form" class="assist-api-form" hidden>
+    <label class="assist-api-field">
+      <span>服务商</span>
+      <select id="assist-api-provider" autocomplete="off"></select>
+    </label>
+    <div id="assist-api-custom" class="assist-api-grid" hidden>
+      <label class="assist-api-field">
+        <span>接口协议</span>
+        <select id="assist-api-protocol" autocomplete="off"></select>
+      </label>
+      <label class="assist-api-field">
+        <span>接口地址</span>
+        <input id="assist-api-url" type="url" maxlength="256" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">
+      </label>
+    </div>
+    <label id="assist-api-model-wrap" class="assist-api-field" hidden>
+      <span>模型</span>
+      <input id="assist-api-model" type="text" maxlength="128" list="assist-api-models" autocomplete="off" spellcheck="false">
+      <datalist id="assist-api-models"></datalist>
+    </label>
+    <div id="assist-api-key-wrap" class="assist-api-field" hidden>
+      <label for="assist-api-key">API Key</label>
+      <div class="assist-api-key-row">
+        <input id="assist-api-key" type="password" maxlength="512" autocomplete="off" spellcheck="false">
+        <button type="button" class="trial-link" id="assist-api-eye" aria-pressed="false">显示</button>
+      </div>
+    </div>
+    <div class="assist-api-extra">
+      <button type="button" class="trial-link" id="assist-api-clear" hidden>清除已保存密钥</button>
+    </div>
+    <p id="assist-api-error" class="assist-api-error" role="alert" hidden></p>
+  </div>
+  <details id="assist-disclosure-wrap">
     <summary id="assist-disclosure">将题目和草稿发给 OpenAI，使用本站 Codex 额度。</summary>
     <p>可读题面、评测限制、公开样例、测试点统计、草稿预览和题面检查结果<span id="assist-context" hidden></span>。不发送原题隐藏测试点、对拍正解、已有判题器源码或原始日志。</p>
   </details>
   <label id="assist-feedback" hidden>补充要求（选填）<textarea id="assist-note" rows="2" maxlength="500"></textarea></label>
   <p id="assist-replace" hidden></p>
-  <form method="dialog">
+  <form method="dialog" id="assist-confirm-form">
     <button type="submit" value="cancel" class="ui small basic button" autofocus>取消</button>
     <button type="submit" value="run" class="ui small primary button">开始验题</button>
   </form>
 </dialog>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=18"></script>
+<script type="application/json" id="assist-config">{{ assistConfig|default({})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=19"></script>
