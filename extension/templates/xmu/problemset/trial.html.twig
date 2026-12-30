@@ -6,9 +6,9 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=23">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=25">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=19">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=20">
     {% endif %}
 {% endblock %}
 
@@ -121,21 +121,21 @@
       data-editor="{{ asset('js/loj/self/monaco-editor.js') }}{{ '?' in asset('js/loj/self/monaco-editor.js') ? '&amp;' : '?' }}editor=3">
   <div class="padding">
     <header class="xmu-page-heading trial-heading">
+      <a class="trial-back" href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
       <h1 class="ui small header">验题 {% if contest %}<a href="{{ topic }}">{% endif %}#{{ problem.probid }}. {{ problem.name }}{% if contest %}</a>{% endif %}
         {% set state = job.stale and job.state in ['ready', 'applied', 'failed'] ? 'stale'
             : (job.blockPrevious|default(false) ? 'review' : (job.state in ['ready', 'applied'] ? job.verification.state|default('unverified') : job.state)) %}
         {% include 'xmu/partials/build_state.html.twig' with {state:state, live:true} only %}
       </h1>
       <div class="xmu-page-actions">
+        {% if canManage %}<a class="trial-ghost trial-ico-edit" href="{{ edit }}">编辑题面</a>{% endif %}
         {% if agentEnabled|default(false) %}
           {% set apiConfigured = assistConfig.configured|default(false) %}
           {% set apiLabel = apiConfigured ? (assistConfig.provider == 'codex' ? '本机 Codex' : (assistConfig.providerLabel|default('自定义'))) : '待配置' %}
-          <button type="button" class="xmu-api-trigger" id="assist-settings"
+          <button type="button" class="trial-ghost xmu-api-trigger" id="assist-settings"
                   data-configured="{{ apiConfigured ? '1' : '0' }}"
                   title="当前 AI 接口：{{ apiLabel }}">AI 接口{% if not apiConfigured %}（待配置）{% endif %}</button>
         {% endif %}
-        {% if canManage %}<a href="{{ edit }}">编辑题面</a>{% endif %}
-        <a href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
       </div>
       <div class="trial-meta">
         <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
