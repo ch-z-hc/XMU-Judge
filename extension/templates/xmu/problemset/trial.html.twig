@@ -6,7 +6,7 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=27">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=29">
     {% if agentEnabled|default(false) %}
         <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=20">
     {% endif %}
@@ -141,6 +141,9 @@
       {% include 'xmu/problemset/_trial_assist.html.twig' %}
     {% endif %}
     <fieldset id="trial-fields">
+      <div class="trial-fields-bar" id="trial-fields-bar" hidden>
+        <span class="trial-fields-title">编辑程序和数据</span>
+      </div>
       <section class="trial-panel trial-programs-panel" aria-labelledby="trial-programs-title">
         <header class="trial-section-head">
           <h2 id="trial-programs-title">程序</h2>
@@ -166,18 +169,14 @@
         <header class="trial-section-head">
           <h2 id="trial-data-title">测试数据</h2>
           {% if tests or (samples and not linkedSamples) %}
-            <select id="trial-keep" aria-label="沿用范围">
-              <option value="all" data-tests="{{ tests }}" data-samples="{{ samples }}" selected>{{ linkedSamples ? '沿用 ' ~ tests ~ ' 个正式点' : '沿用全部 ' ~ (samples + tests) ~ ' 个测试点' }}</option>
-              {% if job.draft.base|default([]) %}
-                <option value="previous" data-tests="{{ previousTests }}" data-samples="{{ linkedSamples ? samples : previousSamples }}">
-                  {{ previousTests is null ? '沿用上次选择' : (linkedSamples ? '沿用上次的 ' ~ previousTests ~ ' 个正式点' : '沿用上次的 ' ~ (previousSamples + previousTests) ~ ' 个测试点') }}
-                </option>
-              {% endif %}
-              {% if not linkedSamples and samples and tests %}
-                <option value="samples" data-tests="0" data-samples="{{ samples }}">只沿用 {{ samples }} 组样例</option>
-              {% endif %}
-              <option value="none" data-tests="0" data-samples="{{ linkedSamples ? samples : 0 }}">按当前草稿重建</option>
-            </select>
+            {% if not reportOnly and canApply %}
+              <select id="trial-keep" aria-label="沿用范围">
+                <option value="all" data-tests="{{ tests }}" data-samples="{{ samples }}" selected>{{ linkedSamples ? '沿用现有 ' ~ tests ~ ' 个正式点' : '沿用全部 ' ~ (samples + tests) ~ ' 个测试点' }}</option>
+                <option value="none" data-tests="0" data-samples="{{ linkedSamples ? samples : 0 }}">按当前草稿重建</option>
+              </select>
+            {% else %}
+              <span class="trial-keep-fixed">{{ linkedSamples ? '沿用现有 ' ~ tests ~ ' 个正式点' : '沿用全部 ' ~ (samples + tests) ~ ' 个测试点' }}</span>
+            {% endif %}
           {% endif %}
         </header>
         {% import 'xmu/problemset/edit.html.twig' as editor %}
@@ -262,6 +261,7 @@
       <span id="trial-error" role="alert" hidden></span>
       <span id="trial-message" role="status"></span>
       <div>
+        <button class="ui small basic button" type="button" id="trial-back-report" hidden>返回验题结果</button>
         <button class="ui small basic button" type="button" id="trial-cancel" hidden>取消验题</button>
         <button class="ui small primary button" type="button" id="trial-run" disabled
                 {% if agentEnabled|default(false) %}aria-haspopup="dialog"
@@ -306,6 +306,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=27" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=28" defer></script>
 {% endif %}
 {% endblock %}

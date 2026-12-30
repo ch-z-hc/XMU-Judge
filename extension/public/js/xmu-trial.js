@@ -378,8 +378,8 @@
         setupApply();
         const keep = get('keep');
         const validKeep = value => {
-            if (!keep) return samples ? 'all' : 'none';
-            return [...keep.options].some(option => option.value === value) ? value : 'none';
+            if (!keep) return (tests || samples) ? 'all' : 'none';
+            return [...keep.options].some(option => option.value === value) ? value : 'all';
         };
         if (keep) keep.value = validKeep(local.keep);
         baseline.keep = validKeep(baseline.keep);
@@ -524,7 +524,7 @@
         const program = block => ({
             lang: block?.querySelector('[data-language]').value ?? 'cpp', code: block ? code(block) : '',
         });
-        const keep = get('keep')?.value ?? (samples ? 'all' : 'none');
+        const keep = get('keep')?.value ?? ((tests || samples) ? 'all' : 'none');
         return serialize({
             solution: program(src('solution')), generator: program(src('generator')),
             validator: program(src('validator')), seeds: get('seeds').value, keep,
@@ -539,7 +539,7 @@
     function counts() {
         const kept = get('keep')?.selectedOptions[0].dataset;
         const oldSamples = Number(kept?.samples ?? samples);
-        const oldTests = Number(kept?.tests ?? 0);
+        const oldTests = Number(kept?.tests ?? tests);
         const manual = manualData();
         const addedSamples = manual.filter(row => row.sample).length;
         const seeds = get('seeds').value.split('\n').filter(line => line.trim()).length;
@@ -919,7 +919,7 @@
             get('missing').hidden = !unverified;
             get('missing').textContent = !unverified ? '' : missing?.length ? '缺少' + missing.join('、') : '请重新验题。';
             get('comparison').textContent = !active ? '' : job.report?.privateChecker ? '草稿特判'
-                : officialChecker ? '题目判题规则' : '普通判题';
+                : officialChecker ? '题目判题规则' : '';
             get('edit-sample').hidden = fix !== 'sample';
             get('edit-sample').textContent = get('save-samples') ? '修改样例' : '查看样例';
             get('edit-sample').disabled = locked || sampleDirty;
@@ -927,9 +927,29 @@
             change.disabled = locked || sampleDirty;
             change.hidden = fix === 'sample' || busy();
             change.setAttribute('aria-expanded', String(!fields.hidden));
+            change.dataset.mode = fields.hidden ? 'open' : 'close';
             change.textContent = fix ? ({data: '修改数据', manual: '修改数据', keep: '调整沿用范围',
                 seeds: '修改生成参数', generator: '修改生成器', validator: '修改校验器',
-                checker: '查看判题器', solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '收起程序和数据';
+                checker: '查看判题器', solution: '修改标程'}[fix] ?? '修改对拍程序') : fields.hidden ? '修改程序和数据' : '返回验题结果';
+            const fieldsBar = get('fields-bar');
+            const showTopBack = !fields.hidden && !fix && !busy();
+            if (fieldsBar) {
+                fieldsBar.hidden = !showTopBack;
+                if (showTopBack) {
+                    if (change.parentElement !== fieldsBar) fieldsBar.append(change);
+                } else {
+                    const reportActions = report.querySelector('.trial-report-actions');
+                    if (reportActions && change.parentElement !== reportActions) reportActions.prepend(change);
+                }
+            }
+            const backReport = get('back-report');
+            if (backReport) {
+                backReport.hidden = fields.hidden || busy() || !!reviewing;
+                backReport.disabled = locked || sampleDirty;
+            }
+        } else {
+            if (get('fields-bar')) get('fields-bar').hidden = true;
+            if (get('back-report')) get('back-report').hidden = true;
         }
         const msg = get('message');
         msg.dataset.state = unverified || dirty || sampleDirty || conflict || job.stale || blocked()
@@ -1147,7 +1167,7 @@
         resizeText(get('seeds'), 3, 10);
         const keep = get('keep');
         if (keep && source.keep) {
-            const value = (linked || !samples) && source.keep === 'samples' ? 'none' : source.keep;
+            const value = source.keep === 'none' ? 'none' : 'all';
             if ([...keep.options].some(option => option.value === value)) keep.value = value;
         }
         for (const pair of source.manual ?? []) add('manual', pair);
@@ -1199,6 +1219,14 @@
     });
     run.onclick = () => assist?.start();
     get('cancel').onclick = () => busy() ? post('cancel') : assist?.cancel();
+    if (get('back-report')) {
+        get('back-report').onclick = () => {
+            showFields(false);
+            controls();
+            get('report').focus({preventScroll: true});
+            get('report').scrollIntoView({block: 'start'});
+        };
+    }
     function setupApply() {
         if (!get('apply')) return;
         const dialog = get('confirm');
