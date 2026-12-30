@@ -26,14 +26,20 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial [hidden] { display: none !important; }
 .xmu-trial *, .xmu-trial *::before, .xmu-trial *::after { box-sizing: border-box; }
 
-/* 页头：第一行标题与纯文字导航链接，第二行自然排布参数与配置信息 */
-.xmu-trial .padding > .xmu-page-heading { margin-bottom: 1.45rem; }
+/* 仅看验题报告时收束版心（对齐赛季成绩页的阅读宽度），展开代码编辑时自动铺开 */
+.xmu-trial:has(#trial-fields[hidden]) > .padding {
+    max-width: 56rem;
+    margin-inline: auto;
+}
+
+/* 页头：第一行标题与安静的页级入口，第二行纯题目元信息 */
+.xmu-trial .padding > .xmu-page-heading { margin-bottom: 1.5rem; }
 .ui.main.xmu-trial .trial-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: .45rem 1.25rem;
-    padding-bottom: .95rem;
+    gap: .4rem 1.5rem;
+    padding-bottom: 1rem;
 }
 .xmu-trial .trial-heading h1.ui.header {
     grid-column: 1;
@@ -69,10 +75,13 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .45rem 1.25rem;
-    font-size: .92rem;
+    gap: .45rem 1.35rem;
+    color: #52677c;
+    font-size: .9rem;
     white-space: nowrap;
 }
+.xmu-trial .trial-heading .xmu-page-actions a:not(.button) { color: inherit; }
+.xmu-trial .trial-heading .xmu-page-actions a:not(.button):hover { color: var(--blue); }
 .xmu-trial .trial-heading .trial-meta {
     grid-column: 1 / -1;
     grid-row: 2;
@@ -84,9 +93,9 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial .trial-heading #trial-issues:has(details) {
     order: 3;
     flex: 1 0 100%;
-    margin-top: .2rem;
+    margin-top: .25rem;
 }
-.xmu-trial .xmu-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.25rem; font-size: .92rem; }
+.xmu-trial .xmu-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.35rem; font-size: .9rem; }
 .xmu-trial :where(.trial-actions, .trial-actions > div, .trial-report-title-group, .trial-report-actions,
     #trial-publish, #trial-release, .trial-tools, .trial-source-tools, .trial-pair > header,
     .trial-section-head, .trial-sample-head, #trial-report > header) {
@@ -492,9 +501,9 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     white-space: nowrap;
 }
 
-/* 摘要信息：纯文本轻排版，清晰不杂乱 */
+/* 摘要信息：单一左对齐轴线，纵向克制排布 */
 .xmu-trial #trial-missing {
-    margin: 0 0 .45rem;
+    margin: 0 0 .4rem;
     color: var(--warn);
     font-size: .9rem;
     font-weight: 500;
@@ -506,32 +515,31 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     border-radius: 0;
     background: none;
     padding: 0;
-    margin: 0 0 .45rem;
+    margin: 0 0 .35rem;
 }
 .xmu-trial #trial-report > .trial-actions:not(:has(#trial-error:not([hidden]), #trial-message:not(:empty))) {
     display: none;
 }
 .xmu-trial #trial-verdict {
     display: flex;
-    flex-wrap: wrap;
-    gap: .3rem 1.75rem;
-    margin: 0 0 .9rem;
+    flex-direction: column;
+    gap: .28rem;
+    margin: 0 0 1.15rem;
 }
 .xmu-trial #trial-verdict:empty { display: none; }
 .xmu-trial #trial-verdict > p.trial-pass {
     margin: 0;
-    font-size: .92rem;
+    font-size: .9rem;
     line-height: 1.55;
-    color: var(--ink-body);
+    color: var(--subtle);
 }
 .xmu-trial #trial-verdict > p.trial-fail {
-    flex: 1 0 100%;
     margin: .1rem 0;
-    padding: .4rem .75rem;
+    padding: .42rem .75rem;
     border-left: 3px solid var(--error);
     border-radius: 0 .25rem .25rem 0;
     background: var(--error-soft);
-    font-size: .92rem;
+    font-size: .9rem;
     line-height: 1.55;
     color: var(--error);
 }
@@ -541,12 +549,11 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial #trial-verdict > p.trial-fail .trial-verdict-role { color: var(--error); }
 .xmu-trial #trial-bounds {
-    flex: 1 0 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: .3rem 1rem;
-    margin: .1rem 0 0;
+    margin: .15rem 0 0;
     color: var(--subtle);
     font-size: .88rem;
     line-height: 1.5;
@@ -597,14 +604,12 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 }
 .xmu-trial #trial-filter input { margin: 0; accent-color: var(--blue); }
 
-/* 逐点结果表：简洁平铺、均衡列宽、文字化状态 */
+/* 逐点结果表：对齐赛季成绩表的居中节奏，自然整页滚动不截断行 */
 .xmu-trial .trial-scroll {
     container-type: inline-size;
-    overflow: auto;
-    max-height: min(44rem, 68vh);
-    scroll-padding-block-start: 3rem;
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    border-top: 1px solid #dde5ec;
+    border-bottom: 1px solid #dde5ec;
     scrollbar-width: thin;
     scrollbar-color: #c8d5e2 transparent;
 }
@@ -613,20 +618,20 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    text-align: left;
+    text-align: center;
 }
 .xmu-trial #trial-table[data-wide="1"] { width: max-content; }
 .xmu-trial #trial-table :is(td, th) {
-    padding: .5rem .85rem;
+    padding: .56rem .75rem;
     white-space: nowrap;
-    border-bottom: 1px solid #eef2f6;
+    border-bottom: 1px solid #edf2f7;
     font-size: .9rem;
     font-weight: 400;
     font-family: var(--mono);
     vertical-align: middle;
 }
 .xmu-trial #trial-table tbody:last-child tr:last-child :is(td, th) { border-bottom: 0; }
-.xmu-trial #trial-table tbody > tr:first-child:hover > :is(td, th) { background: #f5f9fd; }
+.xmu-trial #trial-table tbody > tr:first-child:hover > :is(td, th) { background: #f7f9fb; }
 .xmu-trial :not(.trial-stale) > .trial-scroll #trial-table tr.trial-row-hit > :is(td, th) { background: var(--ok-soft); }
 .xmu-trial :not(.trial-stale) > .trial-scroll #trial-table tr.trial-row-hit:hover > :is(td, th) { background: #e8f6ee; }
 .xmu-trial :not(.trial-stale) > .trial-scroll #trial-table tr.trial-row-fail > :is(td, th) { background: var(--error-soft); }
@@ -634,33 +639,33 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial #trial-table th[scope="row"] {
     position: sticky;
     left: 0;
-    width: 10rem;
-    min-width: 8rem;
+    width: 9.5rem;
+    min-width: 7.5rem;
+    text-align: left;
     background: #fff;
     z-index: 1;
 }
 .xmu-trial #trial-table th[scope="col"] {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    padding-block: .62rem;
-    color: var(--subtle);
-    background: var(--surface-soft);
-    border-bottom: 1px solid var(--line);
+    padding-block: .68rem;
+    color: #475a6d;
+    background: #f4f7fa;
+    border-bottom: 1px solid #dde5ec;
     font-size: .86rem;
     font-weight: 600;
 }
 .xmu-trial #trial-table th[scope="col"]:first-child {
+    position: sticky;
     left: 0;
-    z-index: 3;
-    width: 10rem;
-    min-width: 8rem;
+    z-index: 2;
+    width: 9.5rem;
+    min-width: 7.5rem;
+    text-align: left;
 }
 .xmu-trial #trial-table[data-wide="0"] th[scope="col"]:not(:first-child) {
-    width: calc((100% - 10rem) / var(--cols, 3));
-    min-width: 9rem;
+    width: calc((100% - 9.5rem) / var(--cols, 3));
+    min-width: 8.5rem;
 }
-.xmu-trial #trial-table[data-wide="1"] th[scope="col"]:not(:first-child) { min-width: 9.5rem; }
+.xmu-trial #trial-table[data-wide="1"] th[scope="col"]:not(:first-child) { min-width: 9rem; }
 .xmu-trial #trial-table .trial-col-name { color: var(--ink); font-weight: 600; }
 .xmu-trial #trial-table .trial-col-expect {
     margin-left: .45rem;
@@ -694,7 +699,8 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial #trial-table .trial-cell {
     display: inline-flex;
     align-items: baseline;
-    gap: .5rem;
+    justify-content: center;
+    gap: .45rem;
 }
 .xmu-trial #trial-table .trial-verdict-badge {
     display: inline-block;
@@ -717,6 +723,9 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     color: var(--subtle);
 }
 .xmu-trial #trial-table .trial-stat {
+    display: inline-block;
+    min-width: 3.4em;
+    text-align: left;
     font-size: .8rem;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
@@ -729,6 +738,7 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial #trial-table td[colspan] {
     background: var(--surface-soft);
     white-space: normal;
+    text-align: left;
     padding: .9rem 1.05rem;
     border-bottom: 1px solid var(--line);
 }

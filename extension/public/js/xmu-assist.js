@@ -654,12 +654,11 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
     }
     function renderApiSummary() {
         if (settingsButton) {
-            const nameEl = settingsButton.querySelector('.xmu-api-name');
             const value = config.configured
                 ? (config.provider === 'codex' ? '本机 Codex' : (config.providerLabel || '自定义'))
                 : '待配置';
-            if (nameEl) nameEl.textContent = value;
-            else settingsButton.textContent = `AI 接口 ${value}`;
+            settingsButton.textContent = config.configured ? 'AI 接口' : 'AI 接口（待配置）';
+            settingsButton.title = '当前 AI 接口：' + value;
             settingsButton.dataset.configured = config.configured ? '1' : '0';
         }
         if (!config.configured) {

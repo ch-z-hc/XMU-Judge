@@ -6,9 +6,9 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=21">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=23">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=18">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=19">
     {% endif %}
 {% endblock %}
 
@@ -127,20 +127,19 @@
         {% include 'xmu/partials/build_state.html.twig' with {state:state, live:true} only %}
       </h1>
       <div class="xmu-page-actions">
+        {% if agentEnabled|default(false) %}
+          {% set apiConfigured = assistConfig.configured|default(false) %}
+          {% set apiLabel = apiConfigured ? (assistConfig.provider == 'codex' ? '本机 Codex' : (assistConfig.providerLabel|default('自定义'))) : '待配置' %}
+          <button type="button" class="xmu-api-trigger" id="assist-settings"
+                  data-configured="{{ apiConfigured ? '1' : '0' }}"
+                  title="当前 AI 接口：{{ apiLabel }}">AI 接口{% if not apiConfigured %}（待配置）{% endif %}</button>
+        {% endif %}
         {% if canManage %}<a href="{{ edit }}">编辑题面</a>{% endif %}
         <a href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
       </div>
       <div class="trial-meta">
         <span class="trial-limits">{{ (problem.timelimit * 1000)|round }} ms <span>{{ memory }} MiB</span></span>
         <div id="trial-issues"></div>
-        {% if agentEnabled|default(false) %}
-          {% set apiConfigured = assistConfig.configured|default(false) %}
-          <button type="button" class="xmu-api-trigger" id="assist-settings"
-                  data-configured="{{ apiConfigured ? '1' : '0' }}">
-            <span class="xmu-api-tag">AI 接口</span>
-            <span class="xmu-api-name">{{ apiConfigured ? (assistConfig.provider == 'codex' ? '本机 Codex' : (assistConfig.providerLabel|default('自定义'))) : '待配置' }}</span>
-          </button>
-        {% endif %}
       </div>
     </header>
     {% if agentEnabled|default(false) %}

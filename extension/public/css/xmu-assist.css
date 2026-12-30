@@ -29,21 +29,19 @@
 }
 .xmu-api-trigger {
     display: inline-flex;
-    align-items: baseline;
-    gap: .4rem;
+    align-items: center;
     padding: 0;
     border: 0;
     background: none;
+    color: inherit;
     font: inherit;
-    font-size: .88rem;
     line-height: 1.45;
     white-space: nowrap;
     cursor: pointer;
 }
-.xmu-api-trigger .xmu-api-tag { color: #5f7387; font-weight: 400; }
-.xmu-api-trigger .xmu-api-name { color: #096eb5; font-weight: 500; }
-.xmu-api-trigger:hover .xmu-api-name { text-decoration: underline; }
-.xmu-api-trigger[data-configured="0"] .xmu-api-name { color: #9a520b; }
+.xmu-api-trigger:hover { color: #096eb5; text-decoration: underline; }
+.xmu-api-trigger[data-configured="0"] { color: #9a520b; font-weight: 500; }
+.xmu-api-trigger[data-configured="0"]:hover { color: #7c3f06; }
 .xmu-assist:has(#assist-body[hidden]) { padding-block: .65rem; }
 .xmu-trial:is(.trial-checking, .trial-reviewing) :is(#trial-fields, #trial-report, #trial-review-warning),
 .xmu-trial.trial-reviewing .trial-actions:has(#trial-error[hidden]) { display: none; }
