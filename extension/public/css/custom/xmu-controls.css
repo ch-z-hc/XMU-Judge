@@ -335,23 +335,18 @@
     display: inline-flex;
     align-items: center;
     gap: .42em;
-    padding: .2em .62em;
+    padding: .2em .6em;
     margin-inline-start: .4em;
-    border: 1px solid #d2e2f2;
-    border-radius: .35rem;
-    background: #edf4fb;
-    color: #21598c;
+    border-radius: .3rem;
+    background: #edf3fa;
+    color: #285d8e;
     font-size: .8rem;
     font-weight: 600;
-    line-height: 1.4;
+    line-height: 1.45;
     vertical-align: middle;
     white-space: nowrap;
 }
-.xmu-build-state:is([data-state="applied"], [data-state="verified"]) {
-    background: #eaf7f0;
-    border-color: #bfe3cf;
-    color: #14683e;
-}
+.xmu-build-state:is([data-state="applied"], [data-state="verified"]) { background: #e6f5ed; color: #16663e; }
 .xmu-build-state:is([data-state="applied"], [data-state="verified"])::before {
     content: "";
     flex: none;
@@ -362,14 +357,6 @@
     border-width: 0 .16em .16em 0;
     transform: rotate(45deg);
 }
-.xmu-build-state:is([data-state="stale"], [data-state="unverified"]) {
-    background: #fff7e6;
-    border-color: #eed49b;
-    color: #875000;
-}
-.xmu-build-state[data-state="failed"] {
-    background: #fdf1f0;
-    border-color: #efc4c0;
-    color: #a12727;
-}
+.xmu-build-state:is([data-state="stale"], [data-state="unverified"]) { background: #fff3dc; color: #875000; }
+.xmu-build-state[data-state="failed"] { background: #fcecec; color: #a12727; }
 .xmu-slot-name .xmu-build-state { margin: 0; }

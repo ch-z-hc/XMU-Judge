@@ -6,9 +6,9 @@
     {% include 'xmu/partials/loj_head.html.twig' %}
     <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=19">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=20">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=16">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=17">
     {% endif %}
 {% endblock %}
 
@@ -234,8 +234,8 @@
           <span id="trial-comparison"></span>
         </div>
         <div class="trial-report-actions">
-          <button type="button" class="ui small basic button" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
-          <button type="button" class="ui small basic button" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
+          <button type="button" class="trial-link" id="trial-change" aria-controls="trial-fields">修改程序和数据</button>
+          <button type="button" class="trial-link" id="trial-edit-sample" aria-controls="trial-preview" hidden>修改样例</button>
           <div id="trial-publish" hidden>
             {% if not reportOnly %}
               <div id="trial-release" hidden>

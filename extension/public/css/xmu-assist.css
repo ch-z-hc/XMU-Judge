@@ -28,24 +28,13 @@
     font-size: .88rem;
 }
 .xmu-api-trigger { gap: 0 !important; }
-.xmu-api-trigger .xmu-api-tag { color: #64798e; font-size: .84rem; font-weight: 500; }
+.xmu-api-trigger .xmu-api-tag { color: #5f7489; font-weight: 400; }
 .xmu-api-trigger .xmu-api-name {
-    display: inline-flex;
-    align-items: center;
-    gap: .38rem;
     margin-left: .48rem;
-    padding-left: .5rem;
+    padding-left: .48rem;
     border-left: 1px solid #d5e0ea;
-    color: #162b40;
+    color: #1e354b;
     font-weight: 600;
-}
-.xmu-api-trigger .xmu-api-name::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #178a52;
-    flex: none;
 }
 .xmu-api-trigger[data-configured="0"] {
     background: #fffaf0 !important;
@@ -54,9 +43,6 @@
 .xmu-api-trigger[data-configured="0"] .xmu-api-name {
     color: #8c4d0f;
     border-left-color: #ead39c;
-}
-.xmu-api-trigger[data-configured="0"] .xmu-api-name::before {
-    background: #d18619;
 }
 .xmu-api-trigger[data-configured="0"]:hover {
     background: #fff3d9 !important;
