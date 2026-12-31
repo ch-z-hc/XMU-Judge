@@ -110,7 +110,7 @@
         {% endif %}
         <a href="{{ path('jury_html_export_clarifications') }}" target="_blank" rel="noopener">查看答疑记录（HTML）</a>
       {% else %}
-        <p class="form-text">{{ current_contests ? '请先在上方的评委栏选择比赛。' : '当前没有开放的比赛。' }}</p>
+        <p class="form-text">{{ current_contests ? '请先选择比赛。' : '暂无开放的比赛。' }}</p>
       {% endif %}
     </details>
   </div>

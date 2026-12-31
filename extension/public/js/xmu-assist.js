@@ -314,7 +314,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         restart.disabled = conflict ? !!writing : disabled || (draftOnly() && !selection());
         restart.textContent = conflict ? dirty() || locked() ? '新标签页打开最新版' : '刷新题目'
             : retry ? '重新验题' : needsMaterials() ? '让 AI 补全' : canRepair() ? (job.review.recheckFirst ? '复测并修复' : '让 AI 修复')
-            : draftOnly() ? '生成并复测草稿' : '生成改稿';
+            : draftOnly() ? '生成并复测草稿' : '生成修订稿';
         restart.classList.toggle('primary', primary);
         restart.classList.toggle('basic', !primary);
         const recover = hasDraft() && job.original && !matches && !dirty();
@@ -425,7 +425,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 progress = '复测通过，待确认';
                 state = 'warning';
             } else {
-                progress = needsCheck() ? '改稿复测通过，修改待核对' : '改稿复测通过，待采纳';
+                progress = needsCheck() ? '修订稿复测通过，待核对' : '修订稿复测通过，待采纳';
                 state = needsCheck() ? 'warning' : 'review';
             }
             if (review.styleOnly && lint?.length && candidate()) {
@@ -976,7 +976,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         disclosureWrap.hidden = false;
         get('confirm-title').textContent = recheck ? '复测并按需修复？' : supplement ? '让 AI 补全并复测？'
             : repair ? '让 AI 修复并复测？' : generate ? '按所选题意生成草稿？'
-            : revise ? '按建议生成改稿？' : 'AI 检查并验题？';
+            : revise ? '按建议生成修订稿？' : 'AI 检查并验题？';
         get('disclosure').textContent = disclosureText(recheck);
         get('context').textContent = repair ? '，以及上次建议、失败类型和补充要求' : '，以及上次建议、本次选择和补充要求';
         disclosureWrap.open = false;

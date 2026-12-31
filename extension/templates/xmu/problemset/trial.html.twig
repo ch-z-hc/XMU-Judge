@@ -4,11 +4,11 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=2">
-    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=37">
+    <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}{{ '?' in asset('js/loj/self/monaco-editor.css') ? '&amp;' : '?' }}editor=4">
+    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
+    <link rel="stylesheet" href="{{ asset('css/xmu-trial.css') }}{{ '?' in asset('css/xmu-trial.css') ? '&amp;' : '?' }}trial=38">
     {% if agentEnabled|default(false) %}
-        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=21">
+        <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=22">
     {% endif %}
 {% endblock %}
 
@@ -83,7 +83,7 @@
         {% endfor %}
       </div>
     {% else %}
-      <p>当前账号没有保存过本题的程序。</p>
+      <p>本账号尚未保存本题的程序。</p>
     {% endif %}
   </div>
 </main>
@@ -293,6 +293,6 @@
   </template>
   <script type="application/json" id="trial-job">{{ job|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=35" defer></script>
+<script src="{{ asset('js/xmu-trial.js') }}{{ '?' in asset('js/xmu-trial.js') ? '&amp;' : '?' }}trial=36" defer></script>
 {% endif %}
 {% endblock %}

@@ -212,7 +212,7 @@ final class XmuAssistJobs
         $indices = json_decode($selection, false, 3);
         $questions = $review['questions'] ?? [];
         if (!self::canRevise($review) || !is_array($indices) || !array_is_list($indices) || count($indices) !== count($questions)) {
-            throw new DomainException('请核对本次改稿的选项。');
+            throw new DomainException('请核对本次修订稿的选项。');
         }
         if (!mb_check_encoding($note, 'UTF-8') || mb_strlen($note) > 500 || str_contains($note, "\0")) {
             throw new DomainException('补充要求最多 500 字。');
@@ -303,7 +303,7 @@ final class XmuAssistJobs
             $values = [
                 'request_id' => $requestId, 'version' => $version,
                 'state' => 'queued', 'fingerprint' => $fingerprint, 'impact' => $impact,
-                'draft' => $draft, 'message' => isset($context['resume']['repair']['source']) ? '等待修复' : ($revision ? '等待改稿' : '等待检查'),
+                'draft' => $draft, 'message' => isset($context['resume']['repair']['source']) ? '等待修复' : ($revision ? '等待修订稿' : '等待检查'),
                 'review' => $revision ? self::encode($context) : null,
             ];
             if ($last) {
@@ -411,7 +411,7 @@ final class XmuAssistJobs
         self::checkPolicy($review);
         $expected = self::approval($review, $id);
         if ($expected === null || !hash_equals($expected, $approval)) {
-            throw new DomainException('当前改稿未通过检查或差异已变化，请刷新后核对。');
+            throw new DomainException('当前修订稿未通过检查或差异已变化，请刷新后核对。');
         }
         if ($review['confirmations'] && !$confirmed) {
             throw new DomainException('请先核对并确认本次修改。');
@@ -613,7 +613,7 @@ final class XmuAssistJobs
                 }
                 $html = XmuReviewStatement::render($problem, $editable, $candidate['statement']);
                 if (!hash_equals($candidate['bodyHash'] ?? '', hash('sha256', $html))) {
-                    throw new DomainException('题面与复测时的改稿不一致，请重新检查。', 409);
+                    throw new DomainException('题面与复测时的修订稿不一致，请重新检查。', 409);
                 }
                 $problem->getProblemStatementContent()->setContent($html);
                 $this->em->flush();

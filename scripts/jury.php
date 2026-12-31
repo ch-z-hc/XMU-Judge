@@ -14,6 +14,18 @@ $section = static function (string $view, string $start, string $end): string {
 };
 $pages = [
     'jury/export/layout' => [
+        // 导出页独立打开，不依赖站点样式表。
+        'color: #212529;' => 'color: #1c2024;',
+        '1px solid #dee2e6' => '0.5px solid #d9d9e0',
+        '2px solid #dee2e6' => '0.5px solid #d9d9e0',
+        '1px dotted #C0C0C0' => '0.5px solid #d9d9e0',
+        'background-color: #FAFAFA;' => 'background-color: #f9f9fb;',
+        'font-size: 2em;' => 'font-size: 18px;',
+        'font-size: 1.5em;' => 'font-size: 14px;',
+        'font-size: .875em;' => 'font-size: 14px;',
+        'color: rgb(214, 51, 132);' => 'color: #6550b9;',
+        'border-left: darkgrey solid .2em;' => '',
+        'color: darkgrey;' => 'color: #60646c;',
         'vertical-align: bottom;' => 'vertical-align: middle;',
     ],
     'base' => [
@@ -32,7 +44,20 @@ TWIG,
         'aria-label="Close"' => 'aria-label="{{ juryNotice ? "关闭" : "Close" }}"',
     ],
     'jury/base' => [
-        'applyEditorTheme();' => "if (document.querySelector('.xjury-content .editor')) { applyEditorTheme(); }",
+        'applyEditorTheme();' => <<<'TWIG'
+if (document.querySelector('.xjury-content .editor')) {
+                // 默认浅色编辑器与题库共用语法配色，保留已选的深色和高对比度主题。
+                if (getCurrentEditorTheme() === 'vs') {
+                    require(['vs/editor/editor.main'], function () {
+                        $.getScript("{{ asset('js/loj/self/monaco-editor-tomorrow.js') }}", function () {
+                            monaco.editor.setTheme('tomorrow');
+                        });
+                    });
+                } else {
+                    applyEditorTheme();
+                }
+            }
+TWIG,
         '{% block menu %}' => <<<'TWIG'
 {% block container_classes %}
     {% set page = app.request.attributes.get('_route') %}
@@ -409,7 +434,18 @@ document.addEventListener('{{ app.request.attributes.get('_route') starts with '
             });
             {% endif %}
 TWIG,
-        "$(function() {\n            bindColor();" => "document.addEventListener('xmu:jury-content', function() {\n            bindColor();",
+        "clearButton: {\n                    show: true\n                }" => <<<'TWIG'
+clearButton: {show: true, label: '清除'},
+                a11y: {
+                    open: '选择颜色', close: '关闭选色器', input: '颜色值', swatch: '色样',
+                    hueSlider: '色相', alphaSlider: '不透明度', marker: '饱和度 {s}，亮度 {v}',
+                    instruction: '用方向键调整饱和度和亮度'
+                }
+TWIG,
+        "$(function() {\n            bindColor();\n        });" => <<<'TWIG'
+document.addEventListener('xmu:jury-content', bindColor);
+        {% include 'xmu/partials/jury_color_picker.html.twig' %}
+TWIG,
         "$('select[multiple]').select2();" => <<<'TWIG'
 $('select[multiple]').select2();
             {% if app.request.attributes.get('_route') starts with 'jury_' %}
@@ -1111,6 +1147,7 @@ $pages['jury/analysis/languages'] += [
 ];
 
 $pages['jury/analysis/problem'] += [
+    ' style="font-size: 60%;"' => '',
     '># Teams Attempted</dt>' => '>尝试队伍数</dt>', '># Teams Correct</dt>' => '>通过队伍数</dt>',
     'Submissions over Time' => '提交趋势', '          Max Runtimes' => '          最长运行时间',
     '<b>Team:</b>' => '<b>队伍</b>',
@@ -1175,7 +1212,7 @@ $pages['jury/analysis/contest_overview'] += [
     ".axisLabel('# of Submissions')" => ".axisLabel('提交次数')", '.axisLabel("Language")' => ".axisLabel('语言')",
     ".axisLabel('# of Teams')" => ".axisLabel('队伍数')", '.axisLabel("Problem")' => ".axisLabel('题目')",
 ];
-foreach (['Attempted' => ['尝试', 'red', '#126ba9'], 'Accepted' => ['通过', 'green', '#18834f']] as $series => [$caption, $color, $newColor]) {
+foreach (['Attempted' => ['尝试', 'red', '#0d74ce'], 'Accepted' => ['通过', 'green', '#218358']] as $series => [$caption, $color, $newColor]) {
     foreach (['lang,count', 'prob'] as $entry) {
         $start = "key: \"$series\",\n    color: '$color',\n    values: [\n      {% for $entry ";
         $pages['jury/analysis/contest_overview'][$start] = strtr($start, [$series => $caption, $color => $newColor]);
@@ -1199,7 +1236,34 @@ $pages['jury/analysis/download_graphs'] = [
         '<button type="button" aria-label="下载 SVG 图表" class="btn btn-sm btn-outline-secondary"',
     '<i class="fas fa-download"></i>' => '<i class="fas fa-download" aria-hidden="true"></i>',
 ];
-$pages['jury/partials/submission_graph']['$(function () {'] = "document.addEventListener('xmu:jury-content', function () {";
+// SVG 也可离线下载，图表的判定色直接使用 Radix 浅色值。
+$chartColors = <<<'TWIG'
+set colors = {
+    'correct': '#218358', 'wrong-answer': '#ce2c31', 'timelimit': '#e2a336',
+    'run-error': '#c2298a', 'compiler-error': '#60646c', 'no-output': '#6550b9',
+    'frozen': '#0d74ce', 'output-limit': '#1c2024', 'aborted': '#641723',
+}
+TWIG;
+foreach (['analysis/contest_overview', 'analysis/problem', 'analysis/team', 'partials/submission_graph'] as $view) {
+    $pages["jury/$view"][$section($view, 'set colors = {', '%}')] = $chartColors . ' ';
+    $pages["jury/$view"]['.duration(250)'] = ".duration(0).noData('暂无数据')";
+    if ($view === 'analysis/team' || $view === 'analysis/problem') {
+        $pages["jury/$view"]['.style("stroke", "#F00")'] =
+            '.style("stroke", "#ce2c31").style("stroke-width", "0.5px")';
+    }
+}
+$pages['jury/analysis/team']['nv.models.stackedAreaChart()'] =
+    "nv.models.stackedAreaChart().duration(0).noData('暂无数据')";
+$pages['jury/partials/submission_graph'] += [
+    '$(function () {' => "document.addEventListener('xmu:jury-content', function () {",
+    '.style("stroke", "#F00")' => '.style("stroke", "#ce2c31")',
+    '.style("stroke-width", "2px")' => '.style("stroke-width", "0.5px")',
+    "|default('grey') }}{% else %}grey{% endif %}" => "|default('#60646c') }}{% else %}#60646c{% endif %}",
+];
+$pages['jury/submission'] += [
+    'color: silver' => 'color: var(--slate-11)',
+    'border: 3px solid #438ec3;' => 'border: var(--xmu-rule);',
+];
 $pages['jury/rejudging'] = [
     '<h1>Rejudging r{{ rejudging.rejudgingid }} {% if not rejudging.valid %}(canceled){% endif %}</h1>' =>
         '<h1>重判 #{{ rejudging.rejudgingid }} {% if not rejudging.valid %}（已取消）{% endif %}</h1>',

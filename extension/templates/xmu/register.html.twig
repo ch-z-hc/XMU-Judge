@@ -3,7 +3,7 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/xmu-registration.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/xmu-registration.css') }}{{ '?' in asset('css/xmu-registration.css') ? '&amp;' : '?' }}registration=1">
 {% endblock %}
 {% block menu %}
     {% include 'xmu/navigation.html.twig' with {activeContest: null, teamView: false} %}
@@ -25,7 +25,7 @@
       {% if team and not captain %}
         <p>请切换到个人账号创建队伍。</p>
       {% else %}
-        {% set takenMessage = '用户名已使用，请换一个。' %}
+        {% set takenMessage = '用户名已被占用。' %}
         {% if not team and app.request.attributes.has('xmu_registration_draft') %}
           {% set values = app.request.attributes.get('xmu_registration_draft') %}
         {% endif %}

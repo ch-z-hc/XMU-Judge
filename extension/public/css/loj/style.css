@@ -36,11 +36,11 @@ body
 }
 
 a.black-link {
-  color: #000;
+  color: var(--slate-12);
 }
 
 a.black-link:hover {
-  color: #4183c4;
+  color: var(--blue-11);
 }
 
 .font-content {
@@ -65,7 +65,7 @@ a.black-link:hover {
 }
 
 .hljs {
-    background: #FFF !important;
+    background: var(--xmu-white) !important;
 }
 
 .ui.footer.segment {
@@ -105,13 +105,13 @@ body > .ui.page.dimmer {
 :not(.status_detail).status.accepted,
 .title:hover .status_detail.status.accepted,
 .title.active .status_detail.status.accepted {
-    color: forestgreen;
+    color: var(--green-11);
 }
 
 :not(.status_detail).status.wrong_answer,
 .title:hover .status_detail.status.wrong_answer,
 .title.active .status_detail.status.wrong_answer {
-    color: red;
+    color: var(--red-11);
 }
 
 :not(.status_detail).status.invalid_interaction,
@@ -123,7 +123,7 @@ body > .ui.page.dimmer {
 :not(.status_detail).status.file_error,
 .title:hover .status_detail.status.file_error,
 .title.active .status_detail.status.file_error {
-    color: darkorchid;
+    color: var(--purple-11);
 }
 
 :not(.status_detail).status.memory_limit_exceeded,
@@ -135,18 +135,18 @@ body > .ui.page.dimmer {
 :not(.status_detail).status.output_limit_exceeded,
 .title:hover .status_detail.status.output_limit_exceeded,
 .title.active .status_detail.status.output_limit_exceeded {
-    color: sandybrown;
+    color: var(--amber-11);
 }
 
 :not(.status_detail).status.waiting,
 .title:hover .status_detail.status.waiting,
 .title.active .status_detail.status.waiting,
 :not(.status_detail).status.system_error {
-    color: grey;
+    color: var(--slate-11);
 }
 
 :not(.status_detail).status.unknown {
-    color: #e28989;
+    color: var(--red-11);
 }
 
 :not(.status_detail).status.running,
@@ -158,100 +158,100 @@ body > .ui.page.dimmer {
 :not(.status_detail).status.judging,
 .title:hover .status_detail.status.judging,
 .title.active .status_detail.status.judging {
-    color: #6cf;
+    color: var(--blue-11);
 }
 
 :not(.status_detail).status.partially_correct,
 .title:hover .status_detail.status.partially_correct,
 .title.active .status_detail.status.partially_correct {
-  color: #01bab2;
+  color: var(--teal-11);
 }
 
 :not(.status_detail).status.judgement_failed,
 .title:hover .status_detail.status.judgement_failed,
 .title.active .status_detail.status.judgement_failed {
-  color: #FF5722;
+  color: var(--orange-11);
 }
 
 :not(.status_detail).status.skipped,
 .title:hover .status_detail.status.skipped,
 .title.active .status_detail.status.skipped {
-  color: #78909C;
+  color: var(--slate-11);
 }
 
 :not(.status_detail).status.compiling {
-    color: #00b5ad;
+    color: var(--teal-11);
 }
 
 :not(.status_detail).status.no_testdata {
-    color: brown;
+    color: var(--bronze-11);
 }
 
 :not(.status_detail).status.compile_error {
-    color: rgb(0, 68, 136);
+    color: var(--blue-11);
 }
 
 /* score color */
 .score_0 {
-    color: red;
+    color: var(--red-11);
 }
 
 .score_1 {
-    color: #ff4b00;
+    color: var(--red-11);
 }
 
 .score_2 {
-    color: #ff6200;
+    color: var(--orange-11);
 }
 
 .score_3 {
-    color: #ffa900;
+    color: var(--orange-11);
 }
 
 .score_4 {
-    color: #ffd800;
+    color: var(--amber-11);
 }
 
 .score_5 {
-    color: #c8ff00;
+    color: var(--lime-11);
 }
 
 .score_6 {
-    color: #a5ff00;
+    color: var(--lime-11);
 }
 
 .score_7 {
-    color: #52ff00;
+    color: var(--grass-11);
 }
 
 .score_8 {
-    color: #41f741;
+    color: var(--grass-11);
 }
 
 .score_9 {
-    color: #34d034;
+    color: var(--grass-11);
 }
 
 .score_10 {
-    color: forestgreen;
+    color: var(--green-11);
 }
 
 .score {
-    text-shadow: 0 0 0.1px;
+    font-weight: 600;
 }
 
 .rating_up {
-  color: #dd4b39;
+  color: var(--red-11);
 }
 
 .rating_down {
-  color: #3d9400;
+  color: var(--green-11);
 }
 
 /* code tag */
 :not(pre) > code {
     display: inline-block;
-    font-size: 0.94em;
+    font-size: var(--xmu-body);
     font-weight: bold;
     padding: 0 1px;
     vertical-align: bottom;
@@ -283,28 +283,26 @@ code {
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--slate-6);
   border-radius: 0px;
 }
 
 ::-webkit-scrollbar-thumb {
   cursor: pointer;
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.25);
-  -webkit-transition: color 0.2s ease;
-  transition: color 0.2s ease;
+  border-radius: var(--xmu-radius);
+  background: var(--slate-8);
 }
 
 ::-webkit-scrollbar-thumb:window-inactive {
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--slate-7);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 135, 139, 0.8);
+  background: var(--slate-9);
 }
 
 .ui.top.attached.block.header i.icon {
-  font-size: 1em;
+  font-size: var(--xmu-body);
   vertical-align: initial;
 }
 

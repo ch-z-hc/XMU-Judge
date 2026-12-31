@@ -11,7 +11,12 @@ use Symfony\Component\HttpKernel\Exception\{AccessDeniedHttpException, ConflictH
 /** 比赛设置和题库建题共用同一套草稿权限与配题规则。 */
 final class XmuContestDraft
 {
-    private const COLORS = ['#e85d57', '#3589dc', '#e8b72f', '#43b988', '#9464cc', '#ed872f', '#44bbcf', '#e270a0', '#7ca737', '#4258a6'];
+    // Radix Colors。只用于自动配色，手选和题包指定的颜色沿用原值。
+    public const DEFAULT_COLOR = '#0d74ce';
+    public const COLORS = [
+        '#ce2c31', self::DEFAULT_COLOR, '#ffc53d', '#218358', '#6550b9',
+        '#ec9455', '#3db9cf', '#c2298a', '#8db654', '#3358d4',
+    ];
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -132,7 +137,7 @@ final class XmuContestDraft
             || in_array(strtoupper($label), array_map('strtoupper', $used), true)) {
             throw new DomainException("题号 {$label} 无效或与本场已有题号重复。");
         } else {
-            $color = '#3589dc';
+            $color = self::DEFAULT_COLOR;
         }
         $entry = (new ContestProblem())->setContest($contest)->setProblem($problem)
             ->setShortname($label)->setColor($color)->setAllowSubmit(true)->setAllowJudge(true);

@@ -140,11 +140,11 @@ final class XmuRegistrationController extends AbstractController
                 throw new DomainException('该组别已停止注册。');
             }
             if ($db->fetchOne('SELECT 1 FROM `user` WHERE username = ?', [$user->getUsername()])) {
-                throw new DomainException('用户名已使用，请换一个。');
+                throw new DomainException('用户名已被占用。');
             }
             if ($db->fetchOne('SELECT 1 FROM team WHERE categoryid = ? AND COALESCE(display_name, name) = ?',
                 [$category->getCategoryid(), $participant->getName()])) {
-                throw new DomainException($captain ? '队名已使用，请换一个。' : '用户名已使用，请换一个。');
+                throw new DomainException($captain ? '队名已被占用。' : '用户名已被占用。');
             }
             if ($personal && XmuEmailAccounts::inUse($db, $user->getEmail())) {
                 throw new DomainException('邮箱已使用，请核对后重试。');

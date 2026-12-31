@@ -192,7 +192,7 @@ final class XmuProblemArchive
 
         $seconds = $spec['timelimit'] ?? 1;
         $memory = $spec['memlimit'] ?? 256;
-        $color = trim((string)($spec['color'] ?? '')) ?: '#3589dc';
+        $color = trim((string)($spec['color'] ?? '')) ?: XmuContestDraft::DEFAULT_COLOR;
         if (!is_numeric($seconds) || $seconds < 0.01 || $seconds > 60
             || !is_numeric($memory) || $memory < 1 || $memory > 2048
             || !preg_match('/^#[a-f0-9]{6}$/iD', $color)) {
@@ -1251,7 +1251,7 @@ final class XmuProblemArchive
         $seconds = $ini['timelimit'] ?? trim($files['.timelimit'] ?? '10');
         $memory = $yaml['limits']['memory'] ?? 256;
         $output = $yaml['limits']['output'] ?? 8;
-        $color = $ini['color'] ?? '#3589dc';
+        $color = $ini['color'] ?? XmuContestDraft::DEFAULT_COLOR;
         if (!is_numeric($seconds) || $seconds < 0.01 || $seconds > 60 || !is_numeric($memory) || $memory < 1 || $memory > 2048
             || !is_numeric($output) || $output < 1 || $output > 64 || !is_string($color) || !preg_match('/^#[a-f0-9]{6}$/iD', $color)) {
             throw new DomainException('请检查时间、内存、输出限制和气球颜色。');

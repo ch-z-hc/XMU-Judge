@@ -222,7 +222,7 @@ def username_check(page, taken, available):
     message.wait_for()
     assert field.evaluate('el => el === document.activeElement')
     assert field.get_attribute('aria-invalid') == 'true'
-    assert message.inner_text() == '用户名已使用，请换一个。'
+    assert message.inner_text() == '用户名已被占用。'
     layout(page)
     field.fill('ab')
     assert not message.is_visible() and not field.get_attribute('aria-invalid')

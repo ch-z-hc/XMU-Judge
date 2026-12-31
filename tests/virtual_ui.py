@@ -273,6 +273,9 @@ def start_virtual(page, root, cid):
     trigger.press('Enter')
     assert dialog.is_visible() and dialog.locator('h2').evaluate('e => e === document.activeElement')
     assert dialog.get_by_role('heading', name=re.compile('^开始虚拟参赛')).is_visible()
+    title = trigger.get_attribute('aria-label').split('，', 1)[1]
+    assert dialog.locator('h2').evaluate('el => el.lastChild.textContent.trim()') == title
+    assert dialog.get_by_role('button', name='取消').evaluate('el => el.offsetWidth > 1 && el.offsetHeight >= 38')
     assert dialog.locator('dt').all_inner_texts() == ['赛制', '时长']
     assert dialog.locator('dd').first.inner_text() == 'ICPC'
     assert re.fullmatch(r'\d+:[0-5]\d(?::[0-5]\d)?', dialog.locator('dd').last.inner_text())
@@ -292,7 +295,8 @@ def start_virtual(page, root, cid):
     assert not dialog.is_visible()
     trigger.click()
     dialog.get_by_role('button', name='取消').press('Enter')
-    assert not dialog.is_visible() and page.request.get(root + path + '/setup').url == root + '/contests'
+    assert not dialog.is_visible() and trigger.evaluate('e => e === document.activeElement')
+    assert page.request.get(root + path + '/setup').url == root + '/contests'
     trigger.click()
     with page.expect_response(root + path + '/start') as response:
         dialog.get_by_role('button', name='开始', exact=True).press('Enter')

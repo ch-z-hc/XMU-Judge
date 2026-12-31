@@ -627,9 +627,9 @@
             if (hit && expected !== 'AC') wrap.append(node('small', row.sample ? '样例不计入' : '符合预期'));
             wrap.append(node('span', result.ms + ' ms', 'trial-stat'));
             td.append(wrap);
-            const stat = result.ms + ' ms · ' + result.kb + ' KiB';
+            const stat = result.ms + ' ms，' + result.kb + ' KiB';
             td.title = stat;
-            usage.append(node('span', name + ' ' + result.ms + ' ms / ' + result.kb + ' KiB'));
+            usage.append(node('span', name + ' ' + stat));
             if (result.detail || result.difference) {
                 const extraBox = node('div', '', 'trial-detail-extra');
                 extraBox.append(node('strong', name + (verdict === 'WA' ? ' 的实际输出' : ' 的错误信息')));
@@ -677,7 +677,7 @@
         const toggle = body?.querySelector('th[scope="row"] button');
         if (!toggle) return;
         if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
-        toggle.scrollIntoView({block: 'center', behavior: 'smooth'});
+        toggle.scrollIntoView({block: 'center', behavior: 'instant'});
     }
 
     function renderSummary(programs, rows, bounds) {
@@ -1096,8 +1096,7 @@
         else if (ready && checker) msg.textContent = '判题器仅在草稿生效，正式启用需管理员审核。';
         else if (ready && job.report?.reportOnly && !job.report.currentData && tests && get('keep')?.value !== 'all') {
             msg.textContent = '追加正式点需沿用全部原数据，请调整沿用范围后重新验题。';
-        } else if (ready) msg.textContent = !needsApply ? ''
-            : release && get('apply') ? '草稿已通过，尚未应用到题目。' : '';
+        } else if (ready) msg.textContent = '';
         else if (!assist) msg.textContent = run.title;
         else if (job.state === 'failed') msg.textContent = '验题未通过，请根据结果修改后重试。';
         else msg.textContent = job.message;

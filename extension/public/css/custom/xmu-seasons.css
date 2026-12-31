@@ -3,19 +3,19 @@
 .xmu-season-summary {
     margin-top: 1.05rem;
     width: 100%;
-    color: #162f4a;
+    color: var(--blue-12);
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
 }
 .xmu-season-summary :is(th, td) { padding: .7rem .25rem; text-align: center; }
 .xmu-season-summary th:first-child { text-align: left; padding-left: .7rem; }
 .xmu-season-summary thead th {
-    background: #f4f7fa;
-    color: #475a6d;
+    background: var(--slate-2);
+    color: var(--slate-11);
     font-weight: 600;
-    border-bottom: 1px solid #dde5ec;
+    border-bottom: var(--xmu-rule);
 }
-.xmu-season-summary tbody tr { border-bottom: 1px solid #dde5ec; }
+.xmu-season-summary tbody tr { border-bottom: var(--xmu-rule); }
 .xmu-season-summary tbody th { font-weight: 600; }
 .xmu-season-summary [data-medal] {
     display: inline-block;
@@ -25,10 +25,10 @@
     border-radius: 50%;
     vertical-align: .05em;
 }
-.xmu-season-summary :is([data-medal="金牌"], [data-medal="国一"]) { background: #dfaa2c; }
-.xmu-season-summary :is([data-medal="银牌"], [data-medal="国二"]) { background: #9cabbc; }
-.xmu-season-summary :is([data-medal="铜牌"], [data-medal="国三"]) { background: #bb7e53; }
-.xmu-season-summary tbody tr:hover { background: #f7f9fb; }
+.xmu-season-summary :is([data-medal="金牌"], [data-medal="国一"]) { background: var(--amber-9); }
+.xmu-season-summary :is([data-medal="银牌"], [data-medal="国二"]) { background: var(--slate-9); }
+.xmu-season-summary :is([data-medal="铜牌"], [data-medal="国三"]) { background: var(--bronze-9); }
+.xmu-season-summary tbody tr:hover { background: var(--slate-2); }
 .xmu-season-summary a {
     display: inline-flex;
     align-items: center;
@@ -39,24 +39,25 @@
 .xmu-seasons .season-back i.icon { width: auto; height: auto; margin: 0 .2em 0 0; line-height: 1; }
 .xmu-season-summary a:hover { text-decoration: underline; }
 .xmu-season-summary a:focus-visible {
-    outline: 2px solid #2185d0;
+    outline: 2px solid var(--blue-11);
     outline-offset: 2px;
     border-radius: 2px;
 }
 .xmu-season-summary a { scroll-margin-top: 7rem; }
 .season-overview thead th { white-space: nowrap; padding-block: .45rem; }
 .season-overview thead tr + tr th:first-child { text-align: center; padding-left: .25rem; }
-.season-overview .ladder-start { border-left: 1px solid #dde5ec; }
+.season-overview .ladder-start { border-left: var(--xmu-rule); }
 @media (max-width: 519.98px), (min-width: 768px) and (max-width: 991.98px) {
-    .season-overview { font-size: .9rem; }
+    .season-overview { font-size: var(--xmu-body); }
     .season-overview th [data-medal] { display: none; }
     .season-overview tr :is(th, td), .season-overview th:first-child { padding-inline: .12rem; }
 }
 @media (max-width: 369.98px) {
     .xmu-season-summary th [data-medal] { display: none; }
-    .season-overview { font-size: .84rem; }
+    .season-overview { font-size: var(--xmu-small); }
     .season-overview tr :is(th, td) { padding-inline: .05rem; }
 }
+.xmu-seasons > .padding { container-type: inline-size; }
 .xmu-seasons .season-header,
 .xmu-seasons .season-totals,
 .xmu-seasons .season-medals,
@@ -74,26 +75,26 @@
     padding-inline: .45rem;
 }
 .xmu-seasons .season-winners a { min-width: 3em; }
-.xmu-seasons .season-winners a:target { outline: 2px solid #3979ab; outline-offset: 2px; border-radius: 2px; }
+.xmu-seasons .season-winners a:target { outline: 2px solid var(--blue-11); outline-offset: 2px; border-radius: 2px; }
 .xmu-seasons .season-header :is(h1, h2) {
     margin: 0;
-    font: 600 1.24rem/1.4 var(--xmu-font);
-    color: #1d3550;
+    font: 600 var(--xmu-title)/1.4 var(--xmu-font);
+    color: var(--blue-12);
     overflow-wrap: anywhere;
 }
 .xmu-seasons .season-totals {
     gap: 1.1rem;
     margin-inline-start: auto;
-    color: #526274;
-    font-size: .95rem;
+    color: var(--slate-11);
+    font-size: var(--xmu-body);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
-.xmu-seasons .season-totals b { color: #263f56; font-size: 1.07em; font-weight: 600; }
+.xmu-seasons .season-totals b { color: var(--slate-12); font-size: var(--xmu-body); font-weight: 600; }
 .xmu-seasons .season-medals {
     gap: 1.1rem;
     padding-inline-start: 1.1rem;
-    border-inline-start: 1px solid #dae1e8;
+    border-inline-start: var(--xmu-rule);
 }
 .xmu-seasons .season-totals [data-award] { gap: .32em; }
 .xmu-seasons .season-totals [data-award] b { color: var(--award-ink); }
@@ -103,24 +104,24 @@
 :root:has(.season-scroll :focus-visible),
 body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
 .xmu-seasons .season-scroll:focus-visible {
-    outline: 2px solid #2185d0;
+    outline: 2px solid var(--blue-11);
     outline-offset: 2px;
-    border-radius: .2rem;
+    border-radius: var(--xmu-radius);
 }
 .xmu-seasons table {
     width: 100%;
     border-spacing: 0;
     border-collapse: separate;
-    font-size: .96rem;
+    font-size: var(--xmu-body);
     text-align: center;
     line-height: 1.45;
     font-variant-numeric: tabular-nums;
-    --season-line: 1px solid #cbd3d9;
+    --season-line: var(--xmu-rule);
 }
-.xmu-seasons thead { --season-bg: #fae1cb; }
-.xmu-seasons [data-series="ICPC"] { --season-bg: #fff6dc; }
-.xmu-seasons [data-series="CCPC"] { --season-bg: #e7f2fc; }
-.xmu-seasons [data-series="GPLT"] { --season-bg: #e7f6ee; }
+.xmu-seasons thead { --season-bg: var(--orange-3); }
+.xmu-seasons [data-series="ICPC"] { --season-bg: var(--amber-2); --season-hover: var(--amber-3); }
+.xmu-seasons [data-series="CCPC"] { --season-bg: var(--blue-2); --season-hover: var(--blue-3); }
+.xmu-seasons [data-series="GPLT"] { --season-bg: var(--green-2); --season-hover: var(--green-3); }
 .xmu-seasons th, .xmu-seasons td {
     background: var(--season-bg);
     padding: .44rem .55rem;
@@ -131,29 +132,37 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
 }
 .xmu-seasons tbody tr:hover > td:not([rowspan]),
 .xmu-seasons tbody tr:hover > th.season-team {
-    background-image: linear-gradient(rgba(34, 36, 38, .03), rgba(34, 36, 38, .03));
+    background: var(--season-hover);
 }
 .xmu-seasons thead th { border-top: var(--season-line); padding-block: .65rem; }
 .xmu-seasons tbody th { font-weight: normal; }
-.xmu-seasons .season-site { position: sticky; left: 0; z-index: 1; border-left: var(--season-line); }
+.xmu-seasons .season-site {
+    --site-width: 11.75rem;
+    width: var(--site-width);
+    min-width: var(--site-width);
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    border-left: var(--season-line);
+}
 .xmu-seasons thead .season-site { z-index: 3; }
 .xmu-seasons .season-site span { font-weight: 600; }
 .xmu-seasons .season-site a { display: block; }
-.xmu-seasons :is(.season-site, .season-members, .season-winners) a { color: #235884; }
+.xmu-seasons :is(.season-site, .season-members, .season-winners) a { color: var(--blue-12); }
 .xmu-seasons .season-members :is(a, strong) { display: inline-block; max-width: 100%; }
 .xmu-seasons .season-site a:hover span,
 .xmu-seasons :is(.season-members, .season-winners) a:hover { text-decoration: underline; }
 .xmu-seasons tbody tr { scroll-margin-top: 7rem; }
 .xmu-seasons tbody tr:target > :is(td, th):not([rowspan]) {
-    box-shadow: inset 0 2px #3979ab, inset 0 -2px #3979ab;
-    background-image: linear-gradient(#fff5, #fff5);
+    background: var(--blue-5);
+    border-block-color: var(--blue-8);
 }
 .xmu-season-awards li { overflow-wrap: anywhere; }
 .xmu-season-awards li + li { margin-top: .4rem; }
 .xmu-season-awards a { margin-right: .4rem; }
-.xmu-seasons tbody a:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; border-radius: 2px; }
+.xmu-seasons tbody a:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; border-radius: 2px; }
 .xmu-seasons .season-site time,
-.xmu-seasons .season-team small { display: block; color: #53606d; font-size: .88em; }
+.xmu-seasons .season-team small { display: block; color: var(--slate-11); font-size: var(--xmu-small); }
 .xmu-seasons .season-team, .xmu-seasons .season-members {
     white-space: normal;
     overflow-wrap: anywhere;
@@ -163,27 +172,27 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
 .xmu-seasons [data-series="GPLT"] .season-members { min-width: 0; }
 .xmu-seasons .season-symbols { position: absolute; }
 .xmu-seasons :is([data-award="金牌"], [data-award="国一"]) {
-    --award-ink: #775006;
-    --award-metal: #ffc747;
-    --award-edge: #b87506;
-    --award-shine: #fff8cd;
+    --award-ink: var(--amber-12);
+    --award-metal: var(--amber-9);
+    --award-edge: var(--amber-11);
+    --award-shine: var(--amber-3);
 }
 .xmu-seasons :is([data-award="银牌"], [data-award="国二"]) {
-    --award-ink: #394f69;
-    --award-metal: #adc3d9;
-    --award-edge: #6b829e;
-    --award-shine: #fff;
+    --award-ink: var(--slate-11);
+    --award-metal: var(--slate-8);
+    --award-edge: var(--slate-11);
+    --award-shine: var(--xmu-white);
 }
 .xmu-seasons :is([data-award="铜牌"], [data-award="国三"]) {
-    --award-ink: #803b17;
-    --award-metal: #e99b63;
-    --award-edge: #a9592a;
-    --award-shine: #fff1d5;
+    --award-ink: var(--bronze-12);
+    --award-metal: var(--orange-8);
+    --award-edge: var(--orange-11);
+    --award-shine: var(--amber-2);
 }
 .xmu-seasons [data-award="打星"] {
-    --award-ink: #5d419b;
-    --award-metal: #af93eb;
-    --award-edge: #7556b8;
+    --award-ink: var(--violet-11);
+    --award-metal: var(--violet-8);
+    --award-edge: var(--violet-11);
 }
 .xmu-seasons td[data-award] { padding-block: .26rem; }
 .xmu-seasons .season-badge {
@@ -191,23 +200,22 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
     align-items: center;
     justify-content: center;
     gap: .27em;
-    font-size: .96em;
+    font-size: var(--xmu-body);
     font-weight: 600;
     line-height: 1.2;
     vertical-align: middle;
     min-width: 4.95em;
     min-height: 1.85em;
-    color: var(--award-ink, #586676);
+    color: var(--award-ink, var(--slate-11));
 }
 .xmu-seasons .season-emblem { flex: none; width: 1.35em; height: 1.35em; }
 .xmu-seasons [data-award="未获奖"] .season-badge {
-    --award-ink: #516478;
+    --award-ink: var(--slate-11);
     font-weight: 400;
     letter-spacing: .055em;
 }
-.xmu-seasons .season-projected { color: #60469a; font-weight: 600; }
+.xmu-seasons .season-projected { color: var(--violet-11); font-weight: 600; }
 @media (min-width: 768px) {
-    .xmu-seasons .season-site { width: 11.75rem; min-width: 11.75rem; }
     .xmu-seasons .season-ladder th[scope="row"] { width: 7rem; }
     .xmu-seasons .season-ladder tr > td:first-of-type { width: 4.75rem; }
 }
@@ -218,7 +226,7 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
 }
 @media (max-width: 1199.98px) {
     .xmu-seasons .season-scroll .season-site {
-        box-shadow: 2px 0 6px -2px rgba(34, 36, 38, .12);
+        border-right-color: var(--slate-7);
     }
 }
 @media (min-width: 992px) and (max-width: 1199.98px) {
@@ -230,14 +238,14 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
 }
 @media (max-width: 767.98px) {
     .xmu-seasons .season-header { gap: .6rem; }
-    .xmu-seasons .season-header :is(h1, h2) { font-size: 1.1rem; }
+    .xmu-seasons .season-header :is(h1, h2) { font-size: var(--xmu-body); }
     .xmu-seasons .season-header > a { margin-left: auto; }
     .xmu-seasons .season-totals { gap: .75rem; }
     .xmu-seasons .season-medals { gap: .8rem; padding-inline-start: .75rem; }
-    .xmu-seasons table { font-size: .92rem; }
+    .xmu-seasons table { font-size: var(--xmu-body); }
     .xmu-seasons th, .xmu-seasons td { padding-inline: .35rem; }
     .xmu-seasons .season-team { min-width: 8.5rem; width: 8.5rem; }
-    .xmu-seasons .season-site { width: 5.9rem; }
+    .xmu-seasons .season-site { --site-width: 5.9rem; }
     .xmu-seasons .season-site span {
         display: block;
         margin-inline: auto;
@@ -247,20 +255,20 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
         overflow-wrap: anywhere;
     }
 }
-@media (max-width: 479.98px) {
+@container (width < 31.25rem) {
     .xmu-seasons .season-winners { padding-inline: .25rem; column-gap: .65em; }
-    .xmu-seasons .season-scroll { container-type: inline-size; }
     .xmu-seasons th, .xmu-seasons td { padding-inline: .2rem; }
     .xmu-seasons .season-scroll :is(th, td):not(.season-site) { padding-inline: .125rem; }
-    .xmu-seasons .season-site { width: 5.55rem; }
+    .xmu-seasons .season-site { --site-width: 5.55rem; }
     .xmu-seasons .season-badge { min-width: 0; gap: .18em; }
-    .xmu-seasons .season-scroll thead th:nth-child(4) { min-width: 7ch; }
+    .xmu-seasons .season-emblem { width: 1em; height: 1em; }
+    .xmu-seasons .season-scroll thead th:nth-child(4) { min-width: 3.75rem; }
     .xmu-seasons .season-team {
         --team-width: clamp(4.25rem, 100cqi - 18.5rem, 8.5rem);
         width: var(--team-width);
         min-width: var(--team-width);
     }
-    .xmu-seasons .season-header :is(h1, h2) { font-size: 1rem; }
+    .xmu-seasons .season-header :is(h1, h2) { font-size: var(--xmu-body); }
     .xmu-seasons .season-medals { margin-left: auto; border: 0; padding: 0; }
     .xmu-seasons .season-medals .medal-name {
         position: absolute;
@@ -269,4 +277,8 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
         overflow: hidden;
         clip-path: inset(50%);
     }
+}
+/* 窄窗口还可能留出滚动条。只压缩成绩与名次，保留赛站、队名和奖项的字号。 */
+@container (width < 318px) {
+    .xmu-seasons .season-scroll td:not([data-award], .season-members) { font-size: var(--xmu-small); }
 }

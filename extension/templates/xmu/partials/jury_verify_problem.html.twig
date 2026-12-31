@@ -16,7 +16,7 @@
     <ul class="text-danger">{% for error in row.errors %}<li>{{ error }}</li>{% endfor %}</ul>
   {% endif %}
   {% if row.repair %}
-    <p>请先在比赛设置中修正上述问题，再验题。</p>
+    <p>请在比赛设置中修正后再验题。</p>
   {% elseif row.pending %}
     <a href="{{ back }}" class="btn btn-outline-primary">返回检查进度</a>
   {% elseif row.stale %}
@@ -26,10 +26,10 @@
       <button type="submit" class="btn btn-primary">重判本题过期的 {{ row.rejudgeIds|length }} 份提交</button>
     </form>
   {% elseif row.errors %}
-    <p>点击提交编号核对判定。若程序本身有误，先导入修正后的程序并核对结果，再在旧提交页选择“忽略本次提交”。</p>
+    <p>若程序有误，请先导入修正后的程序。核对新判定后，在旧提交页选择「忽略本次提交」。</p>
   {% endif %}
   {% if not target.mayUpdate %}
-    <p>本题已用于其他受保护的比赛，不能从本场验题替换。</p>
+    <p>本题已用于其他受保护的比赛，无法在此替换。</p>
   {% elseif not app.user.team %}
     <p>导入验题程序前，请为当前管理员<a href="{{ path('jury_user_edit', {userId:app.user.userid}) }}">关联验题队伍</a>。</p>
   {% else %}

@@ -1,11 +1,11 @@
 .editor {
-    background: #fff;
+    background: var(--xmu-white);
     position: relative;
-    border: 1px solid rgba(34, 36, 38, 0.15);
+    border: var(--xmu-field);
 }
 
 .editor.editor-with-border {
-    border-radius: .28571429rem;
+    border-radius: var(--xmu-radius);
     overflow: hidden;
     outline: none;
 }
@@ -18,7 +18,9 @@
 }
 
 .editor.editor-with-border:focus-within {
-    border-color: #85b7d9;
+    border-color: var(--blue-8);
+    outline: 2px solid var(--blue-11);
+    outline-offset: -1px;
 }
 
 .editor.editor-with-border .monaco-editor .margin {
@@ -33,7 +35,7 @@
     min-height: 0 !important;
     padding: 0 !important;
     border: 0 !important;
-    color: rgba(0, 0, 0, 0) !important;
+    color: transparent !important;
 }
 
 .monaco-editor-background.textAreaCover.line-numbers {
@@ -44,28 +46,14 @@
     border-radius: 0 !important;
 }
 
-.monaco-editor .mtk1 {
-    color: #4d4d4c !important;
-}
-
-.monaco-editor .cursor {
-    color: #000 !important;
-    border-color: #000 !important;
-    background-color: #000 !important;
-}
-
-.monaco-editor .line-numbers {
-    color: #575756 !important;
-}
-
 .monaco-editor .margin-view-overlays .current-line ~ .line-numbers {
-    color: #000 !important;
+    color: var(--slate-12) !important;
     font-weight: 500;
 }
 
 .editor.editor-with-border .monaco-editor .monaco-scrollable-element .scrollbar.vertical {
     top: -9px !important;
-    background: rgba(0,0,0,.1);
+    background: var(--slate-6);
     border-radius: 0;
 }
 
@@ -78,8 +66,6 @@
 }
 
 .editor.editor-with-border .monaco-editor .monaco-scrollable-element .scrollbar.vertical .slider {
-    border-radius: 5px;
-    background: rgba(0,0,0,.25);
-    -webkit-transition: color .2s ease;
-    transition: color .2s ease;
+    border-radius: var(--xmu-radius);
+    background: var(--slate-8);
 }

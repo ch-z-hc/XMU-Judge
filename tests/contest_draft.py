@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from playwright.sync_api import expect, sync_playwright
 
-from problem_build import isolated
+from problem_build import isolated, open_source
 
 
 def archive():
@@ -88,7 +88,8 @@ def check(page, root, username, password):
     # 仅向刚创建的题目写入测试稿，使用旧版本尝试发布前先确保新赛程已存入。
     trial = f'{root}/team/p/{pid}/trial'
     page.goto(trial)
-    source = page.locator('[data-source=solution]')
+    source = open_source(page)
+    expect(source.locator('.monaco-editor')).to_be_visible()
     source.locator('input[type=file]').set_input_files({
         'name': 'sample.py', 'mimeType': 'text/plain', 'buffer': b'print(input())\n',
     })
@@ -154,7 +155,7 @@ def check(page, root, username, password):
     expect(page.locator('body')).to_contain_text('草稿比赛已删除')
     assert testdata() == before
     page.goto(trial)
-    expect(page.locator('[data-source=solution] .monaco-editor')).to_be_visible()
+    expect(open_source(page).locator('.monaco-editor')).to_be_visible()
     assert page.evaluate('monaco.editor.getModels()[0].getValue().trim()') == 'print(input())'
 
 

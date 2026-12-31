@@ -1,0 +1,270 @@
+/* Bootstrap 与 DOMjudge 共用的界面颜色。比赛分组和气球的自定义颜色属于比赛数据。 */
+:root {
+    --text-color: var(--slate-12);
+    --background-color: var(--xmu-white);
+    --bs-body-color: var(--slate-12);
+    --bs-body-bg: var(--xmu-white);
+    --bs-body-font-size: var(--xmu-body);
+    --bs-secondary-color: var(--slate-11);
+    --bs-secondary-bg: var(--slate-3);
+    --bs-tertiary-bg: var(--slate-2);
+    --bs-emphasis-color: var(--slate-12);
+    --bs-link-color: var(--blue-11);
+    --bs-link-hover-color: var(--blue-12);
+    --bs-border-width: 0.5px;
+    --bs-border-color: var(--slate-6);
+    --bs-border-color-translucent: var(--slate-6);
+    --bs-border-radius: var(--xmu-radius);
+    --bs-border-radius-sm: var(--xmu-radius);
+    --bs-border-radius-lg: var(--xmu-popup-radius);
+    --bs-code-color: var(--violet-11);
+    --bs-form-invalid-color: var(--red-11);
+    --bs-form-invalid-border-color: var(--red-8);
+    --bs-form-valid-color: var(--green-11);
+    --bs-form-valid-border-color: var(--green-8);
+    accent-color: var(--xmu-primary);
+    scroll-behavior: auto;
+}
+body { color: var(--slate-12); font-size: var(--xmu-body); }
+input:is([type=checkbox], [type=radio]) { color: inherit; }
+h1, h2, .h1, .h2, .modal-title { font-size: var(--xmu-title); }
+h3, h4, h5, h6, .h3, .h4, .h5, .h6, legend, .lead, code, pre, kbd, samp,
+.form-control, .form-select, .input-group-text, .form-floating > label { font-size: var(--xmu-body); }
+small, .small, .form-text, .badge, .invalid-feedback, .valid-feedback,
+.judgetime, .testcases_prev, .prevsubmit, .form-control-sm, .form-select-sm { font-size: var(--xmu-small); }
+a, .card-body > ul > li > a { color: var(--blue-11); }
+a:hover, a:focus-visible { color: var(--blue-12); }
+::selection { color: var(--slate-12); background: var(--blue-5); }
+
+/* 保留加载、评测和计时状态，菜单、翻页和表单直接显示新状态。 */
+*, *::before, *::after { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; }
+}
+:where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--blue-11);
+    outline-offset: 2px;
+}
+
+.btn {
+    --bs-btn-font-size: var(--xmu-body);
+    --bs-btn-border-width: 0.5px;
+    --bs-btn-border-radius: var(--xmu-radius);
+    --bs-btn-focus-box-shadow: none;
+    --bs-btn-disabled-bg: var(--slate-3);
+    --bs-btn-disabled-color: var(--slate-11);
+    --bs-btn-disabled-border-color: var(--slate-6);
+    --bs-btn-disabled-opacity: 1;
+}
+.btn-sm, .btn-group-sm > .btn { --bs-btn-font-size: var(--xmu-small); }
+.btn:is(.btn-primary, .btn-success, .btn-danger) {
+    --bs-btn-color: var(--xmu-white);
+    --bs-btn-hover-color: var(--xmu-white);
+    --bs-btn-active-color: var(--xmu-white);
+    --bs-btn-bg: var(--xmu-primary);
+    --bs-btn-hover-bg: var(--xmu-primary-hover);
+    --bs-btn-active-bg: var(--indigo-11);
+    --bs-btn-border-color: var(--bs-btn-bg);
+    --bs-btn-hover-border-color: var(--bs-btn-hover-bg);
+    --bs-btn-active-border-color: var(--bs-btn-active-bg);
+}
+.btn.btn-success { --bs-btn-bg: var(--green-11); --bs-btn-hover-bg: var(--green-12); --bs-btn-active-bg: var(--green-12); }
+.btn.btn-danger { --bs-btn-bg: var(--red-11); --bs-btn-hover-bg: var(--red-12); --bs-btn-active-bg: var(--red-12); }
+.btn:is(.btn-primary, .btn-success):not(:hover, :active, :focus-visible, .active, :disabled, .disabled) {
+    background-color: var(--bs-btn-bg);
+}
+.btn:is(.btn-secondary, .btn-light, .btn-outline-secondary, .btn-outline-dark) {
+    --bs-btn-color: var(--slate-12);
+    --bs-btn-bg: var(--slate-3);
+    --bs-btn-border-color: var(--slate-3);
+    --bs-btn-hover-color: var(--slate-12);
+    --bs-btn-hover-bg: var(--slate-4);
+    --bs-btn-hover-border-color: var(--slate-4);
+    --bs-btn-active-color: var(--slate-12);
+    --bs-btn-active-bg: var(--slate-5);
+    --bs-btn-active-border-color: var(--slate-5);
+}
+.btn:is(.btn-outline-primary, .btn-outline-info, .btn-info, .btn-outline-success, .btn-outline-danger, .btn-outline-warning, .btn-warning) {
+    --bs-btn-color: var(--blue-12);
+    --bs-btn-bg: var(--blue-3);
+    --bs-btn-border-color: var(--blue-6);
+    --bs-btn-hover-color: var(--bs-btn-color);
+    --bs-btn-hover-bg: var(--blue-4);
+    --bs-btn-hover-border-color: var(--blue-8);
+    --bs-btn-active-color: var(--bs-btn-color);
+    --bs-btn-active-bg: var(--bs-btn-hover-bg);
+    --bs-btn-active-border-color: var(--bs-btn-hover-border-color);
+}
+.btn.btn-outline-danger { --bs-btn-color: var(--red-11); --bs-btn-border-color: var(--red-7); --bs-btn-hover-bg: var(--red-3); --bs-btn-hover-border-color: var(--red-8); }
+.btn.btn-outline-success { --bs-btn-color: var(--green-12); --bs-btn-border-color: var(--green-7); --bs-btn-hover-bg: var(--green-3); --bs-btn-hover-border-color: var(--green-8); }
+.btn:is(.btn-warning, .btn-outline-warning) { --bs-btn-color: var(--amber-12); --bs-btn-bg: var(--amber-3); --bs-btn-border-color: var(--amber-6); --bs-btn-hover-bg: var(--amber-4); --bs-btn-hover-border-color: var(--amber-8); }
+.btn[class*="btn-outline-"] { --bs-btn-bg: var(--xmu-white); }
+.btn:is(.btn-outline-secondary, .btn-outline-dark) { --bs-btn-border-color: var(--slate-7); --bs-btn-hover-border-color: var(--slate-8); }
+.btn.btn-link { --bs-btn-color: var(--blue-11); --bs-btn-hover-color: var(--blue-12); --bs-btn-active-color: var(--blue-12); }
+.btn:focus-visible, .page-link:focus-visible, .form-check-input:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; box-shadow: none; }
+
+.form-control, .form-select, .form-check-input {
+    color: var(--slate-12);
+    border-color: var(--slate-7);
+    &:enabled:hover { border-color: var(--slate-8); }
+    &:focus { border-color: var(--blue-8); box-shadow: none; }
+    &:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 1px; }
+}
+.form-check-input:disabled ~ .form-check-label { opacity: 1; color: var(--slate-11); }
+.form-check-input:checked { border-color: var(--xmu-primary); background-color: var(--xmu-primary); }
+.form-control::placeholder { color: var(--slate-11); }
+.form-control::file-selector-button { transition: none; color: var(--slate-12); background: var(--slate-3); }
+.form-control:hover:not(:disabled, [readonly])::file-selector-button { background: var(--slate-4); }
+.card { --bs-card-cap-bg: var(--slate-2); --bs-card-border-color: var(--slate-6); }
+.modal { --bs-modal-border-radius: var(--xmu-popup-radius); }
+.modal-backdrop.show { background: var(--black-a6); opacity: 1; }
+.tooltip {
+    --bs-tooltip-bg: var(--slate-12);
+    --bs-tooltip-color: var(--xmu-white);
+    --bs-tooltip-font-size: var(--xmu-small);
+    --bs-tooltip-opacity: 1;
+}
+.popover {
+    --bs-popover-font-size: var(--xmu-small);
+    --bs-popover-header-font-size: var(--xmu-body);
+    --bs-popover-header-bg: var(--slate-2);
+    --bs-popover-header-color: var(--slate-12);
+    --bs-popover-body-color: var(--slate-12);
+    --bs-popover-border-color: var(--slate-6);
+    --bs-popover-border-radius: var(--xmu-popup-radius);
+    max-width: min(22rem, 100vw - 2rem);
+    overflow-wrap: anywhere;
+}
+.dropdown-menu {
+    --bs-dropdown-font-size: var(--xmu-body);
+    --bs-dropdown-link-hover-bg: var(--slate-3);
+    --bs-dropdown-link-active-bg: var(--blue-5);
+    --bs-dropdown-link-active-color: var(--blue-12);
+    --bs-dropdown-link-color: var(--slate-12);
+    --bs-dropdown-link-hover-color: var(--slate-12);
+    --bs-dropdown-border-radius: var(--xmu-popup-radius);
+    padding: 4px;
+    box-shadow: var(--xmu-popup-shadow);
+}
+.dropdown-item { border-radius: var(--xmu-radius); }
+.dropdown-toggle::after {
+    width: .5em;
+    height: .5em;
+    margin-inline-start: .55em;
+    border: solid currentColor;
+    border-width: 0 0.5px 0.5px 0;
+    transform: translateY(-.12em) rotate(45deg);
+}
+.dropdown-toggle[aria-expanded=true]::after { transform: translateY(.12em) rotate(225deg); }
+.pagination {
+    --bs-pagination-font-size: var(--xmu-body);
+    --bs-pagination-color: var(--blue-11);
+    --bs-pagination-hover-color: var(--blue-12);
+    --bs-pagination-hover-bg: var(--slate-3);
+    --bs-pagination-active-bg: var(--xmu-primary);
+    --bs-pagination-active-border-color: var(--xmu-primary);
+}
+.progress { --bs-progress-font-size: var(--xmu-small); --bs-progress-bg: var(--slate-3); --bs-progress-bar-bg: var(--xmu-primary); }
+.table { --bs-table-striped-bg: var(--slate-2); --bs-table-hover-bg: var(--slate-3); --bs-table-border-color: var(--slate-6); }
+.table > :not(caption) > * > * { border-bottom-width: 0.5px; }
+.table-striped > tbody > tr:nth-of-type(odd) > *, .table-hover > tbody > tr:hover > * {
+    box-shadow: none;
+    background-color: var(--bs-table-bg-state, var(--bs-table-bg-type));
+}
+
+/* 状态同时保留原文字和图标。评测和重判的颜色沿用站内含义。 */
+:is(.alert, .ui.message, .ui.label, .badge) {
+    --tone-ink: var(--slate-12);
+    --tone-fill: var(--slate-3);
+    --tone-line: var(--slate-6);
+}
+:is(.alert-info, .alert-primary, .ui.info.message, .ui.blue.label, .text-bg-primary, .text-bg-info) {
+    --tone-ink: var(--blue-12);
+    --tone-fill: var(--blue-3);
+    --tone-line: var(--blue-6);
+}
+:is(.alert-success, .ui.positive.message, .ui.success.message, .ui.green.label, .text-bg-success) {
+    --tone-ink: var(--green-12);
+    --tone-fill: var(--green-3);
+    --tone-line: var(--green-6);
+}
+:is(.alert-warning, .ui.warning.message, .ui.orange.label, .ui.yellow.label, .text-bg-warning) {
+    --tone-ink: var(--amber-12);
+    --tone-fill: var(--amber-3);
+    --tone-line: var(--amber-6);
+}
+:is(.alert-danger, .ui.error.message, .ui.negative.message, .ui.red.label, .text-bg-danger) {
+    --tone-ink: var(--red-12);
+    --tone-fill: var(--red-3);
+    --tone-line: var(--red-6);
+}
+.alert, .ui.main .ui.message {
+    color: var(--tone-ink);
+    background-color: var(--tone-fill);
+    border: 0.5px solid var(--tone-line);
+    border-radius: var(--xmu-radius);
+    box-shadow: none;
+    font-size: var(--xmu-body);
+}
+.alert .alert-link, .ui.message .header { color: inherit; }
+.ui.main .ui.label, .badge[class*="text-bg-"] {
+    font-size: var(--xmu-small);
+    line-height: 1.35;
+    padding: .2em .55em;
+    border-radius: var(--xmu-radius);
+    border-color: var(--tone-line) !important;
+    color: var(--tone-ink) !important;
+    background-color: var(--tone-fill) !important;
+    vertical-align: middle;
+}
+.ui.main .ui.basic.label { background-color: var(--xmu-white) !important; border-width: 0.5px; }
+.nodata, .text-muted, .text-secondary, .prevsubmit, .sol_queued, .dropdown-disabled,
+.disabled:not(.btn), .disabled td, .disabled td a { color: var(--slate-11) !important; }
+.text-primary, .text-info { color: var(--blue-11) !important; }
+.text-success, .sol_correct, .compile-successful { color: var(--green-11) !important; }
+.table-striped tr:nth-of-type(odd) .sol_correct, .table-hover tr:hover .sol_correct { color: var(--green-12) !important; }
+.text-danger, .sol_incorrect, .compile-unsuccessful { color: var(--red-11) !important; }
+.text-warning, .text-warning-emphasis { color: var(--amber-12) !important; }
+.bg-light { background-color: var(--slate-2) !important; }
+.bg-dark { background-color: var(--slate-12) !important; }
+.bg-primary { background-color: var(--xmu-primary) !important; }
+.bg-info { background-color: var(--blue-3) !important; color: var(--blue-12) !important; }
+.bg-warning { background-color: var(--amber-3) !important; color: var(--amber-12) !important; }
+.bg-danger { background-color: var(--red-11) !important; }
+.bg-success { background-color: var(--green-11) !important; }
+
+/* 答疑、评测输出和源码对比沿用 DOMjudge 的结构。 */
+.mb-3:has(#messagepreview:empty) { display: none; }
+.rendered-preview-badge {
+    color: var(--slate-11);
+    background: transparent;
+    padding: 0 0 .5rem .75rem;
+    font-size: var(--xmu-small);
+    font-style: normal;
+}
+#messagepreview { overflow-wrap: anywhere; }
+#messagepreview > :last-child { margin-bottom: 0; }
+blockquote { border-left: 0; color: var(--slate-11); }
+.clarificationform pre, .output_text {
+    border-block: var(--xmu-rule);
+    background-color: var(--slate-2);
+    max-width: 100%;
+    overflow-x: auto;
+}
+table.lcsdiff td.linenr { color: var(--slate-11); background: var(--slate-3); border-right: var(--xmu-rule); }
+ins { background: var(--green-3); color: var(--green-12); }
+del { background: var(--red-3); color: var(--red-12); }
+.run h4, .run h5 { font-size: var(--xmu-body); }
+.source-tab { border: var(--xmu-rule); border-top: 0; }
+.editor, .teampicture, .circle { border: var(--xmu-rule); }
+.strike-diagonal::before { border-top: 0.5px solid var(--red-11); }
+#contestnotstarted { color: var(--slate-11); }
+a.collapse-link { color: var(--slate-12); }
+kbd { background: var(--slate-3); color: var(--slate-12); }
+.keybox, #keyhelp {
+    background: var(--slate-12);
+    color: var(--xmu-white);
+    font-size: var(--xmu-body);
+    border-radius: var(--xmu-popup-radius);
+}
+#keyhelp code { color: var(--xmu-white); background: var(--slate-11); border-radius: var(--xmu-radius); }

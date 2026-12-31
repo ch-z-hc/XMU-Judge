@@ -14,7 +14,6 @@ function initContestForm(editor) {
     const iso = day => day.toISOString().slice(0, 10);
     const parse = value => new Date(value + 'T00:00:00Z');
     const today = () => iso(new Date(Date.now() + 8 * 3600000));
-    const monthTitle = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', timeZone: 'UTC' });
     const formatDate = value => value.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
     const formatTime = value => value.replace(/^(\d{1,2}):?(\d{2})$/, (_, h, m) => h.padStart(2, '0') + ':' + m);
 
@@ -41,7 +40,7 @@ function initContestForm(editor) {
         const cursor = new Date(day);
         cursor.setUTCDate(1);
         const month = cursor.getUTCMonth();
-        calendar.querySelector('strong').textContent = monthTitle.format(cursor);
+        calendar.querySelector('strong').textContent = cursor.getUTCFullYear() + ' 年 ' + (month + 1) + ' 月';
         days.replaceChildren();
         for (; cursor.getUTCMonth() === month; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
             const value = iso(cursor);

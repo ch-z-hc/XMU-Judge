@@ -4,12 +4,11 @@
 use App\Entity\{Configuration, Contest, ContestProblem, Language, Problem, ProblemStatementContent,
     Role, ScoreboardType, Team, TeamAffiliation, TeamCategory, Testcase, TestcaseContent, User};
 use App\Kernel;
+use App\Service\XmuContestDraft;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Dotenv\Dotenv;
 
 const GROUPS = ['solo' => 'chzhc', 'team' => 'XMU_Aurora'];
-const COLORS = ['#e85d57', '#3589dc', '#e8b72f', '#43b988', '#9464cc',
-    '#ed872f', '#44bbcf', '#e270a0', '#7ca737', '#4258a6'];
 
 function schedule(Contest $contest, DateTimeImmutable $start): void
 {
@@ -162,7 +161,7 @@ function seed(EntityManagerInterface $em, array $args): void
         $problem = $em->getRepository(Problem::class)->findOneBy(['externalid' => 'xmu-' . $label])
             ?? throw new RuntimeException("找不到训练题 $label，已取消创建。");
         $em->persist((new ContestProblem())->setContest($contest)->setProblem($problem)
-            ->setShortname($label)->setColor(COLORS[ord($label) - ord('A')]));
+            ->setShortname($label)->setColor(XmuContestDraft::COLORS[ord($label) - ord('A')]));
     }
     if ($rated) {
         $em->flush();

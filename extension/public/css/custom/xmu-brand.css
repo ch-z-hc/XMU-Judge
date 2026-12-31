@@ -1,3 +1,144 @@
+/* Radix Colors 3.0.0，浅色 sRGB 色阶。独立题面与反馈页共用。
+ * https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale
+ *
+ * MIT License
+ *
+ * Copyright (c) 2021 Radix
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+:root {
+    --xmu-white: #ffffff;
+
+    --slate-1: #fcfcfd;
+    --slate-2: #f9f9fb;
+    --slate-3: #f0f0f3;
+    --slate-4: #e8e8ec;
+    --slate-5: #e0e1e6;
+    --slate-6: #d9d9e0;
+    --slate-7: #cdced6;
+    --slate-8: #b9bbc6;
+    --slate-9: #8b8d98;
+    --slate-10: #80838d;
+    --slate-11: #60646c;
+    --slate-12: #1c2024;
+
+    --blue-1: #fbfdff;
+    --blue-2: #f4faff;
+    --blue-3: #e6f4fe;
+    --blue-4: #d5efff;
+    --blue-5: #c2e5ff;
+    --blue-6: #acd8fc;
+    --blue-7: #8ec8f6;
+    --blue-8: #5eb1ef;
+    --blue-9: #0090ff;
+    --blue-10: #0588f0;
+    --blue-11: #0d74ce;
+    --blue-12: #113264;
+
+    --indigo-9: #3e63dd;
+    --indigo-10: #3358d4;
+    --indigo-11: #3a5bc7;
+
+    --green-1: #fbfefc;
+    --green-2: #f4fbf6;
+    --green-3: #e6f6eb;
+    --green-4: #d6f1df;
+    --green-5: #c4e8d1;
+    --green-6: #adddc0;
+    --green-7: #8eceaa;
+    --green-8: #5bb98b;
+    --green-9: #30a46c;
+    --green-10: #2b9a66;
+    --green-11: #218358;
+    --green-12: #193b2d;
+
+    --red-1: #fffcfc;
+    --red-2: #fff7f7;
+    --red-3: #feebec;
+    --red-4: #ffdbdc;
+    --red-5: #ffcdce;
+    --red-6: #fdbdbe;
+    --red-7: #f4a9aa;
+    --red-8: #eb8e90;
+    --red-9: #e5484d;
+    --red-10: #dc3e42;
+    --red-11: #ce2c31;
+    --red-12: #641723;
+
+    --amber-1: #fefdfb;
+    --amber-2: #fefbe9;
+    --amber-3: #fff7c2;
+    --amber-4: #ffee9c;
+    --amber-5: #fbe577;
+    --amber-6: #f3d673;
+    --amber-7: #e9c162;
+    --amber-8: #e2a336;
+    --amber-9: #ffc53d;
+    --amber-10: #ffba18;
+    --amber-11: #ab6400;
+    --amber-12: #4f3422;
+
+    --orange-3: #ffefd6;
+    --orange-8: #ec9455;
+    --orange-11: #cc4e00;
+
+    --bronze-9: #a18072;
+    --bronze-11: #7d5e54;
+    --bronze-12: #43302b;
+
+    --purple-11: #8145b5;
+
+    --violet-4: #ebe4ff;
+    --violet-8: #aa99ec;
+    --violet-11: #6550b9;
+    --violet-12: #2f265f;
+
+    --teal-11: #008573;
+
+    --cyan-8: #3db9cf;
+
+    --lime-8: #8db654;
+    --lime-11: #5c7c2f;
+
+    --pink-11: #c2298a;
+
+    --black-a2: rgba(0, 0, 0, 0.1);
+    --black-a3: rgba(0, 0, 0, 0.15);
+    --black-a6: rgba(0, 0, 0, 0.4);
+    --black-a10: rgba(0, 0, 0, 0.8);
+    --black-a12: rgba(0, 0, 0, 0.95);
+
+    --grass-11: #2a7e3b;
+
+    --xmu-body: 14px;
+    --xmu-small: 12px;
+    --xmu-title: 18px;
+    --xmu-rule: 0.5px solid var(--slate-6);
+    --xmu-field: 0.5px solid var(--slate-7);
+    --xmu-radius: 4px;
+    --xmu-popup-radius: 8px;
+    --xmu-popup-shadow: 0 4px 12px var(--black-a2);
+    --xmu-primary: var(--indigo-9);
+    --xmu-primary-hover: var(--indigo-10);
+}
+
 /* 字体：非中文使用 Maple Mono，中文使用 苹方（PingFang SC）。保留图标字体与 KaTeX 数学字体。 */
 @font-face {
     font-family: 'XMU Maple Mono';
@@ -70,18 +211,18 @@ code, pre, kbd, samp,
 
 .xmu-brand {
     display: block;
-    font: 600 22px/1 var(--xmu-font);
+    font: 600 var(--xmu-title)/1 var(--xmu-font);
     white-space: nowrap;
-    color: #1d3550;
+    color: var(--blue-12);
 }
-.xmu-brand span { color: #1678c3; }
+.xmu-brand span { color: var(--blue-11); }
 .xmu-dj-header .navbar-dark .xmu-brand { color: inherit; }
-.xmu-dj-header .navbar-dark .xmu-brand span { color: #6cbef5; }
+.xmu-dj-header .navbar-dark .xmu-brand span { color: var(--blue-8); }
 .xmu-wordmark {
     display: inline-flex;
     align-items: center;
     gap: .5rem;
-    font-size: 1.5rem;
+    font-size: var(--xmu-title);
     text-decoration: none;
     margin-bottom: 1.25rem;
 }
@@ -95,9 +236,9 @@ code, pre, kbd, samp,
     display: grid;
     place-items: center;
     overflow: hidden;
-    border: 1px solid rgba(34, 36, 38, .12);
-    border-radius: .25rem;
-    background: #fafbfc;
+    border: var(--xmu-rule);
+    border-radius: var(--xmu-radius);
+    background: var(--slate-2);
 }
 .xmu-preview img { width: 100%; height: 100%; object-fit: contain; }
 
@@ -108,7 +249,7 @@ body:has(> .xmu-loj-header) {
     min-height: 100vh;
     padding-top: 49px;
     padding-bottom: 0;
-    background: #ffffff;
+    background: var(--xmu-white);
 }
 body:has(> .xmu-loj-header) .xmu-loj-menu {
     position: fixed;
@@ -136,10 +277,9 @@ body:has(> .xmu-loj-header) .modal {
 }
 body:has(> .xmu-loj-header) .modal.show { display: block; }
 body:has(> .xmu-loj-header) .modal-dialog { margin-top: 4rem; }
-body:has(> .xmu-loj-header) .modal-content { background: #ffffff; }
+body:has(> .xmu-loj-header) .modal-content { background: var(--xmu-white); }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
-        transition-duration: .01ms !important;
         scroll-behavior: auto !important;
     }
 }

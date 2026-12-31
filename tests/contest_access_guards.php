@@ -11,7 +11,7 @@ namespace App\Service;
 use App\Controller\XmuContestsController;
 use App\Entity\{Contest, Problem, Team, TeamCategory, User};
 use App\EventListener\{XmuContestRegistrationListener, XmuSubmissionAccessListener};
-use App\Form\Extension\XmuProblemUploadExtension;
+use App\Form\Extension\{XmuContestChoiceExtension, XmuProblemUploadExtension};
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\Decorator\EntityManagerDecorator;
@@ -46,7 +46,8 @@ class ImportProblemService
 
 foreach (['Service/XmuContestRegistration', 'Service/XmuPractice', 'EventListener/XmuContestEntry',
     'EventListener/XmuContestRegistrationListener', 'EventListener/XmuSubmissionAccessListener',
-    'Controller/XmuContestsController', 'Form/Extension/XmuProblemUploadExtension', 'Service/XmuImportProblemService'] as $file) {
+    'Controller/XmuContestsController', 'Form/Extension/XmuContestChoiceExtension',
+    'Form/Extension/XmuProblemUploadExtension', 'Service/XmuImportProblemService'] as $file) {
     require_once __DIR__ . "/../extension/src/$file.php";
 }
 
@@ -56,6 +57,12 @@ function check(bool $ok, string $message): void
         throw new \RuntimeException($message);
     }
 }
+
+check(XmuContestChoiceExtension::label('训练赛 · Solo', 'xmu-solo') === '训练赛', '比赛列表已有组别，不重复显示');
+check(XmuContestChoiceExtension::label('训练赛 · 团队场', 'xmu-team') === '训练赛', '旧组别名称与列表使用相同的称谓');
+check(XmuContestChoiceExtension::label('训练赛 · Team', 'xmu-solo') === '训练赛（团队赛）', '组别不同时保留原有信息');
+check(XmuContestChoiceExtension::label('训练赛 · Team') === '训练赛（团队赛）', '独立入口保留组别');
+check(XmuContestChoiceExtension::label('校赛 · 决赛') === '校赛 决赛', '兼容旧比赛名称中的分隔符');
 
 $db = new class extends Connection {
     public array $registered = [];

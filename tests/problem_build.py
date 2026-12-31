@@ -18,6 +18,15 @@ def isolated(root):
         raise ValueError('请使用本机隔离实例。')
 
 
+def open_source(page, role='solution', index=0):
+    # 展开后才加载代码编辑器。资源不可用时同一入口显示原生输入框。
+    block = page.locator(f'[data-source="{role}"]').nth(index)
+    if not block.evaluate('el => el.open'):
+        block.locator('summary').press('Enter')
+    expect(block.locator('[data-language]')).to_be_visible()
+    return block
+
+
 def check_list_mark(page, root, pid, state, *, hidden):
     results = page.request.get(root + f'/p?q=%23{pid}', headers={'X-Requested-With': 'XMLHttpRequest'})
     assert results.ok and 'no-store' in results.headers['cache-control']
@@ -229,7 +238,8 @@ def check_replacement(page, root, pid, official):
     assert not page.locator('.xmu-sample-title').count()
     expect(page.locator('.xmu-build-state')).to_have_text('需重新验题')
     page.goto(target + '/trial')
-    expect(page.locator('#trial-report-title')).to_contain_text('已失效')
+    expect(page.locator('#trial-report-title')).to_have_text('上次验题')
+    expect(page.locator('#trial-report')).to_have_attribute('data-state', 'stale')
     expect(page.locator('#trial-release')).to_be_hidden()
     check_delete(page, root, pid)
 
@@ -320,7 +330,7 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('#trial-issues summary')).to_contain_text('题面检查')
     page.locator('#trial-issues summary').click()
     expect(page.locator('#trial-issues li').first).to_be_visible()
-    expect(page.locator('#trial .monaco-editor')).to_have_count(1)
+    expect(page.locator('#trial .monaco-editor')).to_have_count(0)
     token = page.locator('#trial').get_attribute('data-token')
     assert page.request.post(url, form={'action': 'run', '_token': 'bad'}).status == 403
     denied = page.request.post(url, form={'action': 'run', '_token': token})
@@ -348,9 +358,7 @@ def check_build(page, root, user, password, work, calls):
     fallback_mode = False
 
     def code(role, text, index=0):
-        block = page.locator(f'[data-source="{role}"]').nth(index)
-        if role != 'solution' and not block.evaluate('el => el.open'):
-            block.locator('summary').press('Enter')
+        block = open_source(page, role, index)
         block.locator('[data-language]').select_option('py3')
         if fallback_mode:
             block.locator('.trial-fallback').fill(text)
@@ -426,8 +434,9 @@ def check_build(page, root, user, password, work, calls):
                     return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.bottom - 2))
                 }""")
 
+    solution = open_source(page).locator('.trial-code')
+    fold('#trial-inputs', True)
     layout()
-    solution = page.locator('[data-source=solution] .trial-code')
     expect(solution.locator('.margin-view-overlays .line-numbers').first).to_be_visible()
     expect(page.locator('#trial .trial-hint, #trial-fields textarea[placeholder]')).to_have_count(0)
     expect(page.locator('#trial-inputs')).to_have_js_property('open', True)
@@ -523,7 +532,7 @@ def check_build(page, root, user, password, work, calls):
     other = page.context.new_page()
     other.route('**/vs/loader.js*', lambda route: route.abort())
     other.goto(url)
-    local = other.locator('[data-source=solution] .trial-fallback')
+    local = open_source(other).locator('.trial-fallback')
     local.fill('print(42)')
     page.route(url + '/assist', drop_success, times=2)
     page.click('#trial-run')
@@ -553,6 +562,7 @@ def check_build(page, root, user, password, work, calls):
     page.fill('#time_limit', '1357')
     page.click('#submit_button')
     expect(page.locator('.xmu-problem-meta')).to_contain_text('1357 ms')
+    expect(page.locator('.xmu-problem-meta')).to_contain_text('384 MiB')
     response = page.goto(url)
     assert page.evaluate("""html => new DOMParser().parseFromString(html, 'text/html')
         .querySelector('#trial-state').hidden""", response.text())
@@ -561,7 +571,8 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('#trial-run')).to_be_enabled()
     expect(page.locator('#trial [data-source]')).to_have_count(5)
     expect(page.locator('.trial-heading')).to_contain_text('整数求和')
-    expect(page.locator('.trial-limits')).to_contain_text('1357 ms 384 MiB')
+    expect(page.locator('#trial')).to_have_attribute('data-timelimit', '1357')
+    fold('[data-source=generator]', True)
     assert page.locator('#trial-seeds').input_value() == '5\n11\n15'
     page.fill('#trial-seeds', '5\n\n999\n15')
     fold('[data-source=generator]', False)
@@ -575,8 +586,8 @@ def check_build(page, root, user, password, work, calls):
     page.keyboard.insert_text('11')
     assert page.input_value('#trial-seeds') == '5\n\n11\n15'
     run('failed')
-    expect(page.locator('#trial-verdict')).to_contain_text('通过了全部正式点')
-    expect(page.locator('#trial-issues')).to_contain_text('题面检查')
+    expect(page.locator('#trial-summary')).to_contain_text('全部通过（未命中 WA）')
+    expect(page.locator('#trial-summary')).to_contain_text('题面检查')
     expect(page.locator('#trial-apply')).to_be_hidden()
     # 正解在长表末尾答错时，表格定位到首个异常点。切换筛选保留已展开的详情。
     companion(1, 'wa')
@@ -587,7 +598,7 @@ def check_build(page, root, user, password, work, calls):
     run('failed')
     only_errors = page.get_by_role('checkbox', name='只看异常点')
     expect(only_errors).to_be_visible()
-    failed = page.get_by_role('button', name='正式点 15', exact=True)
+    failed = page.locator('#trial-table').get_by_role('button', name='正式点 15', exact=True)
     expect(failed).to_have_attribute('aria-expanded', 'true')
     assert failed.evaluate("""button => {
         const box = button.getBoundingClientRect()
@@ -613,8 +624,10 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('#trial-report #trial-release')).to_be_visible()
     expect(page.locator('.trial-actions #trial-release')).to_have_count(0)
     expect(page.locator('#trial-table .trial-row-fail')).to_have_count(0)
-    expect(page.locator('#trial-table tbody tr:visible')).to_have_count(4)
-    page.get_by_role('button', name='正式点 1', exact=True).press('Enter')
+    expect(page.locator('#trial-table tbody')).to_have_count(4)
+    expect(page.locator('#trial-points')).to_have_js_property('open', False)
+    page.locator('#trial-summary').get_by_role('button', name='正式点 1', exact=True).press('Enter')
+    expect(page.locator('#trial-points')).to_have_js_property('open', True)
     expect(page.locator('#trial-table')).to_contain_text('实际输出')
     assert page.locator('#trial-table tbody tr:visible pre').all_text_contents() == ['5 5\n', '10\n', '5\n']
     expect(page.locator('#trial-table')).to_contain_text('第 1 项，预期 10，实际 5')
@@ -625,22 +638,38 @@ def check_build(page, root, user, password, work, calls):
     samples.click()
     sample_in.fill('3 4')
     expect(page.locator('#trial-state')).to_have_text('需重新验题')
-    expect(page.locator('#trial-report-title')).to_contain_text('已失效')
+    expect(page.locator('#trial-report-title')).to_have_text('上次验题')
+    expect(page.locator('#trial-report')).to_have_attribute('data-state', 'stale')
     expect(page.locator('#trial-release')).to_be_hidden()
     assert not page.locator('#trial-download').get_attribute('href')
     page.click('#trial-cancel-samples')
     expect(page.locator('#trial-state')).to_have_text('草稿通过')
+    page.locator('#trial-back-report').press('Enter')
+    expect(page.locator('#trial-report')).to_be_focused()
     expect(page.locator('#trial-release')).to_be_visible()
+    page.click('#trial-change')
+    fold('[data-source=generator]', True)
     page.focus('#trial-seeds')
     page.keyboard.press('End')
     page.keyboard.insert_text('0')
     expect(page.locator('#trial-release')).to_be_hidden()
-    expect(page.locator('#trial-report-title')).to_contain_text('上次验题')
-    expect(page.locator('#trial-table tbody tr:visible pre').first).to_be_visible()
+    expect(page.locator('#trial-report-title')).to_have_text('上次验题')
+    expect(page.locator('#trial-report')).to_be_hidden()
     page.keyboard.press('Control+z')
+    layout()
+    page.locator('#trial-back-report').press('Enter')
     expect(page.locator('#trial-release')).to_be_visible()
     expect(page.locator('#trial-table tbody tr:visible pre').first).to_be_visible()
-    layout()
+    for width in [320, 390, 768, 1440]:
+        page.set_viewport_size({'width': width, 'height': 760})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+        if width <= 390:
+            assert page.locator('#trial-summary .trial-check-metrics > span:first-child').first.evaluate("""metric => {
+                const name = metric.closest('li').querySelector('strong');
+                const range = document.createRange();
+                range.selectNodeContents(metric);
+                return Math.abs(range.getBoundingClientRect().left - name.getBoundingClientRect().left) <= 1;
+            }"""), width
     status = page.request.get(url + '?status=1')
     assert 'draft' not in status.json() and 'no-store' in status.headers['cache-control']
     expect(page.locator('#trial-release a')).to_have_text('下载验题包')
@@ -677,7 +706,9 @@ def check_build(page, root, user, password, work, calls):
     confirm_run(page, 422)
     expect(page.locator('#trial-error')).to_have_text('暂时无法验题。')
     expect(page.locator('#trial-state')).to_have_text('验题通过')
+    page.click('#trial-back-report')
     expect(page.locator('#trial-release')).to_be_visible()
+    page.click('#trial-change')
     expect(page.locator('#trial-run')).to_be_enabled()
     page.route(url + '?status=1', lambda route: route.abort(), times=1)
     confirm_run(page, 422)
@@ -765,7 +796,7 @@ def check_build(page, root, user, password, work, calls):
     expect(page.locator('.trial-samples')).to_contain_text('1 2')
     # 有正式点时只展开标程。单纯查看辅助项不应产生未保存的草稿。
     expect(page.locator('#trial-fields details[open]')).to_have_count(0)
-    expect(page.locator('#trial .monaco-editor')).to_have_count(1)
+    expect(page.locator('#trial .monaco-editor')).to_have_count(0)
     expect(page.locator('#trial-manual .trial-pair')).to_have_count(0)
     expect(page.locator('#trial-data-summary')).to_be_hidden()
     fold('#trial-inputs', True)
@@ -780,7 +811,7 @@ def check_build(page, root, user, password, work, calls):
     fallback_mode = True
     page.route('**/vs/loader.js*', lambda route: route.abort(), times=1)
     page.reload()
-    fallback = page.locator('[data-source=solution] .trial-fallback')
+    fallback = open_source(page).locator('.trial-fallback')
     fallback.fill('print(sum(map(int, input().split())))')
     page.locator('[data-source=solution] [data-language]').select_option('py3')
     # 生成器命中已导入的原正式点，保留其答案，不重复计数。
@@ -805,6 +836,7 @@ def check_build(page, root, user, password, work, calls):
     page.wait_for_url(re.compile('/team/p/[0-9]+/trial$'))
     url = page.url
     code('solution', 'print(sum(map(int, input().split())))')
+    fold('#trial-inputs', True)
     page.locator('.trial-pair textarea').first.fill('10 2')
     sum_tools('15 2')
     run('failed')
@@ -816,7 +848,8 @@ def check_build(page, root, user, password, work, calls):
     expect(last).to_be_in_viewport(ratio=1)
     page.keyboard.insert_text('10')
     page.click('#trial-save-samples')
-    expect(page.locator('#trial-report-title')).to_contain_text('已失效')
+    expect(page.locator('#trial-report-title')).to_have_text('上次验题')
+    expect(page.locator('#trial-report')).to_have_attribute('data-state', 'stale')
     expect(page.locator('#trial-run')).to_be_enabled()
     expect(last).to_have_value('10\n')
     assert page.url == url
@@ -856,6 +889,7 @@ def check_build(page, root, user, password, work, calls):
     })
     assert response.ok
     page.reload()
+    fold('#trial-inputs', True)
     expect(page.locator('#trial-manual [data-name]')).to_have_text([
         '手填数据 1', '手填数据 2（公开样例草稿）', '手填数据 3',
     ])
@@ -879,7 +913,7 @@ def check_build(page, root, user, password, work, calls):
     page.click('#trial-change')
     expect(page.locator('#trial-toggle-samples')).to_contain_text('9 组')
     run('ready')
-    expect(page.locator('#trial-message')).to_contain_text('样例 9 组，正式点 4 个')
+    expect(page.locator('#trial-points-summary')).to_contain_text('9 组样例、4 个正式点')
     # 已有正式点时仍需说明替换范围并可备份，取消不改变原数据。
     page.click('#trial-change')
     fold('#trial-inputs', True)

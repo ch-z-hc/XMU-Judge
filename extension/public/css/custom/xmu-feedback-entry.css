@@ -4,41 +4,24 @@
     gap: .38em;
     min-height: 2.5rem;
     white-space: nowrap;
-    color: #176eac;
+    color: var(--blue-11);
     text-decoration: none;
 }
-.xmu-feedback-entry i.icon { width: auto; margin: 0; font-size: .9em; line-height: 1; }
+.xmu-feedback-entry i.icon { width: auto; margin: 0; font-size: var(--xmu-body); line-height: 1; }
 .xmu-feedback-entry:hover { text-decoration: underline; }
 .xmu-feedback-entry span:not([hidden]) {
-    color: white;
-    background: #1676b9;
+    color: var(--xmu-white);
+    background: var(--xmu-primary);
     border-radius: 1em;
     min-width: 1.55em;
     line-height: 1.55;
     padding: 0 .36em;
-    font-size: .76em;
+    font-size: var(--xmu-small);
     text-align: center;
 }
 .xmu-home .home-contact { container-type: inline-size; }
-/* 登录后的联系栏为未读数留出空间，避免分隔线单独落在下一行。 */
-@media (min-width: 992px) {
-    .xmu-home .home-contact:has(.xmu-feedback-entry) { --contact-gap: .8rem; font-size: 1.05rem; }
-}
-.xmu-home .home-contact .xmu-feedback-entry {
-    position: relative;
-    font-size: 1em;
-    min-height: 44px;
-}
-@container (width < 33rem) {
-    .xmu-home .home-contact .xmu-feedback-entry { flex-basis: 100%; margin-top: .25rem; }
-}
-@container (width >= 33rem) {
-    .xmu-home .home-contact .xmu-feedback-entry { margin-left: var(--contact-gap); }
-    .xmu-home .home-contact .xmu-feedback-entry::before {
-        content: "";
-        position: absolute;
-        left: calc(-1 * var(--contact-gap));
-        height: .9em;
-        border-left: var(--home-rule);
-    }
+/* 联系方式保持同行，窄屏为反馈入口和未读数单独留一行。 */
+.xmu-home .home-contact .xmu-feedback-entry { min-height: 44px; }
+@container (width < 31rem) {
+    .xmu-home .home-contact .xmu-feedback-entry { flex-basis: 100%; }
 }

@@ -44,6 +44,30 @@ def check_guide(page):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
 
+def check_ui(page):
+    """按浏览器实际渲染结果检查共用样式，排除公式、图标及编辑器的内部节点。"""
+    issues = page.evaluate("""() => {
+        const sizes = new Set();
+        const issues = new Set();
+        for (const el of document.querySelectorAll('header.xmu-navigation *, main *')) {
+            if (el.offsetWidth <= 1 || el.offsetHeight <= 1 ||
+                el.closest('.katex, math, svg, .visually-hidden, .monaco-editor, [aria-hidden=true]')) continue;
+            if (![...el.childNodes].some(node => node.nodeType === 3 && node.textContent.trim()) &&
+                !el.matches('input, textarea, select')) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility !== 'visible') continue;
+            sizes.add(style.fontSize);
+            if (!['12px', '14px', '18px'].includes(style.fontSize) && !el.closest('#home-title')) {
+                issues.add(el.localName + (el.classList.length ? '.' + el.classList[0] : '') + ' ' + style.fontSize);
+            }
+            if (style.transitionDuration !== '0s') issues.add(el.localName + ' transition');
+        }
+        if (sizes.size > 4) issues.add([...sizes].join(', '));
+        return [...issues];
+    }""")
+    assert not issues, issues
+
+
 def check(page, root, username=None, password=None):
     restricted = ', '.join(f'#menuDefault a[href="{path}"]' for path in ['/contests', '/p', '/submissions', '/rating'])
     shortcuts = '.home-details a[href="/p"], .home-details a[href="/contests"]'
@@ -59,6 +83,7 @@ def check(page, root, username=None, password=None):
         check_tab()
         assert not page.locator('a[href^="/public/"], a[href="/public"], a[href^="/public?"], form[action^="/public/"]').count(), path
         page.evaluate('document.fonts.ready')
+        check_ui(page)
         assert page.locator('#menuDefault').count() == 1, path
         assert not page.locator('#menuDefault a[href="/jury"]').count(), path
         assert page.locator('html').get_attribute('lang') == 'zh-CN', path
@@ -96,6 +121,11 @@ def check(page, root, username=None, password=None):
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate('width => document.documentElement.scrollWidth <= width', width), width
         assert page.locator('#menuDefault').evaluate('el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= 52'), width
+        check_ui(page)
+        assert page.evaluate('''() => {
+            const left = selector => document.querySelector(selector).getBoundingClientRect().left;
+            return Math.abs(left('#menuDefault .xmu-brand') - left('#home-title')) <= 1;
+        }'''), width
         assert page.locator('.xmu-home table, .home-contact, .home-intro img').evaluate_all(
             'els => els.every(el => el.getBoundingClientRect().right <= document.body.clientWidth)'), width
         assert page.locator('.season-overview').evaluate('t => t.offsetWidth <= t.parentElement.clientWidth + 1'), width
@@ -135,10 +165,9 @@ def check(page, root, username=None, password=None):
     assert abs(brand_link.bounding_box()['x'] - brand_left) < 1
     if page.evaluate("CSS.supports('view-transition-name: xmu-menu')"):
         menu = page.locator('#menuDefault')
-        page.emulate_media(reduced_motion='reduce')
-        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') == 'none'
-        page.emulate_media(reduced_motion='no-preference')
-        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') != 'none'
+        for preference in ['reduce', 'no-preference']:
+            page.emulate_media(reduced_motion=preference)
+            assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') == 'none'
         page.emulate_media(reduced_motion='null')
     assert page.title() == '赛季成绩'
     assert not page.locator(restricted).count()
@@ -260,7 +289,8 @@ def check(page, root, username=None, password=None):
             assert final.locator('tr').filter(has_text='叹为观止！').locator('td[data-award]').inner_text() == '金牌'
             rosters = final.locator('.season-members').all_inner_texts()
             assert len(rosters) == 2 and all(len(set(row.split('、'))) == 3 for row in rosters)
-        for width in [320, 360, 390, 460, 768, 1440]:
+        # 350 px 触屏与带 10 px 滚动条的 360 px 窗口有相同的可用宽度。
+        for width in [320, 350, 360, 390, 460, 480, 768, 1440]:
             page.set_viewport_size({'width': width, 'height': 844})
             if ladder.count():
                 assert ladder.evaluate("""table => {
@@ -277,7 +307,7 @@ def check(page, root, username=None, password=None):
                 const fixed = Math.abs(site.getBoundingClientRect().left - left) < 1;
                 box.scrollLeft = 0;
                 const rank = [...box.querySelectorAll('thead th')].find(th => th.innerText === '校排');
-                const visible = innerWidth < 360 || rank.getBoundingClientRect().right <= box.getBoundingClientRect().right + 1;
+                const visible = box.clientWidth < 308 || rank.getBoundingClientRect().right <= box.getBoundingClientRect().right + 1;
                 return fixed && visible && document.documentElement.scrollWidth <= innerWidth &&
                     [...box.querySelectorAll('tbody')].every(group =>
                         group.rows.length === group.querySelector('.season-site').rowSpan);
@@ -335,20 +365,30 @@ def check(page, root, username=None, password=None):
         assert page.request.get(root + '/seasons?year=' + str(year)).status == 404
     visit('/login?contests=1')
     assert page.title() == '登录'
+    login = page.locator('button#login')
+    login.press('Shift+Tab')
+    page.keyboard.press('Tab')
+    # Radix Indigo 9 用于主按钮，Blue 11 用于键盘焦点。两者都应覆盖上游默认样式。
+    assert login.evaluate("""button => {
+        const style = getComputedStyle(button);
+        return button.matches(':focus-visible') && style.outlineWidth === '2px'
+            && style.outlineColor === 'rgb(13, 116, 206)' && style.backgroundColor === 'rgb(62, 99, 221)'
+            && style.color === 'rgb(255, 255, 255)' && style.boxShadow === 'none';
+    }""")
     if page.evaluate("'onpagereveal' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches"):
         page.add_init_script("""addEventListener('pagereveal', ({viewTransition}) => {
             window.authTransition = viewTransition?.ready.then(() => true, () => false);
         }, {once: true})""")
 
-        def switch_form(selector, animated=True):
+        def switch_form(selector):
             link = page.locator(selector)
             target = link.get_attribute('href')
             link.press('Enter')
             page.wait_for_url(root + target)
             panel = page.locator('main.xmu-compact .ui.segment').last
             panel.wait_for()
-            assert bool(page.evaluate('window.authTransition')) == animated, target
-            assert panel.evaluate("el => getComputedStyle(el).viewTransitionName !== 'none'") == animated, target
+            assert not page.evaluate('window.authTransition'), target
+            assert panel.evaluate("el => getComputedStyle(el).viewTransitionName === 'none'"), target
 
         register = '#menuDefault a[href^="/register"]'
         if page.locator(register).count():
@@ -358,7 +398,7 @@ def check(page, root, username=None, password=None):
             switch_form('#menuDefault a[href^="/login"]')
         switch_form('main a[href="/forgot-password"]')
         page.emulate_media(reduced_motion='reduce')
-        switch_form('main a[href="/login"]', animated=False)
+        switch_form('main a[href="/login"]')
         page.emulate_media(reduced_motion='null')
     assert not page.locator(restricted).count()
     for path in ['/team/teams', '/contests', '/practice/1', '/practice/1/problem/1', '/contest/1/problem/1',
@@ -618,7 +658,7 @@ def check(page, root, username=None, password=None):
             assert page.locator('.xmu-rating-row').evaluate_all("""rows => rows.every(row =>
                 row.cells[2].textContent.trim() === '—' && row.cells[1].querySelector('a[data-ajax-modal]'))""")
         else:
-            assert page.get_by_text('本赛季还没有符合计分条件的').is_visible()
+            assert page.get_by_text('本赛季暂无符合计分条件的').is_visible()
             assert page.locator('.xmu-rating .placeholder').evaluate("e => getComputedStyle(e).opacity === '1'")
 
     visit('/p')
@@ -694,7 +734,7 @@ def check(page, root, username=None, password=None):
             assert rows.first.evaluate('''row => row.getBoundingClientRect().top >=
                 document.querySelector('#menuDefault').getBoundingClientRect().bottom - 1'''), width
 
-    mine_filter = page.get_by_role('switch', name='我的', exact=True)
+    mine_filter = page.get_by_role('switch', name='我的题目', exact=True)
     if mine_filter.count():
         assert not page.locator('[data-xmu-prob-filter=all]').count()
         assert not mine_filter.is_checked()
@@ -723,9 +763,17 @@ def check(page, root, username=None, password=None):
             return bar.scrollWidth <= bar.clientWidth + 1 && controls.every(el =>
                 Math.abs(el.offsetHeight - controls[0].offsetHeight) <= 1);
         }"""), width
-        assert rows.first.evaluate("""row => !row.nextElementSibling ||
-            parseFloat(getComputedStyle(row.cells[0]).borderBottomWidth) +
-            parseFloat(getComputedStyle(row.nextElementSibling.cells[0]).borderTopWidth) === 1"""), width
+        # 以浏览器自身的半像素舍入为准，低密度屏幕可能显示为 1 个 CSS 像素。
+        assert rows.first.evaluate("""row => {
+            const probe = document.createElement('div');
+            probe.style.borderBottom = '0.5px solid';
+            document.body.append(probe);
+            const line = getComputedStyle(probe).borderBottomWidth;
+            probe.remove();
+            return getComputedStyle(row).borderBottomWidth === line &&
+                getComputedStyle(row.cells[0]).borderBottomWidth === line &&
+                (!row.nextElementSibling || getComputedStyle(row.nextElementSibling.cells[0]).borderTopWidth === '0px');
+        }"""), width
         filter_problems('XMU-NO-MATCH-3a07')
         assert not page.locator('[data-xmu-prob-row]:visible').count(), width
         assert page.locator('.xmu-problemset-page table').is_hidden()
@@ -866,6 +914,20 @@ def check(page, root, username=None, password=None):
     filters.get_by_role('link', name='重置').click()
     page.wait_for_url(root + '/submissions')
     assert not any(control.input_value() for control in [status, language, problem])
+    mine_link = filters.get_by_role('link', name='我的提交')
+    if mine_link.count():
+        mine_link.press('Enter')
+        page.wait_for_url(lambda url: 'mine=1' in url)
+        assert not filters.get_by_role('link', name='重置').count()
+        visit('/submissions?practice=1')
+        assert not filters.get_by_role('link', name='重置').count()
+        assert filters.get_by_role('link', name='本场补题').is_visible()
+        visit('/submissions?mine=1&status=correct')
+        assert filters.get_by_role('link', name='重置').is_visible()
+        visit('/submissions?mine=1')
+        filters.get_by_role('link', name='全部提交').press('Enter')
+        page.wait_for_url(lambda url: 'mine=' not in url)
+        assert mine_link.is_visible()
     pager = page.get_by_role('navigation', name='提交记录分页')
     if pager.count():
         records = page.locator('.xmu-submission-records tbody tr')

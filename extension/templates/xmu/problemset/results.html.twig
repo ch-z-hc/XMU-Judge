@@ -84,6 +84,10 @@
       </div>
       {% if canAdd %}
         <a class="ui small primary button" href="{{ path('xmu_problemset_new') }}">新建题目</a>
+        <div class="xmu-problem-imports">
+          <a href="{{ path('xmu_problemset_new', {mode:'zip'}) }}">导入题面和数据</a>
+          <a href="{{ path('xmu_problemset_qoj') }}">从 QOJ 导入</a>
+        </div>
       {% endif %}
     </div>
   {% endif %}

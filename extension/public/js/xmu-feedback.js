@@ -281,7 +281,9 @@
                     const link = document.createElement('a');
                     link.href = sent.url;
                     link.textContent = '反馈已发送，查看对话';
-                    $('.write h2').replaceChildren(link);
+                    const heading = document.createElement('h2');
+                    heading.append(link);
+                    form.before(heading);
                     form.hidden = true;
                     opening = true;
                     link.focus();

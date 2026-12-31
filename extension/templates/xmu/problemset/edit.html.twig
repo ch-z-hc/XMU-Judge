@@ -4,10 +4,10 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-problem-edit.css') }}{{ '?' in asset('css/xmu-problem-edit.css') ? '&amp;' : '?' }}edit=7">
+    <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}{{ '?' in asset('js/loj/self/monaco-editor.css') ? '&amp;' : '?' }}editor=4">
+    <link rel="stylesheet" href="{{ asset('css/xmu-problem-edit.css') }}{{ '?' in asset('css/xmu-problem-edit.css') ? '&amp;' : '?' }}edit=8">
     {% if not isNew %}
-      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
     {% endif %}
 {% endblock %}
 

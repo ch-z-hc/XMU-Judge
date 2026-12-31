@@ -31,7 +31,7 @@
         if (!dialog.matches('#xmu-profile-dialog') || !dialog.querySelector(forms)) return;
         const pending = Array.from(dialog.querySelectorAll(forms)).filter(unsaved);
         if (pending.some(form => form.hasAttribute('aria-busy')) ||
-            (pending.length && !window.confirm('有尚未保存的资料或图片，确定放弃修改并关闭吗？'))) {
+            (pending.length && !window.confirm('资料或图片尚未保存，放弃修改并关闭？'))) {
             event.preventDefault();
             return;
         }

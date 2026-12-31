@@ -4,9 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {% include 'xmu/partials/browser_tab.html.twig' with {pageTitle: inbox ? '反馈管理' : 'Bug 反馈'} only %}
-    <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/xmu-feedback.css') }}{{ '?' in asset('css/xmu-feedback.css') ? '&amp;' : '?' }}feedback=4">
-    <script defer src="{{ asset('js/xmu-feedback.js') }}{{ '?' in asset('js/xmu-feedback.js') ? '&amp;' : '?' }}feedback=5"></script>
+    <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}{{ '?' in asset('css/custom/xmu-brand.css') ? '&amp;' : '?' }}ui=1">
+    <link rel="stylesheet" href="{{ asset('css/xmu-feedback.css') }}{{ '?' in asset('css/xmu-feedback.css') ? '&amp;' : '?' }}feedback=5">
+    <script defer src="{{ asset('js/xmu-feedback.js') }}{{ '?' in asset('js/xmu-feedback.js') ? '&amp;' : '?' }}feedback=6"></script>
 </head>
 <body data-id="{{ id }}" data-inbox="{{ inbox ? 1 : 0 }}" data-last="{{ thread.last_message|default(0) }}"
       data-unread="{{ thread.unread|default(0) }}">
@@ -53,8 +53,8 @@
                 </div>
             {% endif %}
             <div class="column write">
-                {% if not thread %}
-                    <h2>{{ inbox ? '暂无反馈' : '遇到了什么问题？' }}</h2>
+                {% if not thread and inbox %}
+                    <h2>暂无反馈</h2>
                 {% endif %}
                 {% if thread or not inbox %}
                     {# 换账号后按后退，浏览器不应把已放弃的图文回填给新账号。 #}

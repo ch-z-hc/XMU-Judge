@@ -580,7 +580,7 @@ final class XmuManageContestController extends AbstractController
                 'name' => (string)$request->request->get('name', ''),
                 'timelimit' => (string)$request->request->get('timelimit', '1'),
                 'memlimit' => (string)$request->request->get('memlimit', '256'),
-                'color' => (string)$request->request->get('color', '#3589dc'),
+                'color' => (string)$request->request->get('color', XmuContestDraft::DEFAULT_COLOR),
                 'statement' => (string)$request->request->get('statement', ''),
                 'cases' => $cases,
             ];
@@ -694,7 +694,7 @@ final class XmuManageContestController extends AbstractController
                         }
                     }
 
-                    $color = trim($form->getString('color')) ?: '#3589dc';
+                    $color = trim($form->getString('color')) ?: XmuContestDraft::DEFAULT_COLOR;
                     if (!preg_match('/^#[a-f0-9]{6}$/iD', $color)) {
                         throw new DomainException('请检查气球颜色。');
                     }

@@ -3,8 +3,8 @@
 {% block title %}{{ id ? '编辑比赛' : '新建比赛' }}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
-    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}impact=1">
-    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=9"></script>
+    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
+    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=10"></script>
 {% endblock %}
 {% block content %}
 {% set action = id ? path('xmu_manage_edit', {id:id}) : path('xmu_manage_add') %}
@@ -29,9 +29,9 @@
     {% if conflict %}
       <div class="xmu-draft-conflict" role="alert">
         <strong>草稿已在其他页面更新，本页修改未保存。</strong>
-        <p>最新草稿　{{ contest.name }}　{{ savedGroup }}　{{ schedule }}（北京时间）　{{ rows|length }} 道题</p>
-        <p>{% if differences %}{{ differences|join('、') }}与最新草稿不同。{% endif %}下方保留了本页输入，方便核对。</p>
-        <a href="{{ action }}" target="_blank" rel="noopener">在新标签页打开最新版</a>
+        <p>最新草稿　{{ contest.name|xmu_contest_label }}　{{ savedGroup }}　{{ schedule }}（北京时间）　{{ rows|length }} 道题</p>
+        {% if differences %}<p>{{ differences|join('、') }}与最新草稿不同。</p>{% endif %}
+        <a href="{{ action }}" target="_blank" rel="noopener">查看最新草稿</a>
       </div>
     {% endif %}
     {% if id %}
@@ -40,7 +40,7 @@
     {% endif %}
     <header class="xmu-page-heading">
       <div>
-        <h1 class="ui small header">{{ id ? contest.name : '新建比赛' }}</h1>
+        <h1 class="ui small header">{{ id ? contest.name|xmu_contest_label : '新建比赛' }}</h1>
         {% if id %}
           <div class="xmu-draft-info">{{ savedGroup }}　<span>{{ schedule }}（北京时间）</span></div>
         {% endif %}
@@ -133,7 +133,7 @@
         </div>
         {% endif %}
       </div>
-      {% if not id %}<p class="xmu-draft-hint">填写赛程后，新建或导入题目会先保存草稿。</p>{% endif %}
+      {% if not id %}<p class="xmu-draft-hint">新建或导入题目前将自动保存赛程。</p>{% endif %}
       {% if id and check.notice %}<div class="xmu-judge-notice">{{ check.notice }}</div>{% endif %}
       <div class="xmu-problem-picker">
       {% if allProblems|length == 1 %}
@@ -177,13 +177,13 @@
                 <span>{% if blocked|length > 1 %}{{ blocked|length }} 道题需处理，先检查 {{ first.label }} 题。{% else %}{{ first.label }} 题{{ first.errors|first }}，暂不能发布。{% endif %}</span>
                 <a href="#problem-{{ first.pid }}" data-locate>定位 {{ first.label }} 题</a>
               </div>
-            {% elseif not rows %}<p class="xmu-draft-hint">尚未选题。请选择题库中的题目，或新建、导入题目。</p>
+            {% elseif not rows %}<p class="xmu-draft-hint">尚未选题。</p>
             {% elseif check.review and not check.token %}<p class="xmu-blocker">积分赛需先处理待核对项。</p>
             {% elseif not check.review %}<p class="xmu-ready">本场 {{ rows|length }} 道题已通过赛前检查。</p>
             {% endif %}
           </div>
         {% endif %}
-        <p id="draft-dirty" role="status" class="xmu-draft-hint" hidden>有未保存的修改。保存后将重新检查题单。</p>
+        <p id="draft-dirty" role="status" class="xmu-draft-hint" hidden>保存修改后将重新检查题单。</p>
         <div class="xmu-check-table" role="table" aria-label="题目与赛前检查">
           <div class="xmu-slot xmu-slot-heading" role="row">
             <span role="columnheader">题目</span><span role="columnheader">测试数据</span>

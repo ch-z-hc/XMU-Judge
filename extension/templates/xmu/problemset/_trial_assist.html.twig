@@ -22,7 +22,7 @@
       <button id="assist-dismiss" type="button" class="ui small basic button">关闭</button>
       <button id="assist-retry" type="button" class="ui small basic button" hidden>重新获取</button>
       <button id="assist-restore" type="button" class="ui small basic button" hidden>恢复检查时的输入</button>
-      <button id="assist-restart" type="button" class="ui small basic button" hidden>生成改稿</button>
+      <button id="assist-restart" type="button" class="ui small basic button" hidden>生成修订稿</button>
       <button id="assist-accept" type="button" class="ui small primary button" aria-describedby="assist-notice" hidden disabled>采纳到草稿</button>
     </div>
     <details id="assist-changes" hidden>
@@ -65,4 +65,4 @@
 </dialog>
 
 <script type="application/json" id="assist-config">{{ assistConfig|default({})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=24"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=25"></script>

@@ -1,13 +1,13 @@
 /* 题面、资源限制与公开样例共用一张表单。 */
 .xmu-problem-edit {
-    --statement-border: #cbd7e2;
-    --statement-line: #dae3ed;
-    --statement-link: #1769aa;
+    --statement-border: var(--slate-7);
+    --statement-line: var(--slate-6);
+    --statement-link: var(--blue-11);
     --statement-gap: 18px;
     --statement-bottom: calc(5rem + env(safe-area-inset-bottom));
-    color: #20384d;
+    color: var(--slate-12);
 }
-.xmu-problem-edit .xmu-page-heading h1.ui.header { font-size: 1.35rem; line-height: 1.4; }
+.xmu-problem-edit .xmu-page-heading h1.ui.header { font-size: var(--xmu-title); line-height: 1.4; }
 .xmu-problem-edit .xmu-page-heading a { white-space: nowrap; }
 #problem_edit_form, #problem-editor { display: flex; flex-direction: column; min-width: 0; }
 #problem_edit_form { gap: 1.3rem; }
@@ -20,18 +20,18 @@
 }
 #problem-editor .statement-settings { grid-template-columns: minmax(0, 1fr) 162px 162px; }
 #problem-editor :is(label, .xmu-markdown-field), #problem-editor #samples { min-width: 0; margin: 0; }
-#problem-editor :is(label, h2) { display: block; font-size: 1rem; font-weight: 600; line-height: 1.5; }
+#problem-editor :is(label, h2) { display: block; font-size: var(--xmu-body); font-weight: 600; line-height: 1.5; }
 #problem-editor :is(.xmu-markdown-field > label, .statement-pair label > span) { display: block; margin-bottom: 5px; }
 #problem-editor .statement-settings input { margin-top: 5px; height: 38px; }
 #problem-editor :is(.statement-settings input, .markdown-edit, .statement-pair textarea, .editor.editor-with-border) {
     display: block;
     min-width: 0;
     width: 100%;
-    border: 1px solid var(--statement-border);
-    border-radius: .2857rem;
-    background: white;
-    color: #203548;
-    font: 400 14px/1.5 var(--xmu-font);
+    border: 0.5px solid var(--statement-border);
+    border-radius: var(--xmu-radius);
+    background: var(--xmu-white);
+    color: var(--slate-12);
+    font: 400 var(--xmu-body)/1.5 var(--xmu-font);
 }
 #problem-editor :is(.statement-settings input, .markdown-edit, .statement-pair textarea) { padding: 8px 11px; }
 #problem-editor :is(.markdown-edit, .statement-pair textarea) {
@@ -47,9 +47,9 @@
     max-height: min(45dvh, 32rem);
 }
 #problem-editor :is(.statement-settings input:focus, .markdown-edit:focus, .editor.editor-with-border:focus-within, .statement-pair textarea:focus) {
-    outline: 2px solid #177bc52b;
+    outline: 2px solid var(--blue-11);
     outline-offset: 0;
-    border-color: #368fcf;
+    border-color: var(--blue-8);
 }
 /* Monaco 的实际内容区和原生文本框保留相同的内边距。 */
 #problem-editor .editor.editor-with-border { height: 60px; }
@@ -86,40 +86,40 @@
     white-space: nowrap;
 }
 #problem_edit_form .statement-link:hover { text-decoration: underline; }
-#problem_edit_form .statement-link:disabled { color: #576d83; cursor: default; text-decoration: none; }
+#problem_edit_form .statement-link:disabled { color: var(--slate-11); cursor: default; text-decoration: none; }
 #problem_edit_form :is(.statement-link, [data-sample-remove], #samples):focus-visible {
-    outline: 2px solid #2185d0;
+    outline: 2px solid var(--blue-11);
     outline-offset: 2px;
     border-radius: 3px;
 }
-#problem-editor .statement-samples-heading i.icon { font-size: .8rem; margin-right: .45rem; }
+#problem-editor .statement-samples-heading i.icon { font-size: var(--xmu-small); margin-right: .45rem; }
 #problem-editor .statement-pair { position: relative; }
 #problem-editor .statement-pair + .statement-pair { margin-top: 10px; }
-#problem-editor .statement-pair label { font-size: .93rem; font-weight: 500; color: #576d83; }
+#problem-editor .statement-pair label { font-size: var(--xmu-body); font-weight: 500; color: var(--slate-11); }
 #problem-editor .statement-pair label:last-of-type > span { padding-right: 2rem; }
 #problem-editor .statement-pair textarea { min-height: 42px; white-space: pre; }
-#problem-editor .statement-pair textarea[readonly] { background: #f6f9fc; }
-#problem-editor .statement-pair textarea[aria-invalid=true] { border-color: #b53629; }
+#problem-editor .statement-pair textarea[readonly] { background: var(--slate-2); }
+#problem-editor .statement-pair textarea[aria-invalid=true] { border-color: var(--red-11); }
 #problem-editor .statement-pair [data-sample-remove] {
     position: absolute;
     top: -5px;
     right: 0;
     width: 2rem;
-    color: #576d83;
-    border-radius: .28rem;
+    color: var(--slate-11);
+    border-radius: var(--xmu-radius);
 }
 #problem-editor .statement-pair [data-sample-remove] i { margin: 0; }
-#problem-editor .statement-pair [data-sample-remove]:hover { color: #a43021; background: #fff3f1; }
-#problem-editor .statement-notice { margin: .5rem 0; color: #805012; overflow-wrap: anywhere; }
+#problem-editor .statement-pair [data-sample-remove]:hover { color: var(--red-11); background: var(--red-3); }
+#problem-editor .statement-notice { margin: .5rem 0; color: var(--amber-12); overflow-wrap: anywhere; }
 
 #problem_edit_form #preview { min-width: 0; scroll-margin-top: var(--xmu-focus-offset, 58px); }
 #problem_edit_form #preview:focus { outline: none; }
-#problem_edit_form #preview .xmu-statement-body > :is(h2, h3) { font-size: 1.13rem; margin: 1.25rem 0 .5rem; }
-#problem_edit_form #preview .xmu-statement-body > pre { padding: .7rem .85rem; border: 1px solid #dde5ec; border-radius: .28rem; background: #f5f8fb; }
+#problem_edit_form #preview .xmu-statement-body > :is(h2, h3) { font-size: var(--xmu-body); margin: 1.25rem 0 .5rem; }
+#problem_edit_form #preview .xmu-statement-body > pre { padding: .7rem .85rem; border: var(--xmu-rule); border-radius: var(--xmu-radius); background: var(--slate-2); }
 #problem_edit_form #preview :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
 #problem_edit_form #preview .xmu-sample-th-inner { gap: .35rem; }
 #problem_edit_form #preview .xmu-sample-copy-btn { margin: 0; }
-#problem_edit_form #pv-status { margin: 0; color: #576d83; }
+#problem_edit_form #pv-status { margin: 0; color: var(--slate-11); }
 #problem_edit_form .xmu-preview-failure { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 #problem_edit_form .xmu-author-actions {
@@ -128,19 +128,19 @@
     z-index: 4;
     justify-content: flex-start;
     margin: 0;
-    border-top: 1px solid var(--statement-line);
+    border-top: 0.5px solid var(--statement-line);
     padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
-    background: white;
+    background: var(--xmu-white);
 }
 #problem_edit_form .statement-save { margin-left: auto; }
 #problem_edit_form .xmu-author-actions .ui.button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 36px;
+    min-height: var(--xmu-control-height);
     padding: .45rem 1.05rem;
     margin: 0;
-    font-size: .92rem;
+    font-size: var(--xmu-body);
     line-height: 1.25;
     white-space: nowrap;
 }
@@ -149,7 +149,6 @@
     #problem-editor .statement-settings { grid-template-columns: minmax(0, 1fr) 138px 144px; }
 }
 @media (max-width: 767.98px) {
-    .xmu-problem-edit .xmu-page-heading h1.ui.header { font-size: 1.2rem; }
     #problem-editor { gap: 12px; }
     #problem-editor .statement-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #problem-editor .statement-settings label:first-child { grid-column: 1 / -1; }
@@ -159,12 +158,12 @@
     #problem-editor .statement-pair { gap: 9px; }
     #problem_edit_form .xmu-author-actions { padding-block: 9px calc(9px + env(safe-area-inset-bottom)); }
     #problem_edit_form .xmu-author-actions, #problem_edit_form .statement-save { gap: 8px; }
-    #problem_edit_form .statement-save .ui.button { padding-inline: .9rem; min-height: 40px; }
+    #problem_edit_form .xmu-author-actions .ui.button { padding-inline: .9rem; }
 }
 @media (max-width: 379.98px) {
     #problem_edit_form .xmu-author-actions, #problem_edit_form .statement-save { gap: 6px; }
-    #problem_edit_form .statement-save .ui.button { padding-inline: .65rem; }
-    #problem_edit_form .statement-link, #problem-editor .statement-settings label { font-size: .93rem; }
+    #problem_edit_form .xmu-author-actions .ui.button { padding-inline: .5rem; }
+    #problem_edit_form .statement-link, #problem-editor .statement-settings label { font-size: var(--xmu-body); }
 }
 @media (max-height: 500px) {
     .xmu-problem-edit { --statement-bottom: 6px; }

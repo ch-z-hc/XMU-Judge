@@ -464,7 +464,6 @@
 
                     const focused = document.activeElement?.closest('[data-xmu-prob-pager] a');
                     const newPage = Number(next.dataset.page);
-                    const direction = Math.sign(newPage - rendered.page);
                     results.replaceWith(next);
                     results = next;
                     watchBuilds();
@@ -472,12 +471,6 @@
                     rendered = {...filter, page: newPage};
                     if (push || newPage !== page) save(rendered, push);
                     syncTableSlot();
-                    if ((push || restore) && direction && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                        results.querySelector('tbody')?.animate?.([
-                            {opacity: .35, transform: `translateX(${direction * 8}px)`},
-                            {opacity: 1, transform: 'translateX(0)'},
-                        ], {duration: 115, easing: 'cubic-bezier(0.16, 1, 0.3, 1)'});
-                    }
                     if (focused) {
                         const link = focused.rel && results.querySelector(`a[rel="${focused.rel}"]`);
                         const target = link || results.querySelector('[aria-current="page"]');

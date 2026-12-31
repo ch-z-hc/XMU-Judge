@@ -187,7 +187,11 @@ TWIG,
             "<div class=\"col-xl-8 mx-auto\">{% include 'team/partials/submission.html.twig' %}</div>",
     ],
     'team/docs' => ['{% block title %}Documentation - {{ parent() }}{% endblock %}' => '{% block title %}使用文档{% endblock %}'],
-    'team/languages' => ['{% block title %}Allowed Languages{% endblock %}' => '{% block title %}编程语言{% endblock %}'],
+    'team/languages' => [
+        '{% block title %}Allowed Languages{% endblock %}' => '{% block title %}编程语言{% endblock %}',
+        '<span style="font-size:50%; font-weight: normal;"> with' => '<span class="small fw-normal"> with',
+        'style="background-color: rgba(0,121,54,.1);"' => 'style="background-color: var(--green-3);"',
+    ],
     'team/print' => ['{% block title %}Print - {{ parent() }}{% endblock %}' => '{% block title %}打印{% endblock %}'],
     'team/print_result' => ['{% block title %}{{ parent() }} - Print{% endblock %}' => '{% block title %}打印结果{% endblock %}'],
     'team/clarification_add' => [
@@ -403,6 +407,7 @@ TWIG,
         '>Login</a>.' => '>登录</a>',
     ],
     'partials/scoreboard' => [
+        ' style="font-size: 80%;"' => '',
         '{% if current_contest is null %}' => <<<'TWIG'
 {% set juryBoard = app.request and app.request.attributes.get('_route') in ['jury_scoreboard', 'jury_team'] %}
 {% if juryBoard and app.request.attributes.get('_route') == 'jury_scoreboard' and not jury %}
@@ -467,6 +472,10 @@ TWIG,
         '    </p>' => '    </p>{% endif %}',
     ],
     'partials/scoreboard_table' => $flagCells + [
+        ' style="font-size: 75%;"' => '',
+        ' style="font-size: 1.5rem;"' => '',
+        "'#FFFFE0'" => "'#fff7c2'",
+        "'#FFFF99'" => "'#fff7c2'",
         '{% set totalTime = score.totalTime %}' =>
             '{% set totalTime = xmuHistory|default(false) ? (score.totalTime | scoreTime) : score.totalTime %}',
         '{% if extra is not null %}' => '{% if extra is not null and score.team.teamid > 0 %}',
@@ -588,6 +597,8 @@ TWIG,
         '{% set problemSpan = 2 %}' => '{% set problemSpan = showFlags ? 2 : 1 %}',
     ],
     'partials/scoreboard_summary' => [
+        '<tr style="border-top: 2px solid black;">' => '<tr class="scoresummary">',
+        ' style="font-size:90%;"' => '',
         'title="first solved"' => 'title="{{ juryBoard ? "首次通过时间" : "first solved" }}"',
         'title="number of pending submissions"' => 'title="{{ juryBoard ? "待评测次数" : "number of pending submissions" }}"',
         'title="number of rejected submissions"' => 'title="{{ juryBoard ? "未通过次数" : "number of rejected submissions" }}"',
@@ -663,6 +674,18 @@ umask(0022);
 foreach (require __DIR__ . '/jury.php' as $view => $replacements) {
     $changes[$view] = ($changes[$view] ?? []) + $replacements;
 }
+foreach (['team/index', 'team/clarifications_by_problem'] as $view) {
+    $changes[$view] += [
+        'border-bottom: 1px solid silver;' => 'border-bottom: var(--xmu-rule);',
+        'background: #ffffcc !important;' => 'background: var(--slate-3) !important;',
+    ];
+}
+foreach (['team/clarification_add', 'team/clarification_add_modal', 'team/partials/clarification_content'] as $view) {
+    $changes[$view] = ($changes[$view] ?? []) + [
+        '<label class="rendered-preview-badge">rendered preview</label>' => '<span class="rendered-preview-badge">Preview</span>',
+        'Start typing to see a preview of your message' => '',
+    ];
+}
 // 换账号后退时，部分浏览器会忽略单个字段的 autocomplete。禁用整张表单的原生回填。
 foreach (['team/submit', 'team/submit_modal', 'team/clarification_add', 'team/clarification_add_modal',
     'team/partials/clarification_content', 'jury/partials/clarification_form'] as $view) {
@@ -695,6 +718,13 @@ foreach ($changes as $view => $replacements) {
             $nameHeading, "path('team_team', {teamId: score.team.teamid})", '{%- if submission.submittime >= submission.contest.endtime %}' => 2,
             '<div class="d-flex flex-row">', '<span id="graphs" style="font-weight: bold;">' => 3,
             '<pre class="output_text">' => 8,
+            ' style="font-size: 80%;"', "'#FFFF99'" => 2,
+            ' style="font-size: 1.5rem;"', 'style="background-color: rgba(0,121,54,.1);"',
+            '2px solid #dee2e6', '1px dotted #C0C0C0', "|default('grey') }}{% else %}grey{% endif %}" => 2,
+            '.duration(250)' => $view === 'jury/partials/submission_graph' ? 1 : 2,
+            '.style("stroke", "#F00")' => $view === 'jury/partials/submission_graph' ? 3 : 1,
+            '.style("stroke-width", "2px")' => 3,
+            ' style="font-size:90%;"' => 4,
             'data-ajax-modal-after="markSeen"' => 5,
             ' by the external CCS', '| max:', '| sum:', 'key: "Runtime"', '{{ category.name }}',
             'return "<b>Testcase " + obj.data.description + "</b><br><b>Runtime:</b> " + format(obj.data.value) + "s";' => 2,

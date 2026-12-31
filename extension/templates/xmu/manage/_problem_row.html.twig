@@ -65,13 +65,13 @@
         {% if count or not xmu_can_trial(pid) %}
           <a href="{{ path('xmu_problemset_testdata', params) }}" data-next="testdata-{{ pid }}">修正数据</a>
         {% else %}
-          <a href="{{ path('xmu_problemset_trial', params) }}" data-next="trial-{{ pid }}">{{ not row.tests ? '补正式点' : '修正数据' }}</a>
+          <a href="{{ path('xmu_problemset_trial', params) }}" data-next="trial-{{ pid }}">{{ not row.tests ? '添加测试数据' : '修正数据' }}</a>
         {% endif %}
       {% elseif row.pending %}
-        <a href="{{ path('xmu_manage_edit', {id:cid, check:app.request.query.has('check') ? null : pid, _fragment:'problem-' ~ pid}) }}" data-next="refresh-{{ pid }}">刷新检查</a>
+        <a href="{{ path('xmu_manage_edit', {id:cid, check:app.request.query.has('check') ? null : pid, _fragment:'problem-' ~ pid}) }}" data-next="refresh-{{ pid }}">刷新进度</a>
       {% elseif missed or row.errors %}
         {% if is_granted('ROLE_ADMIN') %}
-          <a href="{{ path('jury_problem_edit', {probId:pid, contest:cid, _fragment:'xmu-verify'}) }}" data-next="verify-{{ pid }}">{{ row.stale ? '去重判' : '导入验题程序' }}</a>
+          <a href="{{ path('jury_problem_edit', {probId:pid, contest:cid, _fragment:'xmu-verify'}) }}" data-next="verify-{{ pid }}">{{ row.stale ? '重判验题程序' : '导入验题程序' }}</a>
         {% else %}
           <button type="button" data-help="{{ row.stale ? 'rejudge' : 'judge' }}" aria-haspopup="dialog">{{ row.stale ? '重判说明' : '验题说明' }}</button>
         {% endif %}

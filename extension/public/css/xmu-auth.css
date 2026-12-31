@@ -1,46 +1,25 @@
 .xmu-registration > .padding { max-width: 42rem; margin-inline: auto; overflow-wrap: anywhere; }
 .xmu-registration.xmu-compact > .padding { max-width: 32rem; }
 .xmu-registration .ui.segment { padding: 1.5rem; }
+.xmu-registration .ui.form :is(.ui.button, .ui.input input) { min-height: var(--xmu-control-height); }
 .xmu-registration .registration-return { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; }
-.xmu-registration :is(.registration-return a, .xmu-change-email) { color: #1769aa; }
+.xmu-registration :is(.registration-return a, .xmu-change-email) { color: var(--blue-11); }
 .xmu-registration :is(a, .ui.button, input:not([type=checkbox]), select):focus-visible,
-.xmu-registration .ui.checkbox:has(input:focus-visible) { outline: 2px solid #1769aa; outline-offset: 2px; }
+.xmu-registration .ui.checkbox:has(input:focus-visible) { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 @media (max-width: 575.98px) {
     .xmu-registration .ui.segment { padding: 1rem; }
-}
-@media (prefers-reduced-motion: no-preference) {
-    .xmu-registration.xmu-compact .ui.segment:has(> h1) { view-transition-name: xmu-auth-panel; }
-    .xmu-registration.xmu-compact .registration-return { view-transition-name: xmu-auth-links; }
-    ::view-transition-old(root) { animation-duration: .065s; }
-    ::view-transition-new(xmu-auth-panel),
-    ::view-transition-new(xmu-auth-links) {
-        animation-delay: .04s;
-        animation-duration: .13s;
-    }
-    /* 只让边框随高度伸缩，输入框和文字保持原尺寸并从顶部对齐。 */
-    ::view-transition-image-pair(xmu-auth-panel) {
-        overflow: clip;
-        border-radius: .285714rem;
-        box-shadow: inset 0 0 0 1px rgba(34, 36, 38, .15), 0 1px 2px rgba(34, 36, 38, .15);
-    }
-    ::view-transition-old(xmu-auth-panel),
-    ::view-transition-new(xmu-auth-panel) {
-        margin: 0;
-        height: auto;
-        clip-path: inset(1px);
-    }
 }
 .xmu-email .xmu-email-parts {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: .45rem;
     align-items: center;
-    color: #52647a;
+    color: var(--slate-11);
 }
 .xmu-email .ui.form .xmu-email-parts input { min-width: 0; padding-inline: clamp(.4rem, 2vw, 1rem); }
 @media (max-width: 360px) {
     .xmu-email .xmu-email-parts { gap: .25rem; grid-template-columns: minmax(0, 1fr) auto minmax(9rem, 1fr); }
-    .xmu-email .ui.form .xmu-email-parts input { min-height: 2.7rem; padding-inline: .25rem; font-size: .93rem; }
+    .xmu-email .ui.form .xmu-email-parts input { min-height: 2.7rem; padding-inline: .25rem; font-size: var(--xmu-body); }
 }
 .xmu-email .xmu-code-row {
     display: grid;
@@ -50,8 +29,8 @@
 }
 .xmu-email .xmu-code-row .ui.button { margin: 0; padding-inline: 1rem; }
 .xmu-email .xmu-code-row .ui.button:disabled { opacity: .7 !important; }
-.xmu-email .xmu-code-status { color: #326348; margin-top: .6rem; }
-.xmu-change-email { float: right; font-size: .9em; }
+.xmu-email .xmu-code-status { color: var(--green-11); margin-top: .6rem; }
+.xmu-change-email { float: right; font-size: var(--xmu-body); }
 .ui.form .xmu-password { position: relative; min-width: 0; }
 .ui.form .xmu-password input { padding-right: 4.3rem !important; }
 .ui.form .xmu-password .xmu-reveal {
@@ -60,13 +39,13 @@
     top: 1px;
     bottom: 1px;
     border: 0;
-    border-radius: .25rem;
+    border-radius: 0 3px 3px 0;
     padding: 0 .8rem;
     background: transparent;
-    color: #1265a6;
-    font-size: .95rem;
+    color: var(--blue-11);
+    font-size: var(--xmu-body);
     cursor: pointer;
 }
-.ui.form .xmu-reveal:hover { background: #f3f8fc; }
+.ui.form .xmu-reveal:hover { background: var(--blue-2); }
 .ui.form .xmu-reveal:focus-visible,
-.ui.form .xmu-code-row .ui.button:focus-visible { outline: 2px solid #1678c2; outline-offset: -2px; }
+.ui.form .xmu-code-row .ui.button:focus-visible { outline: 2px solid var(--blue-11); outline-offset: -2px; }

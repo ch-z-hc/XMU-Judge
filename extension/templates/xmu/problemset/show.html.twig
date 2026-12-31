@@ -5,10 +5,10 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     {% if canDelete %}
-      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=2">
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
     {% endif %}
     {% if canSubmit and languages is not empty %}
-      <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}">
+      <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}{{ '?' in asset('js/loj/self/monaco-editor.css') ? '&amp;' : '?' }}editor=4">
     {% endif %}
 {% endblock %}
 {% block content %}
@@ -140,7 +140,7 @@
           {% elseif statement.mode == 'txt' %}
             <pre class="xmu-statement-txt">{{ "\n" }}{{ statement.text }}</pre>
           {% else %}
-            <p>暂无可展示的题面内容。</p>
+            <p>暂无题面。</p>
           {% endif %}
         </div>
       </div>

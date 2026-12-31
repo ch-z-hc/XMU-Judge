@@ -16,18 +16,25 @@ final class XmuContestChoiceExtension extends AbstractTypeExtension
         return [EntityType::class];
     }
 
-    // 兼容旧训练赛的组别后缀，只改展示文字，保留原名称、表单值和其他名称中的标点。
-    public static function label(string $name): string
+    // 旧训练赛名称含组别后缀。列表已有组别列，其他入口用括号标明组别，保留原始名称和表单值。
+    public static function label(string $name, ?string $division = null): string
     {
-        return preg_replace_callback(
+        $label = preg_replace_callback(
             '/ · (Individual|Solo|Team|个人赛|团队赛|个人场|团队场)\z/u',
-            static fn(array $match): string => '（' . match ($match[1]) {
-                'Individual', 'Solo' => '个人赛',
-                'Team' => '团队赛',
-                default => $match[1],
-            } . '）',
+            static function (array $match) use ($division): string {
+                $group = match ($match[1]) {
+                    'Individual', 'Solo', '个人场' => '个人赛',
+                    'Team', '团队场' => '团队赛',
+                    default => $match[1],
+                };
+                if (($division === 'xmu-solo' && $group === '个人赛') || ($division === 'xmu-team' && $group === '团队赛')) {
+                    return '';
+                }
+                return '（' . $group . '）';
+            },
             $name,
         ) ?? $name;
+        return str_replace(' · ', ' ', $label);
     }
 
     public function finishView(FormView $view, FormInterface $form, array $options): void

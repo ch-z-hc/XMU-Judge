@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
+from problem_build import open_source
 from trial_fixture import mock_worker, preview_database, wait_for_build
 
 
@@ -210,7 +211,7 @@ def check_review_states(page, url, job):
     update(canEdit=True, questions=[question], summary=question['question'])
     expect(page.get_by_role('button', name='复制改句')).to_be_visible()
     expect(page.locator('#assist-result > p')).to_have_count(0)
-    page.get_by_role('button', name='生成改稿').click()
+    page.get_by_role('button', name='生成修订稿').click()
     expect(page.get_by_label('补充要求（选填）')).to_be_visible()
     expect(page.locator('#assist-confirm details p')).to_be_hidden()
     page.locator('#assist-disclosure').press('Enter')
@@ -330,7 +331,7 @@ def check_candidate(page, root, user, password, calls):
     expect(panel).to_be_hidden()
     expect(panel).to_have_attribute('data-url', f'/team/p/{pid}/trial/assist')
     expect(panel).to_have_attribute('data-policy', '4')
-    block = page.locator('[data-source="solution"]')
+    block = open_source(page)
     block.locator('[data-language]').select_option('py3')
     block.locator('.monaco-editor').click()
     page.keyboard.press('Control+a')
@@ -516,7 +517,7 @@ def check_tools(page, root, user, calls, selected):
     url = f'{root}/team/p/{pid}/trial'
     page.goto(url)
     page.set_viewport_size({'width': 320, 'height': 650})
-    page.locator('[data-source=solution] [data-language]').select_option('py3')
+    open_source(page).locator('[data-language]').select_option('py3')
     dialog = page.locator('#assist-confirm')
     expect(page.locator('#trial-toolkit, a[href*="/trial/toolkit"]')).to_have_count(0)
 
@@ -620,7 +621,12 @@ def check_tools(page, root, user, calls, selected):
     assert result['report']['expected'] == ['AC', 'AC', 'WA']
     assert result['report']['bounds'] == {'variables': 1, 'min': 1, 'max': 1}
     assert len(result['report']['rows']) == 5
-    expect(page.locator('#trial-bounds')).to_contain_text('下界 1/1')
+    checklist = page.get_by_role('list', name='验题清单')
+    expect(checklist).to_contain_text('标程')
+    # 上下界已全部命中，清单只在覆盖不全时提示。
+    expect(checklist).not_to_contain_text('边界覆盖')
+    expect(page.locator('#trial-state')).to_have_text('草稿通过')
+    expect(page.locator('#trial-message')).to_be_empty()
     expect(page.locator('#trial-release a')).to_have_text('下载验题包')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     public = page.request.get(root + page.locator('#trial-download').get_attribute('href'))
@@ -636,7 +642,7 @@ def check_tools(page, root, user, calls, selected):
     pid, title = create_example(page, root, user, sql, hint=r'$1 \le n \le 100$。子任务 1 占 30% 分数。')
     url = f'{root}/team/p/{pid}/trial'
     page.goto(url)
-    page.locator('[data-source=solution] [data-language]').select_option('py3')
+    open_source(page).locator('[data-language]').select_option('py3')
     submit()
     expect(page.locator('#assist-result')).to_contain_text('编辑题面', timeout=30000)
     expect(page.locator('#assist-result')).to_contain_text('ICPC')
@@ -663,7 +669,7 @@ def check_materials(page, root, user):
 
     with mock_worker(root, reply) as calls:
         page.goto(url)
-        page.locator('[data-source=solution] [data-language]').select_option('py3')
+        open_source(page).locator('[data-language]').select_option('py3')
         page.click('#trial-run')
         dialog = page.locator('#assist-confirm')
         dialog.locator('[value=run]').click()
@@ -733,7 +739,7 @@ def check_meaning(page, root, user):
 
     with mock_worker(root, reply) as calls:
         page.goto(url)
-        page.locator('[data-source=solution] [data-language]').select_option('py3')
+        open_source(page).locator('[data-language]').select_option('py3')
         page.locator('[data-source=solution] .monaco-editor').click()
         page.keyboard.insert_text('print(2 * int(input()))')
         page.click('#trial-run')
@@ -831,7 +837,7 @@ def check_repair(page, root, user, *, duplicate=False):
 
     with mock_worker(root, reply) as calls:
         page.goto(url)
-        page.locator('[data-source=solution] [data-language]').select_option('py3')
+        open_source(page).locator('[data-language]').select_option('py3')
         page.locator('[data-source=solution] .monaco-editor').click()
         page.keyboard.insert_text('print(2 * int(input()))')
         page.click('#trial-run')
@@ -946,7 +952,7 @@ def check_checker(page, root, user, calls, checks):
     pid, title = create_example(page, root, user, sql, split=True)
     url = f'{root}/team/p/{pid}/trial'
     page.goto(url)
-    page.locator('[data-source=solution] [data-language]').select_option('py3')
+    open_source(page).locator('[data-language]').select_option('py3')
     page.locator('[data-source=solution] .monaco-editor').click()
     page.keyboard.insert_text('print(2, int(input()) - 2)')
     inputs = page.locator('#trial-inputs')

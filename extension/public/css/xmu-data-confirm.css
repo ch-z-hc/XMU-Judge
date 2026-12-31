@@ -2,25 +2,25 @@ dialog.xmu-data-confirm {
     width: min(30rem, 93vw);
     max-height: 92dvh;
     padding: 1.5rem;
-    color: #243b53;
-    background: #fff;
+    color: var(--slate-12);
+    background: var(--xmu-white);
     border: 0;
-    border-radius: .45rem;
-    box-shadow: 0 1rem 3rem #102e4533;
+    border-radius: var(--xmu-radius);
+    box-shadow: none;
     overflow: auto;
 }
-.xmu-data-confirm::backdrop { background: #1f34465c; }
-.xmu-data-confirm h2 { font-size: 1.15rem; line-height: 1.5; margin: 0; }
+.xmu-data-confirm::backdrop { background: var(--black-a6); }
+.xmu-data-confirm h2 { font-size: var(--xmu-title); line-height: 1.5; margin: 0; }
 .xmu-data-confirm table { width: 100%; border-collapse: collapse; margin: .9rem 0; text-align: left; }
-.xmu-data-confirm :is(td, th) { padding: .6rem .8rem; border-bottom: 1px solid #dce4ed; font-weight: 400; }
-.xmu-data-confirm thead th { color: #435e76; background: #f5f8fb; font-weight: 600; }
+.xmu-data-confirm :is(td, th) { padding: .6rem .8rem; border-bottom: var(--xmu-rule); font-weight: 400; }
+.xmu-data-confirm thead th { color: var(--slate-11); background: var(--slate-2); font-weight: 600; }
 .xmu-data-confirm p { margin: .5rem 0 0; line-height: 1.6; }
 .xmu-problem-impact {
     padding: .65rem .85rem;
     margin: .8rem 0;
-    background: #fff7e8;
-    color: #76470d;
-    border-inline-start: 3px solid #d89434;
+    background: var(--amber-2);
+    color: var(--amber-12);
+
     line-height: 1.6;
     overflow-wrap: anywhere;
 }
@@ -40,10 +40,10 @@ dialog.xmu-data-confirm {
     min-height: 36px;
     padding: .45rem .95rem;
     margin: 0;
-    font-size: .92rem;
+    font-size: var(--xmu-body);
     line-height: 1.25;
 }
-.xmu-data-confirm :is(a, button):focus-visible { outline: 2px solid #1979bd; outline-offset: 2px; }
+.xmu-data-confirm :is(a, button):focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 @media (max-width: 380px) {
     dialog.xmu-data-confirm { padding: 1rem; }
     .xmu-data-confirm :is(td, th) { padding-inline: .5rem; }
@@ -66,7 +66,7 @@ dialog.xmu-data-confirm {
     overflow: auto;
     overflow-wrap: anywhere;
 }
-.xmu-testdata-page .xmu-data-info:has(#delete-selected) { align-items: center; background: #fff; }
+.xmu-testdata-page .xmu-data-info:has(#delete-selected) { align-items: center; background: var(--xmu-white); }
 .xmu-testdata-page #delete-selected {
     margin: 0 0 0 auto;
     padding-inline: .85rem;
@@ -87,11 +87,11 @@ dialog.xmu-data-confirm {
     height: 1rem;
     flex: none;
     margin: 0;
-    accent-color: #1979bd;
+    accent-color: var(--blue-11);
     cursor: pointer;
 }
-.xmu-testdata-page .xmu-case-check input:focus-visible { outline: 2px solid #1979bd; outline-offset: 2px; }
-.xmu-testdata-page .xmu-testcases tr:has(.xmu-case-check input:checked) td { background: #f0f7fd; }
+.xmu-testdata-page .xmu-case-check input:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
+.xmu-testdata-page .xmu-testcases tr:has(.xmu-case-check input:checked) td { background: var(--blue-2); }
 @media (min-height: 400px) {
     .xmu-testdata-page .xmu-data-info:has(#delete-selected:enabled) {
         position: sticky;

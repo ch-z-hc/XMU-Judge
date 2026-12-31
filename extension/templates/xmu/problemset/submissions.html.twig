@@ -45,17 +45,19 @@
         {% endfor %}
       </select>
       <div class="xmu-submission-actions">
+        {% set canSwitch = myTeamId and not liveRestricted|default(false) %}
+        {% set showReset = isFiltered and (not canSwitch or not form.mine or form.problem_id is not empty or form.language or form.status) %}
         <button class="ui small blue button" type="submit"><i class="search icon" aria-hidden="true"></i>查询</button>
-        {% if isFiltered %}<a class="ui small basic button" href="{{ path('xmu_submissions') }}">重置</a>{% endif %}
-        {% if myTeamId and not liveRestricted|default(false) %}
+        {% if showReset %}<a class="ui small basic button" href="{{ path('xmu_submissions') }}">重置</a>{% endif %}
+        {% if canSwitch %}
           <a class="ui small basic button" href="{{ path('xmu_submissions', form|merge({mine: form.mine ? null : 1, submitter: null, practice: null})) }}">{{ form.mine ? '全部提交' : '我的提交' }}</a>
         {% endif %}
         {% if form.practice %}<a class="ui small basic button" href="{{ path('xmu_after_view', {cid:form.practice}) }}">本场补题</a>{% endif %}
       </div>
     </form>
-    {% if invalidPid %}<p id="xmu-problem-id-error" class="xmu-submission-alert" role="alert">题号格式不正确，请输入数字，例如 12 或 #12。</p>{% endif %}
+    {% if invalidPid %}<p id="xmu-problem-id-error" class="xmu-submission-alert" role="alert">题号应为数字，如 12 或 #12。</p>{% endif %}
     {% if liveRestricted|default(false) %}
-      <div class="xmu-judge-notice" role="status">{{ inRegisteredLiveContest|default(false) ? '你已报名正在进行的比赛，赛时仅可查看本场比赛中自己的提交记录。' : '当前有比赛正在进行，赛时仅可查看自己的提交记录。' }}</div>
+      <div class="xmu-judge-notice" role="status">{{ inRegisteredLiveContest|default(false) ? '比赛期间只能查看本账号在本场比赛的提交。' : '比赛期间只能查看本账号的提交。' }}</div>
     {% endif %}
     {% include 'xmu/partials/judge_notice.html.twig' %}
     {% endif %}
@@ -131,7 +133,7 @@
       <div class="ui placeholder segment">
         <div class="ui icon header">
           <i class="{{ isFiltered ? 'search' : 'file' }} icon" aria-hidden="true"></i>
-          {{ isFiltered ? '找不到符合条件的提交' : '暂无提交' }}
+          {{ isFiltered ? '没有匹配的提交' : '暂无提交' }}
         </div>
       </div>
     {% endif %}

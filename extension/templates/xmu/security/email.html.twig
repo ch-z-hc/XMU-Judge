@@ -34,7 +34,7 @@
                     data-retry-after="{{ retryAfter }}">发送验证码</button>
           </div>
           {% if sent %}
-            <p class="xmu-code-status" role="status">{{ reset ? '如果该邮箱绑定了可找回的账号，请查收验证码。' : '请查收注册验证码。' }}验证码在 10 分钟内有效。</p>
+            <p class="xmu-code-status" role="status">{{ reset ? '若该邮箱已绑定可找回的账号，验证码将发送至该邮箱。' : '注册验证码已发送。' }}验证码 10 分钟内有效。</p>
           {% endif %}
         </div>
         {% if reset %}

@@ -24,7 +24,7 @@
         {% if juryList %}
           <a href="{{ path('jury_import_export', {_fragment: 'contests'}) }}" class="ui mini button">导入</a>
         {% endif %}
-        <a href="{{ path(juryList ? 'jury_contest_add' : 'xmu_manage_add') }}" class="ui mini labeled icon button">
+        <a href="{{ path(juryList ? 'jury_contest_add' : 'xmu_manage_add') }}" class="ui mini primary labeled icon button">
           <i class="write icon" aria-hidden="true"></i>
           新建比赛
         </a>
@@ -36,7 +36,7 @@
 {% if entries %}
   {% set participant = not juryList and not isAdmin|default(false) and accountGroup|default(null) in ['xmu-solo', 'xmu-team'] %}
   {% set stages = {
-    live: ['进行中', 'green'], upcoming: ['未开始', 'red'], finished: ['已结束', 'grey'],
+    live: ['进行中', 'green'], upcoming: ['未开始', 'blue'], finished: ['已结束', 'grey'],
     frozen: ['封榜中', 'orange'], paused: ['延期开赛', 'yellow'],
     disabled: ['未启用', 'grey'], draft: ['草稿', 'yellow']
   } %}
@@ -114,9 +114,7 @@
                 <span class="ui mini green basic label">已报名</span>
               {% endif %}
               {% if mismatched %}
-                <span class="xmu-contest-reg-mismatch">仅限{{ label }}</span>
-              {% elseif registrationOpen and not isRegistered %}
-                <span class="xmu-contest-reg-mismatch">报名后可进入</span>
+                <span class="xmu-contest-reg-mismatch">仅限{{ group == 'xmu-solo' ? '个人账号' : (group == 'xmu-team' ? '队伍账号' : label) }}报名</span>
               {% endif %}
             </span>
           {% endif %}
@@ -168,17 +166,19 @@
                         aria-labelledby="virtual-title-{{ id }}" aria-describedby="virtual-info-{{ id }}">
                   <form method="post" action="{{ path('xmu_virtual_start', {cid: id}) }}" class="xmu-virtual-start-form">
                     <input type="hidden" name="_token" value="{{ csrf_token('virtual-start-' ~ id) }}">
-                    <h2 id="virtual-title-{{ id }}" tabindex="-1" autofocus>开始虚拟参赛<span class="visually-hidden">，{{ contestTitle }}</span></h2>
+                    <h2 id="virtual-title-{{ id }}" tabindex="-1" autofocus><span class="visually-hidden">开始虚拟参赛，</span>{{ contestTitle }}</h2>
                     <div class="xmu-virtual-body">
                       <div id="virtual-info-{{ id }}">
                         <dl>
                           <div><dt>赛制</dt><dd>ICPC</dd></div>
                           <div><dt>时长</dt><dd>{{ '%d:%02d'|format(hours, minutes) }}{% if seconds % 60 %}{{ ':%02d'|format(seconds % 60) }}{% endif %}</dd></div>
                         </dl>
-                        <p>点击下方按钮立即开始您的虚拟参赛。</p>
+                        <p>开始虚拟参赛后立即计时。</p>
                       </div>
-                      <button type="submit" name="confirm" value="1" class="xmu-virtual-start">开始</button>
-                      <button type="submit" formmethod="dialog" class="visually-hidden-focusable xmu-virtual-cancel">取消</button>
+                      <div class="xmu-virtual-actions">
+                        <button type="submit" formmethod="dialog" class="xmu-virtual-cancel">取消</button>
+                        <button type="submit" name="confirm" value="1" class="xmu-virtual-start">开始</button>
+                      </div>
                     </div>
                   </form>
                 </dialog>
@@ -196,14 +196,14 @@
   <div class="ui placeholder segment">
     <div class="ui icon header">
       <i class="calendar icon" aria-hidden="true"></i>
-      {{ selected == 'all' ? '暂无比赛' : '没有找到匹配的比赛' }}
+      {{ selected == 'all' ? '暂无比赛' : '没有匹配的比赛' }}
     </div>
     {% if selected != 'all' %}
       <a class="ui small button" href="{{ path('jury_index') }}">清空筛选</a>
     {% elseif canCreate %}
       <a href="{{ path(juryList ? 'jury_contest_add' : 'xmu_manage_add') }}" class="ui primary labeled icon button">
         <i class="write icon" aria-hidden="true"></i>
-        {{ juryList ? '新建第一场比赛' : '添加第一场比赛' }}
+        新建比赛
       </a>
       {% if juryList %}<a href="{{ path('jury_import_export', {_fragment:'contests'}) }}">导入比赛</a>{% endif %}
     {% endif %}

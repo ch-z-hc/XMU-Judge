@@ -4,7 +4,7 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=21">
+    <link rel="stylesheet" href="{{ asset('css/xmu-assist.css') }}{{ '?' in asset('css/xmu-assist.css') ? '&amp;' : '?' }}review=22">
 {% endblock %}
 {% block menu %}
     {% include 'xmu/navigation.html.twig' with {activeContest: null, teamView: false} %}
@@ -29,5 +29,5 @@
   </div>
   <script type="application/json" id="assist-config">{{ assistConfig|default({})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </main>
-<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=24"></script>
+<script defer src="{{ asset('js/xmu-assist.js') }}{{ '?' in asset('js/xmu-assist.js') ? '&amp;' : '?' }}review=25"></script>
 {% endblock %}

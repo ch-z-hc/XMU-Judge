@@ -3,8 +3,8 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <meta name="description" content="XMU Judge 命令行提交安装与站内造题、验题流程说明。">
-    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=10">
+    <meta name="description" content="安装 XMU Judge 命令行提交工具，了解如何出题和验题。">
+    <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=11">
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
@@ -15,8 +15,7 @@
 
     <section class="guide-section" aria-labelledby="guide-cli-title">
       <header class="guide-head">
-        <h2 id="guide-cli-title" class="guide-title">命令行提交</h2>
-        <p class="guide-subtitle">使用 submit 在终端直接提交代码</p>
+        <h2 id="guide-cli-title" class="guide-title">安装命令行提交工具 submit</h2>
       </header>
 
       <div class="guide-box" role="region" aria-label="安装命令">
@@ -44,8 +43,8 @@
 
     <section class="guide-section" aria-labelledby="guide-build-title">
       <header class="guide-head">
-        <h2 id="guide-build-title" class="guide-title">造题流程</h2>
-        <p class="guide-subtitle">使用个人账号在「题库 → 添加题目」中开始，新题默认私有</p>
+        <h2 id="guide-build-title" class="guide-title">出题与验题</h2>
+        <p class="guide-subtitle">用个人账号在「题库」中添加题目。新题默认为私有。</p>
       </header>
 
       <ol class="guide-steps">
@@ -53,28 +52,28 @@
           <span class="guide-step-num" aria-hidden="true">1</span>
           <div>
             <h3>新建题目</h3>
-            <p>填写题面、时空限制和公开样例，点击「保存并进入验题」。</p>
+            <p>填写题面、时间和内存限制、公开样例，选择「保存并进入验题」。</p>
           </div>
         </li>
         <li>
           <span class="guide-step-num" aria-hidden="true">2</span>
           <div>
-            <h3>准备标程与数据</h3>
-            <p>在验题页粘贴标程，按需补充校验器、对拍、手填点或生成器；留空标程可由 AI 补全。</p>
+            <h3>准备标准程序和测试数据</h3>
+            <p>粘贴标准程序，或留空由 AI 补全。可手动添加测试数据，也可使用生成器。</p>
           </div>
         </li>
         <li>
           <span class="guide-step-num" aria-hidden="true">3</span>
           <div>
-            <h3>验题与采纳</h3>
-            <p>点击「开始验题」或「AI 补全并验题」，按提示确认题意与改稿，复测通过后核对采纳。</p>
+            <h3>核对验题结果</h3>
+            <p>选择「开始验题」或「AI 补全并验题」。使用 AI 时，先核对题意和修改内容，复测通过后再采纳。</p>
           </div>
         </li>
         <li>
           <span class="guide-step-num" aria-hidden="true">4</span>
           <div>
             <h3>应用数据并自测</h3>
-            <p>普通新题显示「草稿通过」时，点「应用到题目」，核对并确认写入正式数据。显示「验题通过」后，回题目页点「提交」自测。</p>
+            <p>「草稿通过」后，选择「应用到题目」并确认写入。显示「验题通过」后，返回题目页提交自测。</p>
           </div>
         </li>
       </ol>

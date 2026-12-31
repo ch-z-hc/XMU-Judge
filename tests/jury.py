@@ -4,6 +4,8 @@ from getpass import getpass
 
 from playwright.sync_api import sync_playwright
 
+from preview import check_ui
+
 
 def check_overview_title(page):
     heading = page.locator('.xjury-content').get_by_role('heading', level=1)
@@ -984,6 +986,33 @@ def check_config(page):
     assert page.locator('#config_show_compile option').all_text_contents() == ['不显示', '仅编译出错时显示', '始终显示']
 
 
+def check_color_picker(page, field):
+    viewport = page.viewport_size
+    field.click()
+    picker = page.locator('#clr-picker.clr-open')
+    picker.wait_for()
+    for width, height in [(768, 820), (320, 568), (568, 310), (568, 600), (390, 844)]:
+        value = field.input_value()
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_function("""() => {
+            const box = document.querySelector('#clr-picker.clr-open')?.getBoundingClientRect();
+            const header = document.getElementById('menuDefault').getBoundingClientRect();
+            return box && box.left >= 0 && box.right <= innerWidth && box.top >= header.bottom
+                && box.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth;
+        }""")
+        assert field.input_value() == value
+        # 横屏切换紧凑布局后，取色标记仍应落在点击位置。
+        area = picker.locator('.clr-gradient').bounding_box()
+        x, y = area['x'] + area['width'] * .74, area['y'] + area['height'] * .73
+        page.mouse.click(x, y)
+        mark = picker.locator('.clr-marker').bounding_box()
+        assert abs(mark['x'] + mark['width'] / 2 - x) < 2, width
+        assert abs(mark['y'] + mark['height'] / 2 - y) < 2, height
+    page.keyboard.press('Escape')
+    picker.wait_for(state='hidden')
+    page.set_viewport_size(viewport)
+
+
 def check(page, root, username, password):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -1042,6 +1071,7 @@ def check(page, root, username, password):
         assert not page.locator('.xjury-links, .xjury-shell a[href="/contests"]').count(), path
         assert menu.get_by_role('link', name='比赛', exact=True).is_visible(), path
         page.evaluate('document.fonts.ready')
+        check_ui(page)
         assert menu.count() == 1 and entry.get_attribute('aria-current') == 'page', path
         assert page.locator('link[href*="/loj/semantic.min.css"]').count() == 1, path
         assert not page.locator('.navbar-dark').count(), path
@@ -1583,6 +1613,7 @@ def check(page, root, username, password):
             row = page.locator('[data-collection-holder] tr')
             assert row.first.is_visible()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            check_color_picker(page, row.locator('[data-color-picker]').first)
             row.locator('[data-delete]').click()
             assert not row.count()
     visit('/executables')

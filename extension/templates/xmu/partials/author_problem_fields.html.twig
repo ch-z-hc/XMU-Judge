@@ -9,7 +9,7 @@
   </div>
   <div class="field">
     <label for="{{ prefix }}-color">气球颜色</label>
-    <input id="{{ prefix }}-color" name="color" type="color" value="{{ color|default('#3589dc') }}">
+    <input id="{{ prefix }}-color" name="color" type="color" value="{{ color|default(constant('App\\Service\\XmuContestDraft::DEFAULT_COLOR')) }}">
   </div>
   <div class="field">
     <label for="{{ prefix }}-tl">时限（s）</label>

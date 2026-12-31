@@ -5,7 +5,7 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     {% if canEdit and not impact.locked %}
-      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=2">
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
       <script defer src="{{ asset('js/xmu-testdata.js') }}{{ '?' in asset('js/xmu-testdata.js') ? '&amp;' : '?' }}data=4"></script>
     {% endif %}
 {% endblock %}

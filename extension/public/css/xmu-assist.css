@@ -1,10 +1,10 @@
 .xmu-assist {
     margin-bottom: 1.4rem;
     padding: 1.05rem 1.25rem 1.15rem;
-    background: #fbfdff;
-    border: 1px solid #c5daf0;
-    border-radius: .55rem;
-    box-shadow: 0 2px 8px rgba(15, 42, 68, .04);
+    background: var(--blue-1);
+    border: 0.5px solid var(--blue-6);
+    border-radius: var(--xmu-popup-radius);
+    box-shadow: none;
     overflow-wrap: anywhere;
     line-height: 1.6;
     outline: 0;
@@ -12,7 +12,7 @@
 .xmu-assist:has(#assist-body:not([hidden])) > header {
     padding-bottom: .7rem;
     margin-bottom: .75rem;
-    border-bottom: 1px solid #dde9f5;
+    border-bottom: 0.5px solid var(--blue-5);
 }
 .xmu-assist :is(header, .assist-buttons) {
     display: flex;
@@ -20,12 +20,12 @@
     align-items: center;
     gap: .5rem .9rem;
 }
-.xmu-assist h2 { margin: 0; font-size: 1.06rem; font-weight: 600; color: #162b40; }
+.xmu-assist h2 { margin: 0; font-size: var(--xmu-body); font-weight: 600; color: var(--slate-12); }
 .xmu-assist #assist-fold {
     margin-left: auto;
     min-height: 32px;
     padding: .34rem .75rem;
-    font-size: .88rem;
+    font-size: var(--xmu-small);
 }
 .xmu-api-trigger {
     display: inline-flex;
@@ -33,16 +33,15 @@
     gap: .42rem;
     padding: .36rem .7rem;
     border: 0;
-    border-radius: .42rem;
+    border-radius: var(--xmu-radius);
     background: transparent;
-    color: #4c6278;
+    color: var(--slate-11);
     font: inherit;
-    font-size: .88rem;
+    font-size: var(--xmu-small);
     font-weight: 500;
     line-height: 1.35;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color .14s ease, color .14s ease;
 }
 .xmu-api-trigger::before {
     content: "";
@@ -54,9 +53,9 @@
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='21' y1='4' x2='14' y2='4'/%3E%3Cline x1='10' y1='4' x2='3' y2='4'/%3E%3Cline x1='21' y1='12' x2='12' y2='12'/%3E%3Cline x1='8' y1='12' x2='3' y2='12'/%3E%3Cline x1='21' y1='20' x2='16' y2='20'/%3E%3Cline x1='12' y1='20' x2='3' y2='20'/%3E%3Cline x1='14' y1='2' x2='14' y2='6'/%3E%3Cline x1='8' y1='10' x2='8' y2='14'/%3E%3Cline x1='16' y1='18' x2='16' y2='22'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='21' y1='4' x2='14' y2='4'/%3E%3Cline x1='10' y1='4' x2='3' y2='4'/%3E%3Cline x1='21' y1='12' x2='12' y2='12'/%3E%3Cline x1='8' y1='12' x2='3' y2='12'/%3E%3Cline x1='21' y1='20' x2='16' y2='20'/%3E%3Cline x1='12' y1='20' x2='3' y2='20'/%3E%3Cline x1='14' y1='2' x2='14' y2='6'/%3E%3Cline x1='8' y1='10' x2='8' y2='14'/%3E%3Cline x1='16' y1='18' x2='16' y2='22'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.xmu-api-trigger:hover { background: #eff4f9; color: #162b40; }
-.xmu-api-trigger[data-configured="0"] { background: #fef6e6; color: #9a520b; }
-.xmu-api-trigger[data-configured="0"]:hover { background: #fcecd0; color: #7c3f06; }
+.xmu-api-trigger:hover { background: var(--slate-2); color: var(--slate-12); }
+.xmu-api-trigger[data-configured="0"] { background: var(--amber-2); color: var(--amber-12); }
+.xmu-api-trigger[data-configured="0"]:hover { background: var(--amber-3); color: var(--amber-12); }
 .xmu-assist:has(#assist-body[hidden]) { padding-block: .65rem; }
 .xmu-trial:is(.trial-checking, .trial-reviewing) :is(#trial-fields, #trial-report, #trial-review-warning),
 .xmu-trial.trial-reviewing .trial-actions:has(#trial-error[hidden]) { display: none; }
@@ -65,8 +64,8 @@
     padding: .55rem .8rem;
     color: var(--warn);
     background: var(--warn-soft);
-    border: 1px solid var(--warn-line);
-    border-radius: .35rem;
+    border: 0.5px solid var(--warn-line);
+    border-radius: var(--xmu-radius);
 }
 .xmu-assist :is(p, ul) { margin: .45rem 0; white-space: pre-wrap; }
 .xmu-assist ul { padding-left: 1.35rem; }
@@ -75,11 +74,11 @@
     display: inline-flex;
     align-items: center;
     padding: .16rem .65rem;
-    border-radius: 999px;
-    font-size: .86rem;
+    border-radius: var(--xmu-radius);
+    font-size: var(--xmu-small);
     font-weight: 600;
     background: var(--surface-muted);
-    border: 1px solid var(--line);
+    border: 0.5px solid var(--line);
     color: var(--subtle);
 }
 .xmu-assist #assist-progress:empty { display: none; }
@@ -97,36 +96,36 @@
 .xmu-assist .assist-priority h3 { color: var(--warn); }
 .xmu-assist #assist-notice {
     color: var(--subtle);
-    font-size: .9rem;
+    font-size: var(--xmu-body);
     background: var(--surface-muted);
-    border: 1px solid var(--line);
-    border-radius: .35rem;
+    border: 0.5px solid var(--line);
+    border-radius: var(--xmu-radius);
     padding: .45rem .75rem;
     margin-top: .75rem;
 }
 .xmu-assist #assist-error {
     color: var(--error);
     background: var(--error-soft);
-    border: 1px solid var(--error-line);
-    border-radius: .35rem;
+    border: 0.5px solid var(--error-line);
+    border-radius: var(--xmu-radius);
     padding: .5rem .75rem;
     margin-top: .7rem;
-    font-size: .92rem;
+    font-size: var(--xmu-body);
 }
 .xmu-assist .assist-question {
     min-width: 0;
     margin: .85rem 0;
     padding: .85rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: .4rem;
-    background: #fff;
+    border: 0.5px solid var(--line);
+    border-radius: var(--xmu-radius);
+    background: var(--xmu-white);
 }
 .xmu-assist .assist-question legend {
     padding: 0 .35rem;
     font: inherit;
     font-weight: 600;
     max-width: 100%;
-    color: #1e354b;
+    color: var(--slate-12);
 }
 .xmu-assist .assist-choices, .xmu-assist .assist-choices label {
     display: flex;
@@ -138,27 +137,27 @@
 .xmu-assist .assist-choices label { cursor: pointer; }
 .xmu-assist .assist-choices input { flex: none; margin: 0; accent-color: var(--blue); }
 .xmu-assist .assist-choices span { margin-left: auto; }
-.xmu-assist :is(.assist-impact, .assist-choices span) { color: var(--subtle); font-size: .9rem; }
+.xmu-assist :is(.assist-impact, .assist-choices span) { color: var(--subtle); font-size: var(--xmu-body); }
 .xmu-assist .assist-wording {
     padding: .65rem .85rem;
     background: var(--surface-soft);
-    border: 1px solid var(--line);
-    border-radius: .3rem;
+    border: 0.5px solid var(--line);
+    border-radius: var(--xmu-radius);
 }
 dialog#assist-confirm {
     width: min(29rem, 93vw);
     padding: 1.35rem 1.5rem 1.25rem;
-    border-radius: .6rem;
-    box-shadow: 0 1.2rem 3.2rem rgba(16, 42, 67, .22), 0 2px 8px rgba(16, 42, 67, .08);
+    border-radius: var(--xmu-popup-radius);
+    box-shadow: none;
 }
 #assist-confirm > h2 {
-    font-size: 1.12rem;
+    font-size: var(--xmu-body);
     font-weight: 600;
-    color: #162b40;
+    color: var(--slate-12);
     padding-bottom: .8rem;
-    border-bottom: 1px solid #e8eef4;
+    border-bottom: var(--xmu-rule);
 }
-#assist-confirm details { margin-top: .85rem; color: var(--subtle); font-size: .88rem; line-height: 1.6; }
+#assist-confirm details { margin-top: .85rem; color: var(--subtle); font-size: var(--xmu-small); line-height: 1.6; }
 #assist-disclosure { margin-inline-start: 1.1em; list-style-position: outside; text-wrap: balance; cursor: pointer; }
 #assist-disclosure:hover { color: var(--blue); }
 .assist-api-bar {
@@ -168,12 +167,12 @@ dialog#assist-confirm {
     gap: .5rem .75rem;
     margin-top: .95rem;
     padding: .5rem .75rem;
-    background: #f6f9fc;
-    border: 1px solid #e1eaf2;
-    border-radius: .42rem;
-    font-size: .88rem;
+    background: var(--slate-2);
+    border: var(--xmu-rule);
+    border-radius: var(--xmu-radius);
+    font-size: var(--xmu-small);
     line-height: 1.45;
-    color: #1e354b;
+    color: var(--slate-12);
 }
 #assist-api-summary {
     flex: 1 1 auto;
@@ -185,14 +184,14 @@ dialog#assist-confirm {
     min-height: 28px;
     padding: .24rem .65rem;
     margin: 0;
-    font-size: .82rem;
+    font-size: var(--xmu-small);
     white-space: nowrap;
 }
 #assist-confirm-form {
     align-items: center;
     margin-top: 1.2rem;
     padding-top: .95rem;
-    border-top: 1px solid #edf2f7;
+    border-top: var(--xmu-rule);
 }
 
 /* 双栏 AI 接口设置弹窗：左侧服务商列表，右侧密钥、地址与可搜索模型列表 */
@@ -200,8 +199,8 @@ dialog.assist-settings-dialog {
     width: min(44rem, 94vw);
     max-height: min(40rem, 90dvh);
     padding: 0;
-    border-radius: .65rem;
-    box-shadow: 0 1.4rem 3.6rem rgba(15, 39, 64, .24), 0 2px 10px rgba(15, 39, 64, .08);
+    border-radius: var(--xmu-popup-radius);
+    box-shadow: none;
     overflow: hidden;
 }
 dialog.assist-settings-dialog[open] {
@@ -213,14 +212,14 @@ dialog.assist-settings-dialog[open] {
     align-items: center;
     justify-content: space-between;
     padding: 1rem 1.35rem;
-    border-bottom: 1px solid #e6edf4;
+    border-bottom: var(--xmu-rule);
     flex: none;
 }
 .assist-settings-head h2 {
     margin: 0;
-    font-size: 1.08rem;
+    font-size: var(--xmu-body);
     font-weight: 600;
-    color: #162b40;
+    color: var(--slate-12);
 }
 .assist-dialog-close {
     width: 30px;
@@ -229,15 +228,14 @@ dialog.assist-settings-dialog[open] {
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: .35rem;
+    border-radius: var(--xmu-radius);
     background: transparent;
-    color: #6b7f93;
-    font-size: 1.35rem;
+    color: var(--slate-11);
+    font-size: var(--xmu-title);
     line-height: 1;
     cursor: pointer;
-    transition: background-color .14s ease, color .14s ease;
 }
-.assist-dialog-close:hover { background: #eff4f9; color: #162b40; }
+.assist-dialog-close:hover { background: var(--slate-2); color: var(--slate-12); }
 .assist-settings-layout {
     display: grid;
     grid-template-columns: 11.2rem minmax(0, 1fr);
@@ -250,8 +248,8 @@ dialog.assist-settings-dialog[open] {
     flex-direction: column;
     gap: 1px;
     padding: .55rem .5rem;
-    background: #f7fafd;
-    border-right: 1px solid #e6edf4;
+    background: var(--slate-2);
+    border-right: var(--xmu-rule);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -264,34 +262,33 @@ dialog.assist-settings-dialog[open] {
     width: 100%;
     padding: .4rem .68rem;
     border: 0;
-    border-radius: .38rem;
+    border-radius: var(--xmu-radius);
     background: transparent;
-    color: #364d63;
+    color: var(--slate-12);
     font: inherit;
-    font-size: .88rem;
+    font-size: var(--xmu-small);
     font-weight: 500;
     text-align: left;
     cursor: pointer;
     white-space: nowrap;
-    transition: background-color .12s ease, color .12s ease;
 }
-.assist-provider-item:hover { background: #ebf2f9; color: #162b40; }
+.assist-provider-item:hover { background: var(--blue-3); color: var(--slate-12); }
 .assist-provider-item[aria-current="true"] {
-    background: #e4f1fc;
-    color: #0e5c9a;
+    background: var(--blue-3);
+    color: var(--blue-12);
     font-weight: 600;
 }
 .assist-provider-item .assist-provider-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #178a52;
+    background: var(--green-11);
     flex: none;
 }
 .assist-provider-sep {
     height: 1px;
     margin: .35rem .5rem;
-    background: #e2eaf2;
+    background: var(--slate-6);
     flex: none;
 }
 .assist-provider-pane {
@@ -309,25 +306,25 @@ dialog.assist-settings-dialog[open] {
 }
 .assist-pane-head h3 {
     margin: 0;
-    font-size: 1.02rem;
+    font-size: var(--xmu-body);
     font-weight: 600;
-    color: #162b40;
+    color: var(--slate-12);
 }
 .assist-pane-badge {
     padding: .14rem .5rem;
-    border-radius: 999px;
-    background: #eef4fa;
-    color: #4f6780;
-    font-size: .78rem;
+    border-radius: var(--xmu-radius);
+    background: var(--blue-2);
+    color: var(--slate-11);
+    font-size: var(--xmu-small);
     font-weight: 500;
 }
 .assist-codex-note {
     padding: .9rem 1rem;
-    border-radius: .45rem;
-    background: #f5f9fd;
-    border: 1px solid #d7e6f5;
-    color: #294560;
-    font-size: .9rem;
+    border-radius: var(--xmu-radius);
+    background: var(--blue-2);
+    border: 0.5px solid var(--blue-5);
+    color: var(--slate-12);
+    font-size: var(--xmu-body);
     line-height: 1.6;
 }
 .assist-codex-note p { margin: 0; }
@@ -339,14 +336,14 @@ dialog.assist-settings-dialog[open] {
     display: grid;
     gap: .36rem;
     min-width: 0;
-    color: #1e354b;
+    color: var(--slate-12);
 }
 .assist-api-field > span,
 .assist-api-field > label,
 .assist-field-head > label {
-    font-size: .84rem;
+    font-size: var(--xmu-small);
     font-weight: 600;
-    color: #4b6177;
+    color: var(--slate-11);
     line-height: 1.3;
 }
 .assist-field-head {
@@ -359,9 +356,9 @@ dialog.assist-settings-dialog[open] {
     border: 0;
     background: none;
     padding: 0;
-    color: #1979bd;
+    color: var(--blue-11);
     font: inherit;
-    font-size: .82rem;
+    font-size: var(--xmu-small);
     cursor: pointer;
 }
 .assist-inline-action:hover { text-decoration: underline; }
@@ -371,36 +368,35 @@ dialog.assist-settings-dialog[open] {
     gap: .5rem;
 }
 .assist-model-status {
-    font-size: .8rem;
-    color: #157347;
+    font-size: var(--xmu-small);
+    color: var(--green-11);
 }
 .assist-model-tools .ui.button {
     min-height: 26px;
     padding: .18rem .6rem;
     margin: 0;
-    font-size: .8rem;
+    font-size: var(--xmu-small);
 }
 :is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input {
     width: 100%;
     min-width: 0;
     min-height: 36px;
     padding: .42rem .72rem;
-    border: 1px solid #cdd8e3;
-    border-radius: .38rem;
-    background-color: #fff;
-    color: #1d354c;
+    border: var(--xmu-field);
+    border-radius: var(--xmu-radius);
+    background-color: var(--xmu-white);
+    color: var(--slate-12);
     font: inherit;
-    font-size: .9rem;
+    font-size: var(--xmu-body);
     line-height: 1.4;
-    transition: border-color .14s ease, box-shadow .14s ease;
 }
-:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input::placeholder { color: #8c9eb0; opacity: 1; }
-:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input:hover { border-color: #9dc2df; }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input::placeholder { color: var(--slate-9); opacity: 1; }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input:hover { border-color: var(--blue-7); }
 :is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input:focus,
 :is(#assist-settings-dialog, #assist-settings-page) .assist-api-field input:focus-visible {
     outline: none;
-    border-color: #2185d0;
-    box-shadow: 0 0 0 3px rgba(33, 133, 208, .14);
+    border-color: var(--blue-11);
+    box-shadow: none;
 }
 .assist-api-key-row {
     position: relative;
@@ -414,20 +410,19 @@ dialog.assist-settings-dialog[open] {
     bottom: 3px;
     padding: 0 .65rem;
     border: 0;
-    border-radius: .28rem;
+    border-radius: var(--xmu-radius);
     background: transparent;
-    color: #1769aa;
+    color: var(--blue-11);
     font: inherit;
-    font-size: .83rem;
+    font-size: var(--xmu-small);
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color .14s ease, color .14s ease;
 }
-:is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn:hover { background: #eef6fc; color: #12568c; }
-:is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn:focus-visible { outline: 2px solid #2185d0; outline-offset: -2px; }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn:hover { background: var(--blue-2); color: var(--blue-12); }
+:is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn:focus-visible { outline: 2px solid var(--blue-11); outline-offset: -2px; }
 #assist-api-protocol-tabs { width: fit-content; }
-#assist-api-protocol-tabs > button { min-height: 30px; padding: .2rem .75rem; font-size: .84rem; }
+#assist-api-protocol-tabs > button { min-height: 30px; padding: .2rem .75rem; font-size: var(--xmu-small); }
 .assist-model-list {
     display: flex;
     flex-direction: column;
@@ -436,9 +431,9 @@ dialog.assist-settings-dialog[open] {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: .3rem;
-    border: 1px solid #dfe7ef;
-    border-radius: .42rem;
-    background: #fafcfe;
+    border: var(--xmu-rule);
+    border-radius: var(--xmu-radius);
+    background: var(--slate-2);
     scrollbar-width: thin;
 }
 .assist-model-list:empty { display: none; }
@@ -450,19 +445,18 @@ dialog.assist-settings-dialog[open] {
     width: 100%;
     padding: .38rem .62rem;
     border: 0;
-    border-radius: .3rem;
+    border-radius: var(--xmu-radius);
     background: transparent;
-    color: #263f57;
+    color: var(--slate-12);
     font: inherit;
-    font-size: .86rem;
+    font-size: var(--xmu-small);
     text-align: left;
     cursor: pointer;
-    transition: background-color .1s ease, color .1s ease;
 }
-.assist-model-option:hover { background: #edf4fb; color: #132a40; }
+.assist-model-option:hover { background: var(--blue-2); color: var(--slate-12); }
 .assist-model-option[aria-selected="true"] {
-    background: #e3f1fc;
-    color: #0e5c9a;
+    background: var(--blue-3);
+    color: var(--blue-12);
     font-weight: 600;
 }
 .assist-model-option span {
@@ -473,23 +467,23 @@ dialog.assist-settings-dialog[open] {
 }
 .assist-model-option em {
     font-style: normal;
-    font-size: .76rem;
-    color: #1979bd;
+    font-size: var(--xmu-small);
+    color: inherit;
     flex: none;
 }
 .assist-model-empty {
     padding: .45rem .6rem;
-    color: #6a7e92;
-    font-size: .83rem;
+    color: var(--slate-11);
+    font-size: var(--xmu-small);
 }
 .assist-api-error {
     margin: .75rem 0 0;
     padding: .48rem .72rem;
-    border-radius: .38rem;
+    border-radius: var(--xmu-radius);
     color: var(--error);
     background: var(--error-soft);
-    border: 1px solid var(--error-line);
-    font-size: .86rem;
+    border: 0.5px solid var(--error-line);
+    font-size: var(--xmu-small);
     line-height: 1.45;
 }
 .assist-settings-foot {
@@ -499,19 +493,19 @@ dialog.assist-settings-dialog[open] {
     gap: .6rem;
     margin: 0 !important;
     padding: .85rem 1.35rem;
-    border-top: 1px solid #e6edf4;
-    background: #fbfdff;
+    border-top: var(--xmu-rule);
+    background: var(--blue-1);
     flex: none;
 }
 .assist-save-status {
-    font-size: .86rem;
+    font-size: var(--xmu-small);
     font-weight: 500;
-    color: #157347;
+    color: var(--green-11);
 }
 .xmu-assist-page {
-    --error: #b82e24;
-    --error-soft: #fdf4f3;
-    --error-line: #efc9c5;
+    --error: var(--red-11);
+    --error-soft: var(--red-2);
+    --error-line: var(--red-6);
 }
 .xmu-assist-page > .padding {
     max-width: 50rem;
@@ -522,14 +516,14 @@ dialog.assist-settings-dialog[open] {
 }
 .xmu-assist-page .assist-page-head h1.ui.header {
     margin: 0;
-    font-size: 1.35rem;
+    font-size: var(--xmu-title);
     font-weight: 700;
-    color: #162b40;
+    color: var(--slate-12);
 }
 .xmu-assist-page .assist-page-card {
-    border: 1px solid #dfe7ef;
-    border-radius: .6rem;
-    background: #fff;
+    border: var(--xmu-rule);
+    border-radius: var(--xmu-popup-radius);
+    background: var(--xmu-white);
     overflow: hidden;
 }
 .xmu-assist-page .assist-settings-layout {
@@ -540,20 +534,19 @@ dialog.assist-settings-dialog[open] {
     border: 0;
     background: none;
     padding: .3rem .2rem;
-    color: #6a7d90;
+    color: var(--slate-11);
     font: inherit;
-    font-size: .85rem;
+    font-size: var(--xmu-small);
     white-space: nowrap;
     cursor: pointer;
-    transition: color .14s ease;
 }
 .assist-api-clear-btn:hover { color: var(--error); text-decoration: underline; }
 #assist-confirm-form .ui.button,
 .assist-settings-foot .ui.button {
     min-height: 34px;
     padding: .4rem .95rem;
-    font-size: .88rem;
-    border-radius: .36rem;
+    font-size: var(--xmu-small);
+    border-radius: var(--xmu-radius);
 }
 #assist-comparison { margin: 0 0 .45rem; overflow-wrap: anywhere; }
 #assist-feedback { display: block; margin-top: .8rem; }
@@ -562,8 +555,8 @@ dialog.assist-settings-dialog[open] {
     width: 100%;
     margin-top: .35rem;
     padding: .6rem .75rem;
-    border: 1px solid #cbd7e2;
-    border-radius: .3rem;
+    border: var(--xmu-field);
+    border-radius: var(--xmu-radius);
     font: inherit;
     resize: vertical;
 }
@@ -577,7 +570,7 @@ dialog.assist-settings-dialog[open] {
 }
 .xmu-assist summary:hover { text-decoration: underline; }
 .xmu-assist #assist-changes {
-    border-top: 1px solid #dde9f5;
+    border-top: 0.5px solid var(--blue-5);
     margin-top: 1rem;
     padding-top: .45rem;
 }
@@ -593,28 +586,28 @@ dialog.assist-settings-dialog[open] {
 .xmu-assist article {
     min-width: 0;
     padding-inline: .85rem;
-    background: #fff;
-    border: 1px solid var(--line);
-    border-radius: .4rem;
+    background: var(--xmu-white);
+    border: 0.5px solid var(--line);
+    border-radius: var(--xmu-radius);
 }
 .xmu-assist article details { margin: 0; }
 .xmu-assist article details[open] { padding-bottom: .85rem; }
 .xmu-assist article summary { width: 100%; padding: .5rem 0; }
 .xmu-assist article.assist-priority {
     border-color: var(--warn-line);
-    border-left: 3px solid #d18a1d;
-    background: #fffdf8;
+
+    background: var(--amber-1);
 }
-.xmu-assist h3 { display: inline; font-size: .98rem; font-weight: 600; margin: 0; }
-.xmu-assist article p { color: var(--subtle); font-size: .92rem; margin: .3rem 0 .6rem; }
+.xmu-assist h3 { display: inline; font-size: var(--xmu-body); font-weight: 600; margin: 0; }
+.xmu-assist article p { color: var(--subtle); font-size: var(--xmu-body); margin: .3rem 0 .6rem; }
 .xmu-assist article summary strong {
     display: inline-block;
     margin-left: .5rem;
-    font-size: .86rem;
+    font-size: var(--xmu-small);
     color: var(--warn);
     background: var(--warn-soft);
-    border: 1px solid var(--warn-line);
-    border-radius: .25rem;
+    border: 0.5px solid var(--warn-line);
+    border-radius: var(--xmu-radius);
     padding: .12rem .5rem;
 }
 .xmu-assist .assist-pair {
@@ -622,7 +615,7 @@ dialog.assist-settings-dialog[open] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .75rem;
     color: var(--subtle);
-    font-size: .9rem;
+    font-size: var(--xmu-body);
 }
 .xmu-assist .assist-pair > div { min-width: 0; }
 .xmu-assist .assist-pair > pre { grid-column: 1 / -1; }
@@ -633,17 +626,17 @@ dialog.assist-settings-dialog[open] {
     max-height: min(22rem, 42vh);
     overflow: auto;
     white-space: pre;
-    font: .9rem/1.58 var(--mono);
-    color: #1e354b;
+    font: var(--xmu-body)/1.58 var(--mono);
+    color: var(--slate-12);
     background: var(--surface-soft);
-    border: 1px solid var(--line);
-    border-radius: .3rem;
+    border: 0.5px solid var(--line);
+    border-radius: var(--xmu-radius);
 }
 .xmu-assist pre:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.xmu-assist .assist-prose pre { white-space: pre-wrap; font: inherit; font-size: .96rem; }
+.xmu-assist .assist-prose pre { white-space: pre-wrap; font: inherit; font-size: var(--xmu-body); }
 .xmu-assist pre span { color: var(--subtle); }
-.xmu-assist mark { padding: 0; color: inherit; background: #ffdfde; border-radius: 2px; }
-.xmu-assist .assist-pair > :last-child mark { background: #cff1df; }
+.xmu-assist mark { padding: 0; color: inherit; background: var(--red-4); border-radius: 2px; }
+.xmu-assist .assist-pair > :last-child mark { background: var(--green-5); }
 .xmu-assist .assist-buttons {
     justify-content: flex-end;
     gap: .6rem;
@@ -656,8 +649,8 @@ dialog.assist-settings-dialog[open] {
     margin-right: auto;
     padding: .42rem .75rem;
     background: var(--warn-soft);
-    border: 1px solid var(--warn-line);
-    border-radius: .35rem;
+    border: 0.5px solid var(--warn-line);
+    border-radius: var(--xmu-radius);
     color: var(--warn);
     font-weight: 500;
     min-width: 0;
@@ -668,7 +661,7 @@ dialog.assist-settings-dialog[open] {
     margin: 0;
     min-height: 34px;
     padding: .42rem .85rem;
-    font-size: .9rem;
+    font-size: var(--xmu-body);
     line-height: 1.25;
     white-space: nowrap;
 }
@@ -685,7 +678,7 @@ dialog.assist-settings-dialog[open] {
         overflow-x: auto;
         overflow-y: hidden;
         border-right: 0;
-        border-bottom: 1px solid #e6edf4;
+        border-bottom: var(--xmu-rule);
         padding: .5rem .75rem;
         gap: .35rem;
     }

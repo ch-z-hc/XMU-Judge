@@ -103,6 +103,7 @@ function xmuKeepBoardState(target) {
     };
     window.xmuRestoreBoardState = () => {
         window[after]?.();
+        xmuBadgeContrast(target);
         if (position) board()?.scrollTo(...position);
         const toggle = target.querySelector('#filter-toggle');
         if (filter && toggle) {
@@ -172,6 +173,34 @@ function xmuWatchContestRefresh(url, seconds) {
         });
     });
 }
+
+// 旧训练赛只在题号与原默认色都匹配时换用新色阶，不改办赛表单和导出数据。
+const xmuLegacyBalloons = {
+    'A:#e85d57': 'red-11', 'B:#3589dc': 'blue-11', 'C:#e8b72f': 'amber-9',
+    'D:#43b988': 'green-11', 'E:#9464cc': 'violet-11', 'F:#ed872f': 'orange-8',
+    'G:#44bbcf': 'cyan-8', 'H:#e270a0': 'pink-11', 'I:#7ca737': 'lime-8', 'J:#4258a6': 'indigo-10',
+};
+
+// 气球也可以使用自选颜色。按最终背景的相对亮度选择题号文字。
+function xmuBadgeContrast(root) {
+    for (const badge of root.querySelectorAll('.problem-badge[style]')) {
+        const text = badge.firstElementChild;
+        if (!text || text.style.color === 'silver') continue;
+        const hex = badge.getAttribute('style').match(/background-color:\s*(#[a-f\d]{6})\b/i)?.[1];
+        const swatch = hex && xmuLegacyBalloons[text.textContent.trim() + ':' + hex.toLowerCase()];
+        if (swatch) badge.style.backgroundColor = 'var(--' + swatch + ')';
+        const rgb = getComputedStyle(badge).backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+        if (!rgb) continue;
+        const [r, g, b] = rgb.slice(1).map(value => {
+            const v = value / 255;
+            return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+        });
+        const luminance = .2126 * r + .7152 * g + .0722 * b;
+        text.style.color = luminance > .25 ? 'var(--slate-12)' : luminance > .183 ? 'var(--black-a12)' : 'var(--xmu-white)';
+    }
+}
+document.addEventListener('DOMContentLoaded', () => xmuBadgeContrast(document));
+document.addEventListener('show.bs.modal', event => xmuBadgeContrast(event.target));
 
 // 异步弹窗、切换版本和独立详情页共用同一份源码预览。
 const xmuSourceModule = '../xmu-submission.js' + new URL(document.currentScript.src).search;

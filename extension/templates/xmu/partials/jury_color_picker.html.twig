@@ -1,0 +1,37 @@
+// Coloris 打开时记录拖动坐标。先把面板放在视口内，避免点击颜色与指针位置错开。
+(() => {
+    let field, viewportWidth, pickerHeight;
+    document.addEventListener('click', event => {
+        if (!event.target.matches('[data-color-picker]')) return;
+        field = event.target;
+        const picker = document.getElementById('clr-picker');
+        if (!picker) return;
+        // 折行后旧坐标可能撑高文档，先还原可滚动范围再测量。
+        picker.style.setProperty('--picker-left', '0px');
+        picker.style.setProperty('--picker-top', '0px');
+        picker.style.display = 'flex';
+        const {width, height} = picker.getBoundingClientRect();
+        picker.style.removeProperty('display');
+        viewportWidth = document.documentElement.clientWidth;
+        pickerHeight = height;
+        const box = field.getBoundingClientRect();
+        const header = document.getElementById('menuDefault').getBoundingClientRect();
+        const gap = 6;
+        const left = Math.min(box.left, viewportWidth - width - gap);
+        const below = box.bottom + gap;
+        const top = below + height + gap <= innerHeight ? below : box.top - height - gap;
+        const bottomLimit = innerHeight - height - gap;
+        picker.style.setProperty('--picker-left', Math.max(gap, left) + 'px');
+        picker.style.setProperty('--picker-top', scrollY + Math.max(gap, Math.min(bottomLimit, Math.max(header.bottom + gap, top))) + 'px');
+    }, true);
+    // 紧凑布局也会改变取色区高度。面板仍完整可见且布局不变时，保留输入焦点。
+    window.addEventListener('resize', () => {
+        const picker = document.querySelector('#clr-picker.clr-open');
+        if (!picker || !field?.isConnected) return;
+        const box = picker.getBoundingClientRect();
+        if (viewportWidth !== document.documentElement.clientWidth || pickerHeight !== box.height || box.bottom > innerHeight) {
+            field.scrollIntoView({block: 'nearest', inline: 'nearest'});
+            field.click();
+        }
+    });
+})();

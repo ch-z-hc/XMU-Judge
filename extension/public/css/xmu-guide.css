@@ -1,5 +1,5 @@
 .xmu-guide {
-    color: #4a5d70;
+    color: var(--slate-11);
 }
 .xmu-guide > .padding {
     max-width: 44rem;
@@ -8,33 +8,34 @@
     padding-bottom: 2rem;
 }
 .xmu-guide :is(button, a, .guide-box-body):focus-visible {
-    outline: 2px solid #2185d0;
+    outline: 2px solid var(--blue-11);
     outline-offset: -2px;
 }
 
 .xmu-guide .guide-section + .guide-section {
     margin-top: 2.25rem;
     padding-top: 2rem;
-    border-top: 1px solid #e4ebf2;
+    border-top: var(--xmu-rule);
 }
 .xmu-guide .guide-title {
     margin: 0;
-    color: #1d3550;
-    font-size: 1.38rem;
+    color: var(--blue-12);
+    font-size: var(--xmu-title);
     font-weight: 600;
     line-height: 1.35;
 }
 .xmu-guide .guide-subtitle {
-    margin: .35rem 0 1.25rem;
-    color: #5c7084;
-    font-size: .92rem;
+    margin: .35rem 0 1rem;
+    color: var(--slate-11);
+    font-size: var(--xmu-body);
     line-height: 1.5;
 }
 
 .xmu-guide .guide-box {
-    border: 1px solid #dbe4ed;
-    border-radius: .35rem;
-    background: #fff;
+    margin-top: 1rem;
+    border: var(--xmu-rule);
+    border-radius: var(--xmu-radius);
+    background: var(--xmu-white);
     overflow: hidden;
 }
 .xmu-guide .guide-box-head {
@@ -44,8 +45,8 @@
     gap: .5rem;
     min-height: 40px;
     padding: 0 .45rem 0 .25rem;
-    background: #f6f8fa;
-    border-bottom: 1px solid #e4ebf2;
+    background: var(--slate-2);
+    border-bottom: var(--xmu-rule);
 }
 .xmu-guide .guide-tabs {
     display: flex;
@@ -58,21 +59,20 @@
     min-height: 40px;
     padding: 0 .9rem;
     border: 0;
-    border-bottom: 2px solid transparent;
+    border-bottom: 0.5px solid transparent;
     margin-bottom: -1px;
     background: transparent;
-    color: #526477;
-    font: 500 .9rem/1.2 var(--xmu-font);
+    color: var(--slate-11);
+    font: 500 var(--xmu-body)/1.2 var(--xmu-font);
     white-space: nowrap;
     cursor: pointer;
-    transition: color .15s ease, border-color .15s ease;
 }
 .xmu-guide .guide-tabs > button:hover {
-    color: #1d3550;
+    color: var(--blue-12);
 }
 .xmu-guide .guide-tabs > button[aria-selected="true"] {
-    color: #156da8;
-    border-bottom-color: #2185d0;
+    color: var(--blue-11);
+    border-bottom-color: var(--blue-11);
     font-weight: 600;
 }
 
@@ -85,31 +85,31 @@
     min-height: 30px;
     padding: 0 .65rem;
     border: 0;
-    border-radius: .25rem;
+    border-radius: var(--xmu-radius);
     background: transparent;
-    color: #526477;
-    font: 500 .88rem/1.2 var(--xmu-font);
+    color: var(--slate-11);
+    font: 500 var(--xmu-small)/1.2 var(--xmu-font);
     text-wrap: balance;
     cursor: pointer;
-    transition: color .15s ease, background-color .15s ease;
 }
 .xmu-guide .guide-copy i.icon {
     margin: 0;
     width: auto;
-    font-size: .92em;
+    font-size: var(--xmu-body);
     line-height: 1;
 }
 .xmu-guide .guide-copy:hover {
-    color: #156da8;
-    background: #eaf1f8;
+    color: var(--blue-12);
+    background: var(--blue-3);
 }
 .xmu-guide .guide-copy.is-copied {
-    color: #167449;
+    color: var(--green-12);
+    background: var(--green-3);
 }
 
 .xmu-guide .guide-box-body {
-    padding: .95rem 1.15rem;
-    background: #fff;
+    padding: .95rem 1rem;
+    background: var(--xmu-white);
     overflow-x: auto;
 }
 .xmu-guide .guide-panel[hidden] {
@@ -120,8 +120,8 @@
     padding: 0;
     background: transparent;
     vertical-align: baseline;
-    font: 400 .95rem/1.6 var(--xmu-font);
-    color: #1d3550;
+    font: 400 var(--xmu-body)/1.6 var(--xmu-font);
+    color: var(--blue-12);
     user-select: all;
     white-space: nowrap;
 }
@@ -130,20 +130,16 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    border: 1px solid #dbe4ed;
-    border-radius: .35rem;
-    background: #fff;
-    overflow: hidden;
 }
 .xmu-guide .guide-steps > li {
     display: grid;
     grid-template-columns: 1.65rem minmax(0, 1fr);
     gap: .85rem;
     align-items: start;
-    padding: .95rem 1.15rem;
+    padding: .95rem 0;
 }
 .xmu-guide .guide-steps > li + li {
-    border-top: 1px solid #edf2f7;
+    border-top: var(--xmu-rule);
 }
 .xmu-guide .guide-step-num {
     display: inline-flex;
@@ -151,40 +147,34 @@
     justify-content: center;
     width: 1.65rem;
     height: 1.65rem;
-    margin-top: .04rem;
-    border-radius: 999px;
-    background: #edf5fc;
-    color: #156da8;
-    font-size: .82rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--blue-11);
+    font-size: var(--xmu-small);
     font-weight: 600;
     line-height: 1;
 }
 .xmu-guide .guide-steps h3 {
     margin: 0;
-    color: #1d3550;
-    font-size: .96rem;
+    color: var(--blue-12);
+    font-size: var(--xmu-body);
     font-weight: 600;
     line-height: 1.45;
 }
 .xmu-guide .guide-steps p {
     margin: .22rem 0 0;
-    color: #526477;
-    font-size: .9rem;
+    color: var(--slate-11);
+    font-size: var(--xmu-body);
     line-height: 1.65;
 }
 
 @media (max-width: 479.98px) {
     .xmu-guide .guide-box-head { padding-inline: .15rem .35rem; }
-    .xmu-guide .guide-tabs > button { padding-inline: .5rem; font-size: .88rem; }
-    .xmu-guide .guide-copy { padding-inline: .5rem; font-size: .85rem; }
+    .xmu-guide .guide-tabs > button { padding-inline: .5rem; font-size: var(--xmu-small); }
+    .xmu-guide .guide-copy { padding-inline: .5rem; font-size: var(--xmu-small); }
     .xmu-guide .guide-box-body { padding: .85rem .9rem; }
-    .xmu-guide .guide-steps > li { padding: .85rem .9rem; gap: .7rem; }
+    .xmu-guide .guide-steps > li { gap: .5rem; }
 }
 @media (pointer: coarse) {
     .xmu-guide .guide-tabs > button,
     .xmu-guide .guide-copy { min-height: 44px; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .xmu-guide .guide-tabs > button,
-    .xmu-guide .guide-copy { transition: none; }
 }
