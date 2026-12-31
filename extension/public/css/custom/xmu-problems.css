@@ -241,7 +241,11 @@
     flex-wrap: wrap;
     gap: .6rem;
 }
-.xmu-problem-actions { justify-content: space-between; margin: 1.45rem 0 1.2rem; }
+.xmu-problem-actions {
+    container-type: inline-size;
+    justify-content: space-between;
+    margin: 1.45rem 0 1.2rem;
+}
 .xmu-problem-actions .ui.button { margin: 0; }
 .ui.dropdown.xmu-problem-attachments > .menu {
     width: max-content;
@@ -407,10 +411,20 @@
             & .ui.button { padding-inline: .45em; }
         }
     }
-    .xmu-problem-actions .xmu-author-tools {
+}
+@container (max-width: 27rem) {
+    .ui.main.xmu-problem-page .xmu-author-tools {
         flex-basis: 100%;
-        margin-inline-start: 0;
-        justify-content: flex-start;
+        &:has(> :nth-child(3)) .ui.basic.button {
+            flex: 1 0 auto;
+            gap: .25rem;
+            padding-inline: 0;
+            @container (width < 19rem) {
+                /* 四个操作共 14 个字，另留 2 个字的间距。 */
+                font-size: min(.88rem, 6.25cqi);
+                &::before { display: none; }
+            }
+        }
     }
 }
 

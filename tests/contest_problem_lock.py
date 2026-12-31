@@ -57,8 +57,15 @@ def check(page, root, user, password):
     delete = tools.get_by_role('button', name='删除题目', exact=True)
     expect(delete).to_be_visible()
     dialog = page.locator('#delete-problem')
-    for width, cancel in [(1440, 'Escape'), (768, 'Enter'), (390, 'Escape'), (320, 'Enter')]:
+    for width, cancel in [(1440, 'Escape'), (768, 'Enter'), (390, 'Escape'), (360, 'Escape'), (320, 'Enter')]:
         page.set_viewport_size({'width': width, 'height': 800})
+        assert tools.evaluate("""bar => {
+            const buttons = [...bar.children];
+            return buttons.length === 4 && bar.scrollWidth <= bar.clientWidth &&
+                bar.clientWidth <= bar.parentElement.clientWidth &&
+                buttons.every(b => b.offsetTop === buttons[0].offsetTop && b.offsetWidth > 0 &&
+                    b.scrollWidth <= b.clientWidth + 1);
+        }"""), width
         delete.press('Enter')
         expect(dialog.locator('#delete-impact')).to_contain_text('保留比赛、提交和成绩')
         expect(dialog.get_by_role('button', name='取消')).to_be_focused()
