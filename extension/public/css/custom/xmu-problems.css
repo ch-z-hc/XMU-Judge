@@ -255,7 +255,72 @@
 }
 #delete-problem h2 { overflow-wrap: anywhere; }
 .xmu-problem-actions > div:not(:has(> *)) { display: none; }
-.xmu-problem-actions .xmu-author-tools { margin-inline-start: auto; }
+.xmu-problem-actions .xmu-author-tools {
+    margin-inline-start: auto;
+    gap: .2rem;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .ui.basic.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .38rem;
+    min-height: 34px;
+    padding: .42rem .72rem;
+    margin: 0;
+    border: 0 !important;
+    border-radius: .42rem;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #475d73 !important;
+    font-size: .88rem;
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    transition: background-color .14s ease, color .14s ease;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .ui.basic.button:hover {
+    background: #eff4f9 !important;
+    box-shadow: none !important;
+    color: #162b40 !important;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .ui.basic.primary.button {
+    color: #1162a3 !important;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .ui.basic.primary.button:hover {
+    background: #e8f3fc !important;
+    color: #0b4f87 !important;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .ui.basic.red.button {
+    color: #7c8d9e !important;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .ui.basic.red.button:hover {
+    background: #fdecec !important;
+    color: #b82e24 !important;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .ui.basic.button::before {
+    content: "";
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: currentColor;
+    opacity: .84;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .xmu-tool-edit::before {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .xmu-tool-data::before {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5v14a9 3 0 0 0 18 0V5'/%3E%3Cpath d='M3 12a9 3 0 0 0 18 0'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5v14a9 3 0 0 0 18 0V5'/%3E%3Cpath d='M3 12a9 3 0 0 0 18 0'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .xmu-tool-trial::before {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 11.08V12a10 10 0 1 1-5.93-9.14'/%3E%3Cpolyline points='22 4 12 14.01 9 11.01'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 11.08V12a10 10 0 1 1-5.93-9.14'/%3E%3Cpolyline points='22 4 12 14.01 9 11.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.ui.main.xmu-problem-page .xmu-author-tools .xmu-tool-danger::before {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 6 5 6 21 6'/%3E%3Cpath d='M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'/%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3Cpath d='M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 6 5 6 21 6'/%3E%3Cpath d='M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'/%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3Cpath d='M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 .xmu-problem-actions .ui.button:focus-visible,
 .xmu-submit-actions .ui.button:focus-visible {
     outline: 2px solid #2185d0;
@@ -333,7 +398,7 @@
     .xmu-problem-actions .ui.button { padding-inline: .95em; }
 }
 @media (max-width: 420px) {
-    .xmu-problem-actions > div:has(> :nth-child(2)) {
+    .xmu-problem-actions > div:not(.xmu-author-tools):has(> :nth-child(2)) {
         flex-basis: 100%;
         & > * { flex: 1 0 auto; }
         & .ui.button > i.icon:not(.dropdown) { display: none; }
@@ -341,6 +406,11 @@
         @media (max-width: 359.98px) {
             & .ui.button { padding-inline: .45em; }
         }
+    }
+    .xmu-problem-actions .xmu-author-tools {
+        flex-basis: 100%;
+        margin-inline-start: 0;
+        justify-content: flex-start;
     }
 }
 

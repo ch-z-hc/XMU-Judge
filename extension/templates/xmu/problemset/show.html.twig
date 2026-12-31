@@ -67,7 +67,7 @@
           <a class="ui small button" href="{{ path('xmu_problemset_public_testdata', params) }}"><i class="database icon" aria-hidden="true"></i>测试数据</a>
         {% endif %}
         {% if contestId %}
-          <a class="ui small basic button" href="{{ path('xmu_manage_edit', {id:contestId, _fragment:'problem-' ~ problem.probid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛设置</a>
+          <a class="ui small button" href="{{ path('xmu_manage_edit', {id:contestId, _fragment:'problem-' ~ problem.probid}) }}"><i class="angle left icon" aria-hidden="true"></i>返回比赛设置</a>
         {% endif %}
         {% set attachmentCount = problem.attachments|length %}
         {% if attachmentCount == 1 %}
@@ -87,14 +87,14 @@
       {% if canEdit or canTrial %}
         <div class="xmu-author-tools">
           {% if canEdit %}
-            <a class="ui small basic button" href="{{ path('xmu_problemset_edit', params) }}">编辑题面</a>
-            <a class="ui small basic button" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
+            <a class="ui small basic button xmu-tool-edit" href="{{ path('xmu_problemset_edit', params) }}">编辑题面</a>
+            <a class="ui small basic button xmu-tool-data" href="{{ path('xmu_problemset_testdata', params) }}">测试数据</a>
           {% endif %}
           {% if canTrial %}
-            <a class="ui small basic primary button" href="{{ path('xmu_problemset_trial', params) }}">验题</a>
+            <a class="ui small basic primary button xmu-tool-trial" href="{{ path('xmu_problemset_trial', params) }}">验题</a>
           {% endif %}
           {% if canDelete %}
-            <button type="button" class="ui small basic red button" aria-haspopup="dialog"
+            <button type="button" class="ui small basic red button xmu-tool-danger" aria-haspopup="dialog"
                     onclick="document.getElementById('delete-problem').showModal()">删除题目</button>
           {% endif %}
         </div>
