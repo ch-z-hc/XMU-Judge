@@ -532,28 +532,28 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
 .xmu-trial #trial-comparison:empty { display: none; }
 .xmu-trial .trial-report-actions {
     margin-left: auto;
-    gap: .5rem;
+    gap: .2rem;
 }
 .xmu-trial .trial-report-actions > div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .5rem;
+    gap: .2rem;
 }
 .xmu-trial .trial-report-actions > div:not(:has(button:not([hidden]), a:not([hidden]))) { display: none; }
 .xmu-trial #trial-report > header :is(.trial-link, .ui.basic.button) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: .42rem;
+    gap: .38rem;
     min-height: 34px;
-    padding: .4rem .85rem;
+    padding: .42rem .72rem;
     margin: 0;
     border: 0 !important;
     border-radius: .42rem;
-    background: #f0f4f8 !important;
+    background: transparent !important;
     box-shadow: none !important;
-    color: #243b53 !important;
+    color: #475d73 !important;
     font-size: .88rem;
     font-weight: 500;
     line-height: 1.25;
@@ -562,17 +562,17 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     transition: background-color .14s ease, color .14s ease;
 }
 .xmu-trial #trial-report > header :is(.trial-link, .ui.basic.button):hover:not(:disabled, .disabled) {
-    background: #e3ecf5 !important;
+    background: #eff4f9 !important;
     box-shadow: none !important;
     color: var(--ink) !important;
     text-decoration: none;
 }
 .xmu-trial #trial-report > header #trial-run.basic {
-    background: #e8f3fc !important;
+    background: transparent !important;
     color: #1162a3 !important;
 }
 .xmu-trial #trial-report > header #trial-run.basic:hover:not(:disabled, .disabled) {
-    background: #d7e9f8 !important;
+    background: #e8f3fc !important;
     color: #0b4f87 !important;
 }
 .xmu-trial #trial-report > header :is(#trial-change, #trial-edit-sample, #trial-run, #trial-download)::before {
@@ -1077,37 +1077,40 @@ html:has(#trial) { scroll-padding-block: 4.5rem 6.5rem; }
     position: static;
 }
 .xmu-trial .trial-actions > div:not(:has(button:not([hidden]))) { display: none; }
-.xmu-trial .trial-actions > div, .xmu-trial #trial-release { gap: .5rem; }
+.xmu-trial .trial-actions > div, .xmu-trial #trial-release { gap: .25rem; }
 .xmu-trial :is(.trial-actions, #trial-publish) .ui.button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: .4rem;
+    gap: .38rem;
     margin: 0;
     min-height: 34px;
-    padding: .4rem .95rem;
+    padding: .42rem .78rem;
     border-radius: .42rem;
     white-space: nowrap;
     font-size: .88rem;
     line-height: 1.25;
 }
+.xmu-trial :is(.trial-actions, #trial-publish) .ui.primary.button {
+    padding-inline: .95rem;
+}
 .ui.main.xmu-trial .trial-actions .ui.basic.button {
     border: 0 !important;
     box-shadow: none !important;
-    background: #f0f4f8 !important;
-    color: #243b53 !important;
+    background: transparent !important;
+    color: #475d73 !important;
 }
 .ui.main.xmu-trial .trial-actions .ui.basic.button:hover:not(:disabled, .disabled) {
-    background: #e3ecf5 !important;
+    background: #eff4f9 !important;
     box-shadow: none !important;
     color: var(--ink) !important;
 }
 .ui.main.xmu-trial .trial-actions #trial-run.basic {
-    background: #e8f3fc !important;
+    background: transparent !important;
     color: #1162a3 !important;
 }
 .ui.main.xmu-trial .trial-actions #trial-run.basic:hover:not(:disabled, .disabled) {
-    background: #d7e9f8 !important;
+    background: #e8f3fc !important;
     color: #0b4f87 !important;
 }
 .xmu-trial .trial-actions #trial-run::before {
