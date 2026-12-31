@@ -86,8 +86,7 @@
             <div class="registration-row registration-pair">
               <div class="field">
                 <label for="full-name">姓名</label>
-                <input id="full-name" name="full_name" required maxlength="64" value="{{ values.full_name|default('') }}"
-                       autocomplete="name" pattern="{{ fullNamePattern }}" placeholder="仅限汉字" title="姓名只能包含汉字">
+                {{ fields.full_name(values.full_name|default('')) }}
               </div>
               <div class="field">
                 <label for="gender">性别</label>

@@ -4,8 +4,7 @@
         <div class="xmu-profile-fields">
             <div>
                 <label class="form-label" for="xmu-name">姓名</label>
-                <input class="form-control" id="xmu-name" name="full_name" required maxlength="64"
-                       value="{{ personal.full_name|default('') }}" autocomplete="off">
+                {{ fields.full_name(personal.full_name|default(''), 'xmu-name', 'form-control', 'off') }}
             </div>
             <div>
                 <label class="form-label" for="xmu-gender">性别</label>

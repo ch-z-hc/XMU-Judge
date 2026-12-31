@@ -8,6 +8,7 @@ use Symfony\Component\HttpFoundation\InputBag;
 final class XmuPersonalData
 {
     public const GENDERS = ['男', '女', '其他'];
+    public const FULL_NAME_PATTERN = '\p{Unified_Ideograph}+';
 
     // 注册及之后的资料修改共用这一组规则，学号始终按字符串处理。
     public static function read(InputBag $form): array
@@ -29,6 +30,9 @@ final class XmuPersonalData
         }
         if (!in_array($data['gender'], self::GENDERS, true)) {
             throw new DomainException('请选择性别。');
+        }
+        if (!preg_match('/^' . self::FULL_NAME_PATTERN . '$/uD', $data['full_name'])) {
+            throw new DomainException('姓名只能包含汉字。');
         }
         return $data;
     }

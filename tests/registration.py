@@ -34,6 +34,15 @@ def check_profile(page, root, owner):
     save_image = image.locator('[data-save]')
     save_person = page.locator('button[form="xmu-person-form"]')
 
+    def reject_name(value):
+        field = person.locator('#xmu-name')
+        previous = field.input_value()
+        field.fill(value)
+        assert field.evaluate('el => el.validity.patternMismatch')
+        save_person.click()
+        expect(field).to_be_focused()
+        field.fill(previous)
+
     def save(form, button, message):
         url = form.evaluate('el => el.action')
         with page.expect_response(lambda r: r.request.method == 'POST' and r.url == url) as pending:
@@ -51,6 +60,7 @@ def check_profile(page, root, owner):
     assert page.locator('h1#xmu-profile-name').is_visible()
     assert page.input_value('[name=student_number]') == '00' + owner
     assert page.input_value('[name=grade]') == '2020'
+    reject_name('Example')
     assert not guarded()
     for width, height in ((375, 340), (844, 390)):
         page.set_viewport_size({'width': width, 'height': height})
@@ -90,6 +100,7 @@ def check_profile(page, root, owner):
     page.locator('#menuDefault a[href="/team/profile"]').click()
     modal = page.locator('#xmu-profile-dialog')
     modal.locator('h2#xmu-profile-name').wait_for()
+    reject_name('张A')
     # 长显示名不应挤掉底部保存操作，展开选项仍需避开固定操作栏。
     name = modal.locator('.xmu-profile-account strong')
     original = name.text_content()

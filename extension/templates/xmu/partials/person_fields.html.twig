@@ -1,3 +1,9 @@
+{% macro full_name(value, id='full-name', css='', autocomplete='name') %}
+  <input id="{{ id }}" name="full_name"{% if css %} class="{{ css }}"{% endif %} required maxlength="64"
+         value="{{ value }}" autocomplete="{{ autocomplete }}" pattern="{{ constant('App\\Service\\XmuPersonalData::FULL_NAME_PATTERN') }}"
+         placeholder="仅限汉字" title="姓名只能包含汉字">
+{% endmacro %}
+
 {% macro gender(value, genders, id='gender', css='') %}
   <select id="{{ id }}" name="gender"{% if css %} class="{{ css }}"{% endif %} required>
     <option value="" hidden></option>

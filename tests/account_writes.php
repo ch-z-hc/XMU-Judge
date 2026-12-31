@@ -124,16 +124,17 @@ $container->set('security.csrf.token_manager', new class {
 $container->set('twig', new Environment(new ArrayLoader(['xmu/partials/profile_body.html.twig' => 'awards'])));
 $profile = new XmuProfileController();
 $profile->setContainer($container);
-$save = static function (string $student) use ($db, $profile): Response {
+$save = static function (string $student, string $name = '选手') use ($db, $profile): Response {
     $db->log = [];
     $request = Request::create('/team/profile/personal', 'POST', [
-        '_token' => 'test', 'student_number' => $student, 'full_name' => '选手',
+        '_token' => 'test', 'student_number' => $student, 'full_name' => $name,
         'grade' => '2020', 'college' => '学院', 'gender' => '其他',
     ]);
     $request->attributes->set('xmu', ['category' => 'xmu-solo', 'userId' => 1, 'teamId' => 2]);
     $request->headers->set('X-Requested-With', 'XMLHttpRequest');
     return $profile->savePersonal($request, $db);
 };
+check($save('001', 'Example')->getStatusCode() === 422 && !$db->person, '首次填写资料也必须使用中文姓名');
 foreach (['contest' => 2, 'vp' => 3] as $mode => $teamid) {
     $db->schedule = [compact('mode', 'teamid') + ['cid' => 4, 'starttime' => 0, 'endtime' => PHP_INT_MAX]];
     if (!$db->person) {
@@ -151,6 +152,13 @@ foreach (['contest' => 2, 'vp' => 3] as $mode => $teamid) {
 }
 $db->schedule[0]['endtime'] = time() - 1;
 check($save('002')->isSuccessful() && $db->person['student_number'] === '002', '赛后应可修正学号');
+$original = $db->person;
+foreach (['Example', '张A', '张三1', '张 三', '张、三', '张😀'] as $invalid) {
+    $response = $save('003', $invalid);
+    check($response->getStatusCode() === 422 && $response->getContent() === '姓名只能包含汉字。'
+        && $db->person === $original, '姓名无效时不得写入任何资料');
+}
+check($save('002', '張𠮷')->isSuccessful() && $db->person['full_name'] === '張𠮷', '应能保存繁体和生僻汉字');
 
 $feedback = new XmuFeedback($db);
 $send = static fn() => $feedback->send(1, false, 0, str_repeat('a', 32), '反馈', ['图片']);
