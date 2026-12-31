@@ -190,13 +190,21 @@ def check(browser, root, maildir):
              password=password, confirm_password=password)
         p.select_option('[name=gender]', '其他')
         if username == owner:
-            fill(p, grade='9999')
+            field = p.locator('#full-name')
+            form = p.locator('main form').evaluate('el => Object.fromEntries(new FormData(el))')
+            for invalid in ['Example', '张A', '张三1', '张 三', '张、三', '张😀']:
+                field.fill(invalid)
+                assert field.evaluate('el => el.validity.patternMismatch'), invalid
+                # 直接提交表单，确认跳过浏览器校验也不能注册。
+                rejected = p.request.post(p.url, form=form | {'full_name': invalid}, max_redirects=0)
+                assert rejected.status == 422 and '姓名只能包含汉字。' in rejected.text(), invalid
+            fill(p, full_name='模拟选手', grade='9999')
             submit(p, 422)
             fill(p, grade='2020', password=password, confirm_password=password + 'x')
             submit(p, 422)
             fill(p, password=password, confirm_password=password)
         if username == second:
-            fill(p, student_number='00' + owner)
+            fill(p, full_name='張𠮷', student_number='00' + owner)
             submit(p, 422)
             fill(p, student_number='00' + second, password=password, confirm_password=password)
         submit(p)

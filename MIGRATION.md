@@ -167,7 +167,7 @@ UPDATE team_category SET allow_self_registration = 1 WHERE externalid IN ('xmu-s
 
 设为 0 即可暂停相应组别的新注册，不影响已有账号。回退到原版 DOMjudge 表单前先关闭两个开关。保留新增列和邀请表，避免丢失上线后填写的资料。生产入口应配置 HTTPS。参考 `scripts/lan-nginx.conf` 对两个注册路径的 POST 请求限速，保留现网监听地址。
 
-个人账号在 `/register` 注册。已登录的个人选手在 `/register/team` 创建队伍，自动成为队长，在 `/team/teams` 管理邀请。队长按个人用户名邀请队员，队员登录个人账号确认。注册只授予普通选手角色。个人账号可在题库创建私有题目。只有管理员或评委可以办赛。个人注册先验证邮箱，不核验学籍。
+个人账号在 `/register` 注册，先验证邮箱，再填写个人资料。注册时姓名仅限汉字，系统不核验学籍。已登录的个人选手在 `/register/team` 创建队伍，自动成为队长，在 `/team/teams` 管理邀请。队长按个人用户名邀请队员，队员登录个人账号确认。注册只授予普通选手角色。个人账号可在题库创建私有题目。只有管理员或评委可以办赛。
 
 在隔离测试库部署扩展并开启两个组别后，可用 `python3 tests/registration.py --isolated-url http://127.0.0.1:54982 --maildir /path/to/test-inbox` 检查注册、资料和邀请。端口换成隔离实例的实际端口。此脚本会创建模拟账号和队伍，切勿指向生产库。
 

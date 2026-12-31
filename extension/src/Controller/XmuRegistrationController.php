@@ -18,6 +18,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 final class XmuRegistrationController extends AbstractController
 {
+    private const FULL_NAME_PATTERN = '\p{Unified_Ideograph}+';
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly XmuTeams $teams,
@@ -84,6 +86,7 @@ final class XmuRegistrationController extends AbstractController
         return $this->render('xmu/register.html.twig', [
             'team' => $team, 'captain' => $captain, 'token' => $token, 'values' => $values, 'error' => $error,
             'genders' => XmuPersonalData::GENDERS, 'minimum' => $this->minimumPasswordLength,
+            'fullNamePattern' => self::FULL_NAME_PATTERN,
         ], new Response(status: $error ? 422 : 200));
     }
 
@@ -117,6 +120,9 @@ final class XmuRegistrationController extends AbstractController
                 throw new DomainException('请填写有效的邮箱地址。');
             }
             $personal = XmuPersonalData::read($form);
+            if (!preg_match('/^' . self::FULL_NAME_PATTERN . '$/uD', $personal['full_name'])) {
+                throw new DomainException('姓名只能包含汉字。');
+            }
         }
 
         $em = $this->em;
