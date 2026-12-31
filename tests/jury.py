@@ -159,6 +159,10 @@ def check_list(page, path):
         headers = tables.locator('thead th').all_inner_texts()
         assert {'姓名', '学号', '学院'}.issubset(title.strip() for title in headers)
         assert not tables.locator('thead th', has_text='学校').count()
+        assert tables.evaluate("""table => {
+            const people = $(table).DataTable();
+            return people.order().map(([index, dir]) => [people.column(index).header().textContent.trim(), dir]);
+        }""") == [['角色', 'asc'], ['账号', 'asc']]
     if path == '/categories':
         assert not tables.locator('tbody tr[style*="background-color"]').count()
     assert tables.locator('tbody input[name="ids[]"]').evaluate_all("""boxes => boxes.every(box =>

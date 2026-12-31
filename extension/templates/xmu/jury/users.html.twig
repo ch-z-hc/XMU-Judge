@@ -27,14 +27,14 @@
                 {% if admin %}
                     <th scope="col" class="no-sort"><label class="xjury-select"><input type="checkbox" class="select-all" aria-label="全选当前列表"></label></th>
                 {% endif %}
-                <th scope="col" class="account">账号</th>
+                <th scope="col" class="account" data-name="account">账号</th>
                 {% if admin %}
                     <th scope="col">姓名</th>
                     <th scope="col">学号</th>
                     <th scope="col">学院</th>
                 {% endif %}
                 <th scope="col">选手或队伍</th>
-                <th scope="col">角色</th>
+                <th scope="col" data-name="role">角色</th>
                 {% for title in extra %}<th scope="col" class="xjury-extra">{{ title }}</th>{% endfor %}
               </tr>
             </thead>
@@ -86,7 +86,8 @@
                                 {% endif %}
                             {% else %}—{% endif %}
                         </td>
-                        <td class="xjury-info" data-search="{{ names }} {{ role }}" data-order="{{ role }}">{{ names }}</td>
+                        <td class="xjury-info" data-search="{{ names }} {{ role }}"
+                            data-order="{{ role ?: (row.user ? 'unassigned' : 'unbound') }}">{{ names }}</td>
                         <td>{{ group }}</td>
                         <td class="xjury-info">{{ data.name.value|default('—') }}</td>
                         <td title="{{ data.status.title|default('')|replace({'no connections made':'从未登录', 'logged in: ':'上次登录 '}) }}">{{ not row.user ? '—' : (row.user.cssclass ? '已停用' : (data.status.value == 'ok' ? '有登录记录' : '从未登录')) }}</td>
@@ -122,7 +123,7 @@
             const people = $('.xjury-people').DataTable({
                 paging: false, info: false, autoWidth: false,
                 layout: {topStart: null, topEnd: null, bottomStart: null, bottomEnd: null},
-                order: [[{{ admin ? 1 : 0 }}, 'asc']],
+                order: [{name: 'role', dir: 'asc'}, {name: 'account', dir: 'asc'}],
                 columnDefs: [
                     {targets: 'no-sort', orderable: false, searchable: false},
                     {targets: 'xjury-extra', visible: document.getElementById('xjury-columns').checked},
