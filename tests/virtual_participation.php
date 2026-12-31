@@ -90,7 +90,8 @@ function assertOk(bool $cond, string $msg): void
     }
 }
 
-$now = Utils::now();
+// 取整秒作为基准时刻，避免 PHP float(precision=14) 写库截断微秒后与内存 RemovedInterval 产生微秒误差。
+$now = (float)floor(Utils::now());
 $cStart = $now - 200000;
 $cEnd = $cStart + 18000; // 5 小时比赛
 
