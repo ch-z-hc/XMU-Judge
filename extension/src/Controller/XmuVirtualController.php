@@ -52,9 +52,9 @@ final class XmuVirtualController extends AbstractController
             return $this->redirectToRoute('xmu_virtual_view', ['cid' => $cid], Response::HTTP_SEE_OTHER);
         }
         if ($request->isMethod('POST')) {
-            $this->addFlash('info', '请在比赛列表点击「虚拟参赛」，确认后开始计时。');
+            $this->addFlash('info', '请在题库点击「虚拟参赛」，确认后开始计时。');
         }
-        return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('xmu_problemset', [], Response::HTTP_SEE_OTHER);
     }
 
     #[Route('/start', name: 'start', methods: ['POST'])]
@@ -62,12 +62,12 @@ final class XmuVirtualController extends AbstractController
     {
         [$user, $team, $state] = $this->requireTeam($request);
         if (!$this->isCsrfTokenValid('virtual-start-' . $cid, (string)$request->request->get('_token'))) {
-            throw $this->createAccessDeniedException('表单已过期，请刷新比赛列表后再试。');
+            throw $this->createAccessDeniedException('表单已过期，请刷新题库后再试。');
         }
         // 旧标签页的表单不含确认按钮，不能直接启动计时。
         if ($request->request->get('confirm') !== '1') {
-            $this->addFlash('info', '请在比赛列表确认开始虚拟参赛。');
-            return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+            $this->addFlash('info', '请在题库确认开始虚拟参赛。');
+            return $this->redirectToRoute('xmu_problemset', [], Response::HTTP_SEE_OTHER);
         }
         $contest = $this->practice->contest($cid);
         $teamId = $team->getTeamid();
@@ -75,7 +75,7 @@ final class XmuVirtualController extends AbstractController
             if (!$this->virtual->find($cid, $teamId)) {
                 if (!empty($state['needsProfile'])) {
                     $this->addFlash('warning', '请先完善个人资料，以便核对参赛记录。');
-                    return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+                    return $this->redirectToRoute('xmu_problemset', [], Response::HTTP_SEE_OTHER);
                 }
                 $this->virtual->create($contest, $user, null);
             }
@@ -89,14 +89,14 @@ final class XmuVirtualController extends AbstractController
         } catch (\Doctrine\DBAL\Exception\RetryableException) {
             $this->addFlash('warning', '参赛信息正在更新，请重试。');
         }
-        return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('xmu_problemset', [], Response::HTTP_SEE_OTHER);
     }
 
     private function missingParticipation(int $cid, bool $empty): Response
     {
         if ($empty) {
             $this->addFlash('info', '本次虚拟参赛没有提交，已自动结束。你可以重新参加。');
-            return $this->redirectToRoute('xmu_contests');
+            return $this->redirectToRoute('xmu_problemset');
         }
         return $this->redirectToRoute('xmu_virtual_setup', ['cid' => $cid]);
     }
@@ -117,7 +117,7 @@ final class XmuVirtualController extends AbstractController
         } catch (\Doctrine\DBAL\Exception\RetryableException) {
             $this->addFlash('warning', '参赛信息正在更新，请重试。');
         }
-        return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('xmu_problemset', [], Response::HTTP_SEE_OTHER);
     }
 
     // 预约后可能调整组别或补录历史参赛身份。原账号仍可取消预约、查看已提交的记录。

@@ -32,24 +32,24 @@ curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh -s -- --uninstall
 
 ## 提交
 
-首次提交会提示登录 XMUOJ。输入密码时终端不显示字符。可先运行 `submit --dry-run a.cpp` 或 `submit --dry-run 13.cpp` 离线核对文件与目标，去掉 `--dry-run` 会真正提交。
+首次提交会提示登录 XMUOJ。输入密码时终端不显示字符。可先运行 `submit --dry-run a.cpp` 离线核对文件与目标，去掉 `--dry-run` 会真正提交。
 
 | 场景 | 命令 |
 | --- | --- |
 | 自动识别当前正式赛或 VP 的 A 题（无需填比赛编号） | `submit a.cpp`（文件名非题号时用 `submit -p A sol.cpp`） |
 | 用 GNU C++23 提交当前场次的 A 题 | `submit a.cpp -l cpp23` |
-| 题库第 13 题 | `submit 13 a.cpp` 或 `submit 13.cpp`（或 `submit --practice -p 13 a.cpp`） |
-| 用 GNU C++23 提交题库第 13 题 | `submit 13 a.cpp -l cpp23` |
+| 沿用旧题号补题 | `submit 13 a.cpp` 或 `submit 13.cpp`（或 `submit --practice -p 13 a.cpp`） |
+| 用 GNU C++23 按旧题号补题 | `submit 13 a.cpp -l cpp23` |
 | 离线核对目标、语言与文件大小 | `submit --dry-run a.cpp` |
 | 指定正式赛的 A 题 | `submit --contest 18 a.cpp`（或 `submit --contest 18 -p A sol.cpp`） |
 | 指定已开始的 VP 的 A 题 | `submit --vp 17 a.cpp`（或 `submit --vp 17 -p A sol.cpp`） |
 | 绑定正式赛或 VP | `submit bind contest 18` 或 `submit bind vp 17` |
-| 绑定后临时提交题库 | `submit --practice -p 13 a.cpp` 或 `submit --practice 13.cpp` |
+| 绑定后临时按旧题号补题 | `submit --practice -p 13 a.cpp` 或 `submit --practice 13.cpp` |
 | 解除绑定 | `submit unbind` |
 | 查看登录、绑定和最近的提交 | `submit status` |
 | 离开电脑前退出 | `submit logout` |
 
-示例中的 `18` 和 `17` 请替换成实际比赛编号。正式赛需要已报名且正在进行，VP 需要先在网页开始。拿到提交编号就想返回终端时加 `--no-wait`。网络中断后先查[评测记录](https://xmuxcpc.cn/submissions)，避免重复提交。
+示例中的 `18` 和 `17` 是比赛编号，`13` 是旧题号。题库按场次展示，补题可直接在原场用 **Submit** 提交。正式赛需要已报名且正在进行，VP 需要先在网页题库开始。拿到提交编号就想返回终端时加 `--no-wait`。网络中断后先查[评测记录](https://xmuxcpc.cn/submissions)，避免重复提交。
 
 题号只能指定一次。例如 `submit -p B main.cpp` 和 `submit b.cpp` 都提交 B 题。从 1.1.1 或更早版本升级时保留有效登录，旧绑定自动解除。新版用 `submit bind` 手动绑定后，当前场次须与绑定一致，解除绑定用 `submit unbind`。若场次冲突或上传前参赛身份发生变化，程序会停止，请在网页核对后再试。
 

@@ -1,5 +1,5 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}#{{ problem.probid }}. {{ problem.name }}{% endblock %}
+{% block title %}{% if not meta.public %}#{{ problem.probid }}. {% endif %}{{ problem.name }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
@@ -24,7 +24,7 @@
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-problem-heading">
-      <h1 class="ui header">#{{ problem.probid }}. {{ problem.name }}
+      <h1 class="ui header">{{ block('title') }}
         <span class="xmu-problem-labels">
           {% if not meta.public %}<span class="ui tiny label">私有</span>{% endif %}
           {% set builds = xmu_build_states([problem.probid], meta.public ? [problem.probid] : []) %}
@@ -136,9 +136,9 @@
               {{ statement.html|raw }}
             </div>
           {% elseif statement.mode == 'html-sandbox' %}
-            <iframe class="xmu-statement-frame" sandbox referrerpolicy="no-referrer" title="#{{ problem.probid }}. {{ problem.name }}" srcdoc="{{ statement.srcdoc }}"></iframe>
+            <iframe class="xmu-statement-frame" sandbox referrerpolicy="no-referrer" title="{{ block('title') }}" srcdoc="{{ statement.srcdoc }}"></iframe>
           {% elseif statement.mode == 'pdf' %}
-            <iframe class="xmu-pdf-frame" title="#{{ problem.probid }}. {{ problem.name }}" src="{{ rawUrl }}"></iframe>
+            <iframe class="xmu-pdf-frame" title="{{ block('title') }}" src="{{ rawUrl }}"></iframe>
           {% elseif statement.mode == 'txt' %}
             <pre class="xmu-statement-txt">{{ "\n" }}{{ statement.text }}</pre>
           {% else %}

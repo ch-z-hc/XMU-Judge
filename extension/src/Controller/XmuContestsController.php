@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, User};
-use App\Service\{DOMJudgeService, XmuContestCheck, XmuContestRegistration, XmuPractice, XmuVirtualService};
+use App\Service\{DOMJudgeService, XmuContestCheck, XmuContestRegistration, XmuPractice};
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -19,9 +19,7 @@ final class XmuContestsController extends AbstractController
     public function index(
         Request $request,
         DOMJudgeService $dj,
-        XmuPractice $practice,
         XmuContestRegistration $registration,
-        XmuVirtualService $virtual,
         Connection $db
     ): Response {
         $identity = $request->attributes->get('xmu');
@@ -29,30 +27,20 @@ final class XmuContestsController extends AbstractController
         $isAdmin = $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_JURY');
         $registered = [];
         $active = $dj->getCurrentContests(onlyPublic: true);
-        if ($team) {
-            $teamId = $team->getTeamid();
+        $teamId = $team?->getTeamid();
+        if ($teamId !== null) {
             $active += $dj->getCurrentContests($teamId);
-            if (!$isAdmin) {
-                // 保留已报名场次，包括结束后还在展示期的封榜入口。
-                $registered = $registration->registeredContestIds($teamId, array_keys($active));
-                $active = $registration->visibleContests($teamId, $active, $registered);
-            }
         }
-        $archive = $practice->archive();
-        $current = $ended = [];
-        foreach ($archive + $active as $id => $contest) {
-            if ($contest->getFreezeData()->stopped()) {
-                $ended[$id] = $contest;
-            } else {
-                $current[$id] = $contest;
-            }
+        $current = array_filter($active, static fn(Contest $c) => !$c->getFreezeData()->stopped());
+        if ($teamId !== null && !$isAdmin) {
+            $registered = $registration->registeredContestIds($teamId, array_keys($current));
+            $current = $registration->visibleContests($teamId, $current, $registered);
         }
-        $sort = static fn(Contest $a, Contest $b) => [$a->getStarttime(), $a->getCid()] <=> [$b->getStarttime(), $b->getCid()];
-        uasort($current, $sort);
-        uasort($ended, static fn(Contest $a, Contest $b) => $sort($b, $a));
+        uasort($current, static fn(Contest $a, Contest $b) =>
+            [$a->getStarttime(), $a->getCid()] <=> [$b->getStarttime(), $b->getCid()]);
 
         $events = [];
-        foreach ($current + $ended as $id => $contest) {
+        foreach ($current as $id => $contest) {
             $categories = $contest->getTeamCategories();
             $group = $categories->count() === 1 ? $categories->first()->getExternalid() : null;
             if (in_array($group, ['xmu-solo', 'xmu-team'], true)) {
@@ -62,41 +50,15 @@ final class XmuContestsController extends AbstractController
 
         $accountGroup = $team?->getCategory()?->getExternalid();
         $canCreate = $isAdmin;
-        $hasLiveContest = $practice->hasLiveContest();
-        $endedIds = array_keys($ended);
-        $officialEnded = $team && !$isAdmin
-            ? $virtual->officialContestIds($team->getTeamid(), $endedIds)
-            : [];
-        $virtualStates = $team && !$isAdmin
-            ? $virtual->teamVirtualStates($team->getTeamid(), $endedIds)
-            : [];
-        $registrationConflicts = $virtualConflicts = [];
-        if ($team && !$isAdmin) {
+        $registrationConflicts = [];
+        if ($current && $teamId !== null && !$isAdmin) {
             $now = Utils::now();
-            $schedule = $registration->schedule($team->getTeamid());
+            $schedule = $registration->schedule($teamId);
             foreach ($current as $cid => $contest) {
                 if (!isset($registered[$cid]) && $contest->getStarttimeEnabled() && $registration::overlaps(
                     $schedule, max($now, $contest->getStarttime()), $contest->getEndtime()
                 )) {
                     $registrationConflicts[$cid] = XmuContestRegistration::CONFLICT;
-                }
-            }
-            foreach (array_intersect_key($ended, $registered) as $cid => $contest) {
-                if (isset($events[$cid]) && $events[$cid]['group'] === $accountGroup
-                    && $contest->getFreezetime() !== null && !$contest->getFreezeData()->showFinal()) {
-                    $events[$cid]['frozenBoard'] = true;
-                }
-            }
-            $candidates = $hasLiveContest ? [] : array_diff_key($archive, $virtualStates, $officialEnded);
-            $submittable = $practice->submittableProblems(array_keys($candidates));
-            foreach ($candidates as $cid => $contest) {
-                if (!isset($submittable[$cid])) {
-                    $events[$cid]['submissionsClosed'] = true;
-                    continue;
-                }
-                $duration = max(60.0, $contest->getEndtime() - $contest->getStarttime());
-                if ($registration::overlaps($schedule, $now, $now + $duration)) {
-                    $virtualConflicts[$cid] = XmuContestRegistration::CONFLICT;
                 }
             }
         }
@@ -123,19 +85,13 @@ final class XmuContestsController extends AbstractController
         }
 
         $response = $this->render('xmu/contests.html.twig', [
-            'entries' => array_intersect_key($events, $current) + $drafts + array_intersect_key($events, $ended),
-            'archive' => $archive,
+            'entries' => $events + $drafts,
             'teamView' => $team !== null,
             'accountGroup' => $accountGroup,
-            'needsProfile' => !empty($identity['needsProfile']),
             'canCreate' => $canCreate,
             'isAdmin' => $isAdmin,
-            'hasLiveContest' => $hasLiveContest,
             'registered' => $registered,
             'registrationConflicts' => $registrationConflicts,
-            'virtualConflicts' => $virtualConflicts,
-            'officialEnded' => $officialEnded,
-            'virtualStates' => $virtualStates,
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
@@ -204,8 +160,8 @@ final class XmuContestsController extends AbstractController
             throw $this->createNotFoundException();
         }
         if ($contest->getFreezeData()->stopped()) {
-            $this->addFlash('warning', '该比赛已结束，无需报名，可直接进入查看。');
-            return $this->redirectToRoute('xmu_contests', [], Response::HTTP_SEE_OTHER);
+            $this->addFlash('warning', '比赛已结束。');
+            return $this->redirectToRoute('xmu_problemset', [], Response::HTTP_SEE_OTHER);
         }
 
         $categories = $contest->getTeamCategories();

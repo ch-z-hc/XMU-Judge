@@ -47,12 +47,14 @@
     {% endif %}
     <header class="xmu-submission-heading">
       <h1>
+        {% set prefix = personal ? '#' ~ submission.probid : submission.shortname|default('') %}
+        {% set title = (prefix is not empty ? prefix ~ '. ' : '') ~ submission.name %}
         {% if submission.problem_deleted|default(false) %}
-          #{{ submission.probid }}. {{ submission.name }}
+          {{ title }}
         {% elseif submission.archived|default(false) %}
-          <a href="{{ path('xmu_after_statement', {cid:submission.cid, pid:submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
+          <a href="{{ path('xmu_after_statement', {cid:submission.cid, pid:submission.probid}) }}">{{ title }}</a>
         {% else %}
-          <a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
+          <a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">{{ title }}</a>
         {% endif %}
         {% if personal and submission.stale %}<span class="ui tiny label">旧版</span>{% endif %}
       </h1>

@@ -40,7 +40,7 @@ final class XmuPracticeController extends AbstractController
     #[Route('/public/practice', name: 'xmu_after', methods: ['GET'])]
     public function archive(): Response
     {
-        return $this->redirectToRoute('xmu_contests');
+        return $this->redirectToRoute('xmu_problemset');
     }
 
     #[IsGranted('ROLE_TEAM')]

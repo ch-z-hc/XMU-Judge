@@ -287,7 +287,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     gap: .65rem;
     margin-bottom: 1rem;
 }
-.xmu-submission-filters [name=problem_id] { flex: 0 1 7rem; }
+.xmu-submission-filters [name=problem] { flex: 1 1 12rem; }
 .xmu-submission-filters [name=submitter] { flex: 0 1 12rem; }
 .xmu-submission-filters [name=language] { flex: 0 1 11rem; }
 .xmu-submission-filters [name=status] { flex: 0 0 15.5rem; }

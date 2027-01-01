@@ -341,8 +341,9 @@ $controller->setContainer($services);
 $post = static function () use ($controller, $request, $dj, $reg): string {
     try {
         $response = $controller->register($request, 2, $dj, $reg);
-        check($response->isRedirect('/xmu_contests') && $response->getStatusCode() === 303, '报名后应返回比赛列表');
         $messages = $request->getSession()->getFlashBag()->all();
+        $target = isset($messages['warning']) ? '/xmu_problemset' : '/xmu_contests';
+        check($response->isRedirect($target) && $response->getStatusCode() === 303, '报名应返回比赛列表，已结束则转到题库');
         return $messages['danger'][0] ?? array_key_first($messages);
     } catch (NotFoundHttpException) {
         return '404';

@@ -9,14 +9,15 @@
 
 ## 浏览器标签页
 
-浏览器标签使用蓝色 [`>_` 图标](extension/public/images/xmu-icon.svg)，深色模式下使用浅蓝色。标签只显示当前页名，如「比赛」「题库」「评测」。比赛题面和独立题面显示「A. 题名」，题库详情沿用「#编号. 题名」。评委详情页用编号区分。页面通过 `title` 块提供标题，[共用模板](extension/templates/xmu/partials/browser_tab.html.twig) 仅在标题为空时显示 XMU Judge。弹窗标题独立于浏览器标签。
+浏览器标签使用蓝色 [`>_` 图标](extension/public/images/xmu-icon.svg)，深色模式下使用浅蓝色。标签只显示当前页名，如「比赛」「题库」「评测」。比赛题面和独立题面显示「A. 题名」，旧版公开题目链接只显示题名。出题和管理时保留内部编号。页面通过 `title` 块提供标题，[共用模板](extension/templates/xmu/partials/browser_tab.html.twig) 仅在标题为空时显示 XMU Judge。弹窗标题独立于浏览器标签。
 
 ## 赛外页面
 
 首页、比赛列表、题库、评测、积分榜、赛季成绩、指南和个人资料共用中文导航。入口模板为 `extension/templates/xmu/navigation.html.twig`，页面通过 `xmu/partials/loj_head.html.twig` 加载本地资源。赛外布局沿用 YbtOJ / SYZOJ 的菜单、表格和表单样式。
 
 - 访客导航显示首页品牌、赛季成绩、指南、注册和登录。关闭个人注册时隐藏注册按钮。登录后显示比赛、题库、评测和积分榜。
-- 首页「日常练习」和主导航的[题库](extension/templates/xmu/problemset/archive.html.twig)默认显示「历届比赛」。点击比赛名查看[本场题目](extension/templates/xmu/problemset/contest.html.twig)，点题名进入原场补题。个人账号的「我的题目」只列本人创建或导入的题，评委和管理员从「题目管理」查看全站题目。
+- 选手在「比赛」查看未开始和进行中的比赛。结束后，已报名选手可在题库查看仍在展示的封榜，解冻后开放公开题单。
+- 首页「日常练习」和主导航的[题库](extension/templates/xmu/problemset/archive.html.twig)默认显示「历届比赛」。点击比赛名查看[本场题目](extension/templates/xmu/problemset/contest.html.twig)，点题名进入原场补题。右侧提供榜单和虚拟参赛入口，窄屏将日期、组别和题数收进比赛名下方。个人账号的「我的题目」只列本人创建或导入的题，评委和管理员从「题目管理」查看全站题目。
 - 个人和队伍账号从右上角账号菜单进入[补题情况](extension/templates/xmu/tracker.html.twig)。每场一行，题号配合符号和底色显示状态，窄屏下题格换行。点击场名进入题单，点击题号打开原场题面。正在虚拟参赛的场次回到虚拟赛。
 - 「注册」与「登录」沿用赛外菜单的当前页样式。个人注册和队伍注册共用 `templates/xmu/register.html.twig`。访客进入队伍注册页时先跳转到登录页，登录个人账号后回到队伍注册页。登录后从右上角进入「我的队伍」，待确认的邀请数显示在昵称旁。注册与组队的布局仅在这两个页面加载 `css/xmu-registration.css`。
 - [首页](https://xmuxcpc.cn/)使用 `templates/xmu/home.html.twig`。导航的 [`XMU_` 字标](extension/templates/xmu/partials/xmu_brand.html.twig) 使用站内等宽字体和蓝色静态下划线，读屏名称保留 XMU Judge。赛外点击字标返回首页，比赛入口仍为 `/contests`。校园插图和首页样式只在首页加载。登录后，联系方式旁显示「Bug 反馈」和未读回复数。
@@ -49,7 +50,7 @@
 
 赛内页面和独立题面在 `html` 上标记 `data-xmu-contest`。赛内导航、提交框和榜单沿用 DOMjudge 样式，不加载赛外的 `xmu-components.css`。比赛列表、办赛预览、个人资料和评委后台保留赛外样式。检查共用模板时，分别从选手入口和评委后台打开榜单，并核对局部刷新后的显示。
 
-在比赛列表点击「虚拟参赛」打开确认框，显示比赛名称、赛制和时长。点击「开始」即按服务器时间开赛。点击「取消」、点框外或按 Esc 退出不会计时。已报名或参加过该场正式赛的账号不能再次发起。虚拟赛使用各自的计时和提交记录，沿用正式赛的 **Home**、**Problemset**、**Scoreboard** 和 **Submit**，无额外的导航角标。
+在题库点击「虚拟参赛」打开确认框，显示比赛名称、赛制和时长。点击「开始」即按服务器时间开赛。点击「取消」、点框外或按 Esc 退出不会计时。已报名或参加过该场正式赛的账号不能再次发起。虚拟赛使用各自的计时和提交记录，沿用正式赛的 **Home**、**Problemset**、**Scoreboard** 和 **Submit**，无额外的导航角标。虚拟赛期间题库的「榜单」按进度回放。赛后练习和虚拟赛的 **Back** 返回题库。
 
 赛后 **Home** 的提交列表只展示赛时提交，正式榜的颜色、次数和成绩保持不变。补题成功提交后打开评测详情，记录可在「评测」的「我的提交」中查看。更改模板时要分别检查访客、个人选手和队伍的入口。
 

@@ -125,6 +125,48 @@ final class XmuVirtualService
         return array_fill_keys($rows, true);
     }
 
+    /**
+     * 题库按场次批量判断入口。开始计时前仍由 create 在事务里复核资格和赛程。
+     * @param array<int, Contest> $contests
+     * @return array<int, string>
+     */
+    public function archiveActions(array $contests, Team $team): array
+    {
+        if (!$contests) {
+            return [];
+        }
+        $now = Utils::now();
+        $teamId = $team->getTeamid();
+        $ids = array_keys($contests);
+        $official = $this->officialContestIds($teamId, $ids);
+        $states = $this->teamVirtualStates($teamId, $ids, $now);
+        $actions = [];
+        foreach ($states as $cid => $vp) {
+            $sameGroup = $this->practice->matchesCategory($contests[$cid], $team);
+            if ($vp['state'] === 'upcoming') {
+                $actions[$cid] = $sameGroup && !isset($official[$cid]) ? 'upcoming' : 'reservation';
+            } elseif ($vp['state'] === 'finished') {
+                $actions[$cid] = 'finished';
+            } elseif (!isset($official[$cid])) {
+                $actions[$cid] = $sameGroup ? 'live' : 'watch';
+            }
+        }
+
+        $candidates = array_filter(array_diff_key($contests, $official, $states),
+            fn(Contest $c) => $this->practice->matchesCategory($c, $team));
+        if (!$candidates || $this->practice->hasLiveContest($now)) {
+            return $actions;
+        }
+        $open = $this->practice->submittableProblems(array_keys($candidates));
+        $schedule = $this->registration->schedule($teamId);
+        foreach (array_intersect_key($candidates, $open) as $cid => $contest) {
+            $duration = max(60.0, $contest->getEndtime() - $contest->getStarttime());
+            $actions[$cid] = XmuContestRegistration::overlaps($schedule, $now, $now + $duration)
+                ? 'conflict' : 'start';
+        }
+        return $actions;
+    }
+
     public function categoryError(Contest $contest, Team $team): ?string
     {
         if ($this->practice->matchesCategory($contest, $team)) {

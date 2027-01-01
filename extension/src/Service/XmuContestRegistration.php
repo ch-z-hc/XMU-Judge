@@ -94,7 +94,7 @@ final class XmuContestRegistration
     }
 
     public const CONFLICT = '你或队员已有时间重叠的比赛或虚拟参赛。';
-    public const CHANGED = '参赛状态已改变，请返回比赛列表确认当前场次。';
+    public const CHANGED = '参赛状态已改变，请重新确认当前场次。';
 
     /**
      * 报名与预约先锁参赛队伍，再按相同顺序锁定个人账号。队伍不同但有共同队员的请求也会串行。

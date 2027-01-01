@@ -552,10 +552,17 @@ $db->executeStatement("UPDATE testcase SET orig_input_filename = '9.in' WHERE te
 expect($historyFiles->invoke($psCtrl, 11, $original) === [], '数字文件名重复时不猜测对应关系');
 
 $psRef->getProperty('em')->setValue($psCtrl, $em);
-$psRef->getProperty('dj')->setValue($psCtrl, new class($teamA) extends DOMJudgeService {
+$libraryDj = new class($teamA) extends DOMJudgeService {
+    public array $current = [];
     public function __construct(private readonly ?User $u) {}
     public function getUser(): ?User { return $this->u; }
-});
+    public function getCurrentContests(?int $onlyOfTeam = null, bool $alsofuture = false, bool $onlyPublic = false, bool $honorCookie = false): array
+    {
+        return $this->current;
+    }
+};
+$psRef->getProperty('dj')->setValue($psCtrl, $libraryDj);
+$virtual = new \App\Service\XmuVirtualService($db, $practice, $registration, $config);
 
 $setUserId = static function (User $user, int $id): User {
     (new ReflectionProperty(User::class, 'userid'))->setValue($user, $id);
@@ -783,19 +790,48 @@ $db->beginTransaction();
 try {
     $req = Request::create('/public/p');
     $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
+    $tester = $libraryDj->getUser()->getTeam();
+    $tester->setCategory((new \App\Entity\TeamCategory())->setExternalid('xmu-solo'));
+    $libraryDj->current = [6 => $hydrateContest([
+        'cid' => 6, 'public' => 1, 'enabled' => 1, 'starttime_enabled' => 1, 'activatetime' => $now - 900,
+        'starttime' => $now - 600, 'endtime' => $now - 100,
+    ])->setFreezetime((string)($now - 200))->setUnfreezetime($now + 600)];
+    $psCtrl->index($req, $virtual);
+    expect(!isset($rendered['params']['contests'][6]), '未报名不可看到延迟解冻的比赛');
+    $db->insert('xmu_contest_registration', ['teamid' => 10, 'cid' => 6]);
+    $psCtrl->index($req, $virtual);
+    $list = $rendered['params'];
+    expect(isset($list['frozen'][6], $list['contests'][6]) && !isset($list['counts'][6]) && !isset($list['actions'][6]),
+        '封榜期间已报名的同组账号只能看榜，不可查看题单或虚拟参赛');
+    $tester->setCategory((new \App\Entity\TeamCategory())->setExternalid('xmu-team'));
+    $psCtrl->index($req, $virtual);
+    expect(!isset($rendered['params']['contests'][6]), '改组后不显示其他组别的封榜');
+    $libraryDj->current = [];
+    $tester->setCategory(null);
     $db->executeStatement("UPDATE contestproblem SET shortname = 'B' WHERE cid = 5 AND probid = 11");
     $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, lazy_eval_results)
                            VALUES (5, 25, 'A', 0, 0)");
-    $psCtrl->index($req);
+    $psCtrl->index($req, $virtual);
     $list = $rendered['params'];
     expect(isset($list['contests'][4], $list['contests'][5]) && (int)$list['counts'][5] === 1
         && !isset($list['problems']), '首页只列公开比赛和可见题数');
     $psCtrl->contest($req, 5);
     $problems = $rendered['params']['problems'];
     expect(array_keys($problems) === [11] && $problems[11]->getShortname() === 'B', '打开比赛只显示该场公开题及该场题号');
+    $req->query->set('problem', '渡轮');
+    $psCtrl->submissions($req);
+    $labels = array_column($rendered['params']['items'], 'shortname', 'cid');
+    expect(count($labels) === 2 && $labels[4] === 'A' && $labels[5] === 'B',
+        '按题名查询时，历史赛和本地提交应各自显示原场题号');
+    foreach (['%', '_', '赛中题'] as $query) {
+        $req->query->set('problem', $query);
+        $psCtrl->submissions($req);
+        expect(!$rendered['params']['items'], '题名按字面查询，不能扩大可见范围');
+    }
+    $req->query->replace([]);
     $db->update('contest', ['public' => 0], ['cid' => 5]);
     $db->update('contestproblem', ['allow_submit' => 0], ['cid' => 4]);
-    $psCtrl->index($req);
+    $psCtrl->index($req, $virtual);
     expect(!isset($rendered['params']['contests'][4]) && !isset($rendered['params']['contests'][5]),
         '空题单和已转为非公开的比赛不在题库展示');
     foreach ([4, 5] as $cid) {
@@ -1173,14 +1209,9 @@ $checkArchive = static function (
     $rows = [
         'juryList' => false, 'accountGroup' => $account, 'isAdmin' => (bool)array_intersect($roles, ['admin', 'jury']),
         'xmu_divisions' => ['xmu-solo' => '个人赛', 'xmu-team' => '团队赛'],
-        'archive' => [4 => true, 5 => true], 'virtualStates' => [4 => ['state' => 'upcoming'], 5 => ['state' => 'live']],
         'entries' => [
             3 => ['group' => $group, 'contest' => ['cid' => 3, 'starttimeEnabled' => true,
                 'freezeData' => ['started' => false, 'stopped' => false]]],
-            4 => ['group' => $group, 'contest' => ['cid' => 4, 'starttimeEnabled' => true,
-                'freezeData' => ['started' => true, 'stopped' => true, 'showFrozen' => false]]],
-            5 => ['group' => $group, 'contest' => ['cid' => 5, 'starttimeEnabled' => true,
-                'freezeData' => ['started' => true, 'stopped' => true, 'showFrozen' => false]]],
         ],
     ];
     $list = $views->render('xmu/partials/contest_list.html.twig', $rows);
@@ -1195,47 +1226,10 @@ $checkArchive = static function (
         $deferred = $views->render('xmu/partials/contest_list.html.twig', $paused);
         expect(str_contains($deferred, '延期开赛') && !str_contains($deferred, '123456789')
             && str_contains($deferred, 'action="/xmu_contest_register"'), "延期场次应隐藏旧时间并保留报名 $label");
-        $frozen = $rows;
-        unset($frozen['archive'][5], $frozen['virtualStates'][5]);
-        $frozen['entries'][5]['contest']['freezeData']['showFrozen'] = true;
-        $frozen['entries'][5]['contest']['freezeData']['showFinal'] = false;
-        $frozen['entries'][5]['frozenBoard'] = true;
-        $frozen['registered'] = [5 => true];
-        expect(str_contains($views->render('xmu/partials/contest_list.html.twig', $frozen), 'href="/team_scoreboard"'),
-            "延迟解冻时已报名队伍保留封榜入口 $label");
-        $frozen['registered'] = [];
-        $frozenList = $views->render('xmu/partials/contest_list.html.twig', $frozen);
-        expect(!str_contains($frozenList, 'href="/team_scoreboard"') && str_contains($frozenList, '封榜中')
-            && substr_count($frozenList, 'action="/xmu_contest_register"') === 1,
-            "延迟解冻时无资格队伍不能获得封榜入口 $label");
     }
-    $available = array_replace($rows, ['virtualStates' => [], 'officialEnded' => [5 => true]]);
-    $start = $views->render('xmu/partials/contest_list.html.twig', $available);
-    expect(substr_count($start, 'method="post" action="/xmu_virtual_start"') === (int)($account === $group)
-        && str_contains($start, 'value="/virtual-start-4"') === ($account === $group)
-        && !str_contains($start, '/virtual-start-5') && !str_contains($start, 'xmu_virtual_setup'),
-        "只有未正式参赛的同组选手能确认开始虚拟参赛 $label");
-    if ($account === $group && $group === 'xmu-solo') {
-        $incomplete = $views->render('xmu/partials/contest_list.html.twig', $available + ['needsProfile' => true]);
-        expect(!str_contains($incomplete, 'xmu_virtual_start') && str_contains($incomplete, '完善资料'),
-            '未完善资料的个人账号必须先核对参赛身份');
-        expect(str_contains($start, 'formmethod="dialog"') && str_contains($start, 'name="confirm" value="1"'),
-            '开赛应有取消和确认按钮');
-        foreach ([18000 => '5:00', 18600 => '5:10', 63 => '0:01:03', 90000 => '25:00'] as $duration => $time) {
-            $available['entries'][4]['contest']['starttime'] = 3600;
-            $available['entries'][4]['contest']['endtime'] = 3600 + $duration;
-            $dialog = $views->render('xmu/partials/contest_list.html.twig', $available);
-            expect(str_contains($dialog, '<dd>ICPC</dd>') && str_contains($dialog, "<dd>$time</dd>"),
-                "虚拟参赛确认框应按实际时长显示 $time");
-        }
-    }
-    foreach ([['hasLiveContest' => true], ['virtualConflicts' => [4 => XmuContestRegistration::CONFLICT]]] as $block) {
-        $blocked = $views->render('xmu/partials/contest_list.html.twig', $available + $block);
-        expect(!str_contains($blocked, 'xmu_virtual_start') && !str_contains($blocked, '预约虚拟赛'),
-            "正式赛或赛程冲突时不能开赛或预约 $label");
-    }
+    expect(!str_contains($list, 'xmu_virtual') && !str_contains($list, 'xmu_after_view'),
+        "比赛列表不提供归档或虚拟赛入口 $label");
     if ($account !== null && $account !== $group) {
-        expect(str_contains($list, '查看预约') && str_contains($list, '查看虚拟赛'), '改组后既有虚拟赛应可查看');
         $rows['registered'] = [3 => true];
         $listed = $views->render('xmu/partials/contest_list.html.twig', $rows);
         expect(str_contains($listed, '已报名') && str_contains($listed, '仅限')
@@ -1245,6 +1239,32 @@ $checkArchive = static function (
         expect(str_contains($html, $text) === ($text === $prompt), "归档页提示异常 $label $text");
     }
 };
+$archiveActions = static fn(?string $action, bool $frozen = false, bool $profile = false, int $duration = 18000) =>
+    $views->render('xmu/problemset/archive_actions.html.twig', [
+        'cid' => 4, 'contest' => ['starttime' => 3600, 'endtime' => 3600 + $duration],
+        'contestTitle' => '归档赛', 'frozen' => $frozen, 'action' => $action, 'needsProfile' => $profile,
+    ]);
+$board = $archiveActions(null, true);
+expect(str_contains($board, 'href="/team_scoreboard"') && !str_contains($board, '/xmu_after_view')
+    && !str_contains($board, '/xmu_virtual'), '封榜场次只提供原榜入口');
+$start = $archiveActions('start');
+expect(str_contains($start, 'href="/xmu_after_view"') && str_contains($start, 'method="post" action="/xmu_virtual_start"')
+    && str_contains($start, 'value="/virtual-start-4"') && str_contains($start, 'formmethod="dialog"')
+    && str_contains($start, 'name="confirm" value="1"'), '题库提供原榜和带确认的虚拟参赛入口');
+$profile = $archiveActions('start', profile: true);
+expect(!str_contains($profile, 'xmu_virtual_start') && str_contains($profile, '完善资料'), '未完善资料应先核对身份');
+foreach ([18000 => '5:00', 18600 => '5:10', 63 => '0:01:03', 90000 => '25:00'] as $duration => $time) {
+    $dialog = $archiveActions('start', duration: $duration);
+    expect(str_contains($dialog, '<dd>ICPC</dd>') && str_contains($dialog, "<dd>$time</dd>"),
+        "虚拟参赛确认框应按实际时长显示 $time");
+}
+foreach (['live' => '进入虚拟赛', 'watch' => '查看虚拟赛', 'reservation' => '查看预约', 'upcoming' => '等待虚拟赛',
+          'finished' => '已虚拟参赛', 'conflict' => XmuContestRegistration::CONFLICT] as $action => $text) {
+    $row = $archiveActions($action);
+    expect(str_contains($row, $text) && !str_contains($row, 'xmu_virtual_start')
+        && str_contains($row, '/xmu_after_view') === !in_array($action, ['live', 'watch'], true),
+        "虚拟赛入口和榜单不符 $action");
+}
 $checkArchive([], null, 'xmu-solo', false, '登录后补题');
 $checkArchive(['team'], 'xmu-solo', 'xmu-solo', true);
 $checkArchive(['team', 'balloon'], 'xmu-solo', 'xmu-solo', true);

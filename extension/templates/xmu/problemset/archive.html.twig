@@ -16,29 +16,44 @@
       </div>
     {% endif %}
     {% if contests %}
-      <table class="ui unstackable very basic center aligned table xmu-archive-table" aria-label="历届比赛">
+      <table class="ui unstackable very basic center aligned table xmu-archive-table xmu-archive-list" aria-label="历届比赛">
         <thead>
           <tr>
             <th class="left aligned" scope="col">比赛名称</th>
-            <th scope="col">组别</th>
-            <th scope="col">题数</th>
-            <th class="archive-date" scope="col">比赛日期</th>
+            <th class="archive-info" scope="col">组别</th>
+            <th class="archive-info" scope="col">题数</th>
+            <th class="archive-info" scope="col">比赛日期</th>
+            <th scope="col">操作</th>
           </tr>
         </thead>
         <tbody>
           {% for cid, contest in contests %}
             {% set group = (contest.teamCategories|first).externalid %}
             {% set date = contest.starttime|printtime('Y-m-d') %}
+            {% set contestTitle = include('xmu/partials/contest_name.html.twig', {contest:contest, group:group}, with_context = false) %}
+            {% set isFrozen = frozen[cid] is defined %}
             <tr>
               <td class="left aligned">
-                <a class="xmu-problem-link" href="{{ path('xmu_problemset_contest', {cid:cid}) }}">
-                  {% include 'xmu/partials/contest_name.html.twig' with {contest:contest, group:group} only %}
-                  <time class="archive-short-date">{{ date }}</time>
-                </a>
+                {% if isFrozen %}
+                  <span class="xmu-problem-link">{{ contestTitle }} <span class="ui mini orange label">封榜中</span></span>
+                {% else %}
+                  <a class="xmu-problem-link" href="{{ path('xmu_problemset_contest', {cid:cid}) }}">{{ contestTitle }}</a>
+                {% endif %}
+                <span class="archive-meta">
+                  <time>{{ date }}</time>
+                  <span>{{ xmu_divisions[group] }}</span>
+                  {% if not isFrozen %}<span>{{ counts[cid] }} 题</span>{% endif %}
+                </span>
               </td>
-              <td>{{ xmu_divisions[group] }}</td>
-              <td>{{ counts[cid] }}</td>
-              <td class="archive-date"><time>{{ date }}</time></td>
+              <td class="archive-info">{{ xmu_divisions[group] }}</td>
+              <td class="archive-info">{{ counts[cid]|default('—') }}</td>
+              <td class="archive-info"><time>{{ date }}</time></td>
+              <td>
+                {% include 'xmu/problemset/archive_actions.html.twig' with {
+                  cid:cid, contest:contest, contestTitle:contestTitle, frozen:isFrozen,
+                  action:actions[cid]|default(null), needsProfile:needsProfile
+                } only %}
+              </td>
             </tr>
           {% endfor %}
         </tbody>

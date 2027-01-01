@@ -11,14 +11,16 @@
     {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-page-heading">
       <h1 class="ui small header">{{ block('title') }}</h1>
-      <a class="ui small basic button" href="{{ path('xmu_problemset') }}">返回题库</a>
+      <div class="xmu-page-actions">
+        <a class="ui small basic button" href="{{ path(virtual ? 'xmu_virtual_view' : 'xmu_after_view', {cid:contest.cid,tab:'board'}) }}">榜单</a>
+        <a class="ui small basic button" href="{{ path('xmu_problemset') }}">返回题库</a>
+      </div>
     </header>
     <table class="ui unstackable very basic center aligned table xmu-archive-table" aria-label="本场题目">
       <thead>
         <tr>
           <th scope="col" class="one wide">题号</th>
           <th scope="col" class="left aligned">题目名称</th>
-          <th scope="col" class="one wide">全站编号</th>
         </tr>
       </thead>
       <tbody>
@@ -29,7 +31,6 @@
           <tr>
             <td><b>{{ cp.shortname }}</b></td>
             <td class="left aligned"><a class="xmu-problem-link" href="{{ url }}">{{ cp.problem.name }}</a></td>
-            <td>{{ pid }}</td>
           </tr>
         {% endfor %}
       </tbody>

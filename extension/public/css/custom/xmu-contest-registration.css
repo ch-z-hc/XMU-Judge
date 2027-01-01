@@ -8,9 +8,6 @@
     .xmu-contests .ui.table th.xmu-contest-action-col {
         width: 1%;
     }
-    .xmu-contests .ui.table td.xmu-contest-action-cell:has(> .xmu-virtual-open) {
-        padding-block: 0;
-    }
 }
 
 .xmu-contests [data-xmu-contest-row] .xmu-contest-locked {

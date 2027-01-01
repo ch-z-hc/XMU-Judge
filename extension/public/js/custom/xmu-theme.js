@@ -348,10 +348,10 @@
     });
 
     document.addEventListener('DOMContentLoaded', () => {
-        const contestRoot = document.querySelector('.xmu-contests');
-        if (contestRoot) {
+        const archive = document.querySelector('.xmu-archive-list');
+        if (archive) {
             let opening;
-            contestRoot.addEventListener('click', event => {
+            archive.addEventListener('click', event => {
                 const trigger = event.target.closest('.xmu-virtual-open');
                 if (trigger) {
                     opening = {x: event.clientX, y: event.clientY, time: event.timeStamp};
@@ -369,6 +369,7 @@
                 }
             });
         }
+        const contestRoot = document.querySelector('.xmu-contests');
         const divisions = contestRoot?.querySelectorAll('[data-xmu-filter]');
         if (divisions?.length) {
             const label = contestRoot.querySelector('[data-xmu-filter-label]');

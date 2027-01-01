@@ -489,11 +489,31 @@ def check(page, root, username=None, password=None):
     assert page.title() == '比赛'
     assert not page.locator('script[src*="/katex/"]').count()
     assert not page.locator('[data-xmu-contest-row] a').filter(has_text='榜单').count()
-    archive = page.locator('[data-xmu-contest-row] a[href^="/practice/"]').first
+    assert not page.locator('main .xmu-virtual-open, main a[href^="/practice/"], main a[href^="/team/virtual/"]').count()
+    assert not page.locator('[data-xmu-contest-row]').filter(has_text='已结束').count()
+    if not page.locator('[data-xmu-contest-row]').count():
+        page.get_by_role('link', name='查看历届比赛').click()
+    else:
+        page.locator('#menuDefault a[href="/p"]').click()
+    page.wait_for_url(root + '/p')
+    archive = page.locator('.xmu-archive-actions a[href^="/practice/"][href$="/board"]').first
     if archive.count():
-        contest_path = archive.get_attribute('href')
+        board_path = archive.get_attribute('href')
+        contest_path = board_path.removesuffix('/board')
         archive.click()
-        page.wait_for_url(root + contest_path, wait_until='load')
+        page.wait_for_url(root + board_path)
+        assert page.title() == '榜单'
+        page.set_viewport_size({'width': 1440, 'height': 844})
+        back = page.get_by_role('link', name='Back', exact=True)
+        assert back.get_attribute('href') == '/p'
+        errors = []
+        page.on('pageerror', errors.append)
+        back.click()
+        page.wait_for_url(root + '/p')
+        archive.wait_for()
+        page.remove_listener('pageerror', errors.append)
+        assert not errors, errors
+        assert page.goto(root + contest_path).ok
         check_tab()
         assert page.title() == '题单'
         menu = page.locator('#menuDefault').text_content()
@@ -557,46 +577,9 @@ def check(page, root, username=None, password=None):
                     return menu.top === 0 && menu.width >= document.documentElement.clientWidth
                         && menu.bottom < heading.top && document.documentElement.scrollWidth <= innerWidth;
                 }"""), width
-        visit('/contests')
-
-    page.set_viewport_size({'width': 1240, 'height': 844})
-    divisions = {'xmu-solo': '个人赛', 'xmu-team': '团队赛'}
-    category = page.locator('#select_category > summary')
-    category.press('ArrowUp')
-    assert page.locator('[data-xmu-filter="xmu-team"]:focus').count()
-    page.keyboard.press('Enter')
-    assert page.locator('[data-xmu-filter="xmu-team"][aria-pressed="true"]').count()
-    assert category.evaluate('e => !e.parentElement.open && e === document.activeElement')
-    category.press('ArrowDown')
-    page.keyboard.press('Escape')
-    assert category.evaluate('e => !e.parentElement.open && e === document.activeElement')
-    for group, label in divisions.items():
-        page.locator('#select_category').click()
-        page.locator(f'[data-xmu-filter="{group}"]').click()
-        assert page.locator('[data-xmu-filter-label]').inner_text().strip() == label
-        assert not page.locator(f'[data-xmu-contest-row]:not([data-xmu-division="{group}"]):visible').count()
-        rows = page.locator(f'[data-xmu-division="{group}"]')
-        assert rows.locator('td:first-child:visible').all_inner_texts() == [label] * rows.count()
-        actions = rows.locator('.xmu-contest-action-cell :is(button, a, summary):visible')
-        assert page.locator('th.xmu-contest-action-col').is_visible() == bool(actions.count()), group
-        if actions.count():
-            assert actions.evaluate_all("""buttons => {
-                const cell = buttons[0].closest('td');
-                const style = getComputedStyle(cell);
-                const width = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-                return Math.abs(width - Math.max(...buttons.map(b => b.offsetWidth))) <= 1;
-            }"""), group
-        if not rows.count():
-            assert page.locator('.xmu-contest-table').is_hidden()
-            page.locator('[data-xmu-empty] button').press('Enter')
-            assert category.evaluate('el => el === document.activeElement')
-            assert page.locator('.xmu-contest-table').is_visible()
-            category.click()
-            page.locator(f'[data-xmu-filter="{group}"]').click()
-
-    page.goto(root + '/p')
-    page.go_back()
-    page.locator('[data-xmu-filter="xmu-team"][aria-pressed="true"]').wait_for(state='attached')
+    visit('/contests')
+    if page.locator('#select_category').count():
+        check_contest_filters(page, root)
 
     for group, label in [('solo', '个人榜'), ('team', '团队榜')]:
         visit('/rating/' + group)
@@ -731,8 +714,50 @@ def check(page, root, username=None, password=None):
     assert not page.locator(restricted).count()
 
 
+def check_contest_filters(page, root):
+    page.set_viewport_size({'width': 1240, 'height': 844})
+    divisions = {'xmu-solo': '个人赛', 'xmu-team': '团队赛'}
+    category = page.locator('#select_category > summary')
+    category.press('ArrowUp')
+    assert page.locator('[data-xmu-filter="xmu-team"]:focus').count()
+    page.keyboard.press('Enter')
+    assert page.locator('[data-xmu-filter="xmu-team"][aria-pressed="true"]').count()
+    assert category.evaluate('e => !e.parentElement.open && e === document.activeElement')
+    category.press('ArrowDown')
+    page.keyboard.press('Escape')
+    assert category.evaluate('e => !e.parentElement.open && e === document.activeElement')
+    for group, label in divisions.items():
+        page.locator('#select_category').click()
+        page.locator(f'[data-xmu-filter="{group}"]').click()
+        assert page.locator('[data-xmu-filter-label]').inner_text().strip() == label
+        assert not page.locator(f'[data-xmu-contest-row]:not([data-xmu-division="{group}"]):visible').count()
+        rows = page.locator(f'[data-xmu-division="{group}"]')
+        assert rows.locator('td:first-child:visible').all_inner_texts() == [label] * rows.count()
+        actions = rows.locator('.xmu-contest-action-cell :is(button, a, summary):visible')
+        assert page.locator('th.xmu-contest-action-col').is_visible() == bool(actions.count()), group
+        if actions.count():
+            assert actions.evaluate_all("""buttons => {
+                const cell = buttons[0].closest('td');
+                const style = getComputedStyle(cell);
+                const width = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                return Math.abs(width - Math.max(...buttons.map(b => b.offsetWidth))) <= 1;
+            }"""), group
+        if not rows.count():
+            assert page.locator('.xmu-contest-table').is_hidden()
+            page.locator('[data-xmu-empty] button').press('Enter')
+            assert category.evaluate('el => el === document.activeElement')
+            assert page.locator('.xmu-contest-table').is_visible()
+            category.click()
+            page.locator(f'[data-xmu-filter="{group}"]').click()
+
+    page.goto(root + '/p')
+    page.go_back()
+    page.locator('[data-xmu-filter="xmu-team"][aria-pressed="true"]').wait_for(state='attached')
+
+
 def check_contest_library(page, root, href, title):
     assert page.title() == '题库'
+    assert page.request.get(root + '/practice').url == root + '/p'
     check_ui(page)
     assert page.get_by_role('link', name='历届比赛').get_attribute('aria-current') == 'page'
     assert not page.locator('[data-xmu-prob-row], main a[href*="/problem/"]').count()
@@ -753,7 +778,11 @@ def check_contest_library(page, root, href, title):
     page.wait_for_url(root + '/p/contest/' + cid)
     check_ui(page)
     assert page.locator('#menuDefault a[href="/p"][aria-current=page]').count() == 1
-    assert page.get_by_role('table', name='本场题目').locator('tbody tr').count() == count
+    table = page.get_by_role('table', name='本场题目')
+    assert table.locator('tbody tr').count() == count
+    assert table.locator('thead th').all_inner_texts() == ['题号', '题目名称']
+    assert not table.locator('tbody tr td:nth-child(3)').count()
+    assert page.get_by_role('link', name='榜单', exact=True).get_attribute('href') == f'/practice/{cid}/board'
     link = page.locator(f'main a[href="{href}"]')
     assert link.inner_text() == title
     page.set_viewport_size({'width': 320, 'height': 844})
@@ -920,7 +949,8 @@ def check_archive_submissions(page, root, visit, problem_id, title):
     }, {once: true})""")
     visit('/p/' + problem_id)
     assert page.evaluate('window.initialSamples') == page.locator('.xmu-sample-copy-btn').count()
-    assert page.title() == f'#{problem_id}. {title}'
+    assert page.title() == title
+    assert not page.locator('.xmu-problem-heading h1').inner_text().startswith('#' + problem_id + '.')
     assert not page.locator('#submit_code').count()
     assert page.get_by_role('link', name='去原比赛补题').get_attribute('href').startswith('/practice/')
     # 已发布的命令行工具仍从题号页读取提交表单。
@@ -986,12 +1016,13 @@ def check_archive_submissions(page, root, visit, problem_id, title):
             results.append(records)
     assert results[0] == results[1], '带 # 的题号和数字题号查询不一致'
     filters = page.locator('.xmu-submission-filters')
-    for label in ['题号', '语言', '状态']:
+    for label in ['题目名称', '语言', '状态']:
         assert filters.get_by_label(label, exact=True).count() == 1
-    problem = filters.locator('[name=problem_id]')
+    assert not filters.locator('[name=problem_id]').count()
+    problem = filters.locator('[name=problem]')
     assert problem.get_attribute('aria-invalid') == 'true'
     assert problem.get_attribute('aria-describedby') == page.locator('[role=alert]').get_attribute('id')
-    problem.fill(problem_id)
+    problem.fill(title)
     language = filters.locator('[name=language]')
     selected = language.select_option(index=1)
     status = filters.locator('[name=status]')
@@ -999,6 +1030,7 @@ def check_archive_submissions(page, root, visit, problem_id, title):
     filters.get_by_role('button', name='查询').click()
     page.wait_for_url(lambda url: 'status=output-limit' in url)
     assert status.input_value() == 'output-limit' and language.input_value() == selected[0]
+    assert problem.input_value() == title
     assert problem.get_attribute('aria-invalid') == 'false'
     for width in [320, 390, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})
