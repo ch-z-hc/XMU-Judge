@@ -139,6 +139,27 @@
     background: var(--green-3);
     border-color: var(--green-7);
 }
+/* 独立题面和赛内题卡共用。题库与办赛预览继续使用上面的赛外样式。 */
+html[data-xmu-contest] {
+    .xmu-statement-body :not(.katex-mathml) > math { font-size: 1.05em; }
+    .xmu-statement-body :is(.xmu-sample-title, h4) { color: #2b3440; font-size: 1rem; }
+    .xmu-statement-body .ui.existing.segment { background: #fafbfc; border-color: #dde5ec; }
+    .xmu-statement-body .ui.message { background: #f4f7fa; color: #3e5164; border-left: 3px solid #85b7d9; }
+    .xmu-statement-body :is(th, td) { border: 1px solid #dde5ec; }
+    .xmu-statement-body th { background: #f4f7fa; color: #475a6d; }
+    .xmu-sample-copy-btn {
+        font-size: .9rem;
+        color: #475a6d;
+        background: #fff;
+        border: 1px solid #cfd9e2;
+        border-radius: .25rem;
+        transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .xmu-sample-copy-btn:hover { color: #156da8; background: #eaf1f8; border-color: #a8c7e0; }
+    .xmu-sample-copy-btn:focus-visible { outline-color: #2185d0; }
+    .xmu-sample-copy-btn.is-copied { color: #167449; background: #edf8f0; border-color: #a3d9b1; }
+    .xmu-statement-frame, .xmu-pdf-frame { border: 1px solid #dee2e6; }
+}
 .xmu-problemset-page [data-xmu-prob-row] td.left { overflow-wrap: anywhere; }
 .xmu-problem-page .ui.grid > .row > .column { min-width: 0; }
 .xmu-problem-page .ui.grid > .row { padding-block: .65rem; }

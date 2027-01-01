@@ -1,8 +1,8 @@
 # XMU Judge 界面说明
 
-## 共用样式与文案
+## 赛外页面和评委后台的共用样式与文案
 
-- [基础样式](extension/public/css/custom/xmu-brand.css)内置 Radix Colors 3.0.0 的浅色值，按[色阶用途](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale)选色。用 1–2 级作底色，3–5 级表示控件的默认、悬停和选中状态，6–8 级用于分隔线和边框，9–10 级用于实色按钮，11–12 级用于文字。主按钮用靛蓝色，链接用蓝色，常规文字用灰色。判定和警告同时保留文字或图标。气球和组别保留自选颜色。旧训练赛的气球仅在题号和色值均匹配原默认配置时改用新色阶，保存和导出的数据不变。
+- [基础样式](extension/public/css/custom/xmu-brand.css)内置 Radix Colors 3.0.0 的浅色值，按[色阶用途](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale)选色。用 1–2 级作底色，3–5 级表示控件的默认、悬停和选中状态，6–8 级用于分隔线和边框，9–10 级用于实色按钮，11–12 级用于文字。主按钮用靛蓝色，链接用蓝色，常规文字用灰色。判定和警告同时保留文字或图标。气球和组别保留自选颜色。赛外和评委后台仅在题号与色值均匹配旧训练赛默认配置时换用新色阶。赛内按比赛配置显示，保存和导出的数据不变。
 - 辅助文字、正文、标题分别使用 12、14、18 px。首页的 XMU XCPC 字标单独随屏宽缩放。并列操作用间距分隔。按钮写明动作，表单只补充必要的输入要求、后果和错误提示。
 - 表格、控件和面板统一使用 0.5 px 边框。普通控件圆角为 4 px，浮动菜单圆角为 8 px，内边距为 4 px。常规内容区不加阴影或彩色侧边条。键盘焦点用 2 px 轮廓，检查窄屏时确认焦点不会被裁切。
 - 打开菜单、切换表单和翻页时直接显示新状态。保留加载和评测进度反馈。共用组件的适配见 [xmu-components.css](extension/public/css/custom/xmu-components.css) 和 [xmu-controls.css](extension/public/css/custom/xmu-controls.css)。
@@ -44,6 +44,8 @@
 ## 赛内页面
 
 正式参赛、虚拟参赛和赛后补题共用 DOMjudge 9.0.2 的 Bootstrap 导航、题卡、提交框和榜单。`scripts/branding.php` 根据原版模板生成适配文件，`scripts/extension.sh` 再安装 `extension/` 中的代码和资源。修改源文件并重新执行启动或部署命令，避免直接编辑运行目录中的生成文件。
+
+赛内页面和独立题面在 `html` 上标记 `data-xmu-contest`。赛内导航、提交框和榜单沿用 DOMjudge 样式，不加载赛外的 `xmu-components.css`。比赛列表、办赛预览、个人资料和评委后台保留赛外样式。检查共用模板时，分别从选手入口和评委后台打开榜单，并核对局部刷新后的显示。
 
 在比赛列表点击「虚拟参赛」打开确认框，显示比赛名称、赛制和时长。点击「开始」即按服务器时间开赛。点击「取消」、点框外或按 Esc 退出不会计时。已报名或参加过该场正式赛的账号不能再次发起。虚拟赛使用各自的计时和提交记录，沿用正式赛的 **Home**、**Problemset**、**Scoreboard** 和 **Submit**，无额外的导航角标。
 

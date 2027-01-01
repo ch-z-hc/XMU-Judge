@@ -1,36 +1,3 @@
-/* 正式赛、虚拟赛、补题和评委榜单使用同一组判定色，保留颜色外的首解和次数标记。 */
-/* 上游气球用内联样式指定背景与对比文字。边界和字号与其他标签一致。 */
-.badge.problem-badge {
-    font-size: var(--xmu-small) !important;
-    border: 0.5px solid var(--black-a3) !important;
-    border-radius: var(--xmu-radius);
-}
-/* DOMjudge 用银灰色文字标记未通过的题目，其他题号保留比赛的气球色。 */
-.problem-badge:has(> span[style*="silver"]) { background-color: var(--slate-3) !important; }
-.problem-badge > span[style*="silver"] { color: var(--slate-11) !important; }
-.scoreboard .fa-medal, .mobile-scoreboard .fa-medal { font-size: var(--xmu-title); }
-.scoreboard tr { border-bottom: var(--xmu-rule); }
-.scoreboard :is(td, th) { font-size: var(--xmu-body); border-right: var(--xmu-rule); }
-.scoreboard td div { font-size: var(--xmu-body); }
-.scoreboard td div span, .scoreboard .scoresummary span, .univ, .problempoints, .filterbox label, #lastmod, #lastmod a { font-size: var(--xmu-small); }
-#contesttimer, .univ, .problempoints, .filterbox label, #lastmod { color: var(--slate-11); }
-.scoreboard .scoreheader th { box-shadow: none; border-bottom: var(--xmu-rule); color: var(--slate-11); background: var(--slate-2); }
-.scoreboard .scoreheader, .scoreboard .scoresummary { font-variant: normal; }
-.scoreboard :is(.scoresummary, .sortorderswitch) { border-top: var(--xmu-field); }
-.scoreboard a { color: var(--slate-12); }
-.scoreboard .scoretn a, #lastmod a { color: var(--blue-11); }
-.scorethisisme { background: var(--amber-2); }
-.scoreboard .xmu-resolved { background: var(--amber-3); }
-.score_correct { background: var(--green-5); color: var(--green-12); }
-.score_correct.score_first { background: var(--green-11); color: var(--xmu-white); }
-.score_incorrect { background: var(--red-4); color: var(--red-12); }
-.score_pending { background: var(--blue-5); color: var(--blue-12); }
-.score_upsolved { background: var(--violet-4); color: var(--violet-12); }
-.scoreboard .score_cell a:hover > div, .xmu-grid > :is(a, button):hover { outline: 0.5px solid currentColor; outline-offset: -1px; }
-.gold-medal { color: var(--amber-9); }
-.silver-medal { color: var(--slate-9); }
-.bronze-medal { color: var(--bronze-9); }
-
 .scoreboard { font-variant-numeric: tabular-nums; }
 .scoreboard .scoreheader th { padding-left: .45rem; padding-right: .45rem; }
 /* 横向滚动容器内的表头相对表格定位，沿用导航栏偏移量会盖住首行。 */
@@ -109,4 +76,17 @@
 .mobile-scoreboard.xmu-board { width: 100%; max-width: 36rem; }
 @media (max-width: 479.98px) {
     .xmu-grid { grid-template-columns: repeat(clamp(1, var(--problem-count), 6), minmax(0, 1fr)); }
+}
+
+/* 发放气球的评委同样使用公开榜的题格布局，只在赛内恢复 DOMjudge 题格样式。 */
+html[data-xmu-contest] {
+    .score_upsolved { background: #e4dcff; color: #3b0764; }
+    .xmu-board td.score_cell > a > div,
+    .xmu-grid > :not(.xmu-attempts) { transition: filter .12s ease; }
+    .xmu-board td.score_cell > a:hover > div,
+    .xmu-grid > :is(a, button):hover { filter: brightness(.95); }
+    .xmu-board td.score_cell > a:focus-visible,
+    .xmu-grid > :is(a, button):focus-visible { outline-color: #0d6efd; }
+    .xmu-grid > :not(.xmu-attempts) { border: 1px solid #ced4da; }
+    .xmu-attempts { color: #495057; background: #f8f9fa; }
 }

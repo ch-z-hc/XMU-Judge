@@ -1,4 +1,4 @@
-/* Bootstrap 与 DOMjudge 共用的界面颜色。比赛分组和气球的自定义颜色属于比赛数据。 */
+/* 赛外和评委后台的 Bootstrap 样式。比赛分组和气球的自定义颜色属于比赛数据。 */
 :root {
     --text-color: var(--slate-12);
     --background-color: var(--xmu-white);
@@ -268,3 +268,65 @@ kbd { background: var(--slate-3); color: var(--slate-12); }
     border-radius: var(--xmu-popup-radius);
 }
 #keyhelp code { color: var(--xmu-white); background: var(--slate-11); border-radius: var(--xmu-radius); }
+
+/* 评委后台的题目统计与榜单。赛内使用 DOMjudge 原有配色。 */
+.problem-stats .problem-stats-item { border-radius: 0; box-shadow: none; }
+.problem-stats-item:is(.correct-0, .incorrect-0, .frozen-0) { background-color: var(--slate-3); }
+.problem-stats-item.correct-1 { background-color: var(--green-3); }
+.problem-stats-item.correct-2 { background-color: var(--green-4); }
+.problem-stats-item.correct-3 { background-color: var(--green-5); }
+.problem-stats-item.correct-4 { background-color: var(--green-6); }
+.problem-stats-item.correct-5 { background-color: var(--green-7); }
+.problem-stats-item.correct-6 { background-color: var(--green-8); }
+.problem-stats-item.correct-7 { background-color: var(--green-9); }
+.problem-stats-item.correct-8 { background-color: var(--green-11); }
+.problem-stats-item.correct-9 { background-color: var(--green-12); }
+.problem-stats-item.incorrect-1 { background-color: var(--red-3); }
+.problem-stats-item.incorrect-2 { background-color: var(--red-4); }
+.problem-stats-item.incorrect-3 { background-color: var(--red-5); }
+.problem-stats-item.incorrect-4 { background-color: var(--red-6); }
+.problem-stats-item.incorrect-5 { background-color: var(--red-7); }
+.problem-stats-item.incorrect-6 { background-color: var(--red-8); }
+.problem-stats-item.incorrect-7 { background-color: var(--red-9); }
+.problem-stats-item.incorrect-8 { background-color: var(--red-11); }
+.problem-stats-item.incorrect-9 { background-color: var(--red-12); }
+.problem-stats-item.frozen-1 { background-color: var(--blue-3); }
+.problem-stats-item.frozen-2 { background-color: var(--blue-4); }
+.problem-stats-item.frozen-3 { background-color: var(--blue-5); }
+.problem-stats-item.frozen-4 { background-color: var(--blue-6); }
+.problem-stats-item.frozen-5 { background-color: var(--blue-7); }
+.problem-stats-item.frozen-6 { background-color: var(--blue-8); }
+.problem-stats-item.frozen-7 { background-color: var(--blue-9); }
+.problem-stats-item.frozen-8 { background-color: var(--blue-11); }
+.problem-stats-item.frozen-9 { background-color: var(--blue-12); }
+
+/* 上游气球用内联样式指定背景与对比文字。边界和字号与其他标签一致。 */
+.badge.problem-badge {
+    font-size: var(--xmu-small) !important;
+    border: 0.5px solid var(--black-a3) !important;
+    border-radius: var(--xmu-radius);
+}
+/* DOMjudge 用银灰色文字标记未通过的题目，其他题号保留比赛的气球色。 */
+.problem-badge:has(> span[style*="silver"]) { background-color: var(--slate-3) !important; }
+.problem-badge > span[style*="silver"] { color: var(--slate-11) !important; }
+.scoreboard .fa-medal, .mobile-scoreboard .fa-medal { font-size: var(--xmu-title); }
+.scoreboard tr { border-bottom: var(--xmu-rule); }
+.scoreboard :is(td, th) { font-size: var(--xmu-body); border-right: var(--xmu-rule); }
+.scoreboard td div { font-size: var(--xmu-body); }
+.scoreboard td div span, .scoreboard .scoresummary span, .univ, .problempoints, .filterbox label, #lastmod, #lastmod a { font-size: var(--xmu-small); }
+#contesttimer, .univ, .problempoints, .filterbox label, #lastmod { color: var(--slate-11); }
+.scoreboard .scoreheader th { box-shadow: none; border-bottom: var(--xmu-rule); color: var(--slate-11); background: var(--slate-2); }
+.scoreboard .scoreheader, .scoreboard .scoresummary { font-variant: normal; }
+.scoreboard :is(.scoresummary, .sortorderswitch) { border-top: var(--xmu-field); }
+.scoreboard a { color: var(--slate-12); }
+.scoreboard .scoretn a, #lastmod a { color: var(--blue-11); }
+.scorethisisme { background: var(--amber-2); }
+.score_correct { background: var(--green-5); color: var(--green-12); }
+.score_correct.score_first { background: var(--green-11); color: var(--xmu-white); }
+.score_incorrect { background: var(--red-4); color: var(--red-12); }
+.score_pending { background: var(--blue-5); color: var(--blue-12); }
+.score_upsolved { background: var(--violet-4); color: var(--violet-12); }
+.scoreboard .score_cell a:hover > div, .xmu-grid > :is(a, button):hover { outline: 0.5px solid currentColor; outline-offset: -1px; }
+.gold-medal { color: var(--amber-9); }
+.silver-medal { color: var(--slate-9); }
+.bronze-medal { color: var(--bronze-9); }

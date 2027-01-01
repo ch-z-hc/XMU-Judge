@@ -1,4 +1,4 @@
-{% set judgeNotice = xmu_judge_notice() %}
+{% set judgeNotice = xmu_judge_notice(inContest = contestSubmit|default(false)) %}
 {% if judgeNotice %}
   <div class="xmu-judge-notice" role="status">{{ judgeNotice }}</div>
 {% endif %}

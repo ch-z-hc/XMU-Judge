@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 
 from playwright.sync_api import expect, sync_playwright
 
+from preview import check_contest_ui
+
 
 def check_source_picker(form):
     picker = form.locator('#submit_problem_code')
@@ -203,6 +205,7 @@ def check_board_refresh(page):
         return box.scrollWidth > box.clientWidth && document.documentElement.scrollWidth <= innerWidth;
     }""")
     refresh()
+    assert page.locator('.mobile-scoreboard .scoreheader').first.evaluate("el => el.style.fontSize === '75%'")
     page.set_viewport_size({'width': 768, 'height': 640})
     assert table.locator('.scoretn .forceWidth').first.evaluate('el => el.clientWidth >= 60')
     heading = table.locator('.scoreheader a').last
@@ -335,6 +338,7 @@ def check_virtual(page, root):
     ready = cards.filter(has=page.locator(submit_button)).filter(has=page.locator(statement_link))
 
     def check_nav(active, current=page):
+        check_contest_ui(current)
         header = current.locator('.xmu-dj-header')
         nav = header.locator('#menuDefault')
         timer = header.locator('#timeleft')
@@ -478,6 +482,8 @@ def check_virtual(page, root):
     back.wait_for()
     assert back.get_attribute('href') == contest and not page.locator('#menuDefault').count()
     assert page.title() == page.locator('header h1').inner_text().strip()
+    assert page.locator('html[data-xmu-contest] header h1').evaluate(
+        "el => parseFloat(getComputedStyle(el).fontSize) > 18")
     back.click()
     page.wait_for_url(root + contest)
 

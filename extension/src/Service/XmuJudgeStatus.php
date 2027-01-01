@@ -16,11 +16,14 @@ final class XmuJudgeStatus
         return time() - (int)$this->config->get('judgehost_critical');
     }
 
-    public function notice(bool $forJury = false): ?string
+    public function notice(bool $forJury = false, bool $inContest = false): ?string
     {
         if (!$this->db->fetchOne(
             'SELECT 1 FROM judgehost WHERE enabled = 1 AND polltime >= ? LIMIT 1', [$this->cutoff()]
         )) {
+            if ($inContest) {
+                return '当前没有在线评测机。提交会进入队列，恢复后才能评测，请勿重复提交。';
+            }
             return $forJury ? '暂无在线评测机，新提交将排队等待。' : '评测暂停。提交将排队等待，恢复后自动评测，无需重复提交。';
         }
         // 使用 judgetask.specific_type 索引，只查未被领取的有效评测任务。
@@ -30,6 +33,9 @@ final class XmuJudgeStatus
                 AND s.valid = 1 AND s.submittime < ? LIMIT 1",
             [time() - 300]
         )) {
+            if ($inContest) {
+                return '评测队列中有超过 5 分钟的待判提交，请耐心等待。';
+            }
             return $forJury ? '部分提交已等待超过 5 分钟，请检查评测机和任务队列。' : '部分提交已等待超过 5 分钟。';
         }
         return null;

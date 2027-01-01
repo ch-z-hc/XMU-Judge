@@ -183,6 +183,7 @@ const xmuLegacyBalloons = {
 
 // 气球也可以使用自选颜色。按最终背景的相对亮度选择题号文字。
 function xmuBadgeContrast(root) {
+    if (document.documentElement.hasAttribute('data-xmu-contest')) return;
     for (const badge of root.querySelectorAll('.problem-badge[style]')) {
         const text = badge.firstElementChild;
         if (!text || text.style.color === 'silver') continue;

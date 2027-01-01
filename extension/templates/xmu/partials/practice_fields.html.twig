@@ -1,4 +1,4 @@
-{% include 'xmu/partials/judge_notice.html.twig' %}
+{% include 'xmu/partials/judge_notice.html.twig' with {contestSubmit: true} %}
 <div class="row gx-3">
     <div class="col-sm-7">{{ form_row(form.problem, {row_attr: {class: 'mb-3'}}) }}</div>
     <div class="col-sm-5">{{ form_row(form.language) }}</div>

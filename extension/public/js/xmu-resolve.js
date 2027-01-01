@@ -85,8 +85,7 @@
         if (!next) return finish();
         timer = setTimeout(() => {
             waiting.delete(next);
-            for (const {body, rows} of views) {
-                body.querySelector('.xmu-resolved')?.classList.remove('xmu-resolved');
+            for (const {rows} of views) {
                 const entry = rows.get(next);
                 entry.frozen = entry.final.map(row => row.cloneNode(true));
             }
@@ -94,8 +93,8 @@
             for (const {rows} of views) {
                 const row = rows.get(next)[waiting.size ? 'frozen' : 'final'][0];
                 if (row.offsetHeight) {
-                    if (waiting.size) row.classList.add('xmu-resolved');
-                    row.scrollIntoView({block: 'nearest', behavior: 'instant'});
+                    row.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+                    row.animate([{backgroundColor: '#fff0b5'}, {backgroundColor: 'transparent'}], 700);
                 }
             }
         }, 1100);

@@ -216,8 +216,10 @@ code, pre, kbd, samp,
     color: var(--blue-12);
 }
 .xmu-brand span { color: var(--blue-11); }
+.xmu-dj-header .xmu-brand { font-size: 22px; color: #1d3550; }
+.xmu-dj-header .xmu-brand span { color: #1678c3; }
 .xmu-dj-header .navbar-dark .xmu-brand { color: inherit; }
-.xmu-dj-header .navbar-dark .xmu-brand span { color: var(--blue-8); }
+.xmu-dj-header .navbar-dark .xmu-brand span { color: #6cbef5; }
 .xmu-wordmark {
     display: inline-flex;
     align-items: center;

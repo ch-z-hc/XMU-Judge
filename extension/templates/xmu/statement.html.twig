@@ -1,38 +1,42 @@
 {% set item = cp.problem %}
 {% set title = cp.shortname ~ '. ' ~ item.name %}
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-xmu-contest>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {% include 'xmu/partials/browser_tab.html.twig' with {pageTitle:title} only %}
-    <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}{{ '?' in asset('css/custom/xmu-brand.css') ? '&amp;' : '?' }}ui=1">
+    <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}{{ '?' in asset('css/custom/xmu-brand.css') ? '&amp;' : '?' }}contest=1">
     {% if statement.mode == 'html-inline' %}
-        <link rel="stylesheet" href="{{ asset('css/custom/xmu-problems.css') }}{{ '?' in asset('css/custom/xmu-problems.css') ? '&amp;' : '?' }}ui=1">
+        <link rel="stylesheet" href="{{ asset('css/custom/xmu-problems.css') }}{{ '?' in asset('css/custom/xmu-problems.css') ? '&amp;' : '?' }}contest=1">
         {% include 'xmu/partials/statement_math.html.twig' %}
     {% endif %}
     <style>
-        body { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: var(--slate-12); font-size: var(--xmu-body); line-height: 1.75; overflow-wrap: anywhere; }
+        body { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #24272b; line-height: 1.75; overflow-wrap: anywhere; }
         header { position: relative; margin-bottom: 1.25rem; }
-        h1 { padding: 0 3rem; text-align: center; font-size: var(--xmu-title); line-height: 1.4; color: var(--blue-12); }
+        h1 { padding: 0 3rem; text-align: center; font-size: 1.6em; line-height: 1.4; color: #1d3550; }
         .back {
             position: absolute; left: -.5rem; top: 50%; transform: translateY(-50%);
             display: grid; place-items: center; width: 44px; height: 44px;
-            color: var(--slate-12); border-radius: var(--xmu-radius);
+            color: #394858; border-radius: .5rem; transition: color .15s ease, background-color .15s ease;
         }
-        .back:hover, .back:focus-visible { color: var(--blue-12); background: var(--slate-2); }
-        .back:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
-        h2 { font-size: var(--xmu-title); margin: 1.35em 0 .4em; color: var(--blue-12); }
+        .back:hover, .back:focus-visible { color: #145da0; background: #eff4f8; }
+        .back:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
+        h2 { font-size: 1.15em; margin: 1.35em 0 .4em; color: #1d3550; }
         p { margin: .5em 0; }
         table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: .65em 0 1.1em; break-inside: avoid; }
-        th, td { border: var(--xmu-rule); padding: .45em .8em; vertical-align: top; text-align: left; }
-        th { background: var(--slate-2); color: var(--slate-11); font-weight: 600; }
+        th, td { border: 1px solid #dde5ec; padding: .45em .8em; vertical-align: top; text-align: left; }
+        th { background: #f4f7fa; color: #475a6d; font-weight: 600; }
         pre { margin: .2em 0; line-height: 1.5; overflow: auto; }
         .xmu-statement-txt { white-space: pre-wrap; }
         img { max-width: 100%; height: auto; }
         math[display="block"] { overflow: auto hidden; padding-block: .25em; margin-block: -.25em; }
         iframe { display: block; width: 100%; height: 80vh; border: 0; }
-        @media (max-width: 32rem) { body { margin: 1rem auto; } }
+        @media (max-width: 32rem) { body { margin: 1rem auto; } h1 { font-size: 1.35em; } }
+        @media (prefers-reduced-motion: no-preference) {
+            @view-transition { navigation: auto; }
+            ::view-transition-group(root) { animation-duration: .15s; }
+        }
         @media print { .back, .xmu-sample-copy-btn { display: none; } body { margin: 0; padding: 0; } h1, h2 { break-after: avoid; } }
     </style>
 </head>

@@ -1,5 +1,6 @@
 {% if linked %}
     <a href="{{ path('public_team', {teamId: id}) }}" data-ajax-modal aria-label="查看 {{ name }} 的资料">
 {% endif %}
-<img src="{{ xmuImages[id]|default(asset('images/xmu-avatar.svg')) }}" class="xmu-team-image" alt="">
+{% set fallback = contestBoard|default(false) ? 'images/xmu-contest-avatar.svg' : 'images/xmu-avatar.svg' %}
+<img src="{{ xmuImages[id]|default(asset(fallback)) }}" class="xmu-team-image" alt="">
 {% if linked %}</a>{% endif %}

@@ -44,8 +44,21 @@ def check_guide(page):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
 
+def check_contest_ui(page):
+    """选手页保留 DOMjudge 的字号、题卡和比赛指定的气球色。"""
+    assert page.locator('html[data-xmu-contest]').count() == 1
+    assert not page.locator('link[href*="/custom/xmu-components.css"]').count()
+    assert not page.locator('.xmu-board img[src*="/images/xmu-avatar.svg"]').count()
+    brand = page.locator('.xmu-dj-header .xmu-brand')
+    assert brand.evaluate("el => getComputedStyle(el).fontSize === '22px'")
+    assert page.locator('.problem-badge[style]').evaluate_all("""badges => badges.every(badge =>
+        !badge.style.backgroundColor.startsWith('var('))""")
+
+
 def check_ui(page):
     """按浏览器实际渲染结果检查共用样式，排除公式、图标及编辑器的内部节点。"""
+    assert not page.locator('html[data-xmu-contest], img[src*="/images/xmu-contest-avatar.svg"]').count()
+    assert page.locator('link[href*="/custom/xmu-components.css"]').count() == 1
     issues = page.evaluate("""() => {
         const sizes = new Set();
         const issues = new Set();
@@ -483,6 +496,7 @@ def check(page, root, username=None, password=None):
         menu = page.locator('#menuDefault').text_content()
         assert '全部比赛' not in menu and 'Scoreboard' in menu
         # 赛内顶栏在平板和手机横屏收起，展开后仍可滚到末项，关闭时焦点回到按钮。
+        check_contest_ui(page)
         navbar = page.locator('.xmu-dj-header nav')
         toggle = navbar.locator('.navbar-toggler')
         for width, height in [(768, 768), (568, 260), (320, 640)]:
@@ -525,8 +539,10 @@ def check(page, root, username=None, password=None):
         board_path = page.locator('#menuDefault a:has-text("Scoreboard")').get_attribute('href')
         assert page.goto(root + contest_path + '/records').ok
         assert page.title() == '提交记录'
+        check_contest_ui(page)
         assert page.goto(root + board_path).ok
         assert page.title() == '榜单'
+        check_contest_ui(page)
         profile = page.locator('table a[href^="/team/"]').first
         if profile.count():
             visit(profile.get_attribute('href'))
