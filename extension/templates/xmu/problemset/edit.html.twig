@@ -51,7 +51,7 @@
       {% elseif contest %}
         <a class="ui small basic button" href="{{ path('xmu_manage_edit', {id:contest}|merge(isNew ? {} : {_fragment:'problem-' ~ problem.probid})) }}">返回比赛草稿</a>
       {% elseif isNew %}
-        <a class="ui small basic button" href="{{ path('xmu_problemset') }}">返回题库</a>
+        <a class="ui small basic button" href="{{ path('xmu_problemset_library') }}">返回题目列表</a>
       {% else %}
         <a class="ui small basic button" href="{{ path('xmu_problemset_show', {pid:problem.probid}) }}">返回题目</a>
       {% endif %}

@@ -218,11 +218,9 @@
             <a class="item{{ contestTab ? ' active' }}" href="{{ path('xmu_contests') }}"{% if contestTab %} aria-current="page"{% endif %}>
                 <i class="calendar icon" aria-hidden="true"></i> 比赛
             </a>
-            {% if jury or is_granted('ROLE_ADMIN') or identity.category|default('') == 'xmu-solo' %}
-                <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>
-                    <i class="list icon" aria-hidden="true"></i> 题库
-                </a>
-            {% endif %}
+            <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>
+                <i class="list icon" aria-hidden="true"></i> 题库
+            </a>
             <a class="item{{ submissionTab ? ' active' }}" href="{{ path('xmu_submissions') }}"{% if submissionTab %} aria-current="page"{% endif %}>
                 <i class="tasks icon" aria-hidden="true"></i> 评测
             </a>

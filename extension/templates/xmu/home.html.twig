@@ -42,9 +42,9 @@
                     <div>
                         <dt>
                             <i class="code icon" aria-hidden="true"></i>
-                            {%- if signedIn %}<a href="{{ path(app.request.attributes.get('xmu') ? 'xmu_tracker' : 'xmu_contests') }}">日常练习</a>{% else %}日常练习{% endif %}
+                            {%- if signedIn %}<a href="{{ path('xmu_problemset') }}">日常练习</a>{% else %}日常练习{% endif %}
                         </dt>
-                        <dd>从历届比赛中选题，查看补题进度。</dd>
+                        <dd>在题库中按比赛选题，赛后可补题。</dd>
                     </div>
                     <div>
                         <dt>

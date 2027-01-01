@@ -15,8 +15,9 @@
 
 首页、比赛列表、题库、评测、积分榜、赛季成绩、指南和个人资料共用中文导航。入口模板为 `extension/templates/xmu/navigation.html.twig`，页面通过 `xmu/partials/loj_head.html.twig` 加载本地资源。赛外布局沿用 YbtOJ / SYZOJ 的菜单、表格和表单样式。
 
-- 访客导航显示首页品牌、赛季成绩、指南、注册和登录。关闭个人注册时隐藏注册按钮。登录后显示比赛、评测和积分榜。个人账号的「题库」只列本人创建或导入的题，评委和管理员可以管理全站题目。
-- 个人和队伍账号从右上角「补题情况」或首页「日常练习」进入[补题情况](extension/templates/xmu/tracker.html.twig)。每场一行，题号配合符号和底色显示状态，窄屏下题格换行。点击场名进入题单，点击题号打开原场题面。正在虚拟参赛的场次回到虚拟赛。
+- 访客导航显示首页品牌、赛季成绩、指南、注册和登录。关闭个人注册时隐藏注册按钮。登录后显示比赛、题库、评测和积分榜。
+- 首页「日常练习」和主导航的[题库](extension/templates/xmu/problemset/archive.html.twig)默认显示「历届比赛」。点击比赛名查看[本场题目](extension/templates/xmu/problemset/contest.html.twig)，点题名进入原场补题。个人账号的「我的题目」只列本人创建或导入的题，评委和管理员从「题目管理」查看全站题目。
+- 个人和队伍账号从右上角账号菜单进入[补题情况](extension/templates/xmu/tracker.html.twig)。每场一行，题号配合符号和底色显示状态，窄屏下题格换行。点击场名进入题单，点击题号打开原场题面。正在虚拟参赛的场次回到虚拟赛。
 - 「注册」与「登录」沿用赛外菜单的当前页样式。个人注册和队伍注册共用 `templates/xmu/register.html.twig`。访客进入队伍注册页时先跳转到登录页，登录个人账号后回到队伍注册页。登录后从右上角进入「我的队伍」，待确认的邀请数显示在昵称旁。注册与组队的布局仅在这两个页面加载 `css/xmu-registration.css`。
 - [首页](https://xmuxcpc.cn/)使用 `templates/xmu/home.html.twig`。导航的 [`XMU_` 字标](extension/templates/xmu/partials/xmu_brand.html.twig) 使用站内等宽字体和蓝色静态下划线，读屏名称保留 XMU Judge。赛外点击字标返回首页，比赛入口仍为 `/contests`。校园插图和首页样式只在首页加载。登录后，联系方式旁显示「Bug 反馈」和未读回复数。
 - 个人注册先验证邮箱，再填写资料。登录、注册和找回密码共用 `xmu-auth.js` 和 `xmu-auth.css`。每个密码框可分别显示或隐藏，提交或离开页面时重新隐藏。邮箱验证码可直接粘贴，重发按钮显示剩余秒数。

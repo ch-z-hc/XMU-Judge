@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 
 def check_guide(page):
     assert '补题情况' in page.locator('[aria-labelledby=guide-practice-title]').inner_text()
+    assert '我的题目' in page.locator('[aria-labelledby=guide-build-title]').inner_text()
     page.set_viewport_size({'width': 320, 'height': 568})
     page.evaluate('document.fonts.ready')
     win = page.get_by_role('tab', name='Windows')
@@ -84,7 +85,7 @@ def check_ui(page):
 
 def check(page, root, username=None, password=None):
     restricted = ', '.join(f'#menuDefault a[href="{path}"]' for path in ['/contests', '/p', '/submissions', '/rating'])
-    shortcuts = '.home-details a[href="/tracker"], .home-details a[href="/contests"]'
+    shortcuts = '.home-details a[href="/p"], .home-details a[href="/contests"]'
 
     def check_tab():
         assert page.locator('head title').count() == 1
@@ -418,7 +419,7 @@ def check(page, root, username=None, password=None):
     assert not page.locator(restricted).count()
     for path in ['/team/teams', '/contests', '/practice/1', '/practice/1/problem/1', '/contest/1/problem/1',
                  '/problems', '/scoreboard', '/scoreboard.zip', '/submissions-data.json',
-                 '/tracker', '/p', '/p/1', '/p/1/samples.zip', '/p/1/testdata', '/p/1/testdata/download',
+                 '/tracker', '/p', '/p/contest/1', '/p/manage', '/p/1', '/p/1/samples.zip', '/p/1/testdata', '/p/1/testdata/download',
                  '/submissions', '/rating', '/rating/solo', '/rating/team', '/team/profile',
                  '/team/p/build-states?ids=1', '/team/manage/contests', '/jury', '/jury/xmu-members/awards']:
         response = page.request.get(root + path, max_redirects=0)
@@ -717,7 +718,9 @@ def check(page, root, username=None, password=None):
     assert page.locator('main .card-header').get_by_text(title, exact=True).is_visible()
     page.go_back()
     page.wait_for_url(root + '/tracker')
-    visit('/p')
+    page.locator('#menuDefault a[href="/p"]').click()
+    page.wait_for_url(root + '/p')
+    check_contest_library(page, root, href, title)
     check_authored_problems(page, root)
     check_archive_submissions(page, root, visit, problem_id, title)
 
@@ -728,8 +731,46 @@ def check(page, root, username=None, password=None):
     assert not page.locator(restricted).count()
 
 
-def check_authored_problems(page, root):
+def check_contest_library(page, root, href, title):
     assert page.title() == '题库'
+    check_ui(page)
+    assert page.get_by_role('link', name='历届比赛').get_attribute('aria-current') == 'page'
+    assert not page.locator('[data-xmu-prob-row], main a[href*="/problem/"]').count()
+    cid = href.split('/')[2]
+    match = page.locator(f'main a[href="/p/contest/{cid}"]')
+    count = int(match.locator('xpath=ancestor::tr/td[3]').inner_text())
+    assert count > 0
+    for width in [320, 390, 768, 1440]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert match.evaluate("""link => {
+            const name = link.firstChild, saved = name.textContent;
+            name.textContent = 'LongContestName'.repeat(12);
+            const fits = document.documentElement.scrollWidth <= innerWidth && link.scrollWidth <= link.clientWidth + 1;
+            name.textContent = saved;
+            return fits;
+        }"""), width
+    match.press('Enter')
+    page.wait_for_url(root + '/p/contest/' + cid)
+    check_ui(page)
+    assert page.locator('#menuDefault a[href="/p"][aria-current=page]').count() == 1
+    assert page.get_by_role('table', name='本场题目').locator('tbody tr').count() == count
+    link = page.locator(f'main a[href="{href}"]')
+    assert link.inner_text() == title
+    page.set_viewport_size({'width': 320, 'height': 844})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    link.click()
+    page.wait_for_url(root + href)
+    check_contest_ui(page)
+    page.go_back()
+    page.get_by_role('link', name='返回题库').click()
+    page.wait_for_url(root + '/p')
+    page.get_by_role('link', name='我的题目').press('Enter')
+    page.wait_for_url(root + '/p/manage')
+
+
+def check_authored_problems(page, root):
+    assert page.title() == '我的题目'
+    assert page.get_by_role('link', name='我的题目').get_attribute('aria-current') == 'page'
     rows = page.locator('[data-xmu-prob-row]')
     page_size = int(page.locator('.xmu-problemset-page').get_attribute('data-page-size'))
     first_count = rows.count()
@@ -763,12 +804,12 @@ def check_authored_problems(page, root):
 
     # 服务端直接命中精确题号。浏览器首屏和实时筛选均不能携带其余题目的隐藏行。
     exact = '# 00' + problem_id
-    response = page.request.get(root + '/p?' + urlencode({'q': exact, 'page': 999999}))
+    response = page.request.get(root + '/p/manage?' + urlencode({'q': exact, 'page': 999999}))
     assert response.ok and response.text().count('data-xmu-prob-row="') == 1
     assert f'data-xmu-prob-row="{problem_id}"' in response.text()
     page.keyboard.press('/')
     assert search.evaluate('el => el === document.activeElement')
-    with page.expect_request('**/p?q=XMU-NO-MATCH-3a07'):
+    with page.expect_request('**/p/manage?q=XMU-NO-MATCH-3a07'):
         search.fill('XMU-NO-MATCH-3a07')
     filter_problems(exact)
     assert rows.count() == 1 and rows.first.get_attribute('data-xmu-prob-row') == problem_id
@@ -800,7 +841,7 @@ def check_authored_problems(page, root):
             assert rows.first.get_attribute('data-xmu-prob-row') == second_id
             pager.locator('[rel=prev]').click()
             wait_problems()
-            assert page.url == root + '/p'
+            assert page.url == root + '/p/manage'
             assert rows.first.evaluate('''row => row.getBoundingClientRect().top >=
                 document.querySelector('#menuDefault').getBoundingClientRect().bottom - 1'''), width
 

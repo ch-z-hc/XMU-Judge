@@ -1,17 +1,18 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}题库{% endblock %}
+{% block title %}{{ manager ? '题目管理' : '我的题目' }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
 {% endblock %}
 {% block content %}
-<main class="ui main container xmu-problemset-page" data-page="{{ page }}" data-page-size="{{ pageSize }}" data-base-url="{{ path('xmu_problemset') }}">
+<main class="ui main container xmu-problemset-page" data-page="{{ page }}" data-page-size="{{ pageSize }}" data-base-url="{{ path('xmu_problemset_library') }}">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     <h1 class="visually-hidden">{{ block('title') }}</h1>
-    {% if totalCount %}
-      <div class="xmu-problem-tools">
+    <div class="xmu-problem-tools">
+      {% include 'xmu/problemset/sections.html.twig' with {manager:manager, library:true} only %}
+      {% if totalCount %}
         {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目', value: searchQuery} only %}
         {% if mineCount > 0 and mineCount < totalCount %}
           <label class="form-switch">
@@ -31,8 +32,8 @@
             </details>
           </div>
         {% endif %}
-      </div>
-    {% endif %}
+      {% endif %}
+    </div>
 
     {% include 'xmu/problemset/results.html.twig' %}
   </div>

@@ -778,22 +778,53 @@ foreach (['A_%' => [10], 'Alp' => [10], 'B_ta' => [], '%' => [10]] as $text => $
 }
 $db->update('team', ['display_name' => 'Alpha'], ['teamid' => 10]);
 
-// 个人题库只列本人创建的题，精确搜索、翻页和局部刷新均不能扩大范围。
+// 题库按场次展示。隐藏题不计入题数，旧题复用时保留每场的题号。
 $db->beginTransaction();
 try {
-    $req = Request::create('/public/p?mine=0');
+    $req = Request::create('/public/p');
     $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
+    $db->executeStatement("UPDATE contestproblem SET shortname = 'B' WHERE cid = 5 AND probid = 11");
+    $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, lazy_eval_results)
+                           VALUES (5, 25, 'A', 0, 0)");
     $psCtrl->index($req);
+    $list = $rendered['params'];
+    expect(isset($list['contests'][4], $list['contests'][5]) && (int)$list['counts'][5] === 1
+        && !isset($list['problems']), '首页只列公开比赛和可见题数');
+    $psCtrl->contest($req, 5);
+    $problems = $rendered['params']['problems'];
+    expect(array_keys($problems) === [11] && $problems[11]->getShortname() === 'B', '打开比赛只显示该场公开题及该场题号');
+    $db->update('contest', ['public' => 0], ['cid' => 5]);
+    $db->update('contestproblem', ['allow_submit' => 0], ['cid' => 4]);
+    $psCtrl->index($req);
+    expect(!isset($rendered['params']['contests'][4]) && !isset($rendered['params']['contests'][5]),
+        '空题单和已转为非公开的比赛不在题库展示');
+    foreach ([4, 5] as $cid) {
+        try {
+            $psCtrl->contest($req, $cid);
+            throw new RuntimeException('直接访问也不能看到未公开场次或空题单');
+        } catch (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException) {
+        }
+    }
+} finally {
+    $db->rollBack();
+}
+
+// 「我的题目」只列本人创建的题，精确搜索、翻页和局部刷新均不能扩大范围。
+$db->beginTransaction();
+try {
+    $req = Request::create('/public/p/manage?mine=0');
+    $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
+    $psCtrl->library($req);
     expect($rendered['params']['totalCount'] === 0, '做过公开题不会将它加入个人题库');
     $db->insert('xmu_problem_author', ['probid' => 11, 'userid' => 101]);
     $db->insert('xmu_problem_author', ['probid' => 25, 'userid' => 102]);
-    $psCtrl->index($req);
+    $psCtrl->library($req);
     $page = $rendered['params'];
     expect($page['totalCount'] === 1 && $page['mineCount'] === 1 && $page['problems'][0]['probid'] === 11
         && $page['problems'][0]['is_public'], '本人的题公开后仍留在个人题库');
     $req->query->replace(['q' => '#25', 'mine' => '0', 'page' => '999']);
     $req->headers->set('X-Requested-With', 'XMLHttpRequest');
-    $psCtrl->index($req);
+    $psCtrl->library($req);
     expect(!$rendered['params']['problems'] && $rendered['params']['filteredCount'] === 0, '不能搜到别人的私有题');
 } finally {
     $db->rollBack();

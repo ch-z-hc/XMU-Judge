@@ -310,9 +310,40 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/p', name: 'xmu_problemset', methods: ['GET'])]
     public function index(Request $request): Response
     {
+        $archive = $this->practice->archive();
+        // 列表只取各场公开题数。打开比赛后再按该场的题号读取题目。
+        $counts = $archive ? $this->db->fetchAllKeyValue(
+            'SELECT cid, COUNT(*) FROM contestproblem WHERE allow_submit = 1 AND cid IN (?) GROUP BY cid',
+            [array_keys($archive)], [ArrayParameterType::INTEGER]
+        ) : [];
+        return $this->render('xmu/problemset/archive.html.twig', [
+            'teamView' => (bool)$request->attributes->get('xmu'),
+            'contests' => array_intersect_key($archive, $counts), 'counts' => $counts,
+            'canManage' => $this->soloUid($request) !== null, 'manager' => $this->isAdmin(),
+        ]);
+    }
+
+    #[Route('/public/p/contest/{cid<\d+>}', name: 'xmu_problemset_contest', methods: ['GET'])]
+    public function contest(Request $request, int $cid): Response
+    {
+        $contest = $this->practice->contest($cid);
+        $problems = $this->practice->problems($contest);
+        if (!$problems) {
+            throw $this->createNotFoundException();
+        }
+        $state = $request->attributes->get('xmu');
+        $virtual = $state && $this->registration->isCurrent($state['teamId'], 'vp', $cid, Utils::now());
+        return $this->render('xmu/problemset/contest.html.twig', [
+            'teamView' => (bool)$state, 'contest' => $contest, 'problems' => $problems, 'virtual' => $virtual,
+        ]);
+    }
+
+    #[Route('/public/p/manage', name: 'xmu_problemset_library', methods: ['GET'])]
+    public function library(Request $request): Response
+    {
         $uid = $this->soloUid($request);
         if ($uid === null) {
-            return $this->redirectToRoute($request->attributes->get('xmu') ? 'xmu_tracker' : 'xmu_contests');
+            return $this->redirectToRoute('xmu_problemset');
         }
         $manager = $this->isAdmin();
         // 选用别人的题目不会改变出题人。评委仍可在全站题目中查找、验题和组题。
@@ -1833,6 +1864,6 @@ final class XmuProblemsetController extends AbstractController
             $this->em->flush();
         });
         $this->addFlash('success', '已从题库删除。');
-        return $this->redirectToRoute('xmu_problemset');
+        return $this->redirectToRoute('xmu_problemset_library');
     }
 }

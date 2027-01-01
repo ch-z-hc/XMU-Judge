@@ -50,7 +50,7 @@
       {% if pageCount > 1 %}
         <div class="ui pagination menu">
           <a class="icon item{{ page == 1 ? ' disabled' }}" aria-label="上一页"
-             {% if page > 1 %}rel="prev" data-xmu-page="{{ page - 1 }}" href="{{ path('xmu_problemset', page > 2 ? pageParams|merge({page: page - 1}) : pageParams) }}"{% else %}aria-disabled="true"{% endif %}>
+             {% if page > 1 %}rel="prev" data-xmu-page="{{ page - 1 }}" href="{{ path('xmu_problemset_library', page > 2 ? pageParams|merge({page: page - 1}) : pageParams) }}"{% else %}aria-disabled="true"{% endif %}>
             <i class="left chevron icon" aria-hidden="true"></i>
           </a>
           {% for n in pageItems %}
@@ -59,11 +59,11 @@
             {% else %}
               <a class="item{{ n == page ? ' active' }}" data-xmu-page="{{ n }}"
                  {% if n == page %}aria-current="page"{% endif %}
-                 href="{{ path('xmu_problemset', n > 1 ? pageParams|merge({page: n}) : pageParams) }}">{{ n }}</a>
+                 href="{{ path('xmu_problemset_library', n > 1 ? pageParams|merge({page: n}) : pageParams) }}">{{ n }}</a>
             {% endif %}
           {% endfor %}
           <a class="icon item{{ page == pageCount ? ' disabled' }}" aria-label="下一页"
-             {% if page < pageCount %}rel="next" data-xmu-page="{{ page + 1 }}" href="{{ path('xmu_problemset', pageParams|merge({page: page + 1})) }}"{% else %}aria-disabled="true"{% endif %}>
+             {% if page < pageCount %}rel="next" data-xmu-page="{{ page + 1 }}" href="{{ path('xmu_problemset_library', pageParams|merge({page: page + 1})) }}"{% else %}aria-disabled="true"{% endif %}>
             <i class="right chevron icon" aria-hidden="true"></i>
           </a>
         </div>

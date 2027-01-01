@@ -26,7 +26,7 @@
         <button type="submit" name="{{ importForm.upload.vars.full_name }}" id="{{ importForm.upload.vars.id }}" class="ui small primary button">
           <i class="upload icon" aria-hidden="true"></i>导入题面和数据
         </button>
-        <a href="{{ path('xmu_problemset') }}" class="ui small basic button">返回题库</a>
+        <a href="{{ path('xmu_problemset_library') }}" class="ui small basic button">返回题目列表</a>
       </div>
       {% do importForm.upload.setRendered() %}
     {{ form_end(importForm) }}
