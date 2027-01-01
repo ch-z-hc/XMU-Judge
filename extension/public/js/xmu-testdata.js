@@ -60,6 +60,7 @@
         dialog.showModal();
     }
 
+    let lastSelectedCount = 0;
     function updateSelection() {
         if (!remove) return;
         const count = cases.filter(input => input.checked).length;
@@ -67,6 +68,8 @@
         selectAll.indeterminate = count > 0 && count < cases.length;
         remove.disabled = !count || button.disabled;
         remove.textContent = count ? `删除所选（${count}）` : '删除所选';
+        if (count > 0 && count !== lastSelectedCount) window.xmuMotion?.bump(remove);
+        lastSelectedCount = count;
     }
 
     function busy(value) {

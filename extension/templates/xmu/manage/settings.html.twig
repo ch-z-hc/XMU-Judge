@@ -3,8 +3,8 @@
 {% block title %}{{ id ? '编辑比赛' : '新建比赛' }}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
-    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
-    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=11"></script>
+    <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=4">
+    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=12"></script>
 {% endblock %}
 {% block content %}
 {% set action = id ? path('xmu_manage_edit', {id:id}) : path('xmu_manage_add') %}

@@ -3,7 +3,7 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/xmu-registration.css') }}{{ '?' in asset('css/xmu-registration.css') ? '&amp;' : '?' }}registration=1">
+    <link rel="stylesheet" href="{{ asset('css/xmu-registration.css') }}{{ '?' in asset('css/xmu-registration.css') ? '&amp;' : '?' }}registration=2">
 {% endblock %}
 {% macro fields(uid, teamId) %}
     <input type="hidden" name="_token" value="{{ csrf_token('xmu_teams_' ~ uid) }}">

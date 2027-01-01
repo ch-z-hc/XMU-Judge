@@ -42,6 +42,7 @@
     margin: 0;
     width: auto;
     color: var(--slate-11);
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
 }
 .xmu-contest-toolbar #select_category[open] > summary > i.icon { transform: rotate(180deg); }
 .xmu-virtual-open {
@@ -53,7 +54,9 @@
     font: inherit;
     white-space: nowrap;
     cursor: pointer;
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-virtual-open:active { transform: scale(var(--xmu-press-scale)); }
 .xmu-virtual-open:hover { text-decoration: underline; }
 .xmu-virtual-open:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 1px; }
 .xmu-virtual-confirm {
@@ -105,7 +108,12 @@
     font: inherit;
     font-weight: 500;
     cursor: pointer;
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-virtual-actions button:active { transform: scale(var(--xmu-press-scale)); }
 .xmu-virtual-actions button:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 .xmu-virtual-start { color: var(--xmu-white); background: var(--xmu-primary); }
 .xmu-virtual-start:is(:hover, :active) { background: var(--xmu-primary-hover); }
@@ -116,6 +124,21 @@
     max-width: 12rem;
     color: var(--slate-11);
     font-size: var(--xmu-body);
+}
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    @media (prefers-reduced-motion: no-preference) {
+        .xmu-contest-conflict { interpolate-size: allow-keywords; }
+        .xmu-contest-conflict::details-content {
+            block-size: 0;
+            opacity: 0;
+            overflow: clip;
+            transition:
+                block-size var(--xmu-dur-fast) var(--xmu-ease-out),
+                opacity var(--xmu-dur-fast) var(--xmu-ease-out),
+                content-visibility var(--xmu-dur-fast) allow-discrete;
+        }
+        .xmu-contest-conflict[open]::details-content { block-size: auto; opacity: 1; }
+    }
 }
 
 .xmu-contest-conflict summary {

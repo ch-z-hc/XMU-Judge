@@ -6,9 +6,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {% include 'xmu/partials/browser_tab.html.twig' with {pageTitle:title} only %}
-    <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}{{ '?' in asset('css/custom/xmu-brand.css') ? '&amp;' : '?' }}contest=1">
+    <link rel="stylesheet" href="{{ asset('css/custom/xmu-brand.css') }}{{ '?' in asset('css/custom/xmu-brand.css') ? '&amp;' : '?' }}contest=2">
     {% if statement.mode == 'html-inline' %}
-        <link rel="stylesheet" href="{{ asset('css/custom/xmu-problems.css') }}{{ '?' in asset('css/custom/xmu-problems.css') ? '&amp;' : '?' }}contest=1">
+        <link rel="stylesheet" href="{{ asset('css/custom/xmu-problems.css') }}{{ '?' in asset('css/custom/xmu-problems.css') ? '&amp;' : '?' }}contest=2">
         {% include 'xmu/partials/statement_math.html.twig' %}
     {% endif %}
     <style>
@@ -18,9 +18,11 @@
         .back {
             position: absolute; left: -.5rem; top: 50%; transform: translateY(-50%);
             display: grid; place-items: center; width: 44px; height: 44px;
-            color: #394858; border-radius: .5rem; transition: color .15s ease, background-color .15s ease;
+            color: #394858; border-radius: .5rem;
+            transition: color var(--xmu-dur-fast) var(--xmu-ease-out), background-color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
         }
         .back:hover, .back:focus-visible { color: #145da0; background: #eff4f8; }
+        .back:active { transform: translateY(-50%) scale(0.94); }
         .back:focus-visible { outline: 2px solid #2185d0; outline-offset: 2px; }
         h2 { font-size: 1.15em; margin: 1.35em 0 .4em; color: #1d3550; }
         p { margin: .5em 0; }
@@ -33,10 +35,6 @@
         math[display="block"] { overflow: auto hidden; padding-block: .25em; margin-block: -.25em; }
         iframe { display: block; width: 100%; height: 80vh; border: 0; }
         @media (max-width: 32rem) { body { margin: 1rem auto; } h1 { font-size: 1.35em; } }
-        @media (prefers-reduced-motion: no-preference) {
-            @view-transition { navigation: auto; }
-            ::view-transition-group(root) { animation-duration: .15s; }
-        }
         @media print { .back, .xmu-sample-copy-btn { display: none; } body { margin: 0; padding: 0; } h1, h2 { break-after: avoid; } }
     </style>
 </head>

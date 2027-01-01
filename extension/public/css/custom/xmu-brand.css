@@ -137,6 +137,29 @@
     --xmu-popup-shadow: 0 4px 12px var(--black-a2);
     --xmu-primary: var(--indigo-9);
     --xmu-primary-hover: var(--indigo-10);
+
+    /* 全站统一动效语言：物理减速曲线、高频更快的节奏与语义高亮。 */
+    --xmu-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --xmu-ease-in: cubic-bezier(0.4, 0, 1, 1);
+    --xmu-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+    --xmu-ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+    --xmu-dur-instant: 90ms;
+    --xmu-dur-fast: 140ms;
+    --xmu-dur-base: 200ms;
+    --xmu-dur-modal: 240ms;
+    --xmu-dur-exit: 150ms;
+    --xmu-dur-page: 160ms;
+    --xmu-dur-pulse: 1600ms;
+    --xmu-press-scale: 0.975;
+    --xmu-resolve-flash: color-mix(in srgb, var(--amber-5) 68%, transparent);
+    --xmu-target-flash: color-mix(in srgb, var(--blue-5) 65%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --xmu-resolve-flash: color-mix(in srgb, var(--amber-6) 52%, transparent);
+        --xmu-target-flash: color-mix(in srgb, var(--blue-6) 52%, transparent);
+    }
 }
 
 /* 字体：非中文使用 Maple Mono，中文使用 苹方（PingFang SC）。保留图标字体与 KaTeX 数学字体。 */
@@ -280,8 +303,148 @@ body:has(> .xmu-loj-header) .modal {
 body:has(> .xmu-loj-header) .modal.show { display: block; }
 body:has(> .xmu-loj-header) .modal-dialog { margin-top: 4rem; }
 body:has(> .xmu-loj-header) .modal-content { background: var(--xmu-white); }
+
+/* 全站共用关键帧，所有页面与独立入口统一引用。 */
+@keyframes xmu-vt-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+@keyframes xmu-vt-fade-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes xmu-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@keyframes xmu-panel-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes xmu-drop-in {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes xmu-check-pop {
+    0% { transform: scale(0.76); opacity: 0.4; }
+    65% { transform: scale(1.08); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+}
+@keyframes xmu-check-mark-pop {
+    0% { transform: rotate(45deg) scale(0.72); opacity: 0.35; }
+    65% { transform: rotate(45deg) scale(1.1); opacity: 1; }
+    100% { transform: rotate(45deg) scale(1); opacity: 1; }
+}
+@keyframes xmu-count-bump {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.14); }
+    100% { transform: scale(1); }
+}
+@keyframes xmu-nudge-x {
+    0%, 100% { transform: translateX(0); }
+    22% { transform: translateX(-3px); }
+    48% { transform: translateX(3px); }
+    74% { transform: translateX(-1.5px); }
+}
+@keyframes xmu-pulse-soft {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.42; }
+}
+@keyframes xmu-spin {
+    to { transform: rotate(360deg); }
+}
+@keyframes xmu-target-pulse {
+    0% { background-color: var(--xmu-target-flash); }
+    100% { background-color: transparent; }
+}
+
+/* 原生 dialog 统一出入场与遮罩过渡（自动退化到即时开关，不阻断交互）。 */
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+    ::view-transition-group(root) { animation-duration: var(--xmu-dur-page); }
+    ::view-transition-old(root) {
+        animation: 75ms var(--xmu-ease-in) both xmu-vt-fade-out;
+        mix-blend-mode: normal;
+    }
+    ::view-transition-new(root) {
+        animation: 145ms var(--xmu-ease-out) 15ms both xmu-vt-fade-in;
+        mix-blend-mode: normal;
+    }
+
+    dialog:is(.xmu-virtual-confirm, .xmu-data-confirm, .assist-settings-dialog, #qoj-window, #viewer) {
+        transition:
+            opacity var(--xmu-dur-exit) var(--xmu-ease-in),
+            transform var(--xmu-dur-exit) var(--xmu-ease-in),
+            overlay var(--xmu-dur-exit) allow-discrete,
+            display var(--xmu-dur-exit) allow-discrete;
+        opacity: 0;
+        transform: scale(0.965) translateY(6px);
+    }
+    dialog:is(.xmu-virtual-confirm, .xmu-data-confirm, .assist-settings-dialog, #qoj-window, #viewer)[open] {
+        transition:
+            opacity var(--xmu-dur-modal) var(--xmu-ease-out),
+            transform var(--xmu-dur-modal) var(--xmu-ease-out),
+            overlay var(--xmu-dur-modal) allow-discrete,
+            display var(--xmu-dur-modal) allow-discrete;
+        opacity: 1;
+        transform: none;
+    }
+    @starting-style {
+        dialog:is(.xmu-virtual-confirm, .xmu-data-confirm, .assist-settings-dialog, #qoj-window, #viewer)[open] {
+            opacity: 0;
+            transform: scale(0.965) translateY(6px);
+        }
+    }
+    dialog:is(.xmu-virtual-confirm, .xmu-data-confirm, .assist-settings-dialog, #qoj-window, #viewer)::backdrop {
+        transition:
+            opacity var(--xmu-dur-exit) var(--xmu-ease-in),
+            overlay var(--xmu-dur-exit) allow-discrete,
+            display var(--xmu-dur-exit) allow-discrete;
+        opacity: 0;
+    }
+    dialog:is(.xmu-virtual-confirm, .xmu-data-confirm, .assist-settings-dialog, #qoj-window, #viewer)[open]::backdrop {
+        transition:
+            opacity var(--xmu-dur-modal) var(--xmu-ease-out),
+            overlay var(--xmu-dur-modal) allow-discrete,
+            display var(--xmu-dur-modal) allow-discrete;
+        opacity: 1;
+    }
+    @starting-style {
+        dialog:is(.xmu-virtual-confirm, .xmu-data-confirm, .assist-settings-dialog, #qoj-window, #viewer)[open]::backdrop {
+            opacity: 0;
+        }
+    }
+    dialog#viewer,
+    dialog#viewer[open] {
+        transform: scale(0.95);
+    }
+    dialog#viewer[open] {
+        transform: none;
+    }
+    @starting-style {
+        dialog#viewer[open] {
+            opacity: 0;
+            transform: scale(0.95);
+        }
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    :root {
+        --xmu-dur-instant: 0s;
+        --xmu-dur-fast: 0s;
+        --xmu-dur-base: 0s;
+        --xmu-dur-modal: 0s;
+        --xmu-dur-exit: 0s;
+        --xmu-dur-page: 0s;
+    }
     *, *::before, *::after {
         scroll-behavior: auto !important;
+        animation: none !important;
+        transition-duration: 0s !important;
+        transition-delay: 0s !important;
     }
+}
+@media (forced-colors: active) {
+    .xmu-seg-thumb, .xmu-tab-ink { background: Highlight !important; }
 }

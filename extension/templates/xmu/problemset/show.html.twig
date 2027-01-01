@@ -5,7 +5,7 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     {% if canDelete %}
-      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=4">
     {% endif %}
     {% if canSubmit and languages is not empty %}
       <link rel="stylesheet" href="{{ asset('js/loj/self/monaco-editor.css') }}{{ '?' in asset('js/loj/self/monaco-editor.css') ? '&amp;' : '?' }}editor=4">
@@ -215,6 +215,6 @@
   </div>
 </main>
 {% if canSubmit and languages is not empty %}
-<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=10" defer></script>
+<script src="{{ asset('js/xmu-problem-submit.js') }}{{ '?' in asset('js/xmu-problem-submit.js') ? '&amp;' : '?' }}submit=11" defer></script>
 {% endif %}
 {% endblock %}

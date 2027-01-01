@@ -390,28 +390,38 @@ function initProblemOrder(select) {
         return prefix + ending[0] + ending;
     }
 
+    let animateOrder = false;
     function render() {
-        const selected = Array.from(select.selectedOptions);
-        const append = saved.length && saved.every((id, i) => selected[i]?.value === id);
-        let label = '';
-        list.replaceChildren(...selected.map((item, index) => {
-            const row = slots.get(item.value) || template.content.firstElementChild.cloneNode(true);
-            row.dataset.value = item.value;
-            label = append && item.dataset.label ? item.dataset.label : nextLabel(label);
-            row.dataset.label = label;
-            row.querySelector('[data-letter]').textContent = label;
-            if (row.dataset.state === 'new') {
-                row.querySelector('[data-title]').textContent = item.dataset.name || item.text;
-            }
-            for (const button of row.querySelectorAll('button[data-dir]')) {
-                button.setAttribute('aria-label', button.title + ' ' + label + ' 题');
-                button.disabled = (button.dataset.dir === '-1' && index === 0) ||
-                    (button.dataset.dir === '1' && index === selected.length - 1);
-            }
-            return row;
-        }));
-        field.hidden = selected.length === options.length;
-        if (count) count.textContent = selected.length ? '（' + selected.length + '）' : '';
+        const mutate = () => {
+            const selected = Array.from(select.selectedOptions);
+            const append = saved.length && saved.every((id, i) => selected[i]?.value === id);
+            let label = '';
+            list.replaceChildren(...selected.map((item, index) => {
+                const row = slots.get(item.value) || template.content.firstElementChild.cloneNode(true);
+                row.dataset.value = item.value;
+                label = append && item.dataset.label ? item.dataset.label : nextLabel(label);
+                row.dataset.label = label;
+                row.querySelector('[data-letter]').textContent = label;
+                if (row.dataset.state === 'new') {
+                    row.querySelector('[data-title]').textContent = item.dataset.name || item.text;
+                }
+                for (const button of row.querySelectorAll('button[data-dir]')) {
+                    button.setAttribute('aria-label', button.title + ' ' + label + ' 题');
+                    button.disabled = (button.dataset.dir === '-1' && index === 0) ||
+                        (button.dataset.dir === '1' && index === selected.length - 1);
+                }
+                return row;
+            }));
+            field.hidden = selected.length === options.length;
+            if (count) count.textContent = selected.length ? '（' + selected.length + '）' : '';
+        };
+        if (animateOrder && window.xmuMotion?.flipList) {
+            animateOrder = false;
+            window.xmuMotion.flipList(list, ':scope > li', row => row.dataset.value, mutate, {duration: 220});
+        } else {
+            animateOrder = false;
+            mutate();
+        }
     }
 
     function add(row) {
@@ -485,6 +495,7 @@ function initProblemOrder(select) {
             if (Number(row.dataset.trials) && !confirm('移除此题也会移除本场的 ' + row.dataset.trials + ' 份验题提交。保留题库题目和私人验题草稿。确认移除？')) return;
             item.selected = false;
         }
+        animateOrder = true;
         select.dispatchEvent(new Event('change', {bubbles: true}));
         const target = list.children[index + step] || list.lastElementChild;
         if (!target) return search.focus();

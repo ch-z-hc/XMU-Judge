@@ -26,11 +26,16 @@
 
     const listButton = $('.list-toggle');
     const narrow = window.matchMedia('(max-width: 760px)');
+    const historyAside = $('#history');
+    const shadeEl = $('.shade');
     function drawer(open) {
         if (!listButton) return;
+        document.body.classList.remove('dragging-drawer');
+        if (historyAside) historyAside.style.transform = '';
+        if (shadeEl) shadeEl.style.opacity = '';
         document.body.classList.toggle('show-list', open);
         listButton.setAttribute('aria-expanded', String(open));
-        $('#history').inert = narrow.matches && !open;
+        historyAside.inert = narrow.matches && !open;
         $('.top').inert = open;
         $('main').inert = open;
         if (open) $('.close').focus();
@@ -40,13 +45,56 @@
         drawer(false);
         narrow.addEventListener('change', () => drawer(false));
         listButton.onclick = () => drawer(true);
-        $('.close').onclick = $('.shade').onclick = () => {
+        $('.close').onclick = shadeEl.onclick = () => {
             drawer(false);
             listButton.focus();
         };
         document.addEventListener('keydown', e => {
             if (e.key === 'Escape' && document.body.classList.contains('show-list')) $('.close').click();
         });
+        // 窄屏展开侧栏时支持左滑跟手关闭，避免误触垂直列表滚动。
+        let drag = null;
+        historyAside.addEventListener('pointerdown', e => {
+            if (!narrow.matches || !document.body.classList.contains('show-list') || e.pointerType === 'mouse') return;
+            drag = {id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, locked: false};
+        });
+        historyAside.addEventListener('pointermove', e => {
+            if (!drag || e.pointerId !== drag.id) return;
+            const dx = e.clientX - drag.x0;
+            const dy = e.clientY - drag.y0;
+            if (!drag.locked) {
+                if (Math.hypot(dx, dy) < 8) return;
+                if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+                    drag.locked = true;
+                    document.body.classList.add('dragging-drawer');
+                    historyAside.setPointerCapture(e.pointerId);
+                } else {
+                    drag = null;
+                    return;
+                }
+            }
+            drag.dx = Math.min(0, dx);
+            const width = historyAside.offsetWidth || 300;
+            const ratio = Math.max(0, 1 + drag.dx / width);
+            historyAside.style.transform = `translate3d(${drag.dx}px, 0, 0)`;
+            shadeEl.style.opacity = String(ratio);
+        });
+        const finishDrag = e => {
+            if (!drag || e.pointerId !== drag.id) return;
+            const {locked, dx} = drag;
+            drag = null;
+            if (!locked) return;
+            const width = historyAside.offsetWidth || 300;
+            document.body.classList.remove('dragging-drawer');
+            historyAside.style.transform = '';
+            shadeEl.style.opacity = '';
+            if (-dx > Math.min(100, width * 0.3)) {
+                drawer(false);
+                listButton.focus();
+            }
+        };
+        historyAside.addEventListener('pointerup', finishDrag);
+        historyAside.addEventListener('pointercancel', finishDrag);
     }
 
     function zoom(full) {

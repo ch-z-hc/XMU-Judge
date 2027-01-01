@@ -68,10 +68,10 @@
         skip.remove();
     }
 
-    function draw() {
+    function draw(animateFlip = false) {
         const ranked = order.slice().sort((a, b) => sortKey(a) < sortKey(b) ? 1 : sortKey(a) > sortKey(b) ? -1 : 0);
         const next = ranked.slice().reverse().find(id => waiting.has(id));
-        for (const {body, rows} of views) {
+        const mutate = ({body, rows}) => {
             const lines = [];
             for (const [index, id] of ranked.entries()) {
                 const entry = rows.get(id);
@@ -81,6 +81,19 @@
                 lines.push(...group);
             }
             body.replaceChildren(...lines);
+        };
+        for (const view of views) {
+            if (animateFlip && window.xmuMotion?.flipList && view.body.offsetHeight) {
+                window.xmuMotion.flipList(
+                    view.body,
+                    'tr[data-team-id]',
+                    row => row.dataset.teamId,
+                    () => mutate(view),
+                    {duration: 320, maxAnimated: 36}
+                );
+            } else {
+                mutate(view);
+            }
         }
         if (!next) return finish();
         timer = setTimeout(() => {
@@ -89,12 +102,16 @@
                 const entry = rows.get(next);
                 entry.frozen = entry.final.map(row => row.cloneNode(true));
             }
-            draw();
+            draw(true);
+            const flash = getComputedStyle(document.documentElement).getPropertyValue('--xmu-resolve-flash').trim() || 'rgba(255, 226, 128, 0.55)';
             for (const {rows} of views) {
                 const row = rows.get(next)[waiting.size ? 'frozen' : 'final'][0];
                 if (row.offsetHeight) {
                     row.scrollIntoView({block: 'nearest', behavior: 'smooth'});
-                    row.animate([{backgroundColor: '#fff0b5'}, {backgroundColor: 'transparent'}], 700);
+                    row.animate(
+                        [{backgroundColor: flash}, {backgroundColor: 'transparent'}],
+                        {duration: 680, easing: 'cubic-bezier(0.22, 1, 0.36, 1)'}
+                    );
                 }
             }
         }, 1100);

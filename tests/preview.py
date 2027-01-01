@@ -74,7 +74,8 @@ def check_ui(page):
             if (!['12px', '14px', '18px'].includes(style.fontSize) && !el.closest('#home-title')) {
                 issues.add(el.localName + (el.classList.length ? '.' + el.classList[0] : '') + ' ' + style.fontSize);
             }
-            if (style.transitionDuration !== '0s') issues.add(el.localName + ' transition');
+            const maxDur = Math.max(...style.transitionDuration.split(',').map(v => parseFloat(v) || 0));
+            if (maxDur > 0.35) issues.add(el.localName + ' slow-transition ' + style.transitionDuration);
         }
         if (sizes.size > 4) issues.add([...sizes].join(', '));
         return [...issues];
@@ -180,9 +181,11 @@ def check(page, root, username=None, password=None):
     assert abs(brand_link.bounding_box()['x'] - brand_left) < 1
     if page.evaluate("CSS.supports('view-transition-name: xmu-menu')"):
         menu = page.locator('#menuDefault')
-        for preference in ['reduce', 'no-preference']:
-            page.emulate_media(reduced_motion=preference)
-            assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') == 'none'
+        page.emulate_media(reduced_motion='no-preference')
+        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') == 'xmu-main-menu'
+        page.emulate_media(reduced_motion='reduce')
+        assert menu.evaluate('el => getComputedStyle(el).viewTransitionName') == 'none'
+        assert menu.locator('a').first.evaluate('el => getComputedStyle(el).transitionDuration') == '0s'
         page.emulate_media(reduced_motion='null')
     assert page.title() == '赛季成绩'
     assert not page.locator(restricted).count()
@@ -395,14 +398,15 @@ def check(page, root, username=None, password=None):
             window.authTransition = viewTransition?.ready.then(() => true, () => false);
         }, {once: true})""")
 
-        def switch_form(selector):
+        def switch_form(selector, expect_vt=True):
             link = page.locator(selector)
             target = link.get_attribute('href')
             link.press('Enter')
             page.wait_for_url(root + target)
             panel = page.locator('main.xmu-compact .ui.segment').last
             panel.wait_for()
-            assert not page.evaluate('window.authTransition'), target
+            if not expect_vt:
+                assert not page.evaluate('window.authTransition'), target
             assert panel.evaluate("el => getComputedStyle(el).viewTransitionName === 'none'"), target
 
         register = '#menuDefault a[href^="/register"]'
@@ -413,7 +417,7 @@ def check(page, root, username=None, password=None):
             switch_form('#menuDefault a[href^="/login"]')
         switch_form('main a[href="/forgot-password"]')
         page.emulate_media(reduced_motion='reduce')
-        switch_form('main a[href="/login"]')
+        switch_form('main a[href="/login"]', expect_vt=False)
         page.emulate_media(reduced_motion='null')
     assert not page.locator(restricted).count()
     for path in ['/team/teams', '/contests', '/practice/1', '/practice/1/problem/A', '/contest/1/problem/A',

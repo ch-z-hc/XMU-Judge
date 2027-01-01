@@ -8,7 +8,10 @@
     overflow-wrap: anywhere;
     line-height: 1.6;
     outline: 0;
+    transition: padding-block var(--xmu-dur-base) var(--xmu-ease-out);
 }
+.xmu-assist:not([hidden]) { animation: xmu-panel-in var(--xmu-dur-base) var(--xmu-ease-out); }
+.xmu-assist #assist-body:not([hidden]) { animation: xmu-fade-in var(--xmu-dur-fast) var(--xmu-ease-out); }
 .xmu-assist:has(#assist-body:not([hidden])) > header {
     padding-bottom: .7rem;
     margin-bottom: .75rem;
@@ -42,7 +45,9 @@
     line-height: 1.35;
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-api-trigger:active { transform: scale(var(--xmu-press-scale)); }
 .xmu-api-trigger::before {
     content: "";
     flex: none;
@@ -73,6 +78,7 @@
 .xmu-assist #assist-progress {
     display: inline-flex;
     align-items: center;
+    gap: .4em;
     padding: .16rem .65rem;
     border-radius: var(--xmu-radius);
     font-size: var(--xmu-small);
@@ -80,6 +86,16 @@
     background: var(--surface-muted);
     border: 0.5px solid var(--line);
     color: var(--subtle);
+    transition: background-color var(--xmu-dur-base) var(--xmu-ease-out), border-color var(--xmu-dur-base) var(--xmu-ease-out), color var(--xmu-dur-base) var(--xmu-ease-out);
+}
+.xmu-assist #assist-progress:is([data-state="queued"], [data-state="running"])::before {
+    content: "";
+    flex: none;
+    width: .42em;
+    height: .42em;
+    border-radius: 50%;
+    background: currentColor;
+    animation: xmu-pulse-soft var(--xmu-dur-pulse) var(--xmu-ease-in-out) infinite;
 }
 .xmu-assist #assist-progress:empty { display: none; }
 .xmu-assist #assist-progress[data-state="review"] { color: var(--blue); background: var(--blue-soft); }
@@ -111,6 +127,9 @@
     padding: .5rem .75rem;
     margin-top: .7rem;
     font-size: var(--xmu-body);
+}
+.xmu-assist #assist-error:not([hidden]) {
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out), xmu-nudge-x 260ms var(--xmu-ease-out);
 }
 .xmu-assist .assist-question {
     min-width: 0;
@@ -234,8 +253,10 @@ dialog.assist-settings-dialog[open] {
     font-size: var(--xmu-title);
     line-height: 1;
     cursor: pointer;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 .assist-dialog-close:hover { background: var(--slate-2); color: var(--slate-12); }
+.assist-dialog-close:active { transform: scale(0.92); }
 .assist-settings-layout {
     display: grid;
     grid-template-columns: 11.2rem minmax(0, 1fr);
@@ -271,7 +292,9 @@ dialog.assist-settings-dialog[open] {
     text-align: left;
     cursor: pointer;
     white-space: nowrap;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.assist-provider-item:active { transform: scale(0.985); }
 .assist-provider-item:hover { background: var(--blue-3); color: var(--slate-12); }
 .assist-provider-item[aria-current="true"] {
     background: var(--blue-3);
@@ -418,7 +441,9 @@ dialog.assist-settings-dialog[open] {
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-api-trigger:active { transform: scale(var(--xmu-press-scale)); }
 :is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn:hover { background: var(--blue-2); color: var(--blue-12); }
 :is(#assist-settings-dialog, #assist-settings-page) .assist-api-eye-btn:focus-visible { outline: 2px solid var(--blue-11); outline-offset: -2px; }
 #assist-api-protocol-tabs { width: fit-content; }
@@ -452,6 +477,7 @@ dialog.assist-settings-dialog[open] {
     font-size: var(--xmu-small);
     text-align: left;
     cursor: pointer;
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out), color var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 .assist-model-option:hover { background: var(--blue-2); color: var(--slate-12); }
 .assist-model-option[aria-selected="true"] {
@@ -486,6 +512,9 @@ dialog.assist-settings-dialog[open] {
     font-size: var(--xmu-small);
     line-height: 1.45;
 }
+.assist-api-error:not([hidden]) {
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out), xmu-nudge-x 260ms var(--xmu-ease-out);
+}
 .assist-settings-foot {
     display: flex;
     align-items: center;
@@ -501,6 +530,9 @@ dialog.assist-settings-dialog[open] {
     font-size: var(--xmu-small);
     font-weight: 500;
     color: var(--green-11);
+}
+.assist-save-status:not([hidden]):not(:empty) {
+    animation: xmu-panel-in var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .xmu-assist-page {
     --error: var(--red-11);
@@ -539,7 +571,9 @@ dialog.assist-settings-dialog[open] {
     font-size: var(--xmu-small);
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-api-trigger:active { transform: scale(var(--xmu-press-scale)); }
 .assist-api-clear-btn:hover { color: var(--error); text-decoration: underline; }
 #assist-confirm-form .ui.button,
 .assist-settings-foot .ui.button {

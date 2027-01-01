@@ -272,7 +272,7 @@ code {
 }
 
 .spinner.icon:before {
-  animation: spinner-icon-rotate 3s linear infinite;
+  animation: spinner-icon-rotate 0.85s linear infinite;
   display: block;
 }
 

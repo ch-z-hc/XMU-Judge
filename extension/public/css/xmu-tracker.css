@@ -45,7 +45,14 @@
 .xmu-tracker [data-status="virtual"] { background: var(--violet-4); --tracker-ink: var(--violet-12); }
 .xmu-tracker [data-status="tried"] { background: var(--red-3); --tracker-ink: var(--red-12); }
 .xmu-tracker [data-status="pending"] { background: var(--amber-3); --tracker-ink: var(--amber-12); }
+.xmu-tracker .tracker-grid a {
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
+}
 .xmu-tracker .tracker-grid a:hover { outline: 0.5px solid currentColor; outline-offset: -1px; }
+.xmu-tracker .tracker-grid a:active { transform: scale(0.95); }
 .xmu-tracker :is(a, .tracker-grid a):focus-visible { outline: 2px solid var(--blue-11); outline-offset: 1px; }
 @media (max-width: 991px) {
     .xmu-tracker .ui.table thead { display: none; }

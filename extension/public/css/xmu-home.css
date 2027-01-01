@@ -55,9 +55,18 @@
     border: 0;
     border-radius: var(--xmu-radius);
     cursor: pointer;
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-home .home-contact button:active { transform: scale(var(--xmu-press-scale)); }
 .xmu-home .home-contact strong { font-weight: 600; user-select: text; }
-.xmu-home .home-contact i.icon { margin: 0; width: auto; font-size: inherit; line-height: 1; color: var(--home-blue); }
+.xmu-home .home-contact i.icon {
+    margin: 0;
+    width: auto;
+    font-size: inherit;
+    line-height: 1;
+    color: var(--home-blue);
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 .xmu-home .home-contact [role="status"] {
     position: absolute;
     top: calc(100% + 6px);
@@ -68,9 +77,17 @@
     white-space: nowrap;
     pointer-events: none;
 }
+@keyframes xmu-home-status-in {
+    from { opacity: 0; transform: translate(-50%, 3px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
+.xmu-home .home-contact [role="status"]:not(:empty) {
+    animation: xmu-home-status-in var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 .xmu-home a, .xmu-home .home-contact button:is(:hover, :focus-visible) { color: var(--home-blue); }
 .xmu-home .home-contact button.is-copied,
 .xmu-home .home-contact button.is-copied i { color: var(--green-11); }
+.xmu-home .home-contact button.is-copied i { animation: xmu-check-pop 240ms var(--xmu-ease-spring); }
 @media (pointer: coarse) {
     .xmu-home .home-contact button { min-height: 44px; }
 }

@@ -40,6 +40,10 @@ body:has(> .xmu-loj-header) .ui.main.container.xjury-shell {
     margin-bottom: 1.35rem;
     border-bottom: var(--jury-rule);
 }
+@media (prefers-reduced-motion: no-preference) {
+    .xjury-bar { view-transition-name: xmu-jury-bar; }
+    ::view-transition-group(xmu-jury-bar) { animation-duration: var(--xmu-dur-page); }
+}
 .xjury-bar-links {
     display: flex;
     align-items: stretch;
@@ -61,6 +65,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xjury-shell {
     font: 500 var(--xmu-body)/1.4 var(--xmu-font);
     text-decoration: none;
     cursor: pointer;
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out), border-color var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .xjury-bar-links > a:hover,
 .xjury-bar-links > .ui.dropdown.xmu-action-menu:is([open], :hover) > summary {
@@ -246,7 +251,10 @@ body:has(> .xmu-loj-header) .ui.main.container.xjury-shell {
     background: var(--red-2);
     color: var(--red-11) !important;
     border: 0.5px solid var(--red-6);
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out);
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), border-color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xjury-alerts a:is(.text-danger, .text-info):active { transform: scale(var(--xmu-press-scale)); }
 .xjury-alerts a.text-info {
     background: var(--jury-blue-soft);
     color: var(--jury-blue-ink) !important;
@@ -758,6 +766,7 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
     border-width: 0 0.5px 0.5px 0;
     transform: rotate(-45deg);
     opacity: .75;
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
 }
 .xjury-options[open] > summary::before,
 .xjury-more[open] > summary::before,
@@ -766,6 +775,13 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
 .xjury-import[open] > summary::before,
 .xjury-content :is(.xjury-language-list, .xjury-inline-links details)[open] > summary::before {
     transform: rotate(45deg);
+}
+.xjury-options[open] > :not(summary),
+.xjury-more[open] > :not(summary),
+.xjury-form details[open] > :not(summary),
+.xjury-transfer > details[open] > :not(summary),
+.xjury-import[open] > :not(summary) {
+    animation: xmu-fade-in var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .xjury-options > summary:hover,
 .xjury-more > summary:hover,
@@ -822,7 +838,12 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
     box-shadow: none;
     background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23fff'/%3e%3c/svg%3e");
     cursor: pointer;
+    transition:
+        background-position var(--xmu-dur-base) var(--xmu-ease-spring),
+        background-color var(--xmu-dur-base) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xjury-content :is(.xjury-switch, .xjury-columns) .form-check-input:active:not(:disabled) { transform: scale(0.95); }
 .xjury-content :is(.xjury-switch, .xjury-columns) .form-check-input:checked {
     background-color: var(--jury-blue);
     box-shadow: none;
@@ -1043,13 +1064,19 @@ html:has(.xjury-home :focus-visible) { scroll-behavior: auto; }
     padding-inline: .65rem;
     background: var(--xmu-white);
 }
+#clr-picker.clr-open {
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out);
+}
+#clr-picker :is(.clr-marker, .clr-gradient, .clr-hue, .clr-alpha) { transition: none !important; }
 #clr-picker .clr-clear {
     height: 32px;
     font: 500 var(--xmu-body)/1 var(--xmu-font);
     color: var(--slate-12);
     background: var(--slate-3);
     border-radius: var(--xmu-radius);
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+#clr-picker .clr-clear:active { transform: scale(var(--xmu-press-scale)); }
 #clr-picker .clr-clear:hover { background: var(--slate-4); }
 #clr-picker .clr-preview { background: var(--xmu-white); }
 #clr-picker .clr-preview::before, #clr-picker .clr-preview::after { border: 0.5px solid var(--black-a3); box-shadow: none; }
@@ -1515,6 +1542,7 @@ body:has(.xjury-shell) .modal .btn {
         border-width: 0 0.5px 0.5px 0;
         transform: translateY(-70%) rotate(45deg);
         pointer-events: none;
+        transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
     }
     &[aria-expanded="true"]::after { transform: translateY(-30%) rotate(225deg); }
 }
@@ -1547,6 +1575,7 @@ body:has(.xjury-shell) .select2-dropdown {
     border-radius: var(--jury-radius);
     box-shadow: var(--xmu-popup-shadow);
     overflow: hidden;
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 body:has(.xjury-shell) .select2-dropdown .select2-results > .select2-results__options {
     max-height: min(17rem, 42dvh);
@@ -1627,6 +1656,7 @@ body:has(.xjury-shell) .select2-container--bootstrap-5 .select2-dropdown .select
 .xjury-cases .testdesc div { white-space: pre-wrap; }
 .xjury-cases .testdesc summary { color: var(--jury-blue); cursor: pointer; }
 .xjury-cases .testcases .xjury-case-fields td { background: var(--jury-surface); padding: 1rem; }
+.xjury-cases .testcases .xjury-case-fields:not([hidden]) { animation: xmu-fade-in var(--xmu-dur-fast) var(--xmu-ease-out); }
 .xjury-cases .xjury-import { margin-top: 0; padding-top: .75rem; border: none; }
 .xjury-cases .xjury-import:not(.has-changes) summary small { display: none; }
 .xjury-cases .xjury-case-fields .btn { min-height: 34px; }
@@ -1666,7 +1696,18 @@ body:has(.xjury-shell) .select2-container--bootstrap-5 .select2-dropdown .select
     background: var(--xmu-white);
     border-bottom: var(--jury-rule);
 }
-.xjury-content #configtablist { margin: 0; border: 0; gap: 0 1.25rem; }
+.xjury-content #configtablist { position: relative; margin: 0; border: 0; gap: 0 1.25rem; }
+.xjury-content #configtablist > .xmu-tab-ink {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 1.5px;
+    background: var(--jury-blue);
+    pointer-events: none;
+    opacity: 0;
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out), width var(--xmu-dur-base) var(--xmu-ease-out), opacity var(--xmu-dur-fast) var(--xmu-ease-out);
+}
+.xjury-content #configtablist > .xmu-tab-ink.xmu-no-anim { transition: none !important; }
 .xjury-content #configtablist .nav-link {
     padding: .9rem .15rem;
     white-space: nowrap;
@@ -1674,9 +1715,12 @@ body:has(.xjury-shell) .select2-container--bootstrap-5 .select2-dropdown .select
     background: transparent;
     border: 0;
     border-bottom: 0.5px solid transparent;
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out), border-color var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .xjury-content #configtablist .nav-link:hover { color: var(--jury-ink); }
 .xjury-content #configtablist .nav-link.active { color: var(--jury-blue); border-color: currentColor; font-weight: 600; }
+.xjury-content #configtablist.xmu-tabs-ready .nav-link.active { border-bottom-color: transparent; }
+.xjury-config .tab-pane.active { animation: xmu-panel-in var(--xmu-dur-fast) var(--xmu-ease-out); }
 .xjury-config-bar #save { margin: 0; white-space: nowrap; }
 .xjury-setting {
     display: grid;
@@ -1799,7 +1843,11 @@ html:has(.xjury-config) { scroll-behavior: auto; }
     font: inherit;
 }
 .xjury-language-stats button span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.xjury-language-stats button i { flex: 0 0 .7rem; font-size: var(--xmu-small); }
+.xjury-language-stats button i {
+    flex: 0 0 .7rem;
+    font-size: var(--xmu-small);
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
+}
 .xjury-language-stats button[aria-expanded=true] i { transform: rotate(90deg); }
 .xjury-language-stats :is(button, a):focus-visible { outline: 2px solid var(--jury-blue); outline-offset: 1px; }
 .xjury-content .table.xjury-language-stats > tbody > tr.xjury-lang-active > th { padding-block: 0; }
@@ -1998,6 +2046,7 @@ body:has(.xjury-shell) .modal-dialog { max-width: min(48rem, 94vw); margin-inlin
 .xjury-content details[open] * { box-sizing: border-box; }
 .xjury-content details[open] .row > * { min-width: 0; }
 .xjury-form .select2-container { width: 100% !important; }
+.xjury-form [data-rejudge-field] { transition: opacity var(--xmu-dur-fast) var(--xmu-ease-out); }
 .xjury-form [data-rejudge-field][inert] { opacity: .55; }
 .xjury-form .form-text code { color: var(--jury-ink); font-size: var(--xmu-body); }
 .xjury-form .select2-container--bootstrap-5 .select2-selection--multiple { min-height: var(--xmu-control-height, 38px); }

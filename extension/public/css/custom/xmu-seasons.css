@@ -15,7 +15,10 @@
     font-weight: 600;
     border-bottom: var(--xmu-rule);
 }
-.xmu-season-summary tbody tr { border-bottom: var(--xmu-rule); }
+.xmu-season-summary tbody tr {
+    border-bottom: var(--xmu-rule);
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out);
+}
 .xmu-season-summary tbody th { font-weight: 600; }
 .xmu-season-summary [data-medal] {
     display: inline-block;
@@ -75,7 +78,12 @@
     padding-inline: .45rem;
 }
 .xmu-seasons .season-winners a { min-width: 3em; }
-.xmu-seasons .season-winners a:target { outline: 2px solid var(--blue-11); outline-offset: 2px; border-radius: 2px; }
+.xmu-seasons .season-winners a:target {
+    outline: 2px solid var(--blue-11);
+    outline-offset: 2px;
+    border-radius: 2px;
+    animation: xmu-target-pulse 900ms var(--xmu-ease-out);
+}
 .xmu-seasons .season-header :is(h1, h2) {
     margin: 0;
     font: 600 var(--xmu-title)/1.4 var(--xmu-font);
@@ -129,6 +137,7 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
     border-right: var(--season-line);
     vertical-align: middle;
     white-space: nowrap;
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 .xmu-seasons tbody tr:hover > td:not([rowspan]),
 .xmu-seasons tbody tr:hover > th.season-team {
@@ -156,6 +165,7 @@ body:has(.season-scroll :focus-visible) { scroll-behavior: auto; }
 .xmu-seasons tbody tr:target > :is(td, th):not([rowspan]) {
     background: var(--blue-5);
     border-block-color: var(--blue-8);
+    animation: xmu-fade-in 320ms var(--xmu-ease-out);
 }
 .xmu-season-awards li { overflow-wrap: anywhere; }
 .xmu-season-awards li + li { margin-top: .4rem; }

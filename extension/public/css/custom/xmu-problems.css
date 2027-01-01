@@ -2,6 +2,13 @@
 .xmu-problemset-page .xmu-problem-table-wrap:has(> table[hidden]),
 .xmu-problemset-page .xmu-pagination[hidden] { display: none; }
 .xmu-problemset-page .xmu-problem-table-wrap { overflow-x: auto; }
+.xmu-problemset-page [data-xmu-prob-results] {
+    transition: opacity var(--xmu-dur-fast) var(--xmu-ease-out);
+}
+.xmu-problemset-page [data-xmu-prob-results][aria-busy="true"] { opacity: 0.58; }
+.xmu-problemset-page [data-xmu-prob-results].xmu-prob-fresh {
+    animation: xmu-fade-in var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 .xmu-problemset-page .xmu-problem-table-wrap:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 .xmu-problemset-page .xmu-problem-table-wrap :is(th, td).left { min-width: 6rem; }
 .xmu-problemset-page .xmu-problem-table-wrap > .ui.table { margin: 0; }
@@ -38,7 +45,12 @@
     box-shadow: none;
     background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23fff'/%3e%3c/svg%3e");
     cursor: pointer;
+    transition:
+        background-position var(--xmu-dur-base) var(--xmu-ease-spring),
+        background-color var(--xmu-dur-base) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-problem-tools .form-switch .form-check-input:active:not(:disabled) { transform: scale(0.95); }
 .xmu-problem-tools .form-switch .form-check-input:checked { background-color: var(--xmu-primary); box-shadow: none; }
 .xmu-problem-tools .form-switch input:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 @media (forced-colors: active) {
@@ -119,7 +131,13 @@
     border: var(--xmu-field);
     border-radius: var(--xmu-radius);
     cursor: pointer;
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        border-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-sample-copy-btn:active { transform: scale(var(--xmu-press-scale)); }
 @media (max-width: 767.98px), (pointer: coarse) {
     .xmu-sample-copy-btn { min-height: 44px; }
 }
@@ -136,6 +154,7 @@
     color: var(--green-12);
     background: var(--green-3);
     border-color: var(--green-7);
+    animation: xmu-count-bump 210ms var(--xmu-ease-spring);
 }
 /* 独立题面和赛内题卡共用。题库与办赛预览继续使用上面的赛外样式。 */
 html[data-xmu-contest] {
@@ -151,7 +170,11 @@ html[data-xmu-contest] {
         background: #fff;
         border: 1px solid #cfd9e2;
         border-radius: .25rem;
-        transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+        transition:
+            background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+            border-color var(--xmu-dur-fast) var(--xmu-ease-out),
+            color var(--xmu-dur-fast) var(--xmu-ease-out),
+            transform var(--xmu-dur-instant) var(--xmu-ease-out);
     }
     .xmu-sample-copy-btn:hover { color: #156da8; background: #eaf1f8; border-color: #a8c7e0; }
     .xmu-sample-copy-btn:focus-visible { outline-color: #2185d0; }
@@ -205,8 +228,25 @@ html[data-xmu-contest] {
     border: solid currentColor;
     border-width: 0 0.5px 0.5px 0;
     transform: rotate(-45deg);
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
 }
 .xmu-data-upload[open] summary::before { transform: rotate(45deg); }
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    @media (prefers-reduced-motion: no-preference) {
+        .xmu-data-upload { interpolate-size: allow-keywords; }
+        .xmu-data-upload::details-content {
+            block-size: 0;
+            opacity: 0;
+            overflow: clip;
+            overflow-clip-margin: 4px;
+            transition:
+                block-size var(--xmu-dur-base) var(--xmu-ease-out),
+                opacity var(--xmu-dur-fast) var(--xmu-ease-out),
+                content-visibility var(--xmu-dur-base) allow-discrete;
+        }
+        .xmu-data-upload[open]::details-content { block-size: auto; opacity: 1; }
+    }
+}
 .xmu-data-upload summary:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; border-radius: 3px; }
 .xmu-data-upload form { margin-top: 1rem; }
 .xmu-data-upload form button[type="submit"] { box-sizing: border-box; }
@@ -404,8 +444,22 @@ html[data-xmu-contest] {
 #xmu-file-panel .xmu-file-choice { max-width: 42rem; }
 .xmu-submit-actions { justify-content: space-between; margin-top: .8rem; }
 .xmu-submit-actions .ui.button { margin: 0 0 0 auto; }
-#xmu-source-size { font-size: var(--xmu-body); color: var(--slate-11); font-variant-numeric: tabular-nums; }
+#xmu-source-size {
+    font-size: var(--xmu-body);
+    color: var(--slate-11);
+    font-variant-numeric: tabular-nums;
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 #xmu-source-size.over-limit { color: var(--red-11); font-weight: 600; }
+#submit_code :is(#xmu-file-panel, #xmu-entry-field, [data-xmu-submit-result]):not([hidden]) {
+    animation: xmu-panel-in var(--xmu-dur-fast) var(--xmu-ease-out);
+}
+#submit_code #xmu-submit-error:not([hidden]) {
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out), xmu-nudge-x 260ms var(--xmu-ease-out);
+}
+#problem_edit_form :is(#problem-editor, #preview):not([hidden]) {
+    animation: xmu-panel-in var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 @media (max-width: 767.98px) {
     #submit_code { scroll-margin-top: 100px; }
     .xmu-submit-method .xmu-picker { width: auto; flex: 1 1 9rem; }

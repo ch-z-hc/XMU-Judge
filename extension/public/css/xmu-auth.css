@@ -27,9 +27,13 @@
     align-items: stretch;
     gap: .65rem;
 }
-.xmu-email .xmu-code-row .ui.button { margin: 0; padding-inline: 1rem; }
+.xmu-email .xmu-code-row .ui.button { margin: 0; padding-inline: 1rem; font-variant-numeric: tabular-nums; }
 .xmu-email .xmu-code-row .ui.button:disabled { opacity: .7 !important; }
-.xmu-email .xmu-code-status { color: var(--green-11); margin-top: .6rem; }
+.xmu-email .xmu-code-status {
+    color: var(--green-11);
+    margin-top: .6rem;
+    animation: xmu-drop-in var(--xmu-dur-base) var(--xmu-ease-out);
+}
 .xmu-change-email { float: right; font-size: var(--xmu-body); }
 .ui.form .xmu-password { position: relative; min-width: 0; }
 .ui.form .xmu-password input { padding-right: 4.3rem !important; }
@@ -45,7 +49,9 @@
     color: var(--blue-11);
     font-size: var(--xmu-body);
     cursor: pointer;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 .ui.form .xmu-reveal:hover { background: var(--blue-2); }
+.ui.form .xmu-reveal:active { transform: scale(var(--xmu-press-scale)); }
 .ui.form .xmu-reveal:focus-visible,
 .ui.form .xmu-code-row .ui.button:focus-visible { outline: 2px solid var(--blue-11); outline-offset: -2px; }

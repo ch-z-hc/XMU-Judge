@@ -80,9 +80,15 @@
 /* 发放气球的评委同样使用公开榜的题格布局，只在赛内恢复 DOMjudge 题格样式。 */
 html[data-xmu-contest] {
     .xmu-board td.score_cell > a > div,
-    .xmu-grid > :not(.xmu-attempts) { transition: filter .12s ease; }
+    .xmu-grid > :not(.xmu-attempts) {
+        transition:
+            filter var(--xmu-dur-fast) var(--xmu-ease-out),
+            transform var(--xmu-dur-instant) var(--xmu-ease-out);
+    }
     .xmu-board td.score_cell > a:hover > div,
     .xmu-grid > :is(a, button):hover { filter: brightness(.95); }
+    .xmu-board td.score_cell > a:active > div,
+    .xmu-grid > :is(a, button):active { transform: scale(0.96); }
     .xmu-board td.score_cell > a:focus-visible,
     .xmu-grid > :is(a, button):focus-visible { outline-color: #0d6efd; }
     .xmu-grid > :not(.xmu-attempts) { border: 1px solid #ced4da; }

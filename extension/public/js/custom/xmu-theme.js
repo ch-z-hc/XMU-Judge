@@ -464,6 +464,7 @@
 
                     const focused = document.activeElement?.closest('[data-xmu-prob-pager] a');
                     const newPage = Number(next.dataset.page);
+                    next.classList.add('xmu-prob-fresh');
                     results.replaceWith(next);
                     results = next;
                     watchBuilds();

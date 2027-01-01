@@ -17,7 +17,9 @@
     line-height: 1.55;
     padding: 0 .36em;
     font-size: var(--xmu-small);
+    font-variant-numeric: tabular-nums;
     text-align: center;
+    animation: xmu-check-pop 220ms var(--xmu-ease-spring);
 }
 .xmu-home .home-contact { container-type: inline-size; }
 /* 联系方式保持同行，窄屏为反馈入口和未读数单独留一行。 */

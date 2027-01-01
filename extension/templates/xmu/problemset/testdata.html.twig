@@ -5,8 +5,8 @@
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
     {% if canEdit and not impact.locked %}
-      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
-      <script defer src="{{ asset('js/xmu-testdata.js') }}{{ '?' in asset('js/xmu-testdata.js') ? '&amp;' : '?' }}data=4"></script>
+      <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=4">
+      <script defer src="{{ asset('js/xmu-testdata.js') }}{{ '?' in asset('js/xmu-testdata.js') ? '&amp;' : '?' }}data=5"></script>
     {% endif %}
 {% endblock %}
 {% block content %}

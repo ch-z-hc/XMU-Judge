@@ -26,7 +26,9 @@
         xmuSubmissionEdited(send);
         const size = sourceSize();
         const over = size > limit * 1024;
+        const wasOver = meter.classList.contains('over-limit');
         meter.classList.toggle('over-limit', over);
+        if (over && !wasOver) window.xmuMotion?.nudge(meter);
         meter.firstElementChild.textContent = size < 1024 || over
             ? size.toLocaleString('en-US') + ' B' : Number((size / 1024).toFixed(2)) + ' KiB';
         if (!status.hidden) message('');

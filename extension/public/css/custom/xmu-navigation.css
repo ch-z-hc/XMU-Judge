@@ -29,8 +29,13 @@ html:has(body > .xmu-loj-header) { scrollbar-gutter: stable; }
     box-shadow: none;
     background: var(--xmu-white);
 }
+@media (prefers-reduced-motion: no-preference) {
+    #menuDefault.xmu-loj-menu { view-transition-name: xmu-main-menu; }
+    ::view-transition-group(xmu-main-menu) { animation-duration: var(--xmu-dur-page); }
+}
 #menuDefault.xmu-loj-menu .item {
     color: var(--slate-12);
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out);
     &:is(a, summary, details):hover { background: var(--slate-3); }
     &.active { color: var(--blue-11); background: var(--blue-2); font-weight: 600; box-shadow: none; }
 }
@@ -82,12 +87,17 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     cursor: pointer;
 }
 .xmu-action-menu > summary::-webkit-details-marker { display: none; }
-.xmu-action-menu > summary > .dropdown.icon { width: auto; margin: 0 0 0 1em; font-size: var(--xmu-small); line-height: 1; }
+.xmu-action-menu > summary > .dropdown.icon {
+    width: auto;
+    margin: 0 0 0 1em;
+    font-size: var(--xmu-small);
+    line-height: 1;
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
+}
 .xmu-action-menu[open] > summary > .dropdown.icon { transform: rotate(180deg); }
 #menuDefault.xmu-loj-menu > .ui.container > .right.menu > details.xmu-action-menu { padding: 0; }
 .xmu-account .xmu-action-menu > summary { align-self: stretch; padding-inline: 1.14em; }
-.ui.dropdown.xmu-action-menu[open] > .menu {
-    display: block;
+.ui.dropdown.xmu-action-menu > .menu {
     box-sizing: border-box;
     max-height: min(20rem, var(--menu-space, 45vh));
     margin-block: .32rem;
@@ -99,12 +109,48 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     border: var(--xmu-rule);
     border-radius: var(--xmu-popup-radius);
     box-shadow: var(--xmu-popup-shadow);
+    transform-origin: top center;
 }
-.xmu-new-problem .ui.dropdown.xmu-action-menu > .menu { left: auto; right: 0; }
+.ui.dropdown.xmu-action-menu.upward > .menu { transform-origin: bottom center; }
+.ui.dropdown.xmu-action-menu[open] > .menu { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+    .ui.dropdown.xmu-action-menu > .menu {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.97);
+        transition:
+            opacity 120ms var(--xmu-ease-in),
+            transform 120ms var(--xmu-ease-in),
+            display 120ms allow-discrete;
+    }
+    .ui.dropdown.xmu-action-menu.upward > .menu {
+        transform: translateY(4px) scale(0.97);
+    }
+    .ui.dropdown.xmu-action-menu[open] > .menu {
+        opacity: 1;
+        transform: none;
+        transition:
+            opacity 170ms var(--xmu-ease-out),
+            transform 170ms var(--xmu-ease-out),
+            display 170ms allow-discrete;
+        @starting-style {
+            opacity: 0;
+            transform: translateY(-4px) scale(0.97);
+        }
+    }
+    .ui.dropdown.xmu-action-menu.upward[open] > .menu {
+        @starting-style {
+            opacity: 0;
+            transform: translateY(4px) scale(0.97);
+        }
+    }
+}
+.xmu-new-problem .ui.dropdown.xmu-action-menu > .menu { left: auto; right: 0; transform-origin: top right; }
+.xmu-new-problem .ui.dropdown.xmu-action-menu.upward > .menu { transform-origin: bottom right; }
 .ui.dropdown.xmu-action-menu > .menu > .item {
     box-sizing: border-box;
     color: var(--slate-12);
     border-radius: var(--xmu-radius);
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out), color var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 /* 顶栏菜单需要覆盖 Semantic UI 为普通、悬停和选中项设置的强制色。 */
 .ui.menu .ui.dropdown.xmu-action-menu > .menu > .item {
@@ -155,6 +201,7 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
             border-bottom: var(--xmu-rule);
         }
         & tbody td { border-top: 0; border-bottom-color: var(--slate-6); }
+        & tbody tr { transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out); }
         & tbody tr:is(:hover, :focus-within) { background: var(--slate-2); }
         & tbody a:not(.button) { color: var(--blue-11); }
         & tbody a:not(.button):hover { text-decoration: underline; }
@@ -350,6 +397,9 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 :is(.xmu-problemset-page, .xmu-submission-list) .status.accepted { color: var(--green-11); }
 :is(.xmu-problemset-page, .xmu-submission-list) .status.wrong_answer { color: var(--red-11); }
 :is(.xmu-problemset-page, .xmu-submission-list) .status:is(.waiting, .skipped) { color: var(--slate-11); }
+:is(.xmu-problemset-page, .xmu-submission-list) .status:is(.waiting, .running, .pending, .judging, .compiling) > i.icon {
+    animation: xmu-pulse-soft var(--xmu-dur-pulse) var(--xmu-ease-in-out) infinite;
+}
 .xmu-submission-list .status:is(.time_limit_exceeded, .memory_limit_exceeded, .output_limit_exceeded) { color: var(--amber-12); }
 .xmu-submission-list pre { overflow: auto; }
 .xmu-submission-list .xmu-detail-links { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1.25rem; }
@@ -364,7 +414,12 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     font-size: var(--xmu-body);
     justify-content: center;
     padding-inline: .7em;
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-pagination .ui.pagination.menu a.item:active { transform: scale(0.95); }
 .xmu-pagination .ui.pagination.menu .item::before { width: 0.5px; background: var(--slate-6); }
 .xmu-pagination .ui.pagination.menu a.item:hover { color: var(--blue-12); background: var(--slate-3); }
 .xmu-pagination .ui.pagination.menu .active.item,
@@ -486,7 +541,12 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     font: 500 var(--xmu-small)/1.2 var(--xmu-font);
     white-space: nowrap;
     cursor: pointer;
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-submission-detail .xmu-source-copy:active { transform: scale(var(--xmu-press-scale)); }
 .xmu-submission-detail .xmu-source-copy i.icon {
     margin: 0;
     width: auto;
@@ -504,6 +564,9 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
 .xmu-submission-detail .xmu-source-copy.is-copied {
     color: var(--green-12);
     background: var(--green-3);
+}
+.xmu-submission-detail .xmu-source-copy.is-copied i.icon {
+    animation: xmu-check-pop 240ms var(--xmu-ease-spring);
 }
 @media (pointer: coarse) {
     .xmu-submission-detail .xmu-source-copy { min-height: 44px; }
@@ -566,9 +629,30 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     .xmu-case-short { display: inline; }
 }
 .xmu-case summary::-webkit-details-marker { display: none; }
+.xmu-case summary { transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out); }
 .xmu-case summary:hover, .xmu-case[open] summary { background: var(--slate-2); }
 .xmu-case summary:focus-visible { outline: 2px solid var(--blue-11); outline-offset: -2px; }
+.xmu-case summary .dropdown.icon { transition: transform var(--xmu-dur-base) var(--xmu-ease-out); }
 .xmu-case:not([open]) summary .dropdown.icon { transform: rotate(-90deg); }
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    @media (prefers-reduced-motion: no-preference) {
+        .xmu-case { interpolate-size: allow-keywords; }
+        .xmu-case::details-content {
+            block-size: 0;
+            opacity: 0;
+            overflow: clip;
+            overflow-clip-margin: 4px;
+            transition:
+                block-size var(--xmu-dur-base) var(--xmu-ease-out),
+                opacity var(--xmu-dur-fast) var(--xmu-ease-out),
+                content-visibility var(--xmu-dur-base) allow-discrete;
+        }
+        .xmu-case[open]::details-content {
+            block-size: auto;
+            opacity: 1;
+        }
+    }
+}
 .xmu-case-body { padding: 1rem .5rem; }
 .xmu-case-body .ui.segment { margin: .55rem 0 1.1rem; padding: .75rem 1rem; background: var(--slate-2); border-color: var(--slate-6); box-shadow: none; }
 .xmu-case-body .ui.segment:last-child { margin-bottom: 0; }
@@ -810,6 +894,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
 .xmu-rating-nav nav a {
     min-width: 44px;
     border-bottom: 0.5px solid transparent;
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out), border-color var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .xmu-rating-nav nav a:hover { color: var(--blue-12); border-bottom-color: var(--blue-7); }
 .xmu-rating-nav nav a[aria-current] {
@@ -823,6 +908,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
     background-color: transparent;
     font-variant-numeric: tabular-nums;
 }
+.xmu-rating-nav :is(select, summary) { transition: color var(--xmu-dur-fast) var(--xmu-ease-out); }
 .xmu-rating-nav :is(select, summary):hover, .xmu-rules[open] summary { color: var(--xmu-link); }
 .xmu-rating-nav :is(a, select, summary):focus-visible {
     outline: 2px solid var(--xmu-blue);
@@ -830,6 +916,25 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
 }
 .xmu-rules { display: contents; }
 .xmu-rules::details-content { grid-column: 1 / -1; }
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    @media (prefers-reduced-motion: no-preference) {
+        .xmu-rules { interpolate-size: allow-keywords; }
+        .xmu-rules::details-content {
+            block-size: 0;
+            opacity: 0;
+            overflow: clip;
+            overflow-clip-margin: 4px;
+            transition:
+                block-size var(--xmu-dur-modal) var(--xmu-ease-out),
+                opacity var(--xmu-dur-base) var(--xmu-ease-out),
+                content-visibility var(--xmu-dur-modal) allow-discrete;
+        }
+        .xmu-rules[open]::details-content {
+            block-size: auto;
+            opacity: 1;
+        }
+    }
+}
 .xmu-rules summary { gap: .55em; }
 .xmu-rules summary::-webkit-details-marker { display: none; }
 .xmu-rules summary::after {
@@ -839,6 +944,7 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
     border: solid currentColor;
     border-width: 0 0.5px 0.5px 0;
     transform: translateY(-.12em) rotate(45deg);
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
 }
 .xmu-rules[open] summary::after { transform: translateY(.12em) rotate(225deg); }
 .xmu-rules > .ui.segment { grid-column: 1 / -1; margin-top: 1rem; }
@@ -867,7 +973,11 @@ body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
 .xmu-rating-row.xmu-current a { color: var(--blue-12); }
 .xmu-rating .btn-link { font-size: inherit; color: var(--xmu-link); min-width: 0; min-height: 44px; margin-block: -10px; }
 .xmu-rating .btn-link:focus-visible { outline: 2px solid var(--xmu-blue); outline-offset: 1px; }
-.xmu-rating .btn-link i { font-size: var(--xmu-small); color: var(--xmu-muted); }
+.xmu-rating .btn-link i {
+    font-size: var(--xmu-small);
+    color: var(--xmu-muted);
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
+}
 .xmu-rating .btn-link[aria-expanded=true] i { transform: rotate(180deg); }
 .xmu-rating .btn-link[aria-expanded=true] span { white-space: normal; overflow-wrap: anywhere; }
 .xmu-rating .btn-link:is(:hover,:focus-visible) { text-decoration: underline !important; }

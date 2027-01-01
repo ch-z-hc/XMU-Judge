@@ -3,8 +3,8 @@
 {% block extrahead %}
   {{ parent() }}
   {% include 'xmu/partials/loj_head.html.twig' %}
-  <link rel="stylesheet" href="{{ asset('css/xmu-qoj.css') }}{{ '?' in asset('css/xmu-qoj.css') ? '&amp;' : '?' }}qoj=1">
-  <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
+  <link rel="stylesheet" href="{{ asset('css/xmu-qoj.css') }}{{ '?' in asset('css/xmu-qoj.css') ? '&amp;' : '?' }}qoj=2">
+  <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=4">
   <script defer src="{{ asset('js/xmu-qoj.js') }}{{ '?' in asset('js/xmu-qoj.js') ? '&amp;' : '?' }}confirm=2"></script>
 {% endblock %}
 {% block messages %}{% endblock %}

@@ -7,7 +7,12 @@
 }
 .xmu-registration .ui.form .registration-row .field { margin: 0; }
 .xmu-registration .ui.form select { height: auto; min-height: 2.75rem; }
-.xmu-registration .username-error:not(:empty) { margin-top: .4rem; font-size: var(--xmu-body); color: var(--red-11); }
+.xmu-registration .username-error:not(:empty) {
+    margin-top: .4rem;
+    font-size: var(--xmu-body);
+    color: var(--red-11);
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out), xmu-nudge-x 260ms var(--xmu-ease-out);
+}
 .xmu-registration .ui.form .field.error input:focus { border-color: var(--red-11); }
 .xmu-registration .team-registration-heading {
     display: flex;

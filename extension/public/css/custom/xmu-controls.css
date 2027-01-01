@@ -28,6 +28,10 @@
     border: var(--xmu-field);
     border-radius: var(--xmu-radius);
     box-shadow: none;
+    transition:
+        border-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out);
     &:enabled:hover { border-color: var(--slate-8); }
     &:focus { border-color: var(--blue-8); box-shadow: none; }
     &:focus-visible { outline: 2px solid var(--blue-11); outline-offset: -1px; }
@@ -37,7 +41,10 @@
 .ui.main .ui.form .field.error :is(label, input, select, textarea) { color: var(--red-11); }
 .ui.main .ui.form .field.error :is(input, select, textarea) { border-color: var(--red-8); background: var(--red-2); }
 .ui.main .ui.form .required.field > label::after { color: var(--red-11); }
-.ui.main .ui.checkbox label::before { border: var(--xmu-field); }
+.ui.main .ui.checkbox label::before {
+    border: var(--xmu-field);
+    transition: border-color var(--xmu-dur-fast) var(--xmu-ease-out), background-color var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 .ui.main .ui.checkbox input:focus-visible ~ label::before { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 .ui.main .ui.checkbox input:checked ~ label::after { color: var(--xmu-primary); }
 .ui.main .ui.radio.checkbox label::after { background: var(--xmu-primary) !important; }
@@ -51,6 +58,15 @@
     border-radius: var(--xmu-radius);
     box-shadow: none;
     text-shadow: none;
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        border-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
+}
+.ui.main .ui.button:active:not(:disabled, .disabled, .loading),
+.ui.dropdown.xmu-action-menu > summary.ui.button:active {
+    transform: scale(var(--xmu-press-scale));
 }
 .ui.main .ui.button:not(.basic, .primary, .blue, .positive, .green, .negative, .red, .orange, .inverted) {
     color: var(--slate-12);
@@ -159,13 +175,32 @@
 .ui.main .ui.form .field input[type=file]:hover::file-selector-button { background: var(--blue-3); }
 .ui.main .ui.form .field input[type=file]:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 .xmu-segmented {
+    position: relative;
     display: inline-flex;
     align-items: stretch;
     padding: 3px;
     border-radius: calc(var(--xmu-radius) + 3px);
     background: var(--slate-3);
 }
+.xmu-segmented > .xmu-seg-thumb {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: var(--xmu-radius);
+    background: var(--xmu-primary);
+    pointer-events: none;
+    opacity: 0;
+    transition:
+        transform var(--xmu-dur-base) var(--xmu-ease-out),
+        width var(--xmu-dur-base) var(--xmu-ease-out),
+        height var(--xmu-dur-base) var(--xmu-ease-out),
+        opacity var(--xmu-dur-fast) var(--xmu-ease-out);
+}
+.xmu-segmented > .xmu-seg-thumb.xmu-no-anim { transition: none !important; }
 .xmu-segmented > :is(a, button, label) {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -178,12 +213,24 @@
     background: none;
     white-space: nowrap;
     cursor: pointer;
+    transition:
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 .xmu-segmented > :is(a, button, label):hover { color: var(--blue-12); background: var(--slate-4); }
+.xmu-segmented > :is(a, button, label):active { transform: scale(0.97); }
 .xmu-segmented > :is([aria-current="page"], [aria-pressed="true"], label:has(:checked)) {
     background: var(--xmu-primary);
     color: var(--xmu-white);
     box-shadow: none;
+}
+.xmu-segmented.xmu-seg-ready > :is([aria-current="page"], [aria-pressed="true"], label:has(:checked)) {
+    background: transparent;
+}
+.xmu-segmented.xmu-seg-ready > :is([aria-current="page"], [aria-pressed="true"], label:has(:checked)):hover {
+    background: transparent;
+    color: var(--xmu-white);
 }
 .xmu-segmented > :is(:focus-visible, label:has(:focus-visible)) { position: relative; outline: 2px solid var(--blue-11); outline-offset: 2px; }
 
@@ -220,6 +267,7 @@
     font: 500 var(--xmu-body)/1.4 var(--xmu-font);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
+    transition: border-color var(--xmu-dur-fast) var(--xmu-ease-out), background-color var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .ui.main .xmu-picker:hover { border-color: var(--blue-7); }
 .ui.main .xmu-picker:focus-visible { border-color: var(--blue-11); outline: 2px solid var(--blue-11); }
@@ -247,6 +295,7 @@
     color: var(--slate-12);
     font-size: var(--xmu-body);
     line-height: 1.4;
+    transition: border-color var(--xmu-dur-fast) var(--xmu-ease-out), background-color var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .ui.main .xmu-file-choice > input[type=file] {
     position: absolute;
@@ -285,7 +334,9 @@
     font-size: var(--xmu-body);
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-file-choice button:active { transform: scale(var(--xmu-press-scale)); }
 .xmu-file-choice button:hover { background: var(--slate-2); }
 .xmu-file-choice button:focus-visible { outline: 2px solid var(--blue-11); outline-offset: -2px; }
 .xmu-file-choice:has(input:enabled:hover) { border-color: var(--blue-7); }
@@ -340,6 +391,7 @@
                 border: solid var(--slate-11);
                 border-width: 0 0.5px 0.5px 0;
                 transform: translateY(-.12em) rotate(45deg);
+                transition: transform var(--xmu-dur-base) var(--xmu-ease-out), border-color var(--xmu-dur-fast) var(--xmu-ease-out);
             }
             &:open::picker-icon {
                 border-color: var(--blue-11);
@@ -362,6 +414,27 @@
                 scrollbar-width: thin;
                 scrollbar-color: var(--slate-8) transparent;
                 scroll-padding-block: 4px;
+                opacity: 0;
+                transform: scale(0.97) translateY(-4px);
+                transform-origin: top center;
+                transition:
+                    opacity var(--xmu-dur-exit) var(--xmu-ease-in),
+                    transform var(--xmu-dur-exit) var(--xmu-ease-in),
+                    overlay var(--xmu-dur-exit) allow-discrete,
+                    display var(--xmu-dur-exit) allow-discrete;
+            }
+            &:open::picker(select) {
+                opacity: 1;
+                transform: none;
+                transition:
+                    opacity 170ms var(--xmu-ease-out),
+                    transform 170ms var(--xmu-ease-out),
+                    overlay 170ms allow-discrete,
+                    display 170ms allow-discrete;
+                @starting-style {
+                    opacity: 0;
+                    transform: scale(0.97) translateY(-4px);
+                }
             }
             & option {
                 box-sizing: border-box;
@@ -372,6 +445,7 @@
                 white-space: normal;
                 overflow-wrap: anywhere;
                 cursor: pointer;
+                transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out), color var(--xmu-dur-instant) var(--xmu-ease-out);
             }
             & option:enabled:hover { background: var(--slate-3); }
             & option:checked { color: var(--blue-12); background: var(--blue-5); font-weight: 600; }
@@ -400,6 +474,16 @@
     line-height: 1.45;
     vertical-align: middle;
     white-space: nowrap;
+    transition: background-color var(--xmu-dur-base) var(--xmu-ease-out), color var(--xmu-dur-base) var(--xmu-ease-out);
+}
+.xmu-build-state:is([data-state="queued"], [data-state="running"])::before {
+    content: "";
+    flex: none;
+    width: .42em;
+    height: .42em;
+    border-radius: 50%;
+    background: currentColor;
+    animation: xmu-pulse-soft var(--xmu-dur-pulse) var(--xmu-ease-in-out) infinite;
 }
 .xmu-build-state:is([data-state="applied"], [data-state="verified"]) { background: var(--green-3); color: var(--green-12); }
 .xmu-build-state:is([data-state="applied"], [data-state="verified"])::before {
@@ -411,6 +495,7 @@
     border: solid currentColor;
     border-width: 0 0.5px 0.5px 0;
     transform: rotate(45deg);
+    animation: xmu-check-mark-pop 240ms var(--xmu-ease-spring);
 }
 .xmu-build-state:is([data-state="stale"], [data-state="unverified"]) { background: var(--amber-2); color: var(--amber-12); }
 .xmu-build-state[data-state="failed"] { background: var(--red-3); color: var(--red-11); }

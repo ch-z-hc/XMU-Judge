@@ -32,6 +32,7 @@
     background: var(--xmu-white);
     color: var(--slate-12);
     font: 400 var(--xmu-body)/1.5 var(--xmu-font);
+    transition: border-color var(--xmu-dur-fast) var(--xmu-ease-out), background-color var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 #problem-editor :is(.statement-settings input, .markdown-edit, .statement-pair textarea) { padding: 8px 11px; }
 #problem-editor :is(.markdown-edit, .statement-pair textarea) {
@@ -93,7 +94,10 @@
     border-radius: 3px;
 }
 #problem-editor .statement-samples-heading i.icon { font-size: var(--xmu-small); margin-right: .45rem; }
-#problem-editor .statement-pair { position: relative; }
+#problem-editor .statement-pair {
+    position: relative;
+    animation: xmu-panel-in var(--xmu-dur-base) var(--xmu-ease-out);
+}
 #problem-editor .statement-pair + .statement-pair { margin-top: 10px; }
 #problem-editor .statement-pair label { font-size: var(--xmu-body); font-weight: 500; color: var(--slate-11); }
 #problem-editor .statement-pair label:last-of-type > span { padding-right: 2rem; }
@@ -107,7 +111,9 @@
     width: 2rem;
     color: var(--slate-11);
     border-radius: var(--xmu-radius);
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out), background-color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+#problem-editor .statement-pair [data-sample-remove]:active { transform: scale(0.92); }
 #problem-editor .statement-pair [data-sample-remove] i { margin: 0; }
 #problem-editor .statement-pair [data-sample-remove]:hover { color: var(--red-11); background: var(--red-3); }
 #problem-editor .statement-notice { margin: .5rem 0; color: var(--amber-12); overflow-wrap: anywhere; }

@@ -91,7 +91,11 @@ dialog.xmu-data-confirm {
     cursor: pointer;
 }
 .xmu-testdata-page .xmu-case-check input:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
+.xmu-testdata-page .xmu-testcases td { transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out); }
 .xmu-testdata-page .xmu-testcases tr:has(.xmu-case-check input:checked) td { background: var(--blue-2); }
+.xmu-testdata-page #upload-error:not([hidden]) {
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out), xmu-nudge-x 260ms var(--xmu-ease-out);
+}
 @media (min-height: 400px) {
     .xmu-testdata-page .xmu-data-info:has(#delete-selected:enabled) {
         position: sticky;

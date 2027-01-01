@@ -259,6 +259,8 @@ document.addEventListener('change', event => {
     if (copyBtn) {
         clearTimeout(copyBtn._copyTimer);
         copyBtn.classList.remove('is-copied');
+        const icon = copyBtn.querySelector('i.icon');
+        if (icon && copyBtn._copyIcon) icon.className = copyBtn._copyIcon;
         if (copyBtn._copyLabel) copyBtn.querySelector('span').textContent = copyBtn._copyLabel;
     }
 });
@@ -290,10 +292,14 @@ async function copyXmuText(button, content, label) {
     }
     if (content.textContent !== text) return;
     clearTimeout(button._copyTimer);
+    const icon = button.querySelector('i.icon');
+    if (icon) button._copyIcon ??= icon.className;
     button.classList.toggle('is-copied', copied);
+    if (icon && button._copyIcon) icon.className = copied ? 'check icon' : button._copyIcon;
     label.textContent = copied ? '已复制' : '已选中，请复制';
     button._copyTimer = window.setTimeout(() => {
         button.classList.remove('is-copied');
+        if (icon && button._copyIcon) icon.className = button._copyIcon;
         label.textContent = button._copyLabel;
     }, 1800);
 }

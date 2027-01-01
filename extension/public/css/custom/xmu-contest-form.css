@@ -39,11 +39,23 @@
     background: var(--xmu-white);
     font-variant-numeric: tabular-nums;
 }
+#contest-calendar:not([hidden]) {
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 .calendar-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: .4rem; }
 .calendar-nav button { width: 2rem; font-weight: 600; color: var(--slate-12); }
 .calendar-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .calendar-days[aria-hidden="true"] span { font-size: var(--xmu-small); font-weight: 600; color: var(--slate-11); padding-bottom: .3rem; }
-#contest-calendar button { color: var(--slate-12); border: 0; background: transparent; min-height: 2rem; cursor: pointer; border-radius: 3px; }
+#contest-calendar button {
+    color: var(--slate-12);
+    border: 0;
+    background: transparent;
+    min-height: 2rem;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out), color var(--xmu-dur-instant) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
+}
+#contest-calendar button:active { transform: scale(0.93); }
 #contest-calendar button:hover:not([aria-pressed="true"]) { background: var(--blue-2); }
 #contest-calendar button:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 1px; }
 #contest-calendar button[aria-current="date"]:not([aria-pressed="true"]) { font-weight: 700; color: var(--blue-11); outline: 0.5px solid var(--blue-7); outline-offset: -1px; }
@@ -65,9 +77,18 @@
     border-radius: var(--xmu-radius);
     box-shadow: var(--xmu-popup-shadow);
 }
+.xmu-pick-search :is([role=listbox], [role=status]):not([hidden]) {
+    animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out);
+}
+.xmu-pick-search :is([role=listbox], [role=status]).above:not([hidden]) {
+    animation: xmu-panel-in var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 .xmu-pick-search :is([role=option], [role=status]) { padding: .7rem 1rem; overflow-wrap: anywhere; }
 .xmu-pick-search [role=status] { color: var(--slate-11); }
-.xmu-pick-search [role=option] { cursor: pointer; }
+.xmu-pick-search [role=option] {
+    cursor: pointer;
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out), color var(--xmu-dur-instant) var(--xmu-ease-out);
+}
 .xmu-pick-search [role=option]:is(:hover, [aria-selected]) { background: var(--blue-2); color: var(--blue-11); }
 :is(.xmu-registration, #xmu-person-form) .xmu-pick-search input[role=combobox] { padding-right: 2.6rem; }
 :is(.xmu-registration, #xmu-person-form) .xmu-pick-search button {
@@ -115,6 +136,7 @@
 }
 .xmu-contest-settings .xmu-form-link:hover, .xmu-contest-settings [data-contest-add] > :hover { text-decoration: underline; }
 .xmu-contest-settings #draft-schedule { margin-bottom: 1.5rem; }
+.xmu-contest-settings #draft-schedule:not([hidden]) { animation: xmu-drop-in var(--xmu-dur-base) var(--xmu-ease-out); }
 .xmu-draft-tools, .xmu-picker-controls, .xmu-draft-counts, [data-contest-add], .xmu-draft-footer {
     display: flex;
     flex-wrap: wrap;
@@ -169,6 +191,7 @@
     align-items: center;
     line-height: 1.65;
     scroll-margin-block: 7rem 2rem;
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 .xmu-contest-settings .sorting .xmu-slot {
     grid-template-columns: minmax(0,1.55fr) minmax(7rem,1fr) minmax(8rem,1.25fr) 7rem auto;
@@ -184,6 +207,7 @@
 .xmu-slot-heading :nth-child(4), .xmu-slot-heading .xmu-row-order { text-align: center; }
 .xmu-slot:is(:focus-within, :hover):not(.xmu-slot-heading) { background: var(--blue-2); }
 .xmu-slot:focus, .xmu-slot:target:not([hidden]) { outline: 2px solid var(--blue-11); outline-offset: -2px; }
+.xmu-slot:target:not([hidden]) { animation: xmu-target-pulse 900ms var(--xmu-ease-out); }
 .xmu-slot > * { min-width: 0; }
 .xmu-slot-name { display: flex; align-items: baseline; gap: .25rem .75rem; flex-wrap: wrap; }
 .xmu-slot-name b { color: var(--blue-12); white-space: nowrap; min-width: 1.25rem; }
@@ -213,7 +237,9 @@
     border: 0.5px solid var(--blue-7);
     border-radius: var(--xmu-radius);
     background: var(--xmu-white);
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), border-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-slot-action :is(a, button):active { transform: scale(var(--xmu-press-scale)); }
 .xmu-slot-action button[data-help=result] { background: transparent; border-color: transparent; }
 .xmu-slot-action :is(a, button):hover { background: var(--blue-2); }
 .xmu-slot[data-state="error"]:not([data-state="error"] ~ li) .xmu-slot-action a { color: var(--xmu-white); background: var(--xmu-primary); border-color: var(--blue-11); }
@@ -231,7 +257,9 @@ div.xmu-row-order { display: flex; }
     border-radius: var(--xmu-radius);
     color: var(--slate-11);
     cursor: pointer;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.xmu-row-order button:enabled:active { transform: scale(0.92); }
 .xmu-row-order button .icon { margin: 0; }
 .xmu-row-order button .angle { font-size: var(--xmu-title); }
 .xmu-row-order button:disabled { color: var(--slate-7); cursor: default; }

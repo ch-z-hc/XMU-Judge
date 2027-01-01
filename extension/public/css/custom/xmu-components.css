@@ -32,15 +32,13 @@ h3, h4, h5, h6, .h3, .h4, .h5, .h6, legend, .lead, code, pre, kbd, samp,
 .form-control, .form-select, .input-group-text, .form-floating > label { font-size: var(--xmu-body); }
 small, .small, .form-text, .badge, .invalid-feedback, .valid-feedback,
 .judgetime, .testcases_prev, .prevsubmit, .form-control-sm, .form-select-sm { font-size: var(--xmu-small); }
-a, .card-body > ul > li > a { color: var(--blue-11); }
+a, .card-body > ul > li > a {
+    color: var(--blue-11);
+    transition: color var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 a:hover, a:focus-visible { color: var(--blue-12); }
 ::selection { color: var(--slate-12); background: var(--blue-5); }
 
-/* 保留加载、评测和计时状态，菜单、翻页和表单直接显示新状态。 */
-*, *::before, *::after { transition: none !important; }
-@media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; }
-}
 :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
     outline: 2px solid var(--blue-11);
     outline-offset: 2px;
@@ -55,7 +53,14 @@ a:hover, a:focus-visible { color: var(--blue-12); }
     --bs-btn-disabled-color: var(--slate-11);
     --bs-btn-disabled-border-color: var(--slate-6);
     --bs-btn-disabled-opacity: 1;
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        border-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        box-shadow var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
+.btn:active:not(:disabled, .disabled) { transform: scale(var(--xmu-press-scale)); }
 .btn-sm, .btn-group-sm > .btn { --bs-btn-font-size: var(--xmu-small); }
 .btn:is(.btn-primary, .btn-success, .btn-danger) {
     --bs-btn-color: var(--xmu-white);
@@ -106,23 +111,56 @@ a:hover, a:focus-visible { color: var(--blue-12); }
 .form-control, .form-select, .form-check-input {
     color: var(--slate-12);
     border-color: var(--slate-7);
+    transition:
+        border-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        background-position var(--xmu-dur-base) var(--xmu-ease-spring);
     &:enabled:hover { border-color: var(--slate-8); }
     &:focus { border-color: var(--blue-8); box-shadow: none; }
     &:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 1px; }
 }
+.form-check-input:active:not(:disabled) { transform: scale(0.92); }
 .form-check-input:disabled ~ .form-check-label { opacity: 1; color: var(--slate-11); }
 .form-check-input:checked { border-color: var(--xmu-primary); background-color: var(--xmu-primary); }
 .form-control::placeholder { color: var(--slate-11); }
-.form-control::file-selector-button { transition: none; color: var(--slate-12); background: var(--slate-3); }
+.form-control::file-selector-button {
+    color: var(--slate-12);
+    background: var(--slate-3);
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 .form-control:hover:not(:disabled, [readonly])::file-selector-button { background: var(--slate-4); }
 .card { --bs-card-cap-bg: var(--slate-2); --bs-card-border-color: var(--slate-6); }
 .modal { --bs-modal-border-radius: var(--xmu-popup-radius); }
-.modal-backdrop.show { background: var(--black-a6); opacity: 1; }
+.modal.fade { transition: opacity var(--xmu-dur-exit) var(--xmu-ease-in); }
+.modal.fade.show { transition: opacity var(--xmu-dur-modal) var(--xmu-ease-out); }
+.modal.fade .modal-dialog {
+    transform: scale(0.97) translateY(6px);
+    transition: transform var(--xmu-dur-exit) var(--xmu-ease-in);
+}
+.modal.show .modal-dialog {
+    transform: none;
+    transition: transform var(--xmu-dur-modal) var(--xmu-ease-out);
+}
+.modal-backdrop.fade {
+    background: var(--black-a6);
+    opacity: 0;
+    transition: opacity var(--xmu-dur-exit) var(--xmu-ease-in);
+}
+.modal-backdrop.show {
+    background: var(--black-a6);
+    opacity: 1;
+    transition: opacity var(--xmu-dur-modal) var(--xmu-ease-out);
+}
+.collapsing {
+    transition: height var(--xmu-dur-modal) var(--xmu-ease-out), opacity var(--xmu-dur-fast) var(--xmu-ease-out);
+}
 .tooltip {
     --bs-tooltip-bg: var(--slate-12);
     --bs-tooltip-color: var(--xmu-white);
     --bs-tooltip-font-size: var(--xmu-small);
     --bs-tooltip-opacity: 1;
+    transition: opacity var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .popover {
     --bs-popover-font-size: var(--xmu-small);
@@ -134,6 +172,7 @@ a:hover, a:focus-visible { color: var(--blue-12); }
     --bs-popover-border-radius: var(--xmu-popup-radius);
     max-width: min(22rem, 100vw - 2rem);
     overflow-wrap: anywhere;
+    transition: opacity var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .dropdown-menu {
     --bs-dropdown-font-size: var(--xmu-body);
@@ -146,7 +185,15 @@ a:hover, a:focus-visible { color: var(--blue-12); }
     padding: 4px;
     box-shadow: var(--xmu-popup-shadow);
 }
-.dropdown-item { border-radius: var(--xmu-radius); }
+@media (prefers-reduced-motion: no-preference) {
+    .dropdown-menu.show {
+        animation: xmu-drop-in var(--xmu-dur-fast) var(--xmu-ease-out);
+    }
+}
+.dropdown-item {
+    border-radius: var(--xmu-radius);
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out), color var(--xmu-dur-instant) var(--xmu-ease-out);
+}
 .dropdown-toggle::after {
     width: .5em;
     height: .5em;
@@ -154,6 +201,7 @@ a:hover, a:focus-visible { color: var(--blue-12); }
     border: solid currentColor;
     border-width: 0 0.5px 0.5px 0;
     transform: translateY(-.12em) rotate(45deg);
+    transition: transform var(--xmu-dur-base) var(--xmu-ease-out);
 }
 .dropdown-toggle[aria-expanded=true]::after { transform: translateY(.12em) rotate(225deg); }
 .pagination {
@@ -164,12 +212,24 @@ a:hover, a:focus-visible { color: var(--blue-12); }
     --bs-pagination-active-bg: var(--xmu-primary);
     --bs-pagination-active-border-color: var(--xmu-primary);
 }
+.page-link {
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        border-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
+}
+.page-link:active:not(.disabled) { transform: scale(0.96); }
 .progress { --bs-progress-font-size: var(--xmu-small); --bs-progress-bg: var(--slate-3); --bs-progress-bar-bg: var(--xmu-primary); }
+.progress-bar { transition: width 320ms var(--xmu-ease-out); }
 .table { --bs-table-striped-bg: var(--slate-2); --bs-table-hover-bg: var(--slate-3); --bs-table-border-color: var(--slate-6); }
 .table > :not(caption) > * > * { border-bottom-width: 0.5px; }
 .table-striped > tbody > tr:nth-of-type(odd) > *, .table-hover > tbody > tr:hover > * {
     box-shadow: none;
     background-color: var(--bs-table-bg-state, var(--bs-table-bg-type));
+}
+.table-hover > tbody > tr > * {
+    transition: background-color var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 
 /* 状态同时保留原文字和图标。评测和重判的颜色沿用站内含义。 */
@@ -205,6 +265,11 @@ a:hover, a:focus-visible { color: var(--blue-12); }
     border-radius: var(--xmu-radius);
     box-shadow: none;
     font-size: var(--xmu-body);
+    animation: xmu-drop-in var(--xmu-dur-base) var(--xmu-ease-out);
+}
+.modal-body[aria-busy="true"], #messagepreview[aria-busy="true"] {
+    opacity: 0.6;
+    transition: opacity var(--xmu-dur-fast) var(--xmu-ease-out);
 }
 .alert .alert-link, .ui.message .header { color: inherit; }
 .ui.main .ui.label, .badge[class*="text-bg-"] {
@@ -325,7 +390,14 @@ kbd { background: var(--slate-3); color: var(--slate-12); }
 .score_correct.score_first { background: var(--green-11); color: var(--xmu-white); }
 .score_incorrect { background: var(--red-4); color: var(--red-12); }
 .score_pending { background: var(--blue-5); color: var(--blue-12); }
+.scoreboard .score_cell a > div, .xmu-grid > :is(a, button) {
+    transition:
+        background-color var(--xmu-dur-fast) var(--xmu-ease-out),
+        color var(--xmu-dur-fast) var(--xmu-ease-out),
+        transform var(--xmu-dur-instant) var(--xmu-ease-out);
+}
 .scoreboard .score_cell a:hover > div, .xmu-grid > :is(a, button):hover { outline: 0.5px solid currentColor; outline-offset: -1px; }
+.scoreboard .score_cell a:active > div, .xmu-grid > :is(a, button):active { transform: scale(0.96); }
 .gold-medal { color: var(--amber-9); }
 .silver-medal { color: var(--slate-9); }
 .bronze-medal { color: var(--bronze-9); }

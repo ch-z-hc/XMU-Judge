@@ -41,8 +41,10 @@
     padding: 0 .5em;
     border-radius: var(--xmu-radius);
     cursor: pointer;
+    transition: background-color var(--xmu-dur-fast) var(--xmu-ease-out), color var(--xmu-dur-fast) var(--xmu-ease-out), transform var(--xmu-dur-instant) var(--xmu-ease-out);
 }
 .xmu-sessions .session-revoke:is(:hover, :focus-visible) { background: var(--red-3); }
+.xmu-sessions .session-revoke:active { transform: scale(var(--xmu-press-scale)); }
 .xmu-sessions button:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 
 @media (min-width: 768px) {
