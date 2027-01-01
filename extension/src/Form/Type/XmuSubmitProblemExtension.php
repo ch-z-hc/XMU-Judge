@@ -5,7 +5,8 @@ namespace App\Form\Type;
 use App\Entity\{ContestProblem, Problem};
 use App\Service\{DOMJudgeService, XmuPractice};
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
-use Symfony\Component\Form\{AbstractTypeExtension, FormBuilderInterface, FormEvent, FormEvents};
+use Symfony\Component\Form\ChoiceList\View\ChoiceView;
+use Symfony\Component\Form\{AbstractTypeExtension, FormBuilderInterface, FormEvent, FormEvents, FormInterface, FormView};
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\OptionsResolver\{Options, OptionsResolver};
 use Symfony\Component\Validator\Constraints\NotNull;
@@ -32,11 +33,42 @@ final class XmuSubmitProblemExtension extends AbstractTypeExtension
         });
     }
 
+    public function buildView(FormView $view, FormInterface $form, array $options): void
+    {
+        $view->vars['pasteLimit'] = $this->practice->sourceLimit();
+    }
+
+    public function finishView(FormView $view, FormInterface $form, array $options): void
+    {
+        if (!XmuPractice::legacyClient($this->requests->getCurrentRequest())) {
+            return;
+        }
+        // 仅兼容旧客户端读取选项，实际提交仍要通过 cpp23 的白名单校验。
+        foreach ($view['language']->vars['choices'] as $choice) {
+            if ($choice->value === 'cpp23') {
+                $view['language']->vars['choices'][] = new ChoiceView($choice->data, 'cpp', $choice->label, ['hidden' => true]);
+                break;
+            }
+        }
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         // 归档和虚拟参赛由 XmuArchiveSubmitType 提供对应场次及题目。
         if ($builder->getType()->getInnerType() instanceof XmuArchiveSubmitType) {
             return;
+        }
+        $request = $this->requests->getCurrentRequest();
+        if (XmuPractice::legacyClient($request)) {
+            $builder->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event) use ($request): void {
+                $data = $event->getData();
+                $alias = ($data['language'] ?? null) === 'cpp';
+                $request->getSession()->set('xmu_submit_cpp_alias', $alias);
+                if ($alias) {
+                    $data['language'] = 'cpp23';
+                    $event->setData($data);
+                }
+            });
         }
         $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event): void {
             $contest = $this->dj->getCurrentContest($this->dj->getUser()?->getTeamId());

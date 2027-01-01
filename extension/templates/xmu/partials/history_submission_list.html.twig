@@ -1,6 +1,6 @@
 {# 原站的历史提交使用相对赛时和原站编号。 #}
 {%- for submission in historySubmissions %}
-    {% set link = path('xmu_after_history', {cid:contest.cid, label:submission.shortname, submitId:submission.source_id}) %}
+    {% set link = path('xmu_after_history_home', {cid:contest.cid, label:submission.shortname, submitId:submission.source_id}) %}
     <tr id="hs{{ submission.source_id }}" data-problem="{{ submission.shortname }}">
         <td>
             <a data-ajax-modal href="{{ link }}">

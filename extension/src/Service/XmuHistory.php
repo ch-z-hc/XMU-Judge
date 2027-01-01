@@ -192,6 +192,28 @@ final class XmuHistory
         ], $rows);
     }
 
+    /** Home 只读当前账号的历史提交。点下载时重新核对身份，弹窗不读取源码或测试点。 */
+    public function homeSubmission(Contest $contest, int $pid, int $submitId, bool $download): array
+    {
+        $user = $this->security->getUser();
+        if (!$user instanceof User || !$this->canRead($contest)) {
+            throw new AccessDeniedHttpException(XmuSubmissionAccessListener::DENIED_MESSAGE);
+        }
+        $fields = $download ? 'd.sourcecode' : 's.rel_time, s.result, d.language, d.time_ms, d.diagnostics,
+                    OCTET_LENGTH(d.sourcecode) AS source_size';
+        $row = $this->db->fetchAssociative(
+            'SELECT ' . self::LANGID_SQL . ' AS langid, ' . $fields . '
+               FROM xmu_history_submission s JOIN xmu_history_detail d USING (cid, source_id)
+               ' . self::PLAYER . '
+              WHERE s.cid = ? AND s.probid = ? AND s.source_id = ? AND u.userid = ?',
+            [$contest->getCid(), $pid, $submitId, $user->getUserid()]
+        );
+        if (!$row) {
+            throw new NotFoundHttpException();
+        }
+        return $row;
+    }
+
     /** 每格默认打开首次通过的提交，未通过时打开最后一次尝试。榜单查询不读源码。 */
     public function links(Contest $contest): array
     {

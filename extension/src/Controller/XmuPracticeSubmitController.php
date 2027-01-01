@@ -44,7 +44,7 @@ final class XmuPracticeSubmitController extends AbstractController
             static fn(ContestProblem $cp) => $cp->getAllowJudge());
         $selected = $label === null ? null : XmuPractice::byLabel($problems, $label);
         $problem = $selected?->getProblem();
-        $languages = $this->practice->submissionLanguages($problems, contestOrder: true);
+        $languages = $this->practice->submissionLanguages($problems);
 
         $form = $this->forms->createNamed('submit_problem', XmuArchiveSubmitType::class, [], [
             'action' => $this->generateUrl('xmu_after_form', ['cid' => $cid, 'label' => $label]),
@@ -54,9 +54,6 @@ final class XmuPracticeSubmitController extends AbstractController
         $form->handleRequest($request);
         if ($request->isMethod('POST') && !$form->isSubmitted()) {
             throw new BadRequestHttpException('请使用补题表单提交。');
-        }
-        if ($form->isSubmitted() && !$form->get('language')->getData()) {
-            $form->get('language')->addError(new FormError('请选择有效的编程语言。'));
         }
         if ($form->isSubmitted() && $form->isValid()) {
             try {
@@ -90,7 +87,6 @@ final class XmuPracticeSubmitController extends AbstractController
             'event' => $contest, 'tab' => 'submit', 'current_team_contest' => $contest,
             'submission_languages' => $languages, 'problem' => $problem, 'form' => $form,
             'validFilenameRegex' => SubmissionService::FILENAME_REGEX,
-            'pasteLimit' => $this->practice->sourceLimit(),
         ]);
     }
 }

@@ -15,7 +15,12 @@ use Symfony\Component\HttpKernel\Exception\{BadRequestHttpException, NotFoundHtt
 
 final class XmuPractice
 {
-    // 与 languages() 一致，题目指定的语言优先，其次是比赛设置，均未指定时使用全站开放的语言。
+    // 选手提交框的顺序和名称。保留数据库中的真实语言 ID 和原有历史编译环境。
+    public const SUBMIT_LANGUAGES = [
+        'cpp23' => 'C++23', 'c' => 'C', 'java' => 'Java', 'py3' => 'Python 3', 'kt' => 'Kotlin',
+    ];
+
+    // 题目指定的语言优先，其次是比赛设置。选手提交还需取与 SUBMIT_LANGUAGES 的交集。
     public const LANGUAGE_ALLOWED = 'l.allow_submit = 1 AND l.allow_judge = 1 AND
         CASE WHEN EXISTS (SELECT 1 FROM problemlanguage pl WHERE pl.probid = cp.probid)
              THEN EXISTS (SELECT 1 FROM problemlanguage pl WHERE pl.probid = cp.probid AND pl.langid = l.langid)
@@ -326,14 +331,15 @@ final class XmuPractice
         }
         $sql = 'SELECT cp.cid, cp.probid FROM contestproblem cp JOIN contest c ON c.cid = cp.cid
                  WHERE cp.cid IN (?) AND c.allow_submit = 1 AND cp.allow_submit = 1 AND cp.allow_judge = 1
-                   AND EXISTS (SELECT 1 FROM language l WHERE ' . self::LANGUAGE_ALLOWED . ')';
-        $params = [$cids];
+                   AND EXISTS (SELECT 1 FROM language l WHERE l.langid IN (?) AND ' . self::LANGUAGE_ALLOWED . ')';
+        $params = [$cids, array_keys(self::SUBMIT_LANGUAGES)];
+        $types = [ArrayParameterType::INTEGER, ArrayParameterType::STRING];
         if ($onlyPid !== null) {
             $sql .= ' AND cp.probid = ?';
             $params[] = $onlyPid;
         }
         $problems = [];
-        foreach ($this->em->getConnection()->iterateAssociative($sql, $params, [ArrayParameterType::INTEGER]) as $row) {
+        foreach ($this->em->getConnection()->iterateAssociative($sql, $params, $types) as $row) {
             $problems[(int)$row['cid']][(int)$row['probid']] = true;
         }
         return $problems;
@@ -351,11 +357,15 @@ final class XmuPractice
         return $problems;
     }
 
+    public static function legacyClient(?Request $request): bool
+    {
+        return str_starts_with((string)$request?->headers->get('User-Agent'), 'XMUOJ-Submit/1.');
+    }
+
     // 旧版命令行工具的正式赛与 VP 只接受数字选项。按本场字母映射 A=1、B=2，不使用题目主键。
     public static function submitLabel(string $label, ?Request $request): string
     {
-        if (preg_match('/^[A-Z]$/D', $label)
-            && str_starts_with((string)$request?->headers->get('User-Agent'), 'XMUOJ-Submit/1.')) {
+        if (preg_match('/^[A-Z]$/D', $label) && self::legacyClient($request)) {
             return (string)(ord($label) - ord('A') + 1);
         }
         return $label;
@@ -405,37 +415,50 @@ final class XmuPractice
         return array_column($rows, 'total', 'probid');
     }
 
-    public function languages(ContestProblem $problem, bool $contestOrder = false): array
+    /**
+     * @param iterable<Language> $languages
+     * @return array<string, Language>
+     */
+    public static function contestLanguages(iterable $languages): array
     {
-        $list = $problem->getProblem()->getLanguages()->toArray() ?: $this->dj->getAllowedLanguagesForContest($problem->getContest());
+        $available = [];
+        foreach ($languages as $language) {
+            if ($language->getAllowSubmit() && $language->getAllowJudge()) {
+                $available[$language->getLangid()] = $language;
+            }
+        }
         $result = [];
-        foreach ($list as $lang) {
-            if ($lang->getAllowSubmit() && $lang->getAllowJudge()) {
-                $result[$lang->getLangid()] = $lang;
+        foreach (array_keys(self::SUBMIT_LANGUAGES) as $id) {
+            if (isset($available[$id])) {
+                $result[$id] = $available[$id];
             }
         }
-        if ($contestOrder) {
-            return $result;
-        }
-        $common = [];
-        foreach (['cpp', 'cpp23', 'py3', 'c', 'java'] as $id) {
-            if (isset($result[$id])) {
-                $common[$id] = $result[$id];
-            }
-        }
-        return $common + $result;
+        return $result;
+    }
+
+    // submit 1.x 自动识别 .cpp 时发送 cpp，并用相同的字符串在 Home 确认本次提交。
+    public static function receiptLanguage(string $id, ?Request $request): string
+    {
+        return $id === 'cpp23' && self::legacyClient($request) && $request->hasSession()
+            && $request->getSession()->get('xmu_submit_cpp_alias') ? 'cpp' : $id;
+    }
+
+    public function languages(ContestProblem $problem): array
+    {
+        return self::contestLanguages($problem->getProblem()->getLanguages()->toArray()
+            ?: $this->dj->getAllowedLanguagesForContest($problem->getContest()));
     }
 
     /** @param ContestProblem[] $problems */
-    public function submissionLanguages(array $problems, bool $contestOrder = false): array
+    public function submissionLanguages(array $problems): array
     {
         $languages = [];
         foreach ($problems as $cp) {
             if ($cp->getAllowJudge()) {
-                $languages += $this->languages($cp, $contestOrder);
+                $languages += $this->languages($cp);
             }
         }
-        return $languages;
+        return self::contestLanguages($languages);
     }
 
     public function sourceLimit(): int

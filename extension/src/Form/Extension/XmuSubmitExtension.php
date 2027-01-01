@@ -2,36 +2,47 @@
 
 namespace App\Form\Extension;
 
+use App\Entity\Language;
 use App\Form\Type\SubmitProblemType;
-use App\Service\{DOMJudgeService, XmuJudgeStatus};
-use Symfony\Component\Form\{AbstractTypeExtension, FormInterface, FormView};
+use App\Service\{DOMJudgeService, XmuPractice};
+use Symfony\Bridge\Doctrine\Form\Type\EntityType;
+use Symfony\Component\Form\{AbstractTypeExtension, FormBuilderInterface, FormError, FormEvent, FormEvents, FormInterface};
 use Symfony\Component\OptionsResolver\{Options, OptionsResolver};
 
 final class XmuSubmitExtension extends AbstractTypeExtension
 {
-    public function __construct(
-        private readonly DOMJudgeService $dj,
-        private readonly XmuJudgeStatus $judge,
-    ) {}
+    public function __construct(private readonly DOMJudgeService $dj) {}
 
     public static function getExtendedTypes(): iterable
     {
         yield SubmitProblemType::class;
     }
 
-    // 比赛和补题共用提交表单。只改选项文字，保留语言 ID 和文件扩展名。
-    public function finishView(FormView $view, FormInterface $form, array $options): void
+    // 先按比赛或题目取得可用语言，再统一三个入口的顺序、名称和粘贴文件后缀。
+    public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $labels = $this->judge->languageLabels();
-        foreach ($view['language']->vars['choices'] as $choice) {
-            if (isset($labels[$choice->value])) {
-                $choice->label = $labels[$choice->value];
+        $languages = $options['languages'] ?? $builder->get('language')->getOption('choices');
+        $builder->add('language', EntityType::class, [
+            'class' => Language::class,
+            'choices' => XmuPractice::contestLanguages($languages),
+            'choice_label' => static fn(Language $lang) => XmuPractice::SUBMIT_LANGUAGES[$lang->getLangid()],
+            'choice_attr' => static fn(Language $lang) => ['data-ext' => $lang->getExtensions()[0] ?? 'txt'],
+            'placeholder' => 'Select a language',
+            'data' => $options['selected_language'] ?? null,
+        ]);
+        $builder->addEventListener(FormEvents::POST_SUBMIT, static function (FormEvent $event): void {
+            $language = $event->getForm()->get('language');
+            if (!$language->getData()) {
+                $language->addError(new FormError('请选择有效的编程语言。'));
             }
-        }
+        });
     }
 
     public function configureOptions(OptionsResolver $resolver): void
     {
+        // 原生入口点校验会直接调用语言对象，缺少有效语言时先报告选项错误。
+        $resolver->setDefault('validation_groups', static fn(FormInterface $form) =>
+            $form->get('language')->getData() instanceof Language ? ['Default'] : []);
         // 防止旧标签页将代码提交到其他账号或比赛。
         $resolver->setDefault('csrf_token_id', function (Options $options): string {
             $user = $this->dj->getUser();

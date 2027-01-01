@@ -45,7 +45,7 @@ foreach (['contest', 'contestteamcategory', 'contestproblem', 'problem', 'langua
 $now = microtime(true);
 // 构造两个参赛队伍（A=10、B=20）、一道归档题（11）、一条归档赛（4）及两条提交（101 属 A，102 属 B）。
 $db->executeStatement("INSERT INTO language (langid, name, allow_submit, allow_judge, compile_script)
-                       VALUES ('cpp', 'C++', 1, 1, 'cpp')");
+                       VALUES ('cpp', 'C++', 1, 1, 'cpp'), ('cpp23', 'GNU C++23', 1, 1, 'cpp23')");
 $db->executeStatement("INSERT INTO problem (probid, externalid, name, timelimit, types)
                        VALUES (11, 'p11', '鼓浪屿渡轮', 1, 0), (25, 'p25', '赛中题', 1, 0)");
 $db->executeStatement("INSERT INTO team (teamid, externalid, name, display_name, enabled)
@@ -1088,14 +1088,25 @@ $views = new \Twig\Environment(new \Twig\Loader\ChainLoader([
     new \Twig\Loader\FilesystemLoader($webapp . '/templates'),
 ]));
 $views->addFunction(new \Twig\TwigFunction('xmu_submit_label', XmuPractice::submitLabel(...)));
+$views->addFunction(new \Twig\TwigFunction('xmu_receipt_language', XmuPractice::receiptLanguage(...)));
+$views->addFunction(new \Twig\TwigFunction('xmu_contest_languages', XmuPractice::contestLanguages(...)));
 foreach (['path', 'asset', 'csrf_token'] as $fn) {
     $views->addFunction(new \Twig\TwigFunction($fn, static fn($s) => '/' . $s));
 }
 $views->addFunction(new \Twig\TwigFunction('is_granted', static fn(array $ctx, string $role) =>
     in_array(strtolower(substr($role, 5)), $ctx['app']['user']?->getRoleList() ?? [], true), ['needs_context' => true]));
-foreach (['printtime', 'printSize', 'problemBadge', 'xmu_contest_label'] as $filter) {
+foreach (['printtime', 'printSize', 'problemBadge', 'xmu_contest_label', 'printTimeRelative', 'printResult'] as $filter) {
     $views->addFilter(new \Twig\TwigFilter($filter, static fn() => 'test'));
 }
+$historyList = $views->render('xmu/partials/history_submission_list.html.twig', [
+    'contest' => $practice->contest(4), 'problems' => $entries, 'allowDownload' => true,
+    'historySubmissions' => [[
+        'source_id' => 101, 'probid' => 11, 'shortname' => 'A', 'prob_name' => 'A',
+        'rel_time' => 120, 'result' => 'correct', 'langid' => 'cpp', 'language' => 'C++',
+    ]],
+]);
+expect(substr_count($historyList, 'data-ajax-modal href="/xmu_after_history_home"') === 4,
+    'Home 历史提交的时间、题号、语言和判定都应打开原生详情，不能转到榜单代码或同号本机提交');
 $kernel = new class implements HttpKernelInterface {
     public function handle(Request $request, int $type = self::MAIN_REQUEST, bool $catch = true): Response
     {

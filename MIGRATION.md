@@ -277,9 +277,9 @@ do
 done
 ```
 
-在 [Jury 评测机列表](http://127.0.0.1:3188/jury/judgehosts) 逐个确认 3 个实例已启用且心跳正常。各实例实际评测对应语言后才会上报版本，可在 [编译器与运行环境](http://127.0.0.1:3188/jury/versions) 核对。在线实例的版本缺失或不一致时，提交表单显示语言原名。
+在 [Jury 评测机列表](http://127.0.0.1:3188/jury/judgehosts) 逐个确认 3 个实例已启用且心跳正常。各实例实际评测对应语言后才会上报版本，可在 [编译器与运行环境](http://127.0.0.1:3188/jury/versions) 核对。
 
-[官方语言配置](https://github.com/DOMjudge/domjudge/blob/9.0.2/webapp/src/DataFixtures/DefaultData/LanguageFixture.php)默认允许提交 C、C++、Java 和 Python 3。本站开放了全部 23 种预置语言。新建训练赛默认跟随全站设置，Jury 指定的比赛和题目语言限制仍然生效。在线编辑 Kotlin 顶层 `main` 时，默认文件名为 `Main.kt`，入口填 `MainKt`。
+[官方语言配置](https://github.com/DOMjudge/domjudge/blob/9.0.2/webapp/src/DataFixtures/DefaultData/LanguageFixture.php)默认允许提交 C、C++、Java 和 Python 3。本站保留 23 种预置语言和单独安装的 `cpp23`。正式赛、虚拟赛和补题的提交框只提供 C++23、C、Java、Python 3 和 Kotlin，仍受评委设置的语言限制。粘贴 Kotlin 顶层 `main` 时，默认文件名为 `Main.kt`，入口填 `MainKt`。
 
 更新编译器时，先在 Jury 暂停分配新任务，等在途评测结束后再维护隔离环境。除 `dj_make_chroot` 默认包外，本机在隔离环境内安装了以下软件包及其依赖。
 
@@ -296,7 +296,7 @@ python3 gnat gawk mono-mcs libmono-system-core4.0-cil gfortran ghc libgmp-dev no
 
 ### 新增 GNU C++23
 
-现有 `cpp` 保持原样，G++ 13.3 默认使用 GNU++17。新选项 `cpp23` 运行独立编译脚本，在原有的 `-Wall -O2 -static -pipe` 参数上增加 `-std=gnu++23`。两种语言均接受 `.cpp`、`.cc`、`.cxx`、`.c++`，仍受比赛和题目白名单约束。选手可以在网页手动选择 GNU C++23，或用 `submit --lang cpp23 13 a.cpp` 提交。
+现有 `cpp` 保持原样，G++ 13.3 默认使用 GNU++17。`cpp23` 运行独立编译脚本，在原有的 `-Wall -O2 -static -pipe` 参数上增加 `-std=gnu++23`。比赛提交框将 `.cpp`、`.cc`、`.cxx`、`.c++` 识别为 C++23。旧版 `submit` 客户端在正式赛和虚拟赛发送的 `cpp` 也按 `cpp23` 提交。
 
 先在隔离环境验证各评测机的编译器和静态库，再部署网页扩展，最后为目标数据库安装语言。新实例或仅迁移扩展时执行以下命令。按完整数据库备份恢复时，只需执行第二条核对配置。
 

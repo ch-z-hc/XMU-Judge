@@ -33,9 +33,11 @@ def check_source_picker(form):
         assert details.is_hidden()
         language.select_option('')
 
+    select_file('demo.cpp')
+    if language.locator('option[value=cpp23]').count():
+        assert language.input_value() == 'cpp23'
     if not language.locator('option[value=kt]').count():
         return
-    select_file('demo.cpp')
     select_file('first.kt')
     assert language.input_value() == 'kt'
     assert entry.is_visible() and entry.input_value() == 'FirstKt'
@@ -67,22 +69,34 @@ def check_source_picker(form):
 
 
 def check_practice_form(form, letter):
-    assert form.get_attribute('autocomplete') == 'off'
     assert form.get_attribute('action').endswith('/submit/' + letter)
     assert form.locator('#submit_problem_problem').input_value() == letter
-    assert form.locator('#submit_problem_language').is_visible()
+    assert form.locator('input[name="submit_problem[_token]"]').input_value()
+    check_submit_sources(form)
+
+
+def check_submit_sources(form):
+    """正式赛、虚拟赛和补题使用同一套来源切换与提交确认。"""
+    assert form.get_attribute('autocomplete') == 'off'
+    language = form.locator('#submit_problem_language')
+    assert language.is_visible()
+    options = language.locator('option:not([value=""])').evaluate_all(
+        'options => options.map(o => [o.value, o.textContent.trim(), o.dataset.ext])')
+    allowed = [['cpp23', 'C++23', 'cpp'], ['c', 'C', 'c'], ['java', 'Java', 'java'],
+               ['py3', 'Python 3', 'py'], ['kt', 'Kotlin', 'kt']]
+    assert options and options == [item for item in allowed if item in options], options
     picker = form.locator('#submit_problem_code[type=file]')
     assert picker.is_visible() and form.locator('#xmu-file-mode').is_checked()
+    assert form.locator('[for=xmu-paste-mode]').inner_text() == 'Paste code'
+    paste = form.locator('#xmu-paste')
+    assert paste.is_hidden() and paste.is_disabled() and int(paste.get_attribute('data-xmu-paste')) > 0
     assert not form.locator('[data-xmu-submit-result]').count()
-    assert form.locator('input[name="submit_problem[_token]"]').input_value()
     check_source_picker(form)
 
-    language = form.locator('#submit_problem_language')
     entry = form.locator('#submit_problem_entry_point')
     picker.set_input_files({'name': 'original.kt', 'mimeType': 'text/plain', 'buffer': b'// file'})
     previous = (language.input_value(), entry.input_value())
     form.locator('[for=xmu-paste-mode]').click()
-    paste = form.locator('#xmu-paste')
     assert paste.is_visible() and picker.is_hidden()
     if previous[0] == 'kt':
         assert entry.input_value() == 'MainKt'
@@ -359,16 +373,14 @@ def check_virtual(page, root):
 
     def check_form(form, separator):
         assert form.get_attribute('action') == action and form.get_attribute('method').lower() == 'post'
-        assert form.get_attribute('autocomplete') == 'off'
         problem = form.locator('#submit_problem_problem[name=problem_id]')
         assert problem.input_value() == pid
         assert problem.locator('option:checked').inner_text().startswith(letter + separator)
         assert form.locator('#submit_problem_language[name=language]').is_visible()
         assert form.locator('#submit_problem_code[type=file][name=file]').is_visible()
-        assert not form.locator('[data-xmu-paste], .xmu-source-methods, [name=source_mode]').count()
-        assert 'Paste code' not in form.inner_text()
         assert form.locator('[name=entry_point]').count() == 1
         assert form.locator('input[type=hidden][name=_token]').input_value()
+        check_submit_sources(form)
 
     def check_modal(current, trigger):
         previous = current.url
@@ -379,13 +391,17 @@ def check_virtual(page, root):
         current.locator('.modal.show:focus-within').wait_for()
         assert modal.locator('.modal-title').inner_text().strip() == 'Submit'
         check_form(modal.locator('form'), ' - ')
-        check_source_picker(modal.locator('form'))
         assert modal.locator('#submit_problem_problem').input_value() == pid
         assert modal.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
         modal.locator('#submit_problem_language').press('Escape')
         current.locator('.modal').wait_for(state='hidden')
         assert current.url == previous
 
+    # 在旧弹窗淡出时立即重开，文件名和语言提示仍应跟随本次选择。
+    link.press('Enter')
+    page.locator('.modal.show:focus-within').wait_for()
+    page.keyboard.press('Escape')
+    page.locator('.modal.show').wait_for(state='hidden')
     check_modal(page, link)
     assert page.url == root + contest
     page.set_viewport_size({'width': 1440, 'height': 900})

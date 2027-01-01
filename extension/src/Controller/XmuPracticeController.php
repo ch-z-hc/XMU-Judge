@@ -2,7 +2,8 @@
 
 namespace App\Controller;
 
-use App\Entity\{Clarification, Contest, User};
+use App\Controller\Team\SubmissionController;
+use App\Entity\{Clarification, Contest, Judging, JudgingRun, Language, Submission, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, XmuHistory, XmuPractice, XmuScoreboardService, XmuVirtualService};
 use Doctrine\DBAL\Connection;
@@ -11,6 +12,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\{Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use ZipArchive;
 
 final class XmuPracticeController extends AbstractController
 {
@@ -225,6 +227,82 @@ final class XmuPracticeController extends AbstractController
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
+    }
+
+    #[IsGranted('ROLE_TEAM')]
+    #[Route('/team/practice/{cid<\d+>}/{label}/history/{submitId<\d+>}/home', name: 'xmu_after_history_home', methods: ['GET'])]
+    public function historyHome(Request $request, int $cid, string $label, int $submitId): Response
+    {
+        $contest = $this->practice->contest($cid);
+        $download = $request->query->getBoolean('download');
+        $allowDownload = (bool)$this->config->get('allow_team_submission_download');
+        if (!$this->teamId($contest, $request) || ($download && !$allowDownload)) {
+            throw $this->createNotFoundException();
+        }
+        $cp = XmuPractice::byLabel($this->practice->problems($contest), $label);
+        $row = $this->history->homeSubmission($contest, $cp->getProbid(), $submitId, $download);
+        if ($download) {
+            if ($row['sourcecode'] === '') {
+                throw $this->createNotFoundException();
+            }
+            return self::historyZip($cid, $submitId, $row['langid'], $row['sourcecode']);
+        }
+
+        // 仅为原生模板构造展示数据。历史编号不写入 Submission，也不走本机提交下载地址。
+        $submission = (new Submission())->setContest($contest)->setContestProblem($cp)
+            ->setLanguage((new Language())->setLangid($row['langid'])->setName($row['language']))
+            ->setSubmittime($contest->getStarttime() + $row['rel_time']);
+        $judging = (new Judging())->setSubmission($submission)->setValid(true)->setResult($row['result']);
+        if ($row['time_ms'] !== null) {
+            $judging->addRun((new JudgingRun())->setRuntime($row['time_ms'] / 1000));
+        }
+        $compile = (int)$this->config->get('show_compile');
+        $show = !empty($row['diagnostics']) && ($compile === SubmissionController::ALWAYS_SHOW_COMPILE_OUTPUT
+            || ($compile === SubmissionController::ONLY_SHOW_COMPILE_OUTPUT_ON_ERROR && $row['result'] === 'compiler-error'));
+        if ($show) {
+            $output = fopen('php://memory', 'r+');
+            fwrite($output, $row['diagnostics']);
+            rewind($output);
+            $judging->setOutputCompile($output);
+        }
+        $response = $this->render($request->isXmlHttpRequest() ? 'team/submission_modal.html.twig' : 'team/submission.html.twig', [
+            'event' => $contest, 'tab' => 'records', 'current_team_contest' => $contest, 'contest' => $contest,
+            'judging' => $judging, 'verificationRequired' => false, 'showTooLateResult' => true,
+            'showCompile' => $show, 'showSampleOutput' => false, 'size' => $show ? 'xl' : 'lg',
+            'allowDownload' => $allowDownload && $row['source_size'] > 0,
+            'xmuHistoryDownload' => $this->generateUrl('xmu_after_history_home', [
+                'cid' => $cid, 'label' => $label, 'submitId' => $submitId, 'download' => 1,
+            ]),
+        ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        return $response;
+    }
+
+    private static function historyZip(int $cid, int $submitId, string $langid, string $code): Response
+    {
+        // 旧站只保存单份源码，文件名不取自导入数据。
+        $name = match ($langid) {
+            'cpp', 'cpp23' => 'main.cpp', 'c' => 'main.c', 'java' => 'Main.java',
+            'py2', 'py3' => 'main.py', 'kt', 'kotlin' => 'main.kt', default => 'main.txt',
+        };
+        $path = tempnam(sys_get_temp_dir(), 'xmu-history-');
+        if ($path === false) {
+            throw new \RuntimeException('无法创建临时提交包。');
+        }
+        try {
+            $zip = new ZipArchive();
+            if ($zip->open($path, ZipArchive::OVERWRITE) !== true || !$zip->addFromString($name, $code)
+                || !$zip->close() || ($content = file_get_contents($path)) === false) {
+                throw new \RuntimeException('无法生成提交包。');
+            }
+            return new Response($content, 200, [
+                'Content-Type' => 'application/zip',
+                'Content-Disposition' => "attachment; filename=\"history-$cid-$submitId.zip\"",
+                'Cache-Control' => 'private, no-store',
+            ]);
+        } finally {
+            unlink($path);
+        }
     }
 
     #[IsGranted('IS_AUTHENTICATED_FULLY')]

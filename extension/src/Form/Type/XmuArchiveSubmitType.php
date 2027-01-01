@@ -2,7 +2,7 @@
 
 namespace App\Form\Type;
 
-use App\Entity\{ContestProblem, Language, Problem};
+use App\Entity\{ContestProblem, Problem};
 use App\Service\XmuPractice;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
@@ -29,9 +29,6 @@ final class XmuArchiveSubmitType extends AbstractType
             'problem_separator' => ' - ',
             'csrf_protection' => true,
             'csrf_message' => '表单已过期或参赛身份已变更，请刷新后再提交。',
-            // 原生入口点校验会直接调用语言对象，缺少有效语言时先报告选项错误。
-            'validation_groups' => static fn(FormInterface $form) =>
-                $form->get('language')->getData() instanceof Language ? ['Default'] : [],
         ]);
     }
 
@@ -49,15 +46,6 @@ final class XmuArchiveSubmitType extends AbstractType
             'placeholder' => 'Select a problem',
             'constraints' => [new NotNull(message: '请选择题目。')],
             'data' => $options['selected_problem'],
-        ])->add('language', EntityType::class, [
-            'class' => Language::class,
-            'choices' => $options['languages'],
-            'choice_label' => 'name',
-            'choice_attr' => $options['virtual'] ? [] : static fn(Language $language) => [
-                'data-ext' => $language->getExtensions()[0] ?? 'txt',
-            ],
-            'placeholder' => 'Select a language',
-            'data' => $options['selected_language'],
         ]);
         if ($options['virtual']) {
             $builder->add('code', FileType::class, ['label' => 'Source file']);

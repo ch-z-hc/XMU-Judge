@@ -400,8 +400,8 @@ window.addEventListener('pageshow', event => {
     }
 });
 
-// 补题的两种来源各自保留文件、语言和程序入口，关闭弹窗后随表单释放。
-const practiceDrafts = new WeakMap();
+// 提交框的两种来源各自保留文件、语言和程序入口，关闭弹窗后随表单释放。
+const submissionDrafts = new WeakMap();
 document.addEventListener('change', event => {
     if (!event.target.matches('.xmu-source-methods input')) return;
     const form = event.target.form;
@@ -410,11 +410,11 @@ document.addEventListener('change', event => {
     const language = form.querySelector('#submit_problem_language');
     const entry = form.querySelector('#submit_problem_entry_point');
     const editing = event.target.value === 'paste';
-    practiceDrafts.set(editing ? file : paste, {
+    submissionDrafts.set(editing ? file : paste, {
         files: editing ? file.files : null, language: language.value,
         entry: entry.value, detected: entry.dataset.detected ?? ''
     });
-    const saved = practiceDrafts.get(editing ? paste : file);
+    const saved = submissionDrafts.get(editing ? paste : file);
     form.querySelector('#xmu-upload').hidden = editing;
     paste.hidden = paste.disabled = !editing;
     file.required = !editing;

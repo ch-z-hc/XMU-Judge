@@ -224,10 +224,16 @@ TWIG,
         '<span class="filename">${file.name}</span>' => '<span class="filename"></span>',
         'filesSelected.html(result);' =>
             "filesSelected.html(result).find('.filename').each((i, item) => item.textContent = files[i].name);",
+        // 快速重开时，上个弹窗可能还在淡出。只给刚追加的弹窗绑定文件提示。
         "const fileInput = document.getElementById('submit_problem_code');\n        fileInput.addEventListener" =>
-            "document.getElementById('submit_problem_code')?.addEventListener",
+            "[...document.querySelectorAll('.modal #submit_problem_code')].at(-1)?.addEventListener",
+        "filesSelected = \$('#files_selected');" =>
+            "const filesSelected = \$(event.target.form.querySelector('#files_selected'));",
     ],
     'team/partials/submit_scripts' => [
+        // 正式赛默认上下文可能含有两种 C++。文件识别必须和实际选项使用相同的语言集合。
+        "{% include 'partials/javascript_language_detect.html.twig' %}" =>
+            "{% include 'partials/javascript_language_detect.html.twig' with {submission_languages: xmu_contest_languages(submission_languages)} %}",
         'filebase.replace(/[^a-zA-Z0-9]/,' => 'filebase.replace(/[^a-zA-Z0-9]/g,',
         // Kotlin 只给数字开头的合法文件名补下划线，保留已有的下划线。
         'filebase.charAt(0).match(/^[a-zA-Z]$/)' => 'filebase.charAt(0).match(/^[a-zA-Z_]$/)',
@@ -299,6 +305,7 @@ TWIG,
             "{% endfor %}\n" . '<script type="text/template" id="submission-list-item">',
     ],
     'team/partials/submission_list' => [
+        '{{ submission.language.langid }}' => '{{ xmu_receipt_language(submission.language.langid, app.request) }}',
         "path('team_submission_download', {'submitId': submission.submitid})" =>
             "path('team_submission_download', {submitId:submission.submitid}|merge(vp is defined ? {cid:contest.cid} : {}))",
         ' title="{{ submission.problem.name }}"' => ' title="{{ submission.problem.name }}" data-problem-name="{{ submission.problem.name }}"',
@@ -324,7 +331,7 @@ TWIG,
     ],
     'team/partials/submission' => [
         "path('team_submission_download', {'submitId': judging.submission.submitid})" =>
-            "path('team_submission_download', {submitId:judging.submission.submitid}|merge(vp is defined ? {cid:contest.cid} : {}))",
+            "xmuHistoryDownload ?? path('team_submission_download', {submitId:judging.submission.submitid}|merge(vp is defined ? {cid:contest.cid} : {}))",
         '{% if judging is empty or' => <<<'TWIG'
 {% if xmuSourceOnly is defined %}
     {% include 'xmu/partials/submission_source.html.twig' with {submission: xmuSourceOnly} %}

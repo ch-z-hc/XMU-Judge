@@ -373,7 +373,7 @@ final class XmuVirtualController extends AbstractController
             $this->practice->problems($contest),
             static fn($cp) => $cp->getAllowJudge()
         );
-        $languages = $this->practice->submissionLanguages($problems, contestOrder: true);
+        $languages = $this->practice->submissionLanguages($problems);
         $cp = $label === null ? null : XmuPractice::byLabel($problems, $label, $request);
         $selectedLang = null;
         $error = null;
@@ -387,6 +387,9 @@ final class XmuVirtualController extends AbstractController
             $selected = $request->request->getString('problem_id');
             $cp = $selected === '' ? null : XmuPractice::byLabel($problems, $selected, $request);
             $selectedLang = trim((string)$request->request->get('language', ''));
+            if ($selectedLang === 'cpp' && XmuPractice::legacyClient($request)) {
+                $selectedLang = 'cpp23';
+            }
             $code = (string)$request->request->get('code', '');
             $entry = trim((string)$request->request->get('entry_point', ''));
             $file = $request->files->get('file');

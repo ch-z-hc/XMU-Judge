@@ -30,6 +30,8 @@ final class XmuUpsolveExtension extends AbstractExtension
             new TwigFunction('xmu_problem_label', $this->problemLabel(...)),
             new TwigFunction('xmu_problem_title', $this->problemTitle(...)),
             new TwigFunction('xmu_submit_label', XmuPractice::submitLabel(...)),
+            new TwigFunction('xmu_contest_languages', XmuPractice::contestLanguages(...)),
+            new TwigFunction('xmu_receipt_language', XmuPractice::receiptLanguage(...)),
         ];
     }
 

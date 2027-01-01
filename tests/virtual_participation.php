@@ -124,6 +124,7 @@ $conn->insert('contest', [
 
 $conn->insert('contestteamcategory', ['cid' => 50, 'categoryid' => 6]);
 $conn->insert('language', ['langid' => 'cpp', 'name' => 'C++', 'extensions' => '["cpp"]']);
+$conn->insert('language', ['langid' => 'cpp23', 'name' => 'GNU C++23', 'extensions' => '["cpp"]']);
 foreach ([501 => 'A', 502 => 'B'] as $id => $letter) {
     $conn->insert('problem', ['probid' => $id, 'name' => "Problem $letter", 'types' => 1]);
     $conn->insert('contestproblem', [
@@ -221,6 +222,8 @@ $conn->insert('language', ['langid' => 'disabled', 'name' => 'Disabled', 'allow_
 $conn->insert('contestlanguage', ['cid' => 50, 'langid' => 'disabled']);
 $checkClosed('比赛指定的语言均不可用');
 $conn->insert('problemlanguage', ['probid' => 501, 'langid' => 'cpp']);
+$checkClosed('只开放旧版 C++，提交框没有可选语言');
+$conn->update('problemlanguage', ['langid' => 'cpp23'], ['probid' => 501]);
 assertOk($practice->submittableProblems([50]) === [50 => [501 => true]]
     && !$practice->submittableProblems([50], 502)
     && $virtual->eligibilityError($contest, $tFresh, $now) === null,
@@ -825,6 +828,11 @@ foreach ([1, 2, 3, 4] as $id) {
 }
 $blocked = static function () use ($history, $contest): bool {
     try {
+        $history->homeSubmission($contest, 501, 2, true);
+        return false;
+    } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+    }
+    try {
         $history->submission($contest, 501, 2);
     } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
         return $history->links($contest) === [] && $history->recordsSql([$contest]) === null;
@@ -854,6 +862,21 @@ $hidden = $history->submission($contest, 501, 2);
 assertOk($hidden['name'] === '0071' && $hidden['selected']['teamid'] === null
     && !array_key_exists('student_number', $hidden['selected']), '历史详情不能为未匹配选手生成主页链接');
 $conn->update('user', ['enabled' => 1], ['userid' => 207]);
+foreach ([false, true] as $download) {
+    try {
+        $history->homeSubmission($contest, 501, 2, $download);
+        assertOk(false, '同队其他账号不能从 Home 打开或下载本人的历史提交');
+    } catch (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException) {
+    }
+}
+$security->user = $makeUser(207, $makeTeam(102, 'PastVirtual', $catSolo));
+$home = $history->homeSubmission($contest, 501, 2, false);
+assertOk($home['language'] === 'C++' && $home['result'] === 'correct' && (int)$home['rel_time'] === 461
+    && (int)$home['source_size'] === strlen('<demo> 2') && !array_key_exists('sourcecode', $home)
+    && !array_key_exists('tests', $home), 'Home 弹窗保留原语言、赛时和判定，按需加载源码');
+$file = $history->homeSubmission($contest, 501, 2, true);
+assertOk($file['langid'] === 'cpp' && $file['sourcecode'] === '<demo> 2', '下载只读取本人指定的历史提交');
+$security->user = $makeUser(202, $makeTeam(102, 'PastVirtual', $catSolo));
 $detail = $history->submission($contest, 501, 2);
 assertOk($detail['name'] === 'registered' && (int)$detail['selected']['teamid'] === 102
     && $detail['selected']['sourcecode'] === '<demo> 2'
