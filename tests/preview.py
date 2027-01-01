@@ -722,7 +722,12 @@ def check(page, root, username=None, password=None):
     page.locator('.modal.show:focus-within form').wait_for()
     assert modal.locator('#submit_problem_problem').input_value() == letter
     assert modal.locator('input[type=file]').is_visible()
-    assert not modal.locator('textarea, [data-xmu-submit-result], [name=source_mode]').count()
+    assert modal.locator('[for=xmu-paste-mode]').inner_text() == 'Paste code'
+    modal.locator('#xmu-file-mode').press('ArrowRight')
+    assert modal.locator('#xmu-paste').is_visible() and modal.locator('input[type=file]').is_hidden()
+    modal.locator('#xmu-paste-mode').press('ArrowLeft')
+    assert modal.locator('#xmu-paste').is_hidden() and modal.locator('input[type=file]').is_visible()
+    assert not modal.locator('[data-xmu-submit-result]').count()
     page.keyboard.press('Escape')
     modal.wait_for(state='hidden')
     page.go_back()
@@ -745,9 +750,18 @@ def check_authored_problems(page, root):
     page_size = int(page.locator('.xmu-problemset-page').get_attribute('data-page-size'))
     first_count = rows.count()
     assert not page.locator('[data-xmu-prob-filter], [data-xmu-mine="0"]').count()
+    menu = page.locator('.xmu-problem-tools .xmu-new-problem')
+    assert menu.count() == 1 and menu.evaluate('''el => Math.abs(el.getBoundingClientRect().right -
+        el.parentElement.getBoundingClientRect().right) <= 1''')
+    assert not page.locator('[data-xmu-prob-results] a[href^="/team/p/"]').count()
+    menu.locator('summary').press('ArrowDown')
+    assert menu.locator('a:focus').inner_text().strip() == '新建题目'
+    assert [text.strip() for text in menu.locator('a:visible').all_inner_texts()] == [
+        '新建题目', '导入题面和数据', '从 QOJ 导入']
+    page.keyboard.press('Escape')
+    assert menu.locator('summary:focus').count() == 1
     if not first_count:
-        assert page.get_by_role('link', name='新建题目').is_visible()
-        assert page.get_by_role('link', name='导入题面和数据').is_visible()
+        assert page.get_by_text('暂无题目', exact=True).is_visible()
         return
     assert first_count <= page_size
     headers = ['编号', '题目名称', '验题']

@@ -71,10 +71,42 @@ def check_practice_form(form, letter):
     assert form.get_attribute('action').endswith('/submit/' + letter)
     assert form.locator('#submit_problem_problem').input_value() == letter
     assert form.locator('#submit_problem_language').is_visible()
-    assert form.locator('#submit_problem_code[type=file]').is_visible()
-    assert not form.locator('textarea, [name=source_mode], [data-xmu-submit-result]').count()
+    picker = form.locator('#submit_problem_code[type=file]')
+    assert picker.is_visible() and form.locator('#xmu-file-mode').is_checked()
+    assert not form.locator('[data-xmu-submit-result]').count()
     assert form.locator('input[name="submit_problem[_token]"]').input_value()
     check_source_picker(form)
+
+    language = form.locator('#submit_problem_language')
+    entry = form.locator('#submit_problem_entry_point')
+    picker.set_input_files({'name': 'original.kt', 'mimeType': 'text/plain', 'buffer': b'// file'})
+    previous = (language.input_value(), entry.input_value())
+    form.locator('[for=xmu-paste-mode]').click()
+    paste = form.locator('#xmu-paste')
+    assert paste.is_visible() and picker.is_hidden()
+    if previous[0] == 'kt':
+        assert entry.input_value() == 'MainKt'
+    language.select_option(index=1)
+    ext = language.locator('option:checked').get_attribute('data-ext')
+    paste.fill('// paste')
+    # 仅触发事件并取消原生确认，不向服务器提交。
+    assert form.evaluate("""async f => {
+        const original = window.confirm;
+        let question;
+        window.confirm = text => { question = text; return false; };
+        try {
+            const cancelled = !f.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+            const input = f.querySelector('#submit_problem_code');
+            const files = new FormData(f).getAll(input.name);
+            return cancelled && question?.includes('Main source file: ' + files[0].name) &&
+                files.length === 1 && (await files[0].text()) === '// paste';
+        } finally { window.confirm = original; }
+    }""")
+    assert picker.evaluate('input => input.files[0].name') == 'Main.' + ext
+    form.locator('[for=xmu-file-mode]').click()
+    assert picker.is_visible() and paste.is_disabled()
+    assert picker.evaluate('input => input.files[0].name') == 'original.kt'
+    assert (language.input_value(), entry.input_value()) == previous
 
 
 def check_auto_problem(form):

@@ -438,6 +438,11 @@ final class XmuPractice
         return $languages;
     }
 
+    public function sourceLimit(): int
+    {
+        return (int)$this->config->get('sourcesize_limit');
+    }
+
     public function upsolve(ContestProblem $problem, User $user, string $langId, ?UploadedFile $file,
                             string $code, string $entry, ?Team $overrideTeam = null): int
     {

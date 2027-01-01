@@ -1,3 +1,16 @@
+.xmu-source-methods { display: flex; gap: 1rem; margin-bottom: .75rem; border-bottom: 1px solid #dee2e6; }
+.xmu-source-methods label {
+    padding: .35rem 0;
+    margin-bottom: -1px;
+    cursor: pointer;
+    color: #495057;
+    border-bottom: 2px solid transparent;
+    transition: color .15s ease, border-color .15s ease;
+}
+.xmu-source-methods label:hover { color: #0d6efd; }
+.xmu-source-methods input:checked + label { color: #0d6efd; border-bottom-color: #0d6efd; font-weight: 600; }
+.xmu-source-methods input:focus-visible + label { outline: 2px solid #0d6efd; outline-offset: 2px; border-radius: 2px; }
+.xmu-practice-source textarea { font-family: var(--xmu-font); tab-size: 4; }
 .xmu-source:not(.ui.segment) pre {
     margin: .5rem 0 0;
     padding: 1rem;

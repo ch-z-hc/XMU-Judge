@@ -400,6 +400,63 @@ window.addEventListener('pageshow', event => {
     }
 });
 
+// 补题的两种来源各自保留文件、语言和程序入口，关闭弹窗后随表单释放。
+const practiceDrafts = new WeakMap();
+document.addEventListener('change', event => {
+    if (!event.target.matches('.xmu-source-methods input')) return;
+    const form = event.target.form;
+    const file = form.querySelector('#submit_problem_code');
+    const paste = form.querySelector('[data-xmu-paste]');
+    const language = form.querySelector('#submit_problem_language');
+    const entry = form.querySelector('#submit_problem_entry_point');
+    const editing = event.target.value === 'paste';
+    practiceDrafts.set(editing ? file : paste, {
+        files: editing ? file.files : null, language: language.value,
+        entry: entry.value, detected: entry.dataset.detected ?? ''
+    });
+    const saved = practiceDrafts.get(editing ? paste : file);
+    form.querySelector('#xmu-upload').hidden = editing;
+    paste.hidden = paste.disabled = !editing;
+    file.required = !editing;
+    // 清空 value 会同时清空已保留的 FileList，切换时需换成另一份列表。
+    if (editing) file.files = new DataTransfer().files;
+    else if (saved) file.files = saved.files;
+    entry.value = '';
+    if (saved) language.value = saved.language;
+    language.dispatchEvent(new Event('change', {bubbles: true}));
+    if (saved) {
+        entry.value = saved.entry;
+        entry.dataset.detected = saved.detected;
+    }
+});
+
+// 在 DOMjudge 读取文件名并弹出确认框之前，把粘贴内容放进原生文件控件。
+document.addEventListener('submit', event => {
+    const form = event.target;
+    const paste = form.querySelector('[data-xmu-paste]:enabled');
+    if (!paste) return;
+    const language = form.querySelector('#submit_problem_language');
+    const ext = language.selectedOptions[0]?.dataset.ext;
+    const limit = Number(paste.dataset.xmuPaste);
+    const source = new File([paste.value], 'Main.' + ext, {type: 'text/plain'});
+    let error = '';
+    if (!ext) error = '请选择编程语言。';
+    else if (!paste.value.trim()) error = '请输入代码。';
+    else if (source.size > limit * 1024) error = '源代码超过 ' + limit + ' KiB，请缩小后再提交。';
+    if (error) {
+        event.preventDefault();
+        event.stopPropagation();
+        const field = ext ? paste : language;
+        field.setCustomValidity(error);
+        field.reportValidity();
+        field.setCustomValidity('');
+        return;
+    }
+    const files = new DataTransfer();
+    files.items.add(source);
+    form.querySelector('#submit_problem_code').files = files.files;
+}, true);
+
 // Submissions 的题格与下方提交表共用同一批可见记录。局部刷新后再取当前表格。
 document.addEventListener('click', event => {
     const cell = event.target.closest('#teamscoresummary [data-xmu-attempts]');

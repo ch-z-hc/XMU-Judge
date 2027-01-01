@@ -90,6 +90,7 @@ final class XmuPracticeSubmitController extends AbstractController
             'event' => $contest, 'tab' => 'submit', 'current_team_contest' => $contest,
             'submission_languages' => $languages, 'problem' => $problem, 'form' => $form,
             'validFilenameRegex' => SubmissionService::FILENAME_REGEX,
+            'pasteLimit' => $this->practice->sourceLimit(),
         ]);
     }
 }

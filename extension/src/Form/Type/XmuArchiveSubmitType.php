@@ -53,6 +53,9 @@ final class XmuArchiveSubmitType extends AbstractType
             'class' => Language::class,
             'choices' => $options['languages'],
             'choice_label' => 'name',
+            'choice_attr' => $options['virtual'] ? [] : static fn(Language $language) => [
+                'data-ext' => $language->getExtensions()[0] ?? 'txt',
+            ],
             'placeholder' => 'Select a language',
             'data' => $options['selected_language'],
         ]);

@@ -245,7 +245,9 @@ window.addEventListener('pageshow', () => maybeShowEntryPoint());
         if (!entry) return;
         const language = document.getElementById('submit_problem_language');
         const langid = language.value;
-        const filename = document.getElementById('submit_problem_code').files[0]?.name;
+        const filename = document.getElementById('xmu-paste-mode')?.checked
+            ? 'Main.' + language.selectedOptions[0]?.dataset.ext
+            : document.getElementById('submit_problem_code').files[0]?.name;
 JS,
         'if (entryPointDescription && filename) {' => <<<'JS'
 const keepEntry = entryPointDescription && entry.value && entry.value !== entry.dataset.detected &&
@@ -265,6 +267,7 @@ JS,
         // 换文件时只重新识别上次自动填入的选项，不改题卡预选和手动选择。
         "\$body.on('change', '#submit_problem_code', processFile);" => <<<'JS'
 $body.on('input', '#submit_problem_problem, #submit_problem_language, #submit_problem_entry_point', function () {
+            if (this.id === 'submit_problem_language' && this.form.querySelector('#xmu-paste-mode:checked')) return;
             delete this.dataset.detected;
         });
         $body.on('change', '#submit_problem_code', function () {

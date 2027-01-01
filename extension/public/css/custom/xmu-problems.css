@@ -15,8 +15,6 @@
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
-.xmu-problem-imports { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.25rem; }
-.xmu-problem-imports a { padding-block: .6rem; }
 .xmu-problem-tools .ui.search.xmu-list-search {
     flex: 0 1 20rem;
     min-width: 0;
