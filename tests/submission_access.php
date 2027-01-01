@@ -2,13 +2,15 @@
 
 // 使用隔离实例的 MariaDB 临时表。纯离线回归使用 php tests/contest_access_guards.php。
 use App\Controller\{XmuManageContestController, XmuPracticeController, XmuProblemsetController};
+use App\Controller\API\{ProblemController, SubmissionController};
+use App\DataTransferObject\AddSubmission;
 use App\Entity\{Contest, Problem, Team, User};
-use App\EventListener\XmuSubmissionAccessListener;
+use App\EventListener\{XmuContestProblemApi, XmuSubmissionAccessListener};
 use App\Service\{DOMJudgeService, XmuContestRegistration, XmuPractice, XmuProblemAccess};
 use App\Twig\XmuJuryExtension;
 use Doctrine\DBAL\DriverManager;
-use Symfony\Component\HttpFoundation\{Request, Response};
-use Symfony\Component\HttpKernel\Event\{ControllerArgumentsEvent, RequestEvent};
+use Symfony\Component\HttpFoundation\{JsonResponse, Request, RequestStack, Response};
+use Symfony\Component\HttpKernel\Event\{ControllerArgumentsEvent, RequestEvent, ResponseEvent};
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\Authentication\Token\{Storage\TokenStorage, UsernamePasswordToken};
@@ -356,7 +358,7 @@ $dummyRendered = [];
 $practiceCtrl->setContainer($mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered));
 $caught = null;
 try {
-    $practiceCtrl->code(Request::create('/team/practice/4/11/code/102'), 4, 11, 102);
+    $practiceCtrl->code(Request::create('/team/practice/4/A/code/102'), 4, 'A', 102);
 } catch (AccessDeniedException $e) {
     $caught = $e->getMessage();
 }
@@ -577,12 +579,18 @@ $assertDenied = static function (callable $fn, string $msg): void {
     expect($caught, $msg);
 };
 
-$reqFile = Request::create('/public/p/11/testdata/download/1/in');
+$reqFile = Request::create('/public/practice/4/problem/A/testdata/1/in');
 $reqFile->attributes->set('xmu', ['teamId' => 10, 'category' => 'xmu-solo', 'userId' => 101]);
 
 // 已登录普通用户：非赛时、无进行中 VP、已开放归档题 #11 可下载单点测试数据。
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $dummyRendered));
-expect($psCtrl->samples($reqFile, 11)->headers->get('Content-Type') === 'application/zip', '普通题应可下载公开样例');
+try {
+    $psCtrl->samples($reqFile, 11);
+    throw new RuntimeException('比赛题样例不得按私题编号下载');
+} catch (NotFoundHttpException) {
+}
+$psCtrl->setContainer($mockContainer(['ROLE_JURY', 'IS_AUTHENTICATED_FULLY'], $setUserId($noTeam, 900), $dummyRendered));
+expect($psCtrl->samples($reqFile, 11)->headers->get('Content-Type') === 'application/zip', '评委应可从管理页下载样例');
 $db->beginTransaction();
 try {
     $db->update('problem', ['types' => Problem::TYPE_PASS_FAIL | Problem::TYPE_INTERACTIVE], ['probid' => 11]);
@@ -592,20 +600,22 @@ try {
 } finally {
     $db->rollBack();
 }
-$dlResp = $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in');
+$psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $dummyRendered));
+$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '不能用内部主键获取比赛题的测试数据');
+$dlResp = $psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in');
 expect($dlResp->getStatusCode() === 200 && $dlResp->getContent() === 'in1', '非赛时已登录用户应可下载已开放归档题的单点输入数据');
-$dlOutResp = $psCtrl->testdataDownloadFile($reqFile, 11, 2, 'out');
+$dlOutResp = $psCtrl->contestTestcase($reqFile, 4, 'A', 2, 'out');
 expect($dlOutResp->getStatusCode() === 200 && $dlOutResp->getContent() === 'out2', '非赛时已登录用户应可下载已开放归档题的单点答案数据');
 
 // 未登录、缺 IS_AUTHENTICATED_FULLY、停用账号/队伍一律拒绝单点下载。
 $psCtrl->setContainer($mockContainer([], null, $dummyRendered));
-$assertDenied(fn() => $psCtrl->testdataDownloadFile(Request::create('/public/p/11/testdata/download/1/in'), 11, 1, 'in'), '未登录访客禁止下载单点测试数据');
+$assertDenied(fn() => $psCtrl->contestTestcase(Request::create('/public/practice/4/problem/A/testdata/1/in'), 4, 'A', 1, 'in'), '未登录访客禁止下载单点测试数据');
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered));
-$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '未通过完全认证的用户禁止下载单点测试数据');
+$assertDenied(fn() => $psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in'), '未通过完全认证的用户禁止下载单点测试数据');
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $disabledUser, $dummyRendered));
-$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '停用账号禁止下载单点测试数据');
+$assertDenied(fn() => $psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in'), '停用账号禁止下载单点测试数据');
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $disabledTeamUser, $dummyRendered));
-$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '停用队伍禁止下载单点测试数据');
+$assertDenied(fn() => $psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in'), '停用队伍禁止下载单点测试数据');
 
 // 未开放题目 #25（仅挂在非公开赛 20）：普通用户禁止下载，管理员允许。
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $dummyRendered));
@@ -652,7 +662,7 @@ try {
     expect(($first['truncated'] ?? []) === ['input_data' => true, 'user_output' => true]
         && $first['input_data'] === str_repeat('a', 4095) && $first['answer_data'] === $limit
         && $first['user_output'] === $limit && $first['stderr'] === $limit
-        && $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getContent() === $input,
+        && $psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in')->getContent() === $input,
         '应按各字段实际截断情况标明预览，单点下载仍需保留完整输入');
     $psCtrl->submissionDetail($reqDetail, 11, 102);
     expect($rendered['params']['cases'][0]['truncated'] === ['input_data' => true],
@@ -667,7 +677,7 @@ $db->insert('xmu_virtual_participation', [
     'vpid' => 1, 'cid' => 4, 'teamid' => 10, 'userid' => 101,
     'starttime' => $now - 60, 'endtime' => $now + 3600,
 ]);
-$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '进行中 VP 期间禁止下载该赛题目的单点测试数据');
+$assertDenied(fn() => $psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in'), '进行中 VP 期间禁止下载该赛题目的单点测试数据');
 $rendered = [];
 $psCtrl->submissionDetail($reqDetail, 11, 101);
 $vpCases = $rendered['params']['cases'] ?? [];
@@ -679,20 +689,20 @@ expect(count($vpCases) === 4
 // 同队成员通过个人账号（经 xmu_roster 关联到正在 VP 的队伍 10）同样受限。
 $db->insert('xmu_roster', ['teamid' => 10, 'seat' => 1, 'userid' => 501]);
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamSoloRoster, $rendered));
-$reqSoloFile = Request::create('/public/p/11/testdata/download/1/in');
+$reqSoloFile = Request::create('/public/practice/4/problem/A/testdata/1/in');
 $reqSoloFile->attributes->set('xmu', ['teamId' => 40, 'category' => 'xmu-solo', 'userId' => 501]);
-$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqSoloFile, 11, 1, 'in'), '所属队伍正在 VP 期间，队员个人账号同样禁止下载该题测试数据');
+$assertDenied(fn() => $psCtrl->contestTestcase($reqSoloFile, 4, 'A', 1, 'in'), '所属队伍正在 VP 期间，队员个人账号同样禁止下载该题测试数据');
 
 // VP 结束后恢复可预览与单点下载。
 $db->executeStatement('UPDATE xmu_virtual_participation SET endtime = ? WHERE vpid = 1', [$now - 1]);
 $psCtrl->setContainer($mockContainer(['ROLE_TEAM', 'IS_AUTHENTICATED_FULLY'], $teamA, $rendered));
-expect($psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getStatusCode() === 200, 'VP 结束后应恢复单点测试数据下载');
+expect($psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in')->getStatusCode() === 200, 'VP 结束后应恢复单点测试数据下载');
 $db->delete('xmu_upsolve', ['submitid' => 101]);
 
 // 全站存在进行中的比赛时（即使未报名），普通用户禁止单点下载与展开预览，管理员不受限。
 $db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now + 3600]);
 $db->executeStatement('DELETE FROM xmu_contest_registration');
-$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '全站赛时禁止普通用户下载归档题单点测试数据');
+$assertDenied(fn() => $psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in'), '全站赛时禁止普通用户下载归档题单点测试数据');
 $rendered = [];
 $psCtrl->submissionDetail($reqDetail, 11, 101);
 $liveCases = $rendered['params']['cases'] ?? [];
@@ -701,7 +711,7 @@ expect(count($liveCases) === 4
     && $liveCases[0]['input_data'] === null && $liveCases[0]['user_output'] === null,
     '全站赛时非管理员提交详情不得展开测试点数据');
 $psCtrl->setContainer($mockContainer(['ROLE_ADMIN', 'IS_AUTHENTICATED_FULLY'], $noTeam, $rendered));
-expect($psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getStatusCode() === 200, '全站赛时管理员仍可下载单点测试数据');
+expect($psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in')->getStatusCode() === 200, '全站赛时管理员仍可下载单点测试数据');
 $db->executeStatement('UPDATE contest SET endtime = ? WHERE cid = 20', [$now - 1]);
 
 // 普通用户访问 publicTestdata / testdataDownloadZip 仍返回 403
@@ -741,6 +751,12 @@ try {
     $db->insert('user', ['userid' => 101, 'username' => 'test-owner', 'name' => 'Owner', 'teamid' => 10, 'enabled' => 1]);
     $db->insert('xmu_person', ['userid' => 101, 'student_number' => 'test001', 'college' => '测试学院',
         'full_name' => '测试选手', 'gender' => '其他']);
+    $archive = $practice->archive('xmu-solo');
+    $past = $history->progress($archive);
+    expect($past[4][11] && $past[5][11], '补题情况应匹配本人两场历史赛的通过记录');
+    $progress = $practice->progress($archive, 10, $past);
+    expect($progress[5]['problems'][11]['status'] === 'official' && $progress[5]['solved'] === 1,
+        '历史赛通过应计入对应场次，和本站同题同号的提交分开');
     $psCtrl->submissionDetail($reqDetail, 11, 101);
     $ownSize = $rendered['params']['sourceSize'];
     expect($ownSize > 0 && count($rendered['params']['files']) === 1, '启用下载时本人应能查看源码');
@@ -764,7 +780,7 @@ try {
 // 队名、用户名按输入内容查找，百分号和下划线也是名称的一部分。
 $db->update('team', ['display_name' => 'A_%'], ['teamid' => 10]);
 foreach (['A_%' => [10], 'Alp' => [10], 'B_ta' => [], '%' => [10]] as $text => $teamIds) {
-    $req = Request::create('/public/submissions', 'GET', ['problem_id' => 11, 'submitter' => $text]);
+    $req = Request::create('/public/submissions', 'GET', ['problem' => '鼓浪屿', 'submitter' => $text]);
     $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
     $psCtrl->submissions($req);
     expect(array_column($rendered['params']['items'], 'teamid') === $teamIds,
@@ -772,30 +788,89 @@ foreach (['A_%' => [10], 'Alp' => [10], 'B_ta' => [], '%' => [10]] as $text => $
 }
 $db->update('team', ['display_name' => 'Alpha'], ['teamid' => 10]);
 
-// 同一道归档题另用于私有赛和进行中的比赛，题库应与未筛选的评测列表保持一致。
-$checkStats = static function (int $total, int $accepted, string $status) use ($psCtrl, $reqDetail, &$rendered): void {
-    $req = Request::create('/public/p?q=%2311');
+// 个人题库只列本人创建的题，精确搜索、翻页和局部刷新均不能扩大范围。
+$db->beginTransaction();
+try {
+    $req = Request::create('/public/p?mine=0');
     $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
     $psCtrl->index($req);
-    $row = $rendered['params']['problems'][0];
-    $req = Request::create('/public/submissions?problem_id=11');
+    expect($rendered['params']['totalCount'] === 0, '做过公开题不会将它加入个人题库');
+    $db->insert('xmu_problem_author', ['probid' => 11, 'userid' => 101]);
+    $db->insert('problem', ['probid' => 26, 'externalid' => 'p26', 'name' => '私题', 'timelimit' => 1, 'types' => 0]);
+    $db->insert('problem', ['probid' => 27, 'externalid' => 'p27', 'name' => '其他私题', 'timelimit' => 1, 'types' => 0]);
+    $db->insert('xmu_problem_author', ['probid' => 26, 'userid' => 101]);
+    $db->insert('xmu_problem_author', ['probid' => 27, 'userid' => 102]);
+    $psCtrl->index($req);
+    $page = $rendered['params'];
+    expect($page['totalCount'] === 1 && $page['mineCount'] === 1 && $page['problems'][0]['probid'] === 26,
+        '已用于比赛的题目不能留在个人题库');
+    foreach ([11, 27] as $pid) {
+        try {
+            $psCtrl->show($req, $pid);
+            throw new RuntimeException('私题地址不能读取比赛题或他人的私题');
+        } catch (NotFoundHttpException) {
+        }
+    }
+    $db->insert('contestproblem', ['cid' => 4, 'probid' => 26, 'shortname' => 'Z', 'allow_submit' => 0,
+        'allow_judge' => 0, 'lazy_eval_results' => 0]);
+    $psCtrl->index($req);
+    expect($rendered['params']['totalCount'] === 0, '组题后即使未开放提交也退出私人题库');
+    $db->delete('contestproblem', ['cid' => 4, 'probid' => 26]);
+    $psCtrl->index($req);
+    expect(array_column($rendered['params']['problems'], 'probid') === [26], '解除最后一处组题关联后归还原作者');
+    $req->query->replace(['q' => '#27', 'mine' => '0', 'page' => '999']);
+    $req->headers->set('X-Requested-With', 'XMLHttpRequest');
+    $psCtrl->index($req);
+    expect(!$rendered['params']['problems'] && $rendered['params']['filteredCount'] === 0, '不能搜到别人的私有题');
+} finally {
+    $db->rollBack();
+}
+
+// 题目复用、赛程调整或重新评测时，按场次保留有效的赛时结果。
+$db->beginTransaction();
+try {
+    $archive = $practice->archive('xmu-solo');
+    expect(!$history->progress($archive), '未关联的历史成绩不能计入当前账号');
+    $status = static fn(int $cid, int $team = 10) =>
+        $practice->progress($archive, $team, [])[$cid]['problems'][11]['status'];
+    expect($status(4) === 'official' && $status(4, 20) === 'tried' && $status(5) === 'untried',
+        '不同队伍、不同场次分别统计');
+    $db->insert('xmu_upsolve', ['submitid' => 101]);
+    expect($status(4) === 'practice', '改期后落在赛时的补题仍应归为赛后通过');
+    $config->verify = true;
+    $db->update('judging', ['verified' => 0], ['submitid' => 101]);
+    expect($status(4) === 'pending', '待审核不能提前显示通过');
+    $db->update('judging', ['verified' => 1], ['submitid' => 101]);
+    $db->insert('xmu_virtual_submission', ['submitid' => 101, 'vpid' => 1, 'cid' => 4, 'teamid' => 10, 'rel_time' => 30]);
+    expect($status(4) === 'virtual', '虚拟赛提交也有补题标记，只计为虚拟赛通过');
+    $db->update('submission', ['valid' => 0], ['submitid' => 101]);
+    expect($status(4) === 'untried', '无效提交不计入进度');
+} finally {
+    $config->verify = false;
+    $db->rollBack();
+}
+
+// 同一道题在多场比赛复用时，按题名检索仍需逐场检查提交可见性。
+$checkRecords = static function (int $total, int $accepted) use ($psCtrl, $reqDetail, &$rendered): void {
+    $req = Request::create('/public/submissions', 'GET', ['problem' => '鼓浪屿']);
     $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
     $psCtrl->submissions($req);
     $items = $rendered['params']['items'];
     expect(count($items) === $total && count(array_filter($items, static fn($r) => $r['result'] === 'correct')) === $accepted,
         '评测列表只应返回当前可见的记录');
-    expect($row['subCount'] === $total && $row['acCount'] === $accepted && $row['userStatus'] === $status,
-        '题库通过数、提交数和个人状态应与评测列表的可见范围一致');
+    foreach ($items as $item) {
+        expect($item['shortname'] === ($item['cid'] === 20 ? 'B' : 'A'), '复用题目必须使用提交所属场次的题号');
+    }
 };
-$checkStats(4, 3, 'ac');
+$checkRecords(4, 3);
 $db->executeStatement("INSERT INTO contestproblem (cid, probid, shortname, allow_submit, allow_judge, lazy_eval_results)
                        VALUES (20, 11, 'B', 1, 1, 0)");
 $db->executeStatement('UPDATE submission SET probid = 11 WHERE cid = 20');
 $db->executeStatement("INSERT INTO judging (judgingid, cid, submitid, result, valid, uuid) VALUES
     (3, 20, 200, 'correct', 1, '00000000-0000-0000-0000-000000000003')");
-$checkStats(5, 3, 'ac');
+$checkRecords(5, 3);
 $db->update('contest', ['public' => 1, 'freezetime' => $now - 30, 'unfreezetime' => $now + 3600], ['cid' => 20]);
-$checkStats(5, 3, 'ac');
+$checkRecords(5, 3);
 // 已结束但未解冻的场次仍需提供评委榜单。展示期已结束时不能再给出切换入口。
 $juryView = [];
 $juryAuth = $mockContainer(['ROLE_JURY'], null, $juryView)->get('security.authorization_checker');
@@ -805,11 +880,11 @@ expect($schedule[20]['stage'] === 'frozen' && $schedule[20]['active'], '评委�
 expect($schedule[11]['stage'] === 'paused' && !$schedule[14]['active'], '评委列表须区分延期与停止展示');
 $db->update('contest', ['freezetime' => null, 'unfreezetime' => null], ['cid' => 20]);
 expect(array_column($jury->schedule()['items'], 'stage', 'cid')[20] === 'finished', '解冻后显示比赛结束');
-$checkStats(6, 4, 'ac');
+$checkRecords(6, 4);
 $db->update('contest', ['endtime' => $now + 3600], ['cid' => 20]);
-$checkStats(2, 1, 'ac');
+$checkRecords(2, 1);
 $registration->register(20, 10);
-$checkStats(1, 0, 'pending');
+$checkRecords(1, 0);
 $db->delete('xmu_contest_registration', ['cid' => 20, 'teamid' => 10]);
 $db->update('contest', ['public' => 0, 'endtime' => $now - 1], ['cid' => 20]);
 $db->delete('judging', ['judgingid' => 3]);
@@ -843,7 +918,7 @@ try {
     throw new RuntimeException('旧题库地址仍能读取已移除题目的样例');
 } catch (NotFoundHttpException) {
 }
-$assertDenied(fn() => $psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in'), '已移除题目仍能下载单点数据');
+$assertDenied(fn() => $psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in'), '已移除题目仍能下载单点数据');
 $psCtrl->submissionDetail($reqDetail, 11, 101);
 expect($rendered['params']['submission']['problem_deleted'] && $rendered['params']['submission']['result'] === 'correct'
     && !$rendered['params']['cases'], '保留提交详情时不应恢复题库数据入口');
@@ -852,18 +927,21 @@ expect($rendered['params']['submission']['problem_deleted'] && $rendered['params
     '从题库移除不应影响历史提交和原代码');
 $db->delete('xmu_problem_deleted', ['probid' => 11]);
 
-// 复用题目的最新归档可以展示，但只允许从同组、开放且有可用语言的来源提交。
-$source = $psRef->getMethod('submissionSource');
-$archives = $practice->archive(onlyPid: 11);
-$solo = (new Team())->setCategory((new \App\Entity\TeamCategory())->setExternalid('xmu-solo'));
-$other = (new Team())->setCategory((new \App\Entity\TeamCategory())->setExternalid('xmu-team'));
-expect($source->invoke($psCtrl, 11, $archives, $solo)?->getCid() === 5, '优先选最近的可提交来源');
-expect($source->invoke($psCtrl, 11, $archives, $other) === null, '不能跨组别借用可提交来源');
+// 只在指定场次解析题号。同一题在别的比赛开放，也不允许回退或串场。
+$entries = $practice->problems($practice->contest(4));
+expect(XmuPractice::byLabel($entries, 'A')->getProbid() === 11, '按场内题号查题');
+foreach (['11', 'B'] as $invalid) {
+    try {
+        XmuPractice::byLabel($entries, $invalid);
+        throw new RuntimeException('全站主键和其他场次的题号均不能选题');
+    } catch (NotFoundHttpException) {
+    }
+}
 $db->executeStatement('UPDATE contest SET allow_submit = 0 WHERE cid = 5');
-expect($source->invoke($psCtrl, 11, $archives, $solo)?->getCid() === 4, '最新比赛暂停提交时使用同组较早比赛');
+expect(!isset($practice->submittableProblems([4, 5])[5]), '本场暂停提交，不能回退到其他场次');
 $db->executeStatement('UPDATE contest SET allow_submit = 1 WHERE cid = 5');
 $db->executeStatement("INSERT INTO contestlanguage (cid, langid) VALUES (5, 'unavailable')");
-expect($source->invoke($psCtrl, 11, $archives, $solo)?->getCid() === 4, '最新比赛没有可用语言时使用同组较早比赛');
+expect(!isset($practice->submittableProblems([4, 5])[5]), '本场没有可用语言时不可提交');
 $db->executeStatement("DELETE FROM contestlanguage WHERE cid = 5");
 
 // #106 是跨题、跨赛的历史重号，#200 与私有比赛中另一题的有效本地提交重号。
@@ -909,15 +987,15 @@ foreach ([103, 105] as $id) {
 foreach ([104, 106, 200, 999] as $id) {
     $missing($id);
 }
-foreach ([11 => 4, 12 => 5] as $pid => $cid) {
-    $psCtrl->submissionDetail(Request::create("/team/p/$pid/submission/106"), $pid, 106);
-    expect($rendered['params']['files'][0]['sourcecode'] === "test-$cid-106", '旧链接仍按题目解析跨题重号');
+foreach ([4, 5] as $cid) {
+    $psCtrl->shortSubmission(Request::create("/submission/106?history=$cid"), 106);
+    expect($rendered['params']['files'][0]['sourcecode'] === "test-$cid-106", '历史重号只需原场次与提交号');
 }
-$psCtrl->submissionDetail(Request::create('/team/p/11/submission/200?history=4'), 11, 200);
+$psCtrl->shortSubmission(Request::create('/submission/200?history=4'), 200);
 expect($rendered['params']['files'][0]['sourcecode'] === 'test-4-200', '显式历史链接不应被另一题的私有提交遮挡');
 try {
-    $psCtrl->shortSubmission(Request::create('/submission/101?history=5'), 101);
-    throw new RuntimeException('短链接不允许用场次参数改变提交归属');
+    $psCtrl->shortSubmission(Request::create('/submission/101?history=20'), 101);
+    throw new RuntimeException('场次参数不能指向并无该提交的比赛');
 } catch (NotFoundHttpException) {
 }
 // 替换第 2 点后，旧判定仍来自原运行记录，不能显示新测试点的文件或提供错误下载。
@@ -988,7 +1066,7 @@ foreach ([false, true] as $poll) {
 // 补录正式身份会使旧 VP 失效，仍然保留原有计时记录。
 $db->insert('xmu_contest_registration', ['cid' => 4, 'teamid' => 10]);
 expect($short(105)->getStatusCode() === 200, '失效的 VP 不再阻止查看已公开的历史提交');
-expect($psCtrl->testdataDownloadFile($reqFile, 11, 1, 'in')->getStatusCode() === 200,
+expect($psCtrl->contestTestcase($reqFile, 4, 'A', 1, 'in')->getStatusCode() === 200,
     '失效的 VP 不再阻止下载已公开的测试点');
 $db->delete('xmu_contest_registration', ['cid' => 4, 'teamid' => 10]);
 $db->delete('xmu_upsolve', ['submitid' => 101]);
@@ -1009,6 +1087,7 @@ $views = new \Twig\Environment(new \Twig\Loader\ChainLoader([
     new \Twig\Loader\ArrayLoader(['team/base.html.twig' => $baseView, 'public/base.html.twig' => $baseView]),
     new \Twig\Loader\FilesystemLoader($webapp . '/templates'),
 ]));
+$views->addFunction(new \Twig\TwigFunction('xmu_submit_label', XmuPractice::submitLabel(...)));
 foreach (['path', 'asset', 'csrf_token'] as $fn) {
     $views->addFunction(new \Twig\TwigFunction($fn, static fn($s) => '/' . $s));
 }
@@ -1023,6 +1102,42 @@ $kernel = new class implements HttpKernelInterface {
         return new Response();
     }
 };
+
+// API 在相同题号下只解析当前比赛的题目。内部事件和评测机仍使用 DOMjudge 原始标识。
+$api = new XmuContestProblemApi($db, new RequestStack(),
+    $mockContainer(['ROLE_TEAM'], $teamA, $dummyRendered)->get('security.authorization_checker'));
+$problemApi = (new ReflectionClass(ProblemController::class))->newInstanceWithoutConstructor();
+$submitApi = (new ReflectionClass(SubmissionController::class))->newInstanceWithoutConstructor();
+$apiRequest = Request::create('/api/contests/c4/problems/A');
+$apiRequest->attributes->add(['xmu' => ['teamId' => 10], 'cid' => 'c4', 'id' => 'A']);
+$apiEvent = new ControllerArgumentsEvent($kernel, [$problemApi, 'singleAction'], [$apiRequest, 'A'], $apiRequest, HttpKernelInterface::MAIN_REQUEST);
+$api->resolve($apiEvent);
+expect($apiEvent->getArguments()[1] === 'p11', '选手 API 应先按场内题号解析题目');
+$apiResponse = new JsonResponse(['probid' => 11, 'id' => 'p11', 'label' => 'A',
+    'statement' => [['href' => 'contests/c4/problems/p11/statement']]]);
+$api->problems(new ResponseEvent($kernel, $apiRequest, HttpKernelInterface::MAIN_REQUEST, $apiResponse));
+$json = json_decode($apiResponse->getContent(), true);
+expect(!isset($json['probid']) && $json['id'] === 'A' && $json['statement'][0]['href'] === 'contests/c4/problems/A/statement',
+    '选手 API 的返回值和题面链接不应暴露题目主键或外部标识');
+$apiSubmit = static function (string $cid, string $problem, int $type = HttpKernelInterface::MAIN_REQUEST)
+    use ($kernel, $api, $submitApi): AddSubmission {
+    $request = Request::create("/api/v4/contests/$cid/submissions", 'POST');
+    $request->attributes->add(['xmu' => ['teamId' => 10], 'cid' => $cid]);
+    $payload = new AddSubmission(problemId: $problem, languageId: 'cpp');
+    $event = new ControllerArgumentsEvent($kernel, [$submitApi, 'addSubmissionAction'], [$payload, $request, null], $request, $type);
+    $api->resolve($event);
+    return $event->getArguments()[0];
+};
+expect($apiSubmit('c4', 'A')->problemId === 'p11' && $apiSubmit('c20', 'A')->problemId === 'p25',
+    '两场比赛的 A 题不能串题');
+expect($apiSubmit('c4', 'p11', HttpKernelInterface::SUB_REQUEST)->problemId === 'p11', '内部请求沿用原始标识');
+foreach (['11', 'p11', 'B'] as $other) {
+    try {
+        $apiSubmit('c4', $other);
+        throw new RuntimeException('选手 API 不得通过旧题号或其他场次的题号提交');
+    } catch (NotFoundHttpException) {
+    }
+}
 $db->insert('xmu_person', ['userid' => 600, 'student_number' => 'test600', 'college' => '测试学院',
     'full_name' => '测试选手', 'gender' => '其他']);
 $db->insert('xmu_roster', ['teamid' => 90, 'seat' => 1, 'userid' => 600]);
@@ -1064,7 +1179,7 @@ $checkArchive = static function (
         'app' => ['user' => $user, 'request' => $request], 'tab' => 'upsolve', 'teamId' => $teamId, 'state' => $state,
         'event' => ['cid' => 4, 'teamCategories' => $contest->getTeamCategories(), 'allowSubmit' => true,
             'freezeData' => ['started' => true, 'stopped' => true]],
-        'problems' => [['probid' => 11, 'allowJudge' => true, 'problem' => ['name' => '测试题', 'attachments' => []]]],
+        'problems' => [['probid' => 11, 'shortname' => 'A', 'allowJudge' => true, 'problem' => ['name' => '测试题', 'attachments' => []]]],
     ];
     $html = $views->render('xmu/practice.html.twig', $params);
     $label = implode(',', $roles) . " $category / $group";
@@ -1078,10 +1193,10 @@ $checkArchive = static function (
     // 归档赛 4 为个人赛。使用不存在的题号，获准后才检查题目，不创建提交。
     if ($group === 'xmu-solo') {
         $formCtrl->setContainer($container);
-        $request = Request::create('/team/practice/4/submit/999');
+        $request = Request::create('/team/practice/4/submit/ZZ');
         $request->attributes->add(['_route' => 'xmu_after_form', 'xmu' => $state]);
         try {
-            $formCtrl->submit($request, 4, 999);
+            $formCtrl->submit($request, 4, 'ZZ');
             throw new RuntimeException('不存在的题目不应打开补题表单');
         } catch (NotFoundHttpException) {
             expect($submit, "未获准的身份通过了补题授权 $label");

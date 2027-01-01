@@ -82,7 +82,7 @@ final class XmuProblemAssistController extends AbstractController
     }
 
     #[Route('/team/p/{pid<\d+>}/trial/assist', name: 'xmu_problemset_assist', methods: ['GET', 'POST'])]
-    public function check(Request $request, int $pid, XmuAssistJobs $jobs): Response
+    public function check(Request $request, int $pid, XmuAssistJobs $jobs, XmuProblemAccess $access): Response
     {
         $user = $this->getUser();
         if (!$user instanceof User || !$user->getEnabled() || !$this->isGranted('IS_AUTHENTICATED_FULLY')
@@ -90,6 +90,9 @@ final class XmuProblemAssistController extends AbstractController
             throw $this->createAccessDeniedException();
         }
         $uid = $user->getUserid();
+        if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_JURY') && $access->contests($pid)) {
+            throw $this->createNotFoundException();
+        }
         if (!$jobs->canReview($pid, $uid)) {
             throw $this->createAccessDeniedException();
         }

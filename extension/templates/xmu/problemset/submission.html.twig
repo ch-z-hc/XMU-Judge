@@ -47,10 +47,12 @@
     {% endif %}
     <header class="xmu-submission-heading">
       <h1>
-        {% if submission.problem_deleted|default(false) %}
-          #{{ submission.probid }}. {{ submission.name }}
+        {% if personal %}
+          <a href="{{ path('xmu_problemset_show', {pid:submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
+        {% elseif submission.archived and not submission.problem_deleted %}
+          <a href="{{ path('xmu_after_statement', {cid:submission.cid, label:submission.shortname}) }}">{{ submission.shortname }}. {{ submission.name }}</a>
         {% else %}
-          <a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
+          {{ submission.shortname }}. {{ submission.name }}
         {% endif %}
         {% if personal and submission.stale %}<span class="ui tiny label">旧版</span>{% endif %}
       </h1>
@@ -148,7 +150,9 @@
                 {% set filename = tc[part ~ '_name'] %}
                 <strong>{{ label }}</strong>
                 <a download title="下载 {{ filename }}" aria-label="下载 {{ filename }}"
-                   href="{{ path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part}) }}">
+                   href="{{ submission.contestData|default(false)
+                       ? path('xmu_after_testcase', {cid:submission.cid, label:submission.shortname, rank:tc.download_rank ?? tc.ranknumber, part:part})
+                       : path('xmu_problemset_testdata_download_file', {pid:submission.probid, rank:tc.download_rank ?? tc.ranknumber, part:part}) }}">
                   {{ filename }}
                 </a>
                 {{ _self.preview(tc, part == 'in' ? 'input_data' : 'answer_data', label) }}

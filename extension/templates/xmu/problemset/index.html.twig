@@ -1,5 +1,5 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}题库{% endblock %}
+{% block title %}{{ manager ? '题目管理' : '我的题库' }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}

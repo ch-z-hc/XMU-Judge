@@ -1,5 +1,5 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}测试数据 #{{ problem.probid }}{% endblock %}
+{% block title %}测试数据 {{ xmu_problem_label(problem, contestId|default(null)) }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}

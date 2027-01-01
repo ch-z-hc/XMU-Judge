@@ -88,7 +88,8 @@ final class XmuManageContestController extends AbstractController
             return [];
         }
         return $this->em->getConnection()->fetchAllAssociative(
-            'SELECT p.probid, p.name, d.probid IS NOT NULL AS removed
+            'SELECT p.probid, p.name, d.probid IS NOT NULL AS removed,
+                    EXISTS (SELECT 1 FROM contestproblem cp WHERE cp.probid = p.probid) AS assigned
                FROM problem p LEFT JOIN xmu_problem_deleted d ON d.probid = p.probid
               WHERE p.probid IN (?) AND (d.probid IS NULL OR p.probid IN (?))
               ORDER BY p.probid' . ($lock ? ' FOR UPDATE' : ''),
@@ -119,8 +120,7 @@ final class XmuManageContestController extends AbstractController
         $pub = [];
         foreach ($rows as $r) {
             $pid = (int)$r['probid'];
-            $isPriv = !isset($publicIds[$pid]);
-            $item = ['probid' => $pid, 'name' => (string)$r['name'], 'private' => $isPriv];
+            $item = ['probid' => $pid, 'name' => (string)$r['name'], 'private' => !$r['assigned']];
             if (isset($mineSet[$pid])) {
                 $mine[] = $item;
             } else {
@@ -155,7 +155,7 @@ final class XmuManageContestController extends AbstractController
         foreach ($this->problemChoices($allIds, $inContestIds) as $r) {
             $pid = (int)$r['probid'];
             $result[] = ['probid' => $pid, 'name' => (string)$r['name'],
-                'private' => !isset($publicIds[$pid]), 'removed' => (bool)$r['removed']];
+                'private' => !$r['assigned'], 'removed' => (bool)$r['removed']];
         }
         return $result;
     }
@@ -539,7 +539,7 @@ final class XmuManageContestController extends AbstractController
                     );
                     return [$p->getProbid(), ...$counts];
                 });
-                $this->addFlash('success', "已加入题目 #$pid，样例 $samples 组，正式点 $tests 个。此入口不导入程序，本场验题入队 0 份。");
+                $this->addFlash('success', "已加入题目，样例 $samples 组，正式点 $tests 个。此入口不导入程序，本场验题入队 0 份。");
                 return $this->redirectToRoute('xmu_manage_edit', ['id' => $id, '_fragment' => 'problem-' . $pid]);
             } catch (DomainException $e) {
                 $this->addFlash('danger', $e->getMessage());

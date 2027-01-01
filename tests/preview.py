@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 
 
 def check_guide(page):
+    assert '补题情况' in page.locator('[aria-labelledby=guide-practice-title]').inner_text()
     page.set_viewport_size({'width': 320, 'height': 568})
     page.evaluate('document.fonts.ready')
     win = page.get_by_role('tab', name='Windows')
@@ -83,7 +84,7 @@ def check_ui(page):
 
 def check(page, root, username=None, password=None):
     restricted = ', '.join(f'#menuDefault a[href="{path}"]' for path in ['/contests', '/p', '/submissions', '/rating'])
-    shortcuts = '.home-details a[href="/p"], .home-details a[href="/contests"]'
+    shortcuts = '.home-details a[href="/tracker"], .home-details a[href="/contests"]'
 
     def check_tab():
         assert page.locator('head title').count() == 1
@@ -127,6 +128,7 @@ def check(page, root, username=None, password=None):
     assert '团体程序设计天梯赛' in page.locator('.home-description').inner_text()
     assert '天梯赛' in page.locator('meta[name="description"]').get_attribute('content')
     assert not page.locator(restricted).count()
+    assert not page.locator('a[href="/tracker"]').count()
     assert not page.locator(shortcuts).count()
     assert page.locator('#menuDefault a[href^="/login"]').is_visible()
     assert page.locator('.home-details tbody tr').count() == 3
@@ -414,9 +416,9 @@ def check(page, root, username=None, password=None):
         switch_form('main a[href="/login"]')
         page.emulate_media(reduced_motion='null')
     assert not page.locator(restricted).count()
-    for path in ['/team/teams', '/contests', '/practice/1', '/practice/1/problem/1', '/contest/1/problem/1',
+    for path in ['/team/teams', '/contests', '/practice/1', '/practice/1/problem/A', '/contest/1/problem/A',
                  '/problems', '/scoreboard', '/scoreboard.zip', '/submissions-data.json',
-                 '/p', '/p/1', '/p/1/samples.zip', '/p/1/testdata', '/p/1/testdata/download',
+                 '/tracker', '/p', '/p/1', '/p/1/samples.zip', '/p/1/testdata', '/p/1/testdata/download',
                  '/submissions', '/rating', '/rating/solo', '/rating/team', '/team/profile',
                  '/team/p/build-states?ids=1', '/team/manage/contests', '/jury', '/jury/xmu-members/awards']:
         response = page.request.get(root + path, max_redirects=0)
@@ -430,7 +432,7 @@ def check(page, root, username=None, password=None):
     if not username:
         return
 
-    target = '/submissions?problem_id=1'
+    target = '/submissions?problem=A'
     visit(target)
     assert page.url == root + '/login'
     page.fill('#username', username)
@@ -677,18 +679,81 @@ def check(page, root, username=None, password=None):
             assert page.get_by_text('本赛季暂无符合计分条件的').is_visible()
             assert page.locator('.xmu-rating .placeholder').evaluate("e => getComputedStyle(e).opacity === '1'")
 
+    account.locator('summary').press('ArrowDown')
+    account.get_by_role('link', name='补题情况').press('Enter')
+    page.wait_for_url(root + '/tracker')
+    assert page.title() == '补题情况'
+    assert page.locator('html').get_attribute('lang') == 'zh-CN'
+    check_ui(page)
+    assert account.locator('a[aria-current=page]').get_attribute('href') == '/tracker'
+    assert not page.locator('#menuDefault > .ui.container > a[href="/tracker"]').count()
+    matrix = page.locator('.tracker-grid')
+    assert matrix.count() > 0, '隔离实例需有本组已解冻的归档赛'
+    assert matrix.evaluate_all("""grids => grids.every(grid => {
+        const cells = [...grid.querySelectorAll('a[data-status]')];
+        const done = cells.filter(a => ['official','practice','virtual'].includes(a.dataset.status)).length;
+        return cells.length && cells.every(a => a.title && a.title === a.getAttribute('aria-label')) &&
+            grid.closest('tr').querySelector('.tracker-count').innerText === done + ' / ' + cells.length;
+    })""")
+    for width in [320, 390, 768, 1024, 1440]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert matrix.first.evaluate("""grid => {
+            const link = grid.closest('tr').querySelector('th a');
+            const saved = link.textContent;
+            link.textContent = 'LongContestName'.repeat(12);
+            const fits = document.documentElement.scrollWidth <= innerWidth &&
+                [...grid.children].every(a => a.offsetWidth >= 40 && a.scrollWidth <= a.clientWidth + 1);
+            link.textContent = saved;
+            return fits;
+        }"""), width
+    cell = matrix.locator('a[href^="/practice/"][href*="#problem-"]').first
+    href = cell.get_attribute('href')
+    contest, letter = href.split('#problem-')
+    title = cell.get_attribute('title').split('. ', 1)[1].rsplit('，', 1)[0]
+    cell.press('Enter')
+    page.wait_for_url(root + href)
+    check_contest_ui(page)
+    card = page.locator('#problem-' + letter)
+    assert card.locator('h3').inner_text() == title
+    assert card.locator('a.btn-success').get_attribute('href') == '/team' + contest + '/submit/' + letter
+    assert card.locator('a:has-text("statement")').get_attribute('href') == contest + '/problem/' + letter
+    card.locator('a.btn-success').press('Enter')
+    modal = page.locator('.modal.show form')
+    page.locator('.modal.show:focus-within form').wait_for()
+    assert modal.locator('#submit_problem_problem').input_value() == letter
+    assert modal.locator('input[type=file]').is_visible()
+    assert not modal.locator('textarea, [data-xmu-submit-result], [name=source_mode]').count()
+    page.keyboard.press('Escape')
+    modal.wait_for(state='hidden')
+    page.go_back()
+    page.wait_for_url(root + '/tracker')
     visit('/p')
-    assert page.title() == '题库'
+    check_authored_problems(page, root)
+    check_archive_submissions(page, root, visit, title)
+
+    page.goto(root + page.locator('#menuDefault a[href^="/logout"]').get_attribute('href'))
+    assert page.url == root + '/' and not page.locator(restricted).count()
+    page.go_back()
+    page.wait_for_url(root + '/login')
+    assert not page.locator(restricted).count()
+
+
+def check_authored_problems(page, root):
+    assert page.title() == '我的题库'
+    assert page.locator('#menuDefault a[href="/p"]').inner_text().strip() == '我的题库'
     rows = page.locator('[data-xmu-prob-row]')
     page_size = int(page.locator('.xmu-problemset-page').get_attribute('data-page-size'))
     first_count = rows.count()
-    assert 0 < first_count <= page_size, '需要至少一道公开的归档题，且只应渲染当前页'
-    headers = ['状态', '编号', '题目名称', '验题', '通过', '提交']
+    assert not page.locator('[data-xmu-prob-filter], [data-xmu-mine="0"]').count()
+    if not first_count:
+        assert page.get_by_role('link', name='新建题目').is_visible()
+        assert page.get_by_role('link', name='导入题面和数据').is_visible()
+        return
+    assert first_count <= page_size
+    headers = ['编号', '题目名称', '验题']
     assert page.locator('.xmu-problemset-page th').all_inner_texts() == headers
     assert rows.first.locator('td').count() == len(headers)
     assert rows.locator('[data-build-check]').count() == first_count
-    assert page.locator('[data-xmu-mine="0"] [data-build-check]').evaluate_all(
-        "els => els.every(el => el.dataset.state === (el.hidden ? '' : 'verified'))")
     first = rows.first.locator('a').first
     problem_id = first.get_attribute('href').split('/')[-1]
     title = first.evaluate('a => a.firstChild.textContent.trim()')
@@ -750,23 +815,6 @@ def check(page, root, username=None, password=None):
             assert rows.first.evaluate('''row => row.getBoundingClientRect().top >=
                 document.querySelector('#menuDefault').getBoundingClientRect().bottom - 1'''), width
 
-    mine_filter = page.get_by_role('switch', name='我的题目', exact=True)
-    if mine_filter.count():
-        assert not page.locator('[data-xmu-prob-filter=all]').count()
-        assert not mine_filter.is_checked()
-        mine_filter.press('Space')
-        wait_problems()
-        assert mine_filter.is_checked() and 'mine=1' in page.url
-        my_rows = page.locator('[data-xmu-prob-row][data-xmu-mine="1"]')
-        assert 0 < my_rows.count() == rows.count()
-        owned = '#' + my_rows.first.get_attribute('data-xmu-prob-row')
-        search.fill(owned)
-        mine_filter.press('Enter')
-        wait_problems(owned)
-        assert not mine_filter.is_checked() and 'mine=1' not in page.url
-        assert rows.count() == 1 and '#' + rows.first.get_attribute('data-xmu-prob-row') == owned
-        filter_problems('')
-        assert rows.count() == first_count
     for width in [320, 360, 390, 430, 767, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})
         assert page.evaluate("""() => [...document.querySelectorAll('#menuDefault .ui.container > a')].every(a => {
@@ -835,24 +883,20 @@ def check(page, root, username=None, password=None):
         assert matches.all_inner_texts() == before
         filter_problems('')
 
+
     page.add_init_script("""document.addEventListener('DOMContentLoaded', () => {
         window.initialSamples = document.querySelectorAll('.xmu-sample-copy-btn').length;
     }, {once: true})""")
-    visit('/p/' + problem_id)
+    assert page.goto(root + '/p/' + problem_id).ok
     assert page.evaluate('window.initialSamples') == page.locator('.xmu-sample-copy-btn').count()
     assert page.title() == f'#{problem_id}. {title}'
-    assert not page.locator(f'a[href*="login?problem={problem_id}"]').count()
-    data_path = f'/p/{problem_id}/testdata'
+    assert page.locator('.xmu-author-tools').count()
+    assert not page.locator('form[action$="/submit"]').count()
     page.set_viewport_size({'width': 320, 'height': 844})
-    assert not page.locator('.xmu-author-tools').count()
-    badge = page.locator('.xmu-problem-heading [data-build-pid]')
-    assert badge.count() == 1
-    assert badge.get_attribute('data-state') == ('verified' if badge.is_visible() else '')
-    if badge.is_visible():
-        assert badge.inner_text() == '验题通过'
-    assert page.locator('.xmu-problem-actions a[href*="/submissions"]').count() == 1
-    assert not page.get_by_role('link', name='测试数据', exact=True).count()
     assert page.evaluate('document.body.scrollWidth <= innerWidth')
+    # 空白草稿或非 HTML 题面不加载解析器，以下构造的示例仍走正式的题面脚本。
+    if not page.evaluate('typeof window.xmuPrepareStatement === "function"'):
+        page.add_script_tag(url=root + '/js/xmu-problem-statement.js')
     # 只统一单组标准样例标题，保留多组编号和原样例字节。
     for numbers in [['01'], ['01', '02']]:
         samples = page.evaluate("""numbers => {
@@ -887,26 +931,20 @@ def check(page, root, username=None, password=None):
                 [...table.rows[0].cells].every(th => th.scrollWidth <= th.clientWidth + 1);
         }"""), width
     page.set_viewport_size({'width': 320, 'height': 844})
-    # 普通选手不能访问完整数据页或下载整包，单点访问另按提交与参赛状态判断。
-    for path in [data_path, data_path + '/download']:
-        assert page.request.get(root + path, max_redirects=0).status == 403
-    results = []
-    for value in [problem_id, '#' + problem_id, 'invalid-id']:
-        visit('/submissions?' + urlencode({'problem_id': value}))
+
+
+def check_archive_submissions(page, root, visit, title):
+    for value in [title, 'no such problem 00000000']:
+        visit('/submissions?' + urlencode({'problem': value}))
         assert page.title() == '评测'
-        records = page.locator('tbody tr td:first-child').all_inner_texts()
-        if value == 'invalid-id':
-            assert not records and page.locator('[role="alert"]').count()
-        else:
-            results.append(records)
-    assert results[0] == results[1], '带 # 的题号和数字题号查询不一致'
+        for problem in page.locator('td[data-label="题目"]').all_inner_texts():
+            assert not problem.startswith('#') and value in problem
     filters = page.locator('.xmu-submission-filters')
-    for label in ['题号', '语言', '状态']:
+    assert not filters.locator('[name=problem_id]').count()
+    for label in ['题目名称', '语言', '状态']:
         assert filters.get_by_label(label, exact=True).count() == 1
-    problem = filters.locator('[name=problem_id]')
-    assert problem.get_attribute('aria-invalid') == 'true'
-    assert problem.get_attribute('aria-describedby') == page.locator('[role=alert]').get_attribute('id')
-    problem.fill(problem_id)
+    problem = filters.locator('[name=problem]')
+    problem.fill(title)
     language = filters.locator('[name=language]')
     selected = language.select_option(index=1)
     status = filters.locator('[name=status]')
@@ -914,7 +952,7 @@ def check(page, root, username=None, password=None):
     filters.get_by_role('button', name='查询').click()
     page.wait_for_url(lambda url: 'status=output-limit' in url)
     assert status.input_value() == 'output-limit' and language.input_value() == selected[0]
-    assert problem.get_attribute('aria-invalid') == 'false'
+    assert problem.input_value() == title
     for width in [320, 390, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})
         assert filters.evaluate("""form => {
@@ -979,11 +1017,20 @@ def check(page, root, username=None, password=None):
                     && cells[3].scrollWidth <= cells[3].clientWidth + 1 && (innerWidth >= 768 || paired)
                     && (id ? result?.href === id.href && result.tabIndex < 0 : !result);
             }'''), width
-        detail = records.locator('td:first-child a').first
-        if detail.count():
+        for detail in records.locator('td:first-child a').all():
+            listing = page.url
+            href = detail.get_attribute('href')
             detail.press('Enter')
-            page.locator('.xmu-submission-detail').wait_for()
-            assert page.locator('.xmu-submission-detail a[href^="/p/"]:not([download])').count() == 1
+            page.wait_for_url(root + href)
+            # 本人虚拟参赛的提交仍然使用 DOMjudge 原生详情。
+            if page.get_by_role('heading', name='Submission details', exact=True).count():
+                assert page.locator('.probid, .alert-danger').count()
+                page.go_back()
+                page.wait_for_url(listing)
+                continue
+            assert page.locator('.xmu-submission-detail').is_visible()
+            heading = page.locator('.xmu-submission-heading h1')
+            assert not heading.inner_text().startswith('#') and not heading.locator('a[href^="/p/"]').count()
             assert page.locator('#menuDefault a[aria-current="page"]').get_attribute('href') == '/submissions'
             for width in [320, 768, 1280]:
                 page.set_viewport_size({'width': width, 'height': 844})
@@ -991,13 +1038,7 @@ def check(page, root, username=None, password=None):
                     id.textContent = '#12345678';
                     return id.getClientRects().length === 1 && document.documentElement.scrollWidth <= innerWidth;
                 }"""), width
-
-    page.goto(root + page.locator('#menuDefault a[href^="/logout"]').get_attribute('href'))
-    assert page.url == root + '/' and not page.locator(restricted).count()
-    page.go_back()
-    page.wait_for_url(root + '/login')
-    assert not page.locator(restricted).count()
-
+            break
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1014,4 +1055,4 @@ if __name__ == '__main__':
         browser.close()
     print('访客导航、赛季成绩、受限页面和接口检查通过。')
     if args.username:
-        print('登录回跳、比赛筛选、积分榜、题库搜索、数据权限、评测查询和退出检查通过。')
+        print('登录回跳、比赛筛选、积分榜、补题情况、个人题库、数据权限、评测查询和退出检查通过。')

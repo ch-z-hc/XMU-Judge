@@ -2,6 +2,16 @@
 let xmuPageState;
 // 赛内导航只在登录后显示，没有赛外的账号菜单。离开和恢复时必须识别同一批页面。
 const xmuSessionPage = '.xmu-dj-header, .xmu-navigation .xmu-account, #loginform';
+// 比赛列表没有启用赛内转场。离开 DOMjudge 时取消这次快照。
+window.addEventListener('pageswap', event => {
+    if (!event.viewTransition || !event.activation?.entry?.url) return;
+    const back = document.querySelector('a[data-xmu-contest-back]');
+    if (!back) return;
+    const target = new URL(event.activation.entry.url);
+    if (target.origin === back.origin && target.pathname === back.pathname) {
+        event.viewTransition.skipTransition();
+    }
+});
 window.addEventListener('pageshow', event => {
     const page = document.querySelector(xmuSessionPage);
     if (!page) return;
@@ -334,7 +344,7 @@ function xmuSubmissionEdited(send) {
     else send.dataset.xmuSending = 'edited';
 }
 
-// 服务器确认入队后才离开当前页面。网络错误时不自动重试，避免重复提交。
+// 私题确认入队后才离开当前页面。网络错误时不自动重试，避免重复提交。
 async function xmuPostSubmission(form, send, message) {
     if (send.disabled) return;
     message('');
@@ -343,28 +353,6 @@ async function xmuPostSubmission(form, send, message) {
     send.classList.add('loading');
     const result = form.querySelector('[data-xmu-submit-result]');
     result.hidden = true;
-    // DOMjudge 关闭补题弹窗时会移除整个表单。关闭后仍在题单或题面显示本次请求的进度和结果。
-    const modal = form.closest('.modal');
-    let waiting;
-    function showOnPage() {
-        waiting = document.createElement('div');
-        waiting.className = 'mx-3';
-        waiting.tabIndex = -1;
-        const text = document.createElement('div');
-        text.className = 'alert alert-info mt-2 mb-0';
-        text.dataset.xmuSubmitWaiting = '';
-        text.setAttribute('role', 'status');
-        text.textContent = '正在等待提交回执…';
-        waiting.append(text);
-        document.querySelector('.xmu-dj-header').after(waiting);
-        // 等弹窗关闭并还原页面滚动后再定位，矮屏上原来的提交按钮可能在下一屏。
-        modal.addEventListener('hidden.bs.modal', () => {
-            if (document.querySelector('.modal.show')) return;
-            waiting.focus({preventScroll: true});
-            waiting.scrollIntoView({block: 'center'});
-        }, {once: true});
-    }
-    modal?.addEventListener('hide.bs.modal', showOnPage, {once: true});
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), 45000);
     try {
@@ -387,11 +375,10 @@ async function xmuPostSubmission(form, send, message) {
         const data = await response.json();
         const detailUrl = data.detailUrl || data.url;
         if (response.ok && detailUrl) {
-            // 保留详情入口，覆盖用户中止跳转、等待时改稿和关闭弹窗的情况。
+            // 等待回执时改稿或中止跳转后，仍可查看原提交。
             result.querySelector('a').href = detailUrl;
             result.hidden = false;
-            if (send.dataset.xmuSending !== 'pending' || !form.isConnected ||
-                form.closest('.modal:not(.show)')) return;
+            if (send.dataset.xmuSending !== 'pending' || !form.isConnected) return;
             send.dataset.xmuSending = 'accepted';
             send.classList.remove('loading');
             location.assign(detailUrl);
@@ -402,11 +389,6 @@ async function xmuPostSubmission(form, send, message) {
         message('未能确认提交结果。请在新标签页查看提交记录，确认后再重试。');
     } finally {
         clearTimeout(timer);
-        modal?.removeEventListener('hide.bs.modal', showOnPage);
-        if (waiting) {
-            const notice = result.hidden ? form.querySelector('[data-xmu-submit-error]') : result;
-            waiting.replaceChildren(notice);
-        }
         if (send.dataset.xmuSending !== 'accepted') xmuResetSubmission(send);
     }
 }
@@ -416,89 +398,6 @@ window.addEventListener('pageshow', event => {
     for (const send of document.querySelectorAll('[data-xmu-sending]')) {
         xmuResetSubmission(send);
     }
-});
-
-// DOMjudge 从同一个文件控件读取源码并生成提交确认。切换到粘贴时暂存原文件。
-const practiceDrafts = new WeakMap();
-function syncPracticeSource(event) {
-    const input = event.target;
-    const form = input.form;
-    const paste = form?.querySelector('[data-xmu-paste]');
-    if (!paste) return;
-    xmuSubmissionEdited(form.querySelector('button[type=submit]'));
-    if (form.querySelector('[data-xmu-submit-error]:not([hidden])')) practiceMessage(form, '');
-    if (event.type === 'input' && input !== paste) return;
-    if (event.type === 'change' && !input.matches('#submit_problem_language, .xmu-source-methods input')) return;
-    const file = form.querySelector('#submit_problem_code');
-    const language = form.querySelector('#submit_problem_language');
-    if (input.name === 'source_mode') {
-        const editing = input.value === 'paste';
-        const entry = form.querySelector('#submit_problem_entry_point');
-        const previous = editing ? file : paste;
-        const next = editing ? paste : file;
-        practiceDrafts.set(previous, {
-            files: editing ? file.files : null, language: language.value,
-            entry: entry.value, detected: entry.dataset.detected ?? ''
-        });
-        const saved = practiceDrafts.get(next);
-        form.querySelector('#xmu-upload').hidden = editing;
-        paste.hidden = paste.disabled = !editing;
-        file.required = !editing;
-        if (!editing && saved) file.files = saved.files;
-        // 粘贴用 Main 文件，不能沿用上传文件的入口。切回时恢复各自手填的值。
-        entry.value = '';
-        if (saved) language.value = saved.language;
-        language.dispatchEvent(new Event('change', { bubbles: true }));
-        if (saved) {
-            entry.value = saved.entry;
-            entry.dataset.detected = saved.detected;
-        }
-        return;
-    }
-    if (paste.disabled) return;
-    const files = new DataTransfer();
-    const ext = language.selectedOptions[0]?.dataset.ext;
-    const hasCode = paste.value.trim().length > 0;
-    paste.setCustomValidity(paste.value && !hasCode ? '请输入代码。' : '');
-    if (hasCode && ext) files.items.add(new File([paste.value], 'Main.' + ext, {type:'text/plain'}));
-    file.files = files.files;
-}
-document.addEventListener('input', syncPracticeSource);
-document.addEventListener('change', syncPracticeSource);
-
-function practiceMessage(form, text) {
-    const notice = form.querySelector('[data-xmu-submit-error]');
-    notice.hidden = !text;
-    notice.textContent = text;
-    if (text) notice.scrollIntoView({block: 'nearest'});
-}
-
-// 原生确认框会读取第一个文件。先确认粘贴的代码已转换为源文件，再执行确认流程。
-document.addEventListener('submit', event => {
-    const form = event.target;
-    const fieldset = form.querySelector('.xmu-practice-source[data-xmu-limit]');
-    if (!fieldset) return;
-    const files = Array.from(form.querySelector('#submit_problem_code').files);
-    const limit = Number(fieldset.dataset.xmuLimit);
-    let error = '';
-    if (!files.length || files.some(file => !file.size)) {
-        error = '请选择语言，并粘贴代码或上传非空源文件。';
-    } else if (files.reduce((total, file) => total + file.size, 0) > limit * 1024) {
-        error = '源代码超过 ' + limit + ' KiB，请缩小后再提交。';
-    }
-    practiceMessage(form, error);
-    if (error) {
-        event.preventDefault();
-        event.stopPropagation();
-    }
-}, true);
-
-// 在 body 上的 DOMjudge 确认框之后处理，尊重取消操作。赛时提交仍完全由原生表单处理。
-document.addEventListener('submit', event => {
-    const form = event.target;
-    if (event.defaultPrevented || !form.querySelector('[data-xmu-submit-error]')) return;
-    event.preventDefault();
-    xmuPostSubmission(form, form.querySelector('button[type=submit]'), text => practiceMessage(form, text));
 });
 
 // Submissions 的题格与下方提交表共用同一批可见记录。局部刷新后再取当前表格。

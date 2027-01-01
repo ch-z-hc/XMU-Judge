@@ -25,7 +25,6 @@
     <div class="xmu-slot-name" role="cell">
       <b data-letter>{{ row.label }}</b>
       <a href="{{ removed ? path('xmu_manage_preview', {id:cid, pid:pid}) : path('xmu_problemset_show', params) }}" data-next="show-{{ pid }}">{{ row.name }}</a>
-      <small>#{{ pid }}</small>
       {% if not removed %}{% include 'xmu/partials/build_state.html.twig' with {pid:pid, state:build|default('')} only %}{% endif %}
     </div>
     <div class="xmu-slot-data" role="cell">

@@ -44,7 +44,11 @@ final class XmuSubmissionAccessListener
             $route = 'xmu_virtual_submission';
             $controller = XmuVirtualController::class . '::submission';
         } elseif ($record['upsolve'] !== null) {
-            return;
+            if (!$request->isXmlHttpRequest()) {
+                return;
+            }
+            $route = 'xmu_after_submission';
+            $controller = XmuPracticeController::class . '::submission';
         } elseif (isset($this->dj->getCurrentContests($teamId)[$cid])) {
             // 原生控制器从请求读取场次，仅本次覆盖选择，不写回浏览器。
             $request->cookies->set('domjudge_cid', (string)$cid);

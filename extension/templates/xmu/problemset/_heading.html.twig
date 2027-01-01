@@ -2,7 +2,7 @@
   {% set contest = contestId|default(null) %}
   {% set params = {pid:problem.probid}|merge(contest ? {contest:contest} : {}) %}
   <h1 class="ui small header">
-    {% if contest %}<a href="{{ path('xmu_problemset_show', params) }}">{% endif %}#{{ problem.probid }}. {{ problem.name }}{% if contest %}</a>{% endif %}
+    {% if contest %}<a href="{{ path('xmu_problemset_show', params) }}">{% endif %}{{ xmu_problem_title(problem, contestId|default(null)) }}{% if contest %}</a>{% endif %}
     {% if canEdit|default(false) %}
       {% include 'xmu/partials/build_state.html.twig' with {pid:problem.probid, state:xmu_build_states([problem.probid])[problem.probid]|default('')} only %}
     {% endif %}

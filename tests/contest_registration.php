@@ -450,14 +450,14 @@ foreach ([SubmissionSource::TEAM_PAGE, SubmissionSource::API] as $source) {
     $conn->rollBack();
 }
 
-// 6. 验证赛时已报名用户禁止在题库/补题提交，未报名用户或仅报名未开始赛用户仍可在题库提交
+// 6. 验证赛时已报名用户禁止补题，未报名用户或仅报名未开始赛用户仍可补题
 assertTrue($reg->hasRegisteredLiveContest(26, $now), '已报名进行中比赛的 team 26 应判定为赛时锁定');
 assertTrue(!$reg->hasRegisteredLiveContest(27, $now), '未报名进行中比赛的 team 27 不应被锁定');
 $reg->register(9101, 27); // 仅报名未开始比赛
 assertTrue(!$reg->hasRegisteredLiveContest(27, $now), '仅报名未开始比赛的 team 27 不应被锁定');
 
-$reqPsReg = Request::create('/team/p/11/submit', 'POST');
-$reqPsReg->attributes->set('_route', 'xmu_problemset_submit');
+$reqPsReg = Request::create('/team/practice/4/submit/A', 'POST');
+$reqPsReg->attributes->set('_route', 'xmu_after_form');
 $reqPsReg->attributes->set('xmu', ['userId' => 12, 'teamId' => 26, 'category' => 'xmu-solo', 'canSubmit' => true]);
 $caughtPs = false;
 try {
@@ -465,10 +465,10 @@ try {
 } catch (AccessDeniedHttpException $e) {
     $caughtPs = $e->getMessage() === XmuContestRegistration::LIVE_PROBLEMSET_SUBMIT_DENIED;
 }
-assertTrue($caughtPs, '已报名进行中比赛的用户在题库提交必须被拒绝');
+assertTrue($caughtPs, '已报名进行中比赛的用户补题必须被拒绝');
 
-$reqPsUnreg = Request::create('/team/p/11/submit', 'POST');
-$reqPsUnreg->attributes->set('_route', 'xmu_problemset_submit');
+$reqPsUnreg = Request::create('/team/practice/4/submit/A', 'POST');
+$reqPsUnreg->attributes->set('_route', 'xmu_after_form');
 $reqPsUnreg->attributes->set('xmu', ['userId' => 13, 'teamId' => 27, 'category' => 'xmu-solo', 'canSubmit' => true]);
 XmuIdentity::checkSubmission($reqPsUnreg, $makeSub($cEnded, $t2, $uUnreg, $now), $conn);
 

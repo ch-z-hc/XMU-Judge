@@ -28,7 +28,7 @@
             <td>
               {% if data.problemstatementType %}<a href="{{ path('jury_problem_statement', {probId:id}) }}">{{ data.name }}</a>{% else %}{{ data.name }}{% endif %}
               {% if clarifications[id]|default([]) %}
-                <a class="ms-2" href="{{ path('team_clarification_by_prob',{probId:id}) }}" data-ajax-modal>答疑（{{ clarifications[id]|length }}）</a>
+                <a class="ms-2" href="{{ path('team_clarification_by_prob',{probId:problem.shortname, cid:contest.cid}) }}" data-ajax-modal>答疑（{{ clarifications[id]|length }}）</a>
               {% endif %}
             </td>
             <td>{{ types[data.typesAsString] ?? data.typesAsString }}</td>

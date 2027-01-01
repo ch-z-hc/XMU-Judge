@@ -28,34 +28,34 @@ final class XmuProblemViewController extends AbstractController
     }
 
     #[IsGranted('ROLE_TEAM')]
-    #[Route('/team/contest/{cid<\d+>}/problem/{pid<\d+>}', name: 'xmu_team_problem', methods: ['GET'])]
-    public function teamProblem(Request $request, int $cid, int $pid): Response
+    #[Route('/team/contest/{cid<\d+>}/problem/{label}', name: 'xmu_team_problem', methods: ['GET'])]
+    public function teamProblem(Request $request, int $cid, string $label): Response
     {
         $team = $this->dj->getUser()?->getTeam();
         $contest = $this->dj->getCurrentContest($team?->getTeamid());
         if (!$contest || $contest->getCid() !== $cid) {
             throw $this->createNotFoundException();
         }
-        return $this->renderLive($request, $contest, $pid, true);
+        return $this->renderLive($request, $contest, $label, true);
     }
 
-    #[Route('/public/contest/{cid<\d+>}/problem/{pid<\d+>}', name: 'xmu_public_problem', methods: ['GET'])]
-    public function publicProblem(Request $request, int $cid, int $pid): Response
+    #[Route('/public/contest/{cid<\d+>}/problem/{label}', name: 'xmu_public_problem', methods: ['GET'])]
+    public function publicProblem(Request $request, int $cid, string $label): Response
     {
         $contest = $this->dj->getCurrentContest(onlyPublic: true);
         if (!$contest || $contest->getCid() !== $cid) {
             throw $this->createNotFoundException();
         }
-        return $this->renderLive($request, $contest, $pid, false);
+        return $this->renderLive($request, $contest, $label, false);
     }
 
-    private function renderLive(Request $request, Contest $contest, int $pid, bool $teamView): Response
+    private function renderLive(Request $request, Contest $contest, string $label, bool $teamView): Response
     {
         if (!$contest->getFreezeData()->started() && !$this->isGranted('ROLE_JURY')) {
             throw $this->createNotFoundException();
         }
         $problems = $this->practice->problems($contest);
-        $cp = $problems[$pid] ?? throw $this->createNotFoundException();
+        $cp = XmuPractice::byLabel($problems, $label);
         $problem = $cp->getProblem();
         if (!$problem->getProblemstatementType()) {
             throw $this->createNotFoundException();
@@ -65,7 +65,7 @@ final class XmuProblemViewController extends AbstractController
             'cp' => $cp,
             'statement' => self::prepareStatement($problem),
             'rawUrl' => $this->generateUrl($teamView ? 'team_problem_statement' : 'public_problem_statement',
-                ['probId' => $pid, 'cid' => $contest->getCid()]),
+                ['probId' => $label, 'cid' => $contest->getCid()]),
             'listUrl' => $this->generateUrl($teamView ? 'team_problems' : 'public_problems', ['cid' => $contest->getCid()]),
         ];
         if ($request->query->getBoolean('statement')) {
@@ -84,12 +84,12 @@ final class XmuProblemViewController extends AbstractController
             'contest' => $contest,
             'current_contest' => $contest,
             'problems' => $problems,
-            'samplesUrl' => $this->generateUrl($teamView ? 'team_problem_sample_zip' : 'public_problem_sample_zip', ['probId' => $pid]),
+            'samplesUrl' => $this->generateUrl($teamView ? 'team_problem_sample_zip' : 'public_problem_sample_zip', ['probId' => $label, 'cid' => $contest->getCid()]),
             'attachmentRoute' => $teamView ? 'team_problem_attachment' : 'public_problem_attachment',
             'problemRoute' => $teamView ? 'xmu_team_problem' : 'xmu_public_problem',
             'submitUrl' => $canSubmit
                 ? $this->generateUrl('team_submit', [
-                    'problem' => $pid,
+                    'problem' => $label,
                     'cid' => $contest->getCid(),
                     'teamId' => $this->dj->getUser()?->getTeam()?->getTeamid() ?? 0,
                 ])

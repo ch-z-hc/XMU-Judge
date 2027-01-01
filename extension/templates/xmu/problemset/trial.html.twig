@@ -1,5 +1,5 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}{{ programs is defined ? '我的验题草稿' : '验题' }} #{{ problem.probid }}{% endblock %}
+{% block title %}{{ programs is defined ? '我的验题草稿' : '验题' }} {{ xmu_problem_label(problem, contestId|default(null)) }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
@@ -63,7 +63,7 @@
 <main class="ui main container xmu-trial">
   <div class="padding">
     <header class="xmu-page-heading">
-      <h1 class="ui small header">我的验题草稿 #{{ problem.probid }}. {{ problem.name }}</h1>
+      <h1 class="ui small header">我的验题草稿 {{ xmu_problem_title(problem, contestId|default(null)) }}</h1>
       <a href="{{ topic }}">返回题目</a>
     </header>
     {% if lockReason %}<p class="trial-readonly">{{ lockReason }}题目和数据已锁定，仅可取回自己保存的程序。</p>{% endif %}
@@ -118,7 +118,7 @@
   <div class="padding">
     <header class="xmu-page-heading trial-heading">
       <a class="trial-back" href="{{ back }}">{{ contest ? '返回比赛设置' : '返回题目' }}</a>
-      <h1 class="ui small header">验题 {% if contest %}<a href="{{ topic }}">{% endif %}#{{ problem.probid }}. {{ problem.name }}{% if contest %}</a>{% endif %}
+      <h1 class="ui small header">验题 {% if contest %}<a href="{{ topic }}">{% endif %}{{ xmu_problem_title(problem, contestId|default(null)) }}{% if contest %}</a>{% endif %}
         {% set state = job.stale and job.state in ['ready', 'applied', 'failed'] ? 'stale'
             : (job.blockPrevious|default(false) ? 'review' : (job.state in ['ready', 'applied'] ? job.verification.state|default('unverified') : job.state)) %}
         {% include 'xmu/partials/build_state.html.twig' with {state:state, live:true} only %}

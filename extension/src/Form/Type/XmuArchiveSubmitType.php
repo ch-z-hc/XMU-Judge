@@ -3,6 +3,7 @@
 namespace App\Form\Type;
 
 use App\Entity\{ContestProblem, Language, Problem};
+use App\Service\XmuPractice;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\{AbstractType, FormBuilderInterface, FormInterface, FormView};
@@ -24,6 +25,7 @@ final class XmuArchiveSubmitType extends AbstractType
             'selected_problem' => null,
             'selected_language' => null,
             'virtual' => false,
+            'client' => null,
             'problem_separator' => ' - ',
             'csrf_protection' => true,
             'csrf_message' => '表单已过期或参赛身份已变更，请刷新后再提交。',
@@ -40,6 +42,8 @@ final class XmuArchiveSubmitType extends AbstractType
         $builder->add('problem', EntityType::class, [
             'class' => Problem::class,
             'choices' => array_map(static fn(ContestProblem $cp) => $cp->getProblem(), $problems),
+            'choice_value' => static fn(?Problem $p) => $p
+                ? XmuPractice::submitLabel($problems[$p->getProbid()]->getShortname(), $options['client']) : '',
             'choice_label' => static fn(Problem $p) =>
                 $problems[$p->getProbid()]->getShortname() . $options['problem_separator'] . $p->getName(),
             'placeholder' => 'Select a problem',
@@ -49,10 +53,6 @@ final class XmuArchiveSubmitType extends AbstractType
             'class' => Language::class,
             'choices' => $options['languages'],
             'choice_label' => 'name',
-            'choice_attr' => static fn(Language $l) => [
-                'data-ext' => $l->getExtensions()[0] ?? 'txt',
-                'data-entry' => $l->getRequireEntryPoint() ? '1' : '0',
-            ],
             'placeholder' => 'Select a language',
             'data' => $options['selected_language'],
         ]);

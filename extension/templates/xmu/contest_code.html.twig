@@ -2,7 +2,7 @@
 {% extends modal ? 'partials/modal.html.twig' : 'team/base.html.twig' %}
 {% block title %}{% if modal %}{{ cp.shortname }}. {{ cp.problem.name }}{% else %}源码 #{{ selected.submitid }}{% endif %}{% endblock %}
 {% block content %}
-    {% set params = {cid:event.cid, pid:cp.probid} %}
+    {% set params = {cid:event.cid, label:cp.shortname} %}
     <div class="xmu-code{{ not modal ? ' container-md my-4' }}">
         {% if not modal %}
             <h1 class="h5 mb-3">{{ cp.shortname }}. {{ cp.problem.name }}</h1>

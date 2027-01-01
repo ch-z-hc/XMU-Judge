@@ -37,7 +37,7 @@
                 {% set active = p.probid == cp.probid %}
                 {% if p.problem.problemstatementType %}
                     <a class="btn btn-sm {{ active ? 'btn-primary' : 'btn-outline-secondary' }}"
-                       href="{{ path(problemRoute, isPreview ? {id:contest.cid, pid:p.probid} : {cid:contest.cid, pid:p.probid}) }}"
+                       href="{{ path(problemRoute, isPreview ? {id:contest.cid, pid:p.probid} : {cid:contest.cid, label:p.shortname}) }}"
                        title="{{ p.shortname }}. {{ p.problem.name }}"
                        {% if active %}aria-current="page"{% endif %}>{{ p.shortname }}</a>
                 {% else %}
@@ -72,7 +72,7 @@
                 {% if not isPreview %}
                     {% for file in item.attachments %}
                         <a class="btn btn-outline-secondary btn-sm"
-                           href="{{ path(attachmentRoute, archived ? {cid:contest.cid, pid:cp.probid, attachmentId:file.attachmentid} : {probId:cp.probid, attachmentId:file.attachmentid}) }}">
+                           href="{{ path(attachmentRoute, archived ? {cid:contest.cid, label:cp.shortname, attachmentId:file.attachmentid} : {cid:contest.cid, probId:cp.shortname, attachmentId:file.attachmentid}) }}">
                             {{ file.name }}
                         </a>
                     {% endfor %}
@@ -93,12 +93,12 @@
         <div class="card-footer d-flex flex-wrap justify-content-between gap-2">
             <div>
                 {% if prevProblem and prevProblem.problem.problemstatementType %}
-                    <a href="{{ path(problemRoute, isPreview ? {id:contest.cid, pid:prevProblem.probid} : {cid:contest.cid, pid:prevProblem.probid}) }}">← {{ prevProblem.shortname }}. {{ prevProblem.problem.name }}</a>
+                    <a href="{{ path(problemRoute, isPreview ? {id:contest.cid, pid:prevProblem.probid} : {cid:contest.cid, label:prevProblem.shortname}) }}">← {{ prevProblem.shortname }}. {{ prevProblem.problem.name }}</a>
                 {% endif %}
             </div>
             <div>
                 {% if nextProblem and nextProblem.problem.problemstatementType %}
-                    <a href="{{ path(problemRoute, isPreview ? {id:contest.cid, pid:nextProblem.probid} : {cid:contest.cid, pid:nextProblem.probid}) }}">{{ nextProblem.shortname }}. {{ nextProblem.problem.name }} →</a>
+                    <a href="{{ path(problemRoute, isPreview ? {id:contest.cid, pid:nextProblem.probid} : {cid:contest.cid, label:nextProblem.shortname}) }}">{{ nextProblem.shortname }}. {{ nextProblem.problem.name }} →</a>
                 {% endif %}
             </div>
         </div>

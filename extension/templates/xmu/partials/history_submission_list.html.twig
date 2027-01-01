@@ -1,43 +1,28 @@
 {# 原站的历史提交使用相对赛时和原站编号。 #}
-{% if historySubmissions is empty %}
-    <div class="alert alert-warning">No submissions</div>
-{% else %}
-    <div class="table-responsive"><table id="xmu-submissions" aria-label="Submissions" class="data-table table table-hover table-striped table-sm submissions-table xmu-submissions">
-        <thead class="thead-light">
-        <tr>
-            <th scope="col">time</th>
-            <th scope="col">problem</th>
-            <th scope="col">lang</th>
-            <th scope="col">result</th>
-        </tr>
-        </thead>
-        <tbody>
-        {%- for submission in historySubmissions %}
-            {% set link = path('xmu_after_history', {cid:contest.cid, pid:submission.probid, submitId:submission.source_id}) %}
-            <tr id="hs{{ submission.source_id }}" data-problem="{{ submission.probid }}">
-                <td>
-                    <a data-ajax-modal href="{{ link }}">
-                        {{- '%08s'|format(submission.rel_time|round(0, 'floor')|printTimeRelative) -}}
-                    </a>
-                </td>
-                <td class="probid">
-                    <a data-ajax-modal href="{{ link }}" title="{{ submission.prob_name }}" data-problem-name="{{ submission.prob_name }}">
-                        <strong>{{- problems[submission.probid] is defined ? (problems[submission.probid] | problemBadge) : submission.shortname -}}</strong>
-                    </a>
-                </td>
-                <td class="langid">
-                    <a data-ajax-modal href="{{ link }}" title="{{ submission.lang_name ?? submission.language }}">
-                        {{ submission.langid ?? submission.language }}
-                    </a>
-                </td>
-                <td>
-                    <a data-ajax-modal href="{{ link }}">
-                        {{- submission.result|default('')|printResult -}}
-                    </a>
-                </td>
-            </tr>
-        {%- endfor %}
-        </tbody>
-    </table></div>
-    <template id="xmu-attempt-list">{% include 'partials/modal.html.twig' %}</template>
-{% endif %}
+{%- for submission in historySubmissions %}
+    {% set link = path('xmu_after_history', {cid:contest.cid, label:submission.shortname, submitId:submission.source_id}) %}
+    <tr id="hs{{ submission.source_id }}" data-problem="{{ submission.shortname }}">
+        <td>
+            <a data-ajax-modal href="{{ link }}">
+                {{- '%08s'|format(submission.rel_time|round(0, 'floor')|printTimeRelative) -}}
+            </a>
+        </td>
+        <td class="probid">
+            <a data-ajax-modal href="{{ link }}" title="{{ submission.prob_name }}" data-problem-name="{{ submission.prob_name }}">
+                <strong>{{- problems[submission.probid] is defined ? (problems[submission.probid] | problemBadge) : submission.shortname -}}</strong>
+            </a>
+        </td>
+        <td class="langid">
+            <a data-ajax-modal href="{{ link }}" title="{{ submission.lang_name ?? submission.language }}">
+                {{ submission.langid ?? submission.language }}
+            </a>
+        </td>
+        <td>
+            <a data-ajax-modal href="{{ link }}">
+                {{- submission.result|default('')|printResult -}}
+            </a>
+        </td>
+        {% if contest.getRuntimeAsScoreTiebreaker() %}<td>-</td>{% endif %}
+        {% if allowDownload %}<td></td>{% endif %}
+    </tr>
+{%- endfor %}

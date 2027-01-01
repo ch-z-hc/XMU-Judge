@@ -10,6 +10,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\{EntityManagerInterface, Query};
 use DomainException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\{BadRequestHttpException, NotFoundHttpException};
 
 final class XmuPractice
@@ -250,6 +251,70 @@ final class XmuPractice
     }
 
     /**
+     * 按原场统计本人进度。同题跨场互不影响，改期后也按提交标记区分补题和虚拟参赛。
+     * @param array<int, Contest> $archive 当前组别已结束、已解冻的公开比赛
+     * @param array<int, array<int, bool>> $history 本人历史赛的尝试和通过记录
+     */
+    public function progress(array $archive, int $teamId, array $history): array
+    {
+        if (!$archive) {
+            return [];
+        }
+        $verified = $this->config->get('verification_required') ? ' AND j.verified = 1' : '';
+        $ids = array_keys($archive);
+        $rows = $this->em->getConnection()->iterateAssociative(
+            "SELECT cp.cid, cp.probid, cp.shortname, p.name,
+                    r.official, r.virtual_ac, r.practice, r.pending, r.attempts
+               FROM contestproblem cp JOIN problem p ON p.probid = cp.probid
+               LEFT JOIN (
+                   SELECT s.cid, s.probid, COUNT(*) AS attempts,
+                          MAX(j.result = 'correct' AND u.submitid IS NULL AND vs.submitid IS NULL) AS official,
+                          MAX(j.result = 'correct' AND vs.submitid IS NOT NULL) AS virtual_ac,
+                          MAX(j.result = 'correct' AND u.submitid IS NOT NULL AND vs.submitid IS NULL) AS practice,
+                          MAX(j.result IS NULL OR j.result = '') AS pending
+                     FROM submission s JOIN contest c ON c.cid = s.cid
+                     LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1 $verified
+                     LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
+                     LEFT JOIN xmu_virtual_submission vs ON vs.submitid = s.submitid
+                    WHERE s.valid = 1 AND s.teamid = ? AND s.cid IN (?)
+                      AND (u.submitid IS NOT NULL OR (s.submittime >= c.starttime AND s.submittime < c.endtime))
+                    GROUP BY s.cid, s.probid
+               ) r ON r.cid = cp.cid AND r.probid = cp.probid
+              WHERE cp.allow_submit = 1 AND cp.cid IN (?)",
+            [$teamId, $ids, $ids], [1 => ArrayParameterType::INTEGER, 2 => ArrayParameterType::INTEGER]
+        );
+        $byContest = [];
+        foreach ($rows as $row) {
+            $cid = (int)$row['cid'];
+            $pid = (int)$row['probid'];
+            $past = $history[$cid][$pid] ?? null;
+            $byContest[$cid][$pid] = [
+                'label' => $row['shortname'], 'name' => $row['name'],
+                'status' => match (true) {
+                    $past === true || $row['official'] => 'official',
+                    (bool)$row['virtual_ac'] => 'virtual',
+                    (bool)$row['practice'] => 'practice',
+                    (bool)$row['pending'] => 'pending',
+                    $past !== null || $row['attempts'] => 'tried',
+                    default => 'untried',
+                },
+            ];
+        }
+        $result = [];
+        foreach ($archive as $cid => $contest) {
+            $problems = $byContest[$cid] ?? [];
+            if (!$problems) {
+                continue;
+            }
+            uasort($problems, static fn(array $a, array $b) => strnatcmp($a['label'], $b['label']));
+            $solved = count(array_filter($problems,
+                static fn(array $p) => in_array($p['status'], ['official', 'virtual', 'practice'], true)));
+            $result[$cid] = compact('contest', 'problems', 'solved');
+        }
+        return $result;
+    }
+
+    /**
      * 批量核对可提交的题目。归档可读和提交开放分别判断，开赛事务也重新查询当前设置。
      * @param list<int> $cids 已检查可见性的比赛
      * @return array<int, array<int, true>> cid => [probid => true]
@@ -284,6 +349,27 @@ final class XmuPractice
         }
         uasort($problems, static fn(ContestProblem $a, ContestProblem $b) => strnatcmp($a->getShortname(), $b->getShortname()));
         return $problems;
+    }
+
+    // 旧版命令行工具的正式赛与 VP 只接受数字选项。按本场字母映射 A=1、B=2，不使用题目主键。
+    public static function submitLabel(string $label, ?Request $request): string
+    {
+        if (preg_match('/^[A-Z]$/D', $label)
+            && str_starts_with((string)$request?->headers->get('User-Agent'), 'XMUOJ-Submit/1.')) {
+            return (string)(ord($label) - ord('A') + 1);
+        }
+        return $label;
+    }
+
+    /** @param array<int, ContestProblem> $problems 当前场次允许访问的题目 */
+    public static function byLabel(array $problems, string $label, ?Request $client = null): ContestProblem
+    {
+        foreach ($problems as $cp) {
+            if (self::submitLabel($cp->getShortname(), $client) === $label) {
+                return $cp;
+            }
+        }
+        throw new NotFoundHttpException('本场比赛没有这道题。');
     }
 
     // 赛时的 getTwigDataForProblemsAction 固定读取当前比赛，归档页须使用指定场次。
@@ -427,8 +513,7 @@ final class XmuPractice
         $ids = array_map(static fn(ContestProblem $cp) => $cp->getProbid(), $eligible);
         $verified = $this->config->get('verification_required') ? ' AND j.verified = 1' : '';
         $rows = $this->em->getConnection()->iterateAssociative(
-            "SELECT s.probid, s.submitid, s.teamid, s.submittime, COALESCE(t.display_name, t.name) AS name, l.name AS language,
-                    u.submitid IS NOT NULL AS practice
+            "SELECT s.probid, s.submitid, s.teamid, s.submittime, COALESCE(t.display_name, t.name) AS name, l.name AS language
                FROM submission s JOIN contest c ON c.cid = s.cid JOIN team t ON t.teamid = s.teamid
                JOIN contestteamcategory cc ON cc.cid = c.cid AND cc.categoryid = t.categoryid
                JOIN team_category g ON g.categoryid = t.categoryid
@@ -462,10 +547,10 @@ final class XmuPractice
             ->getQuery()->getResult();
     }
 
-    // 赛后记录仅取正式提交。虚拟赛只取本队本次参赛的提交，共用判定可见性和下载配置。
+    // 赛后 Home 合并本人正式提交和补题。虚拟赛仅取本次参赛的提交，沿用判定与下载权限。
     public function submissionData(
         Contest $contest, int $teamId, ?int $submitId = null, bool $sourceOnly = false, ?int $vpid = null,
-        bool $markSeen = true
+        bool $markSeen = true, bool $includeUpsolves = false
     ): array {
         $db = $this->em->getConnection();
         $query = $this->em->createQueryBuilder()
@@ -483,14 +568,23 @@ final class XmuPractice
             );
             $query->andWhere('s.submitid IN (:ids)')->setParameter('ids', array_keys($relativeTimes));
         } else {
-            $query->andWhere('s.submittime >= :start AND s.submittime < :end')
-                ->setParameter('start', $contest->getStarttime())->setParameter('end', $contest->getEndtime());
-            $upsolveIds = $db->fetchFirstColumn(
-                'SELECT u.submitid FROM xmu_upsolve u JOIN submission s USING (submitid)
+            // Home 只合并本队明确标记的补题。虚拟参赛使用独立记录，普通迟交不计入。
+            $attempts = $db->fetchAllKeyValue(
+                'SELECT u.submitid, vs.vpid FROM xmu_upsolve u JOIN submission s USING (submitid)
+                  LEFT JOIN xmu_virtual_submission vs ON vs.submitid = u.submitid
                   WHERE s.cid = ? AND s.teamid = ?', [$contest->getCid(), $teamId]
             );
-            if ($upsolveIds) {
-                $query->andWhere('s.submitid NOT IN (:upsolves)')->setParameter('upsolves', $upsolveIds);
+            $official = 's.submittime >= :start AND s.submittime < :end';
+            $query->setParameter('start', $contest->getStarttime())->setParameter('end', $contest->getEndtime());
+            if ($attempts) {
+                $official .= ' AND s.submitid NOT IN (:attempts)';
+                $query->setParameter('attempts', array_keys($attempts));
+            }
+            $upsolves = $includeUpsolves ? array_keys($attempts, null, true) : [];
+            if ($upsolves) {
+                $query->andWhere("($official) OR s.submitid IN (:upsolves)")->setParameter('upsolves', $upsolves);
+            } else {
+                $query->andWhere($official);
             }
         }
         if ($submitId !== null) {
@@ -515,7 +609,7 @@ final class XmuPractice
 
         $judging = ($rows[0] ?? null)?->getValidJudging();
         if (!$judging?->getResult() || ($verify && !$judging->getVerified())) {
-            if ($vpid !== null && $rows) {
+            if (($vpid !== null || $includeUpsolves) && $rows) {
                 // 命令行客户端也会在评测和审核期间轮询本人详情。
                 return $data + ['judging' => null, 'showCompile' => false, 'showSampleOutput' => false];
             }

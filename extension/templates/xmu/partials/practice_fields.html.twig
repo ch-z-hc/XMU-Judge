@@ -4,34 +4,7 @@
     <div class="col-sm-5">{{ form_row(form.language) }}</div>
 </div>
 {{ form_row(form.entry_point, {row_attr: {'data-entry-point': '', style: 'display: none'}}) }}
-{% if isPractice|default(false) %}
-    <fieldset data-xmu-limit="{{ xmu_source_limit() }}" class="xmu-practice-source{{ app.request.xmlHttpRequest ? '' : ' mb-3' }}">
-        <legend class="visually-hidden">Source code</legend>
-        <div class="xmu-source-methods">
-            <input class="visually-hidden" type="radio" name="source_mode" id="xmu-file-mode"
-                   value="file" aria-controls="xmu-upload" autocomplete="off" checked>
-            <label for="xmu-file-mode">Source file</label>
-            <input class="visually-hidden" type="radio" name="source_mode" id="xmu-paste-mode"
-                   value="paste" aria-controls="xmu-paste" autocomplete="off">
-            <label for="xmu-paste-mode">Paste code</label>
-        </div>
-        <div id="xmu-upload">
-            {{ form_row(form.code, {label_attr: {class: 'visually-hidden'}, row_attr: {class: 'mb-0'}}) }}
-            {% if app.request.xmlHttpRequest %}
-                <div id="files_selected" class="alert d-none mt-2 mb-0"></div>
-            {% endif %}
-        </div>
-        <textarea id="xmu-paste" class="form-control font-monospace" rows="10" data-xmu-paste
-                  aria-label="Source code" wrap="off" spellcheck="false" autocapitalize="off"
-                  autocomplete="off" autocorrect="off" required disabled hidden></textarea>
-        <div class="alert alert-danger mt-2 mb-0" data-xmu-submit-error role="alert" hidden></div>
-        <div class="alert alert-success mt-2 mb-0" data-xmu-submit-result role="status" hidden>
-            上次提交已送评。<a class="alert-link" target="_blank" rel="noopener">查看评测</a>
-        </div>
-    </fieldset>
-{% else %}
-    {{ form_row(form.code, {row_attr: {class: app.request.xmlHttpRequest ? 'mb-0' : 'mb-3'}}) }}
-    {% if app.request.xmlHttpRequest %}
-        <div id="files_selected" class="alert d-none mt-2 mb-0"></div>
-    {% endif %}
+{{ form_row(form.code, {row_attr: {class: app.request.xmlHttpRequest ? 'mb-0' : 'mb-3'}}) }}
+{% if app.request.xmlHttpRequest %}
+    <div id="files_selected" class="alert d-none mt-2 mb-0"></div>
 {% endif %}

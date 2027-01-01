@@ -1,0 +1,62 @@
+.xmu-tracker header,
+.xmu-tracker ul,
+.xmu-tracker li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    margin: 0;
+    padding: 0;
+}
+.xmu-tracker header { justify-content: space-between; }
+.xmu-tracker header .ui.header { margin: 0; }
+.xmu-tracker li { gap: .35rem; color: var(--slate-11); font-size: var(--xmu-small); }
+.xmu-tracker .ui.table { table-layout: fixed; }
+.xmu-tracker .ui.table tr > :first-child { width: 26%; padding-left: 0; overflow-wrap: anywhere; }
+.xmu-tracker .ui.table tr > :nth-child(2) { width: 6rem; text-align: center; }
+.xmu-tracker .ui.table tr > :last-child { padding-right: 0; }
+.xmu-tracker .ui.table tbody th { font-weight: 400; padding-block: .85rem; }
+.xmu-tracker time { display: block; font-size: var(--xmu-small); color: var(--slate-11); }
+.xmu-tracker .tracker-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xmu-tracker .tracker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
+    gap: .35rem;
+}
+.xmu-tracker [data-status] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .22rem;
+    min-height: 2.4rem;
+    padding: .15rem;
+    overflow-wrap: anywhere;
+    border-radius: var(--xmu-radius);
+    background: var(--slate-3);
+    /* 题格与图例共用状态色，覆盖普通表格链接的蓝色。 */
+    color: var(--tracker-ink, var(--slate-11)) !important;
+    font-weight: 600;
+}
+.xmu-tracker .tracker-key { width: 1.35rem; height: 1.35rem; min-height: 0; }
+.xmu-tracker [data-status] i.icon { margin: 0; width: auto; height: auto; font-size: .8rem; line-height: 1; }
+.xmu-tracker [data-status="official"] { background: var(--green-4); --tracker-ink: var(--green-12); }
+.xmu-tracker [data-status="practice"] { background: var(--blue-4); --tracker-ink: var(--blue-12); }
+.xmu-tracker [data-status="virtual"] { background: var(--violet-4); --tracker-ink: var(--violet-12); }
+.xmu-tracker [data-status="tried"] { background: var(--red-3); --tracker-ink: var(--red-12); }
+.xmu-tracker [data-status="pending"] { background: var(--amber-3); --tracker-ink: var(--amber-12); }
+.xmu-tracker .tracker-grid a:hover { outline: 0.5px solid currentColor; outline-offset: -1px; }
+.xmu-tracker a:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 1px; }
+@media (max-width: 991px) {
+    .xmu-tracker .ui.table thead { display: none; }
+    .xmu-tracker .ui.table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .6rem;
+        padding-block: .85rem;
+    }
+    .xmu-tracker .ui.table tbody tr:first-child { border-top: var(--xmu-rule); }
+    .ui.main.xmu-tracker .ui.very.basic.table tbody tr > :is(th, td) { width: auto; border: 0; padding: 0; }
+    .xmu-tracker .ui.table td:last-child { grid-column: 1 / -1; }
+    .xmu-tracker .tracker-grid a { min-height: 2.75rem; }
+}

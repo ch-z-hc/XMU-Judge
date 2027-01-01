@@ -22,6 +22,7 @@ final class XmuPrivateSubmissions
             return false;
         }
         return (bool)$this->db->fetchOne('SELECT 1 FROM problem p WHERE p.probid = ?
+            AND NOT EXISTS (SELECT 1 FROM contestproblem cp WHERE cp.probid = p.probid)
             AND NOT EXISTS (SELECT 1 FROM xmu_history_submission h WHERE h.probid = p.probid)', [$pid]);
     }
 

@@ -9,7 +9,7 @@ use Doctrine\DBAL\Connection;
 
 final class XmuContestRegistration
 {
-    public const LIVE_PROBLEMSET_SUBMIT_DENIED = '你已报名正在进行的比赛，比赛过程中不能在题库提交代码。';
+    public const LIVE_PROBLEMSET_SUBMIT_DENIED = '已报名的比赛正在进行，暂时不能补题。';
 
     // v 是待检查的场次和队伍。预约后补录正式身份时，保留原记录，排期和榜单均不再计入虚拟参赛。
     // 历史个人赛按完整学号匹配同场名单，不依赖提交记录或源码。

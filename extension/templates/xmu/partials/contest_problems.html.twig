@@ -28,13 +28,14 @@
             {% for problem in problems %}
                 {% set id = problem.probid %}
                 {% set item = problem.problem %}
-                {% set params = archived ? {cid:contest.cid, pid:id} : {cid:contest.cid, probId:id} %}
+                {% set params = archived ? {cid:contest.cid, label:problem.shortname} : {cid:contest.cid, probId:problem.shortname} %}
+                {% set submitLabel = xmu_submit_label(problem.shortname, app.request) %}
                 {% set numsamples = item.interactiveProblem ? 0 : samples[id]|default(0) %}
                 {% set viewUrl = item.problemstatementType ? (archived
                     ? path(problem_statement_path, vp is defined ? params|merge({statement:1}) : params)
                     : path(problem_statement_path == 'team_problem_statement' ? 'xmu_team_problem' : 'xmu_public_problem',
-                        {cid:contest.cid, pid:id, statement:1})) : null %}
-                <div class="col">
+                        {cid:contest.cid, label:problem.shortname, statement:1})) : null %}
+                <div class="col" id="problem-{{ problem.shortname }}">
                     <div class="card">
                         <div class="card-body">
                             <h2 class="card-title">
@@ -60,8 +61,8 @@
                             <div class="text-center">
                                 {% if showSubmit and (not archived or problem.allowJudge) %}
                                     <a data-ajax-modal data-ajax-modal-after="initSubmitModal" class="btn btn-success" role="button"
-                                       href="{{ archived ? path(vp is defined ? 'xmu_virtual_submit' : 'xmu_after_form', params)
-                                           : path('team_submit', {problem:id, cid:contest.cid, teamId:app.user.team.teamid}) }}">
+                                       href="{{ archived ? path(vp is defined ? 'xmu_virtual_submit' : 'xmu_after_form', vp is defined ? {cid:contest.cid, label:submitLabel} : params)
+                                           : path('team_submit', {problem:submitLabel, cid:contest.cid, teamId:app.user.team.teamid}) }}">
                                         <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Submit
                                     </a>
                                 {% endif %}

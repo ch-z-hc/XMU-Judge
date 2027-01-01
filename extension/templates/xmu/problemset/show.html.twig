@@ -1,5 +1,5 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}#{{ problem.probid }}. {{ problem.name }}{% endblock %}
+{% block title %}{{ xmu_problem_title(problem, contestId|default(null)) }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
@@ -24,7 +24,7 @@
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-problem-heading">
-      <h1 class="ui header">#{{ problem.probid }}. {{ problem.name }}
+      <h1 class="ui header">{{ xmu_problem_title(problem, contestId|default(null)) }}
         <span class="xmu-problem-labels">
           {% if not meta.public %}<span class="ui tiny label">私有</span>{% endif %}
           {% set builds = xmu_build_states([problem.probid], meta.public ? [problem.probid] : []) %}
@@ -50,15 +50,9 @@
       <div>
         {% if canSubmit %}
           <a class="ui small primary button" href="#submit_code"><i class="send icon" aria-hidden="true"></i>提交</a>
-        {% elseif needsProfile and not liveContestLocked|default(false) and meta.sourceContest %}
-          <a class="ui small primary button" href="{{ path('xmu_profile') }}" data-ajax-modal data-xmu-complete-profile aria-haspopup="dialog">完善资料后提交</a>
-        {% elseif not loggedIn and meta.sourceContest %}
-          <a class="ui small primary button" href="{{ path('login', {problem: problem.probid}) }}">登录后提交</a>
         {% endif %}
         {% if privateSubmit %}
           <a class="ui small button" href="{{ path('xmu_problemset_private_submissions', {pid:problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
-        {% elseif canSubmit or meta.public or meta.subCount %}
-          <a class="ui small button" href="{{ path('xmu_submissions', {problem_id:problem.probid}) }}"><i class="tasks icon" aria-hidden="true"></i>提交记录</a>
         {% endif %}
         {% if samplesUrl %}
           <a class="ui small button" href="{{ samplesUrl }}" download><i class="download icon" aria-hidden="true"></i>下载样例</a>
@@ -102,7 +96,7 @@
     </div>
     {% if canDelete %}
       <dialog id="delete-problem" class="xmu-data-confirm" aria-labelledby="delete-title" aria-describedby="delete-impact">
-        <h2 id="delete-title">删除 #{{ problem.probid }}. {{ problem.name }}？</h2>
+        <h2 id="delete-title">删除 {{ xmu_problem_title(problem, contestId|default(null)) }}？</h2>
         <p id="delete-impact">{{ removeOnly ? '从题库删除，保留比赛、提交和成绩。' : '题目、测试数据和私有提交记录将一并删除，无法恢复。' }}</p>
         <form method="post" action="{{ path('xmu_problemset_delete', {pid:problem.probid}) }}">
           <input type="hidden" name="mode" value="{{ removeOnly ? 'remove' : 'delete' }}">
@@ -120,10 +114,6 @@
     {% endif %}
     {% if privateSubmit and privateReason %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">{{ privateReason }}</div></div></div>
-    {% elseif liveContestLocked|default(false) and meta.sourceContest %}
-      <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">你已报名正在进行的比赛，比赛过程中不能在题库提交代码。</div></div></div>
-    {% elseif not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and meta.sourceContest %}
-      <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">当前账号不能提交本题，请检查账号组别和比赛的提交设置。</div></div></div>
     {% endif %}
     <div class="row" data-xmu-ybtoj-section-host>
       <div class="column">
@@ -134,9 +124,9 @@
               {{ statement.html|raw }}
             </div>
           {% elseif statement.mode == 'html-sandbox' %}
-            <iframe class="xmu-statement-frame" sandbox referrerpolicy="no-referrer" title="#{{ problem.probid }}. {{ problem.name }}" srcdoc="{{ statement.srcdoc }}"></iframe>
+            <iframe class="xmu-statement-frame" sandbox referrerpolicy="no-referrer" title="{{ xmu_problem_title(problem, contestId|default(null)) }}" srcdoc="{{ statement.srcdoc }}"></iframe>
           {% elseif statement.mode == 'pdf' %}
-            <iframe class="xmu-pdf-frame" title="#{{ problem.probid }}. {{ problem.name }}" src="{{ rawUrl }}"></iframe>
+            <iframe class="xmu-pdf-frame" title="{{ xmu_problem_title(problem, contestId|default(null)) }}" src="{{ rawUrl }}"></iframe>
           {% elseif statement.mode == 'txt' %}
             <pre class="xmu-statement-txt">{{ "\n" }}{{ statement.text }}</pre>
           {% else %}
@@ -152,8 +142,8 @@
     {% if canSubmit and languages is not empty %}
       <div class="row">
         <div class="column">
-          {% set sourceLimit = privateSubmit ? privateLimit : xmu_source_limit() %}
-          <form action="{{ path(privateSubmit ? 'xmu_problemset_private_submit' : 'xmu_problemset_submit', {pid: problem.probid}) }}" method="post" id="submit_code" enctype="multipart/form-data"
+          {% set sourceLimit = privateLimit %}
+          <form action="{{ path('xmu_problemset_private_submit', {pid: problem.probid}) }}" method="post" id="submit_code" enctype="multipart/form-data"
                 autocomplete="off" data-owner="{{ submissionScope }}" data-limit="{{ sourceLimit }}" data-lib="{{ asset('js/loj/')|split('?')|first }}"
                 data-basic-languages="{{ asset('js/monaco/vs/basic-languages') }}"
                 data-loader="{{ asset('js/loj/monaco-editor/0.16.2/min/vs/loader.js') }}"
@@ -173,12 +163,8 @@
                 } catch { /* 禁用存储时不恢复历史表单。 */ }
               })();
             </script>
-            {% if privateSubmit %}
-              <input type="hidden" name="fingerprint" value="{{ privateFingerprint }}">
-            {% else %}
-              {% include 'xmu/partials/judge_notice.html.twig' %}
-            {% endif %}
-            <input type="hidden" name="_token" value="{{ csrf_token((privateSubmit ? 'private-submit-' : 'problemset-submit-') ~ problem.probid) }}">
+            <input type="hidden" name="fingerprint" value="{{ privateFingerprint }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('private-submit-' ~ problem.probid) }}">
             {% set labels = xmu_language_labels() %}
             <div class="xmu-submit-method">
               <div class="xmu-segmented" role="group" aria-label="选择提交方式">

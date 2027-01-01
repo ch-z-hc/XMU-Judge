@@ -244,8 +244,8 @@ final class XmuVirtualController extends AbstractController
         );
     }
 
-    #[Route('/problem/{pid<\d+>}', name: 'problem', methods: ['GET'])]
-    public function problem(Request $request, int $cid, int $pid): Response
+    #[Route('/problem/{label}', name: 'problem', methods: ['GET'])]
+    public function problem(Request $request, int $cid, string $label): Response
     {
         [, $team, $state, $contest] = $this->participation($request, $cid);
         $vp = $this->virtual->find($cid, $team->getTeamid());
@@ -257,8 +257,8 @@ final class XmuVirtualController extends AbstractController
             throw $this->createAccessDeniedException(XmuVirtualService::ALREADY_OFFICIAL);
         }
         $problems = $this->practice->problems($contest);
-        $cp = $problems[$pid] ?? null;
-        if (!$cp || !$cp->getProblem()->getProblemstatementType()) {
+        $cp = XmuPractice::byLabel($problems, $label);
+        if (!$cp->getProblem()->getProblemstatementType()) {
             throw $this->createNotFoundException();
         }
         if ($request->query->getBoolean('raw')) {
@@ -269,7 +269,7 @@ final class XmuVirtualController extends AbstractController
         $view = [
             'cp' => $cp,
             'statement' => XmuProblemViewController::prepareStatement($cp->getProblem()),
-            'rawUrl' => $this->generateUrl('xmu_virtual_problem', ['cid' => $cid, 'pid' => $pid, 'raw' => 1]),
+            'rawUrl' => $this->generateUrl('xmu_virtual_problem', ['cid' => $cid, 'label' => $label, 'raw' => 1]),
             'listUrl' => $this->generateUrl('xmu_virtual_view', ['cid' => $cid, 'tab' => 'problems']),
         ];
         $template = 'xmu/statement.html.twig';
@@ -278,9 +278,9 @@ final class XmuVirtualController extends AbstractController
             $canSubmit = $now < $vp['endtime'] && $state['canSubmit'] && $contest->getAllowSubmit() && $cp->getAllowJudge();
             $view += $this->pageData($contest, $vp, $state, $now, 'problems') + $this->practice->problemData($contest) + [
                 'archived' => true, 'teamView' => true, 'problems' => $problems,
-                'samplesUrl' => $this->generateUrl('xmu_after_samples', ['cid' => $cid, 'pid' => $pid]),
+                'samplesUrl' => $this->generateUrl('xmu_after_samples', ['cid' => $cid, 'label' => $label]),
                 'attachmentRoute' => 'xmu_after_attachment', 'problemRoute' => 'xmu_virtual_problem',
-                'submitUrl' => $canSubmit ? $this->generateUrl('xmu_virtual_submit', ['cid' => $cid, 'pid' => $pid]) : null,
+                'submitUrl' => $canSubmit ? $this->generateUrl('xmu_virtual_submit', ['cid' => $cid, 'label' => $label]) : null,
                 'submission_languages' => $canSubmit ? $this->practice->submissionLanguages($problems) : [],
             ];
         }
@@ -290,9 +290,9 @@ final class XmuVirtualController extends AbstractController
     }
 
     #[Route('/clarification/{clarId<\d+>}', name: 'clarification', methods: ['GET'])]
-    #[Route('/problem/{pid<\d+>}/clarifications', name: 'problem_clarifications', methods: ['GET'])]
+    #[Route('/problem/{label}/clarifications', name: 'problem_clarifications', methods: ['GET'])]
     #[Route('/updates', name: 'updates', methods: ['GET'])]
-    public function clarification(Request $request, int $cid, ?int $clarId = null, ?int $pid = null): Response
+    public function clarification(Request $request, int $cid, ?int $clarId = null, ?string $label = null): Response
     {
         [, $team, $state, $contest] = $this->participation($request, $cid);
         $vp = $this->virtual->find($cid, $team->getTeamid());
@@ -300,9 +300,9 @@ final class XmuVirtualController extends AbstractController
         if (!$vp || $now < $vp['starttime'] || ($now < $vp['endtime'] && $state['official'])) {
             throw $this->createAccessDeniedException();
         }
-        $data = $this->pageData($contest, $vp, $state, $now, $pid === null ? 'records' : 'problems');
+        $data = $this->pageData($contest, $vp, $state, $now, $label === null ? 'records' : 'problems');
         $notices = $this->practice->publicClarifications($contest, $data['elapsed']);
-        if ($clarId === null && $pid === null) {
+        if ($clarId === null && $label === null) {
             // 通知只使用回放中刚发布的公开摘要，不触发正式赛的已读操作。
             $items = [];
             foreach ($notices as $notice) {
@@ -317,8 +317,9 @@ final class XmuVirtualController extends AbstractController
         }
 
         $problems = $this->practice->problems($contest);
-        if ($pid !== null) {
-            $data['problem'] = ($problems[$pid] ?? throw $this->createNotFoundException())->getProblem();
+        if ($label !== null) {
+            $data['problem'] = XmuPractice::byLabel($problems, $label)->getProblem();
+            $pid = $data['problem']->getProbid();
             $data['clarifications'] = array_filter($notices, static fn($notice) => $notice->getProblemId() === $pid);
         } else {
             $data['clarification'] = $notices[$clarId] ?? throw $this->createNotFoundException();
@@ -338,8 +339,8 @@ final class XmuVirtualController extends AbstractController
         return str_starts_with((string)$request->headers->get('User-Agent'), 'XMUOJ-Submit/');
     }
 
-    #[Route('/submit/{pid<\d+>}', name: 'submit', methods: ['GET', 'POST'])]
-    public function submit(Request $request, int $cid, ?int $pid = null): Response
+    #[Route('/submit/{label}', name: 'submit', methods: ['GET', 'POST'])]
+    public function submit(Request $request, int $cid, ?string $label = null): Response
     {
         [$user, $team, $state, $contest] = $this->participation($request, $cid);
         $teamId = $team->getTeamid();
@@ -353,7 +354,7 @@ final class XmuVirtualController extends AbstractController
             throw $this->createAccessDeniedException('虚拟参赛尚未开始，无法提交代码。');
         }
         if ($now >= $vp['endtime']) {
-            throw $this->createAccessDeniedException('本场虚拟参赛已结束，请前往题库进行补题。');
+            throw $this->createAccessDeniedException('本场虚拟参赛已结束，请从原比赛补题。');
         }
         if (isset($state['participationError'])) {
             throw $this->createAccessDeniedException($state['participationError']);
@@ -372,11 +373,8 @@ final class XmuVirtualController extends AbstractController
             $this->practice->problems($contest),
             static fn($cp) => $cp->getAllowJudge()
         );
-        if ($pid !== null && !isset($problems[$pid])) {
-            throw $this->createNotFoundException('题目不存在或未开放提交。');
-        }
         $languages = $this->practice->submissionLanguages($problems, contestOrder: true);
-        $selectedPid = $pid;
+        $cp = $label === null ? null : XmuPractice::byLabel($problems, $label, $request);
         $selectedLang = null;
         $error = null;
 
@@ -386,7 +384,8 @@ final class XmuVirtualController extends AbstractController
             if (!$this->isCsrfTokenValid($intent, (string)$request->request->get('_token'))) {
                 throw $this->createAccessDeniedException('表单已过期，请刷新后再试。');
             }
-            $selectedPid = $request->request->getInt('problem_id', $selectedPid ?? 0);
+            $selected = $request->request->getString('problem_id');
+            $cp = $selected === '' ? null : XmuPractice::byLabel($problems, $selected, $request);
             $selectedLang = trim((string)$request->request->get('language', ''));
             $code = (string)$request->request->get('code', '');
             $entry = trim((string)$request->request->get('entry_point', ''));
@@ -394,7 +393,6 @@ final class XmuVirtualController extends AbstractController
             if (!$file instanceof UploadedFile) {
                 $file = null;
             }
-            $cp = $problems[$selectedPid] ?? null;
             if (!$cp) {
                 $error = '请选择有效的题目。';
             } else {
@@ -419,12 +417,12 @@ final class XmuVirtualController extends AbstractController
             return $this->json(['error' => $error], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
         $modal = $request->isXmlHttpRequest();
-        $problem = isset($problems[$selectedPid]) ? $problems[$selectedPid]->getProblem() : null;
+        $problem = $cp?->getProblem();
         $form = $this->forms->createNamed('submit_problem', XmuArchiveSubmitType::class, [], [
-            'action' => $this->generateUrl('xmu_virtual_submit', ['cid' => $cid, 'pid' => $pid]),
+            'action' => $this->generateUrl('xmu_virtual_submit', ['cid' => $cid, 'label' => $label]),
             'csrf_token_id' => $intent,
             'problems' => $problems, 'languages' => $languages, 'selected_problem' => $problem,
-            'selected_language' => $languages[$selectedLang] ?? null, 'virtual' => true,
+            'selected_language' => $languages[$selectedLang] ?? null, 'virtual' => true, 'client' => $request,
             'problem_separator' => $this->isSubmitClient($request) ? '. ' : ' - ',
         ]);
         if ($error) {

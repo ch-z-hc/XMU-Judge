@@ -33,7 +33,7 @@ def check_source_picker(form):
         assert details.is_hidden()
         language.select_option('')
 
-    if not language.locator('option[value=kt][data-entry="1"]').count():
+    if not language.locator('option[value=kt]').count():
         return
     select_file('demo.cpp')
     select_file('first.kt')
@@ -52,32 +52,13 @@ def check_source_picker(form):
     assert entry.is_hidden() and not entry.evaluate('el => el.required')
     language.select_option('kt')
     assert entry.input_value() == 'FinalKt'
-    can_paste = form.locator('#xmu-paste-mode').count()
-    if can_paste:
-        form.locator('[for=xmu-paste-mode]').click()
-        form.locator('#xmu-paste').fill('// test')
-        assert entry.input_value() == 'MainKt'
-        entry.fill('PasteKt')
-        form.locator('[for=xmu-file-mode]').click()
-        assert entry.input_value() == 'FinalKt'
-        form.locator('[for=xmu-paste-mode]').click()
-        assert entry.input_value() == 'PasteKt'
-        form.locator('[for=xmu-file-mode]').click()
-
-    # 手填的主类恰好与新文件的推断值一致时，切换来源、重排文件后仍保留手填值。
+    # 手填主类后重排文件仍保留手填值。
     select_file('helper.kt', 'Main.kt')
     assert entry.input_value() == 'HelperKt'
-    if can_paste:
-        entry.fill('MainKt')
     select_file('Main.kt', 'helper.kt')
     assert entry.input_value() == 'MainKt'
-    if can_paste:
-        form.locator('[for=xmu-paste-mode]').click()
-        assert entry.input_value() == 'PasteKt'
-        form.locator('[for=xmu-file-mode]').click()
-    else:
-        entry.fill('OtherKt')
-        entry.fill('MainKt')
+    entry.fill('OtherKt')
+    entry.fill('MainKt')
     select_file('helper.kt', 'Main.kt')
     assert entry.input_value() == 'MainKt'
     entry.fill('')
@@ -85,77 +66,15 @@ def check_source_picker(form):
     assert entry.input_value() == 'FinalKt'
 
 
-def check_practice_receipt(page, form, *, modal=False):
-    """只模拟补题回执。修改草稿时，原提交的详情不能带走当前页面。"""
+def check_practice_form(form, letter):
     assert form.get_attribute('autocomplete') == 'off'
-    endpoint = form.evaluate('f => f.action')
-    send = form.locator('button[type=submit]')
-    paste = form.locator('#xmu-paste')
-    receipt = form.locator('[data-xmu-submit-result] a')
-    error = form.locator('[data-xmu-submit-error]')
-    pending = []
-
-    def intercept(route):
-        if route.request.method == 'POST':
-            pending.append(route)
-        else:
-            route.continue_()
-
-    def accept(dialog):
-        assert dialog.type == 'confirm'
-        dialog.accept()
-
-    def submit():
-        with page.expect_request(endpoint):
-            send.click()
-        expect(send).to_be_disabled()
-        assert len(pending) == 1
-        return pending.pop()
-
-    page.on('dialog', accept)
-    page.route('**/*', intercept)
-    try:
-        language = form.locator('#submit_problem_language')
-        if not language.input_value():
-            language.select_option(index=1)
-        form.locator('[for=xmu-paste-mode]').click()
-        paste.fill('first')
-        submit().fulfill(status=422, json={'error': '模拟校验错误'})
-        expect(error).to_contain_text('模拟校验错误')
-        paste.fill('second')
-        assert error.is_hidden()
-        route = submit()
-        # WebKit 的拦截接口省略 multipart 文件内容，在浏览器内核对同一份 File。
-        if page.context.browser.browser_type.name == 'webkit':
-            assert form.locator('#submit_problem_code').evaluate('el => el.files[0].text()') == 'second'
-        else:
-            assert b'second' in route.request.post_data_buffer
-        if modal:
-            # 关闭弹窗会从页面移除整张表单，回执必须留在题单上。
-            page.locator('.modal.show .modal-footer [data-bs-dismiss]').click()
-            expect(page.locator('.modal form')).to_have_count(0)
-            expect(page.locator('[data-xmu-submit-waiting]')).to_be_visible()
-            expect(page.locator('[data-xmu-submit-waiting]')).to_be_in_viewport()
-            previous = page.url
-            route.fulfill(json={'detailUrl': '#mock-submission'})
-            link = page.locator('[data-xmu-submit-result] a')
-            expect(link).to_be_visible()
-            expect(link).to_be_in_viewport()
-            page.keyboard.press('Tab')
-            expect(link).to_be_focused()
-            assert page.url == previous and link.get_attribute('href') == '#mock-submission'
-            assert not page.locator('[data-xmu-submit-waiting]').count()
-            return
-        paste.fill('third')
-        previous = page.url
-        route.fulfill(json={'detailUrl': '#mock-submission'})
-        expect(receipt).to_be_visible()
-        assert receipt.get_attribute('href') == '#mock-submission' and receipt.get_attribute('target') == '_blank'
-        assert page.url == previous and paste.input_value() == 'third' and send.is_enabled()
-        form.locator('[for=xmu-file-mode]').click()
-    finally:
-        page.unroute('**/*', intercept)
-        page.remove_listener('dialog', accept)
+    assert form.get_attribute('action').endswith('/submit/' + letter)
+    assert form.locator('#submit_problem_problem').input_value() == letter
+    assert form.locator('#submit_problem_language').is_visible()
+    assert form.locator('#submit_problem_code[type=file]').is_visible()
+    assert not form.locator('textarea, [name=source_mode], [data-xmu-submit-result]').count()
+    assert form.locator('input[name="submit_problem[_token]"]').input_value()
+    check_source_picker(form)
 
 
 def check_auto_problem(form):
@@ -404,7 +323,7 @@ def check_virtual(page, root):
     link = card.locator(submit_button)
     action = link.get_attribute('href')
     pid = action.rsplit('/', 1)[1]
-    assert pid.isdigit() and action == contest + '/submit/' + pid
+    assert pid == letter and action == contest + '/submit/' + pid
 
     def check_form(form, separator):
         assert form.get_attribute('action') == action and form.get_attribute('method').lower() == 'post'
@@ -443,16 +362,17 @@ def check_virtual(page, root):
     check_form(page.locator('.submitform form'), ' - ')
     client_form = page.request.get(root + action, headers={'User-Agent': 'XMUOJ-Submit/test'})
     assert client_form.ok and f'value="{pid}" selected="selected">{letter}. ' in client_form.text()
-    # 补题与虚拟赛共用入口点识别，补题还可以切换到粘贴模式。
+    # 补题使用正式赛的源文件控件，整页和弹窗都按本场题号预选。
     assert page.goto(root + action.replace('/virtual/', '/practice/')).ok
-    check_source_picker(page.locator('.submitform form'))
-    check_practice_receipt(page, page.locator('.submitform form'))
+    check_practice_form(page.locator('.submitform form'), letter)
     assert page.goto(root + contest.replace('/team/virtual/', '/practice/') + '/upsolve').ok
     page.set_viewport_size({'width': 568, 'height': 240})
     page.locator(submit_button).first.press('Enter')
     modal_form = page.locator('.modal.show form')
-    modal_form.wait_for()
-    check_practice_receipt(page, modal_form, modal=True)
+    page.locator('.modal.show:focus-within form').wait_for()
+    check_practice_form(modal_form, page.locator(submit_button).first.get_attribute('href').rsplit('/', 1)[1])
+    page.keyboard.press('Escape')
+    modal_form.wait_for(state='hidden')
     page.set_viewport_size({'width': 1440, 'height': 900})
     assert page.goto(root + action.rsplit('/', 1)[0]).ok
     check_auto_problem(page.locator('.submitform form'))

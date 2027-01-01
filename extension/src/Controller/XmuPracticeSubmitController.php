@@ -23,8 +23,8 @@ final class XmuPracticeSubmitController extends AbstractController
     ) {}
 
     #[IsGranted('ROLE_TEAM')]
-    #[Route('/team/practice/{cid<\d+>}/submit/{pid<\d+>}', name: 'xmu_after_form', methods: ['GET', 'POST'])]
-    public function submit(Request $request, int $cid, ?int $pid = null): Response
+    #[Route('/team/practice/{cid<\d+>}/submit/{label}', name: 'xmu_after_form', methods: ['GET', 'POST'])]
+    public function submit(Request $request, int $cid, ?string $label = null): Response
     {
         $contest = $this->practice->contest($cid);
         $user = $this->getUser();
@@ -42,15 +42,13 @@ final class XmuPracticeSubmitController extends AbstractController
         }
         $problems = array_filter($this->practice->problems($contest),
             static fn(ContestProblem $cp) => $cp->getAllowJudge());
-        if ($pid !== null && !isset($problems[$pid])) {
-            throw $this->createNotFoundException('该题目未开放补题。');
-        }
-        $problem = $pid === null ? null : $problems[$pid]->getProblem();
-        $languages = $this->practice->submissionLanguages($problems);
+        $selected = $label === null ? null : XmuPractice::byLabel($problems, $label);
+        $problem = $selected?->getProblem();
+        $languages = $this->practice->submissionLanguages($problems, contestOrder: true);
 
         $form = $this->forms->createNamed('submit_problem', XmuArchiveSubmitType::class, [], [
-            'action' => $this->generateUrl('xmu_after_form', ['cid' => $cid, 'pid' => $pid]),
-            'csrf_token_id' => sprintf('xmu_after_form_%d_%d_%d_%d', $user->getUserid(), $user->getTeamId(), $cid, $pid ?? 0),
+            'action' => $this->generateUrl('xmu_after_form', ['cid' => $cid, 'label' => $label]),
+            'csrf_token_id' => sprintf('xmu_after_form_%d_%d_%d_%s', $user->getUserid(), $user->getTeamId(), $cid, $label ?? ''),
             'problems' => $problems, 'languages' => $languages, 'selected_problem' => $problem,
         ]);
         $form->handleRequest($request);
@@ -78,30 +76,18 @@ final class XmuPracticeSubmitController extends AbstractController
                     }
                 }
                 $entry = $language->getRequireEntryPoint() ? (string)$form->get('entry_point')->getData() : '';
-                $submission = $this->practice->withLockedContest($contest,
+                $this->practice->withLockedContest($contest,
                     fn() => $this->practice->queueUpsolve($cp, $user, $language, $files, $entry));
-                $sid = $submission->getSubmitid();
-                $detailUrl = $this->generateUrl('xmu_submission', ['submitId' => $sid]);
-                // 保留已安装的 submit 1.1.2 用于确认提交成功的响应字段。
-                return $request->isXmlHttpRequest() ? $this->json([
-                    'url' => $this->generateUrl('xmu_problemset_submission', ['pid' => $cp->getProbid(), 'submitId' => $sid]),
-                    'detailUrl' => $detailUrl,
-                ]) : $this->redirect($detailUrl);
+                $this->addFlash('success', 'Submission done! Watch for the verdict in the list below.');
+                return $this->redirectToRoute('xmu_after_view', ['cid' => $cid, 'tab' => 'records']);
             } catch (DomainException|BadRequestHttpException $error) {
                 $form->addError(new FormError($error->getMessage()));
             }
         }
 
-        if ($request->isXmlHttpRequest() && $request->isMethod('POST')) {
-            $errors = [];
-            foreach ($form->getErrors(true) as $error) {
-                $errors[] = $error->getMessage();
-            }
-            return $this->json(['error' => implode(' ', $errors) ?: '请检查提交内容和文件大小。'], 422);
-        }
-        $modal = $request->isXmlHttpRequest() && !$form->isSubmitted();
+        $modal = $request->isXmlHttpRequest();
         return $this->render($modal ? 'team/submit_modal.html.twig' : 'team/submit.html.twig', [
-            'event' => $contest, 'tab' => 'submit', 'current_team_contest' => $contest, 'isPractice' => true,
+            'event' => $contest, 'tab' => 'submit', 'current_team_contest' => $contest,
             'submission_languages' => $languages, 'problem' => $problem, 'form' => $form,
             'validFilenameRegex' => SubmissionService::FILENAME_REGEX,
         ]);

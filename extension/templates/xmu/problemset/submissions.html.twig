@@ -21,8 +21,7 @@
       {% if form.practice %}
         <input type="hidden" name="practice" value="{{ form.practice }}">
       {% endif %}
-      <input name="problem_id" type="text" placeholder="题号" aria-label="题号" value="{{ form.problem_id }}"
-             aria-invalid="{{ invalidPid ? 'true' : 'false' }}"{% if invalidPid %} aria-describedby="xmu-problem-id-error"{% endif %}>
+      <input name="problem" type="text" placeholder="题目名称" aria-label="题目名称" value="{{ form.problem }}">
       {% if form.mine %}
         <input type="hidden" name="mine" value="1">
       {% elseif not liveRestricted|default(false) %}
@@ -46,7 +45,7 @@
       </select>
       <div class="xmu-submission-actions">
         {% set canSwitch = myTeamId and not liveRestricted|default(false) %}
-        {% set showReset = isFiltered and (not canSwitch or not form.mine or form.problem_id is not empty or form.language or form.status) %}
+        {% set showReset = isFiltered and (not canSwitch or not form.mine or form.problem is not empty or form.language or form.status) %}
         <button class="ui small blue button" type="submit"><i class="search icon" aria-hidden="true"></i>查询</button>
         {% if showReset %}<a class="ui small basic button" href="{{ path('xmu_submissions') }}">重置</a>{% endif %}
         {% if canSwitch %}
@@ -55,7 +54,6 @@
         {% if form.practice %}<a class="ui small basic button" href="{{ path('xmu_after_view', {cid:form.practice}) }}">本场补题</a>{% endif %}
       </div>
     </form>
-    {% if invalidPid %}<p id="xmu-problem-id-error" class="xmu-submission-alert" role="alert">题号应为数字，如 12 或 #12。</p>{% endif %}
     {% if liveRestricted|default(false) %}
       <div class="xmu-judge-notice" role="status">{{ inRegisteredLiveContest|default(false) ? '比赛期间只能查看本账号在本场比赛的提交。' : '比赛期间只能查看本账号的提交。' }}</div>
     {% endif %}
@@ -79,9 +77,7 @@
         <tbody>
           {% for item in items %}
             {% set detailUrl = personal ? path('xmu_problemset_private_submission', {pid:problem.probid, submitId:item.submitid})
-              : item.detail_cid is null
-              ? path('xmu_submission', {submitId: item.submitid})
-              : path('xmu_problemset_submission', {pid: item.probid, submitId: item.submitid, history: item.detail_cid}) %}
+              : path('xmu_submission', {submitId:item.submitid, history:item.detail_cid}) %}
             {% set number = (personal ? '#P' : '#') ~ item.submitid %}
             {% set st = item.result ? (xmu_verdicts[item.result]|default({cls: 'unknown', label: item.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
             {% set canView = isAdmin|default(false) or not liveRestricted|default(false) or (myTeamId and myTeamId == item.teamid) %}
@@ -97,10 +93,11 @@
                 <td data-label="语言">{{ item.lang_name }}</td>
               {% else %}
                 <td data-label="题目">
-                  {% if item.problem_deleted %}
-                    #{{ item.probid }}. {{ item.prob_name }}
+                  {% set title = item.shortname ~ '. ' ~ item.prob_name %}
+                  {% if item.archived and not item.problem_deleted %}
+                    <a href="{{ path('xmu_after_statement', {cid:item.cid, label:item.shortname}) }}">{{ title }}</a>
                   {% else %}
-                    <a href="{{ path('xmu_problemset_show', {pid: item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
+                    {{ title }}
                   {% endif %}
                 </td>
               {% endif %}

@@ -16,27 +16,26 @@ final class XmuArchiveProblemController extends AbstractController
         private readonly DOMJudgeService $dj,
     ) {}
 
-    private function problem(int $cid, int $pid): ContestProblem
+    private function problem(int $cid, string $label): ContestProblem
     {
-        return $this->practice->problems($this->practice->contest($cid))[$pid]
-            ?? throw $this->createNotFoundException();
+        return XmuPractice::byLabel($this->practice->problems($this->practice->contest($cid)), $label);
     }
 
-    #[Route('/problem/{pid<\d+>}/samples.zip', name: 'xmu_after_samples', methods: ['GET'])]
-    public function sampleZip(int $cid, int $pid): StreamedResponse
+    #[Route('/problem/{label}/samples.zip', name: 'xmu_after_samples', methods: ['GET'])]
+    public function sampleZip(int $cid, string $label): StreamedResponse
     {
-        $cp = $this->problem($cid, $pid);
-        if ($cp->getProblem()->isInteractiveProblem() || !isset($this->practice->samples($cp->getContest())[$pid])) {
+        $cp = $this->problem($cid, $label);
+        if ($cp->getProblem()->isInteractiveProblem() || !isset($this->practice->samples($cp->getContest())[$cp->getProbid()])) {
             throw $this->createNotFoundException();
         }
         return $this->dj->getSamplesZipStreamedResponse($cp);
     }
 
-    #[Route('/problem/{pid<\d+>}/attachment/{attachmentId<\d+>}', name: 'xmu_after_attachment', methods: ['GET'])]
-    public function attachment(int $cid, int $pid, int $attachmentId): StreamedResponse
+    #[Route('/problem/{label}/attachment/{attachmentId<\d+>}', name: 'xmu_after_attachment', methods: ['GET'])]
+    public function attachment(int $cid, string $label, int $attachmentId): StreamedResponse
     {
         // 原生方法同时匹配比赛、题目和附件 ID，找不到对应附件时返回 404。
-        return $this->dj->getAttachmentStreamedResponse($this->problem($cid, $pid), $attachmentId);
+        return $this->dj->getAttachmentStreamedResponse($this->problem($cid, $label), $attachmentId);
     }
 
     #[Route('/problemset', name: 'xmu_after_problemset', methods: ['GET'])]

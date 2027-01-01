@@ -135,7 +135,9 @@ final class XmuQojJobs
         $active = (int)$this->db->fetchOne("SELECT COUNT(*) FROM xmu_qoj_job WHERE userid=? AND state IN ('queued','running')", [$uid]);
         $rows = $this->db->fetchAllAssociative("SELECT j.id,j.source,j.parentid,j.title,j.state,j.stage,j.percent,j.detail,j.history,
             j.account_version, j.payload IS NOT NULL AS uploaded, j.updated_at,
-            CASE WHEN d.probid IS NULL THEN p.probid END AS probid, TIMESTAMPDIFF(SECOND,j.started_at,NOW()) AS elapsed
+            CASE WHEN d.probid IS NULL THEN p.probid END AS probid,
+            EXISTS (SELECT 1 FROM contestproblem cp WHERE cp.probid = p.probid) AS assigned,
+            TIMESTAMPDIFF(SECOND,j.started_at,NOW()) AS elapsed
             FROM xmu_qoj_job j
             LEFT JOIN xmu_problem_author a ON a.probid=j.probid AND a.userid=j.userid
             LEFT JOIN problem p ON p.probid=a.probid
@@ -146,6 +148,10 @@ final class XmuQojJobs
         $more = count($rows) > 20;
         $jobs = array_slice($rows, 0, 20);
         foreach ($jobs as &$row) {
+            $row['assigned'] = $row['probid'] !== null && $row['assigned'];
+            if ($row['assigned']) {
+                $row['probid'] = null;
+            }
             $row['history'] = json_decode($row['history'] ?? '[]', true);
         }
         $account = $this->desktop->view($uid);

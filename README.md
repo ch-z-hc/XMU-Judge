@@ -2,7 +2,7 @@
 
 厦门大学程序设计竞赛训练平台，基于 [DOMjudge 9.0.2](https://www.domjudge.org/download)。
 
-在厦大校园网打开 [XMU XCPC 首页](https://xmuxcpc.cn/)，可查看[赛季成绩](https://xmuxcpc.cn/seasons)和[使用指南](https://xmuxcpc.cn/guide)。登录后可[参加比赛](https://xmuxcpc.cn/contests)或在[题库](https://xmuxcpc.cn/p)练习。
+在厦大校园网打开 [XMU XCPC 首页](https://xmuxcpc.cn/)，可查看[赛季成绩](https://xmuxcpc.cn/seasons)和[使用指南](https://xmuxcpc.cn/guide)。登录后可[参加比赛](https://xmuxcpc.cn/contests)、查看[补题情况](https://xmuxcpc.cn/tracker)。个人账号可在[我的题库](https://xmuxcpc.cn/p)出题。
 
 <picture>
   <source media="(max-width: 960px)" srcset="docs/showcase-mobile.png">

@@ -17,15 +17,15 @@
     {% set number = job.source|split('/')|last %}
     {% set sourceLabel = (isProblem ? 'QOJ ' : '比赛 ') ~ number %}
     {% set busy = job.state in ['queued', 'running', 'waiting'] %}
-    {% set deleted = isProblem and job.state == 'done' and not job.probid %}
-    <tr id="job-{{ job.id }}" data-revision="{{ job.updated_at }}-{{ job.percent }}-{{ job.state }}-{{ job.probid|default(0) }}-{{ workerOnline ? 1 : 0 }}-{{ account.state|default('') }}-{{ account.version|default('') }}" data-state="{{ job.state }}">
+    {% set deleted = isProblem and job.state == 'done' and not job.probid and not job.assigned %}
+    <tr id="job-{{ job.id }}" data-revision="{{ job.updated_at }}-{{ job.percent }}-{{ job.state }}-{{ job.assigned ? 'contest' : job.probid|default(0) }}-{{ workerOnline ? 1 : 0 }}-{{ account.state|default('') }}-{{ account.version|default('') }}" data-state="{{ job.state }}">
       <td class="qoj-source">
         <a href="https://qoj.ac/{{ job.source }}" title="任务 #{{ job.id }}" target="_blank" rel="noopener noreferrer">{{ sourceLabel }} <i class="external alternate small icon" aria-hidden="true"></i></a>
         {% if job.title %}<span>{{ job.title }}</span>{% endif %}
       </td>
       <td class="qoj-stage">
         <div class="qoj-label">
-          <div><strong>{{ deleted ? '已删除' : job.stage }}</strong>{% if job.state == 'running' and workerOnline %}
+          <div><strong>{{ job.assigned ? '已加入比赛' : (deleted ? '已删除' : job.stage) }}</strong>{% if job.state == 'running' and workerOnline %}
             <small data-elapsed="{{ job.elapsed }}">{{ job.elapsed }} 秒</small>{% endif %}</div>
           {% if job.state in ['running', 'queued'] %}<span>{{ job.percent }}%</span>{% endif %}
         </div>
@@ -46,7 +46,7 @@
         {% if job.probid %}
           <a href="{{ path('xmu_problemset_show', {pid:job.probid}) }}">查看 #{{ job.probid }}</a>
         {% elseif job.state == 'done' %}
-          <span>{{ deleted ? '—' : '已展开' }}</span>
+          <span>{{ isProblem ? '—' : '已展开' }}</span>
         {% else %}
           {% set ready = account and account.state == 'ready' %}
           {% set switchAccount = not busy and ready and not job.uploaded and account.version != job.account_version %}

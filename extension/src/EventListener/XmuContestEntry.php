@@ -5,8 +5,8 @@ namespace App\EventListener;
 use App\Entity\User;
 use App\Service\{DOMJudgeService, XmuPractice};
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
+use Symfony\Component\HttpFoundation\{JsonResponse, RedirectResponse};
+use Symfony\Component\HttpKernel\Event\{ControllerArgumentsEvent, ControllerEvent, ResponseEvent};
 use Symfony\Component\HttpKernel\Exception\{ConflictHttpException, NotFoundHttpException};
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -25,6 +25,70 @@ final class XmuContestEntry
         'team_index' => 'records', 'team_problems' => 'upsolve', 'team_scoreboard' => 'board',
         'public_index' => 'board', 'public_problems' => 'upsolve',
     ];
+
+    public const PROBLEM_FILES = [
+        'team_problem_statement', 'public_problem_statement', 'team_problem_sample_zip',
+        'public_problem_sample_zip', 'team_problem_attachment', 'public_problem_attachment', 'team_clarification_by_prob',
+    ];
+
+    // 在原生参数解析之前限定当前比赛，再将场内题号交给 DOMjudge 的原控制器。
+    #[AsEventListener(event: KernelEvents::CONTROLLER)]
+    public function resolveProblem(ControllerEvent $event): void
+    {
+        $request = $event->getRequest();
+        $route = $request->attributes->get('_route');
+        $submit = $route === 'team_submit';
+        $cell = in_array($route, ['public_submissions', 'public_submissions_data_cell'], true);
+        if (!$submit && !$cell && !in_array($route, self::PROBLEM_FILES, true)) {
+            return;
+        }
+        $field = $submit ? 'problem' : ($cell ? 'problemId' : 'probId');
+        $label = $request->attributes->get($field);
+        if ($label === null) {
+            return;
+        }
+        $public = str_starts_with($route, 'public_');
+        $contest = $this->dj->getCurrentContest($public ? null : $this->dj->getUser()?->getTeamId(), onlyPublic: $public);
+        if (!$contest || (!$contest->getFreezeData()->started() && !$this->auth->isGranted('ROLE_JURY'))) {
+            throw new NotFoundHttpException();
+        }
+        if ($request->query->has('cid') && $request->query->getInt('cid') !== $contest->getCid()) {
+            throw new ConflictHttpException('比赛已切换，请重新打开题目。');
+        }
+        $cp = XmuPractice::byLabel($this->practice->problems($contest), (string)$label, $submit ? $request : null);
+        $request->attributes->set($field, match (true) {
+            $submit => $cp->getProblem(),
+            $cell => $cp->getExternalId(),
+            default => $cp->getProbid(),
+        });
+    }
+
+    // 公开榜单的单格详情和静态榜单导出共用按场内题号索引的提交记录。
+    #[AsEventListener(event: KernelEvents::RESPONSE)]
+    public function labelScoreboard(ResponseEvent $event): void
+    {
+        $route = $event->getRequest()->attributes->get('_route');
+        $response = $event->getResponse();
+        if (!in_array($route, ['public_submissions_data_cell', 'public_submissions_data'], true)
+            || !$response instanceof JsonResponse || !$response->isOk() || !$response->getContent()) {
+            return;
+        }
+        $contest = $this->dj->getCurrentContest(onlyPublic: true);
+        $labels = [];
+        foreach ($contest ? $this->practice->problems($contest) : [] as $cp) {
+            $labels['problem-' . $cp->getExternalId()] = 'problem-' . $cp->getShortname();
+        }
+        $data = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($data['submissions'] as $team => $cells) {
+            $data['submissions'][$team] = [];
+            foreach ($cells as $key => $attempts) {
+                if (isset($labels[$key])) {
+                    $data['submissions'][$team][$labels[$key]] = $attempts;
+                }
+            }
+        }
+        $response->setData($data);
+    }
 
     // 原生表单 POST 始终留在原提交路径。
     #[AsEventListener(event: KernelEvents::CONTROLLER_ARGUMENTS, priority: -10)]
@@ -97,7 +161,7 @@ final class XmuContestEntry
         }
         $params = ['cid' => $contest->getCid()];
         $url = $submit
-            ? $this->urls->generate('xmu_after_form', $params + ['pid' => $pid])
+            ? $this->urls->generate('xmu_after_form', $params + ['label' => $pid ? $this->practice->problems($contest)[$pid]->getShortname() : null])
             : $this->urls->generate('xmu_after_view', $params + ['tab' => $page]);
         $this->redirect($event, $url);
     }

@@ -32,19 +32,18 @@ curl -fsSL https://xmuxcpc.cn/tools/submit/install.sh | sh -s -- --uninstall
 
 ## 提交
 
-首次提交会提示登录 XMUOJ。输入密码时终端不显示字符。可先运行 `submit --dry-run a.cpp` 或 `submit --dry-run 13.cpp` 离线核对文件与目标，去掉 `--dry-run` 会真正提交。
+命令行用于正式赛和 VP。赛后从「比赛」进入原场，用 Submit 补题。旧版的数字题号和 `--practice` 已停用。
+
+首次提交会提示登录 XMUOJ。输入密码时终端不显示字符。可先运行 `submit --dry-run a.cpp` 离线核对文件与目标，去掉 `--dry-run` 会真正提交。
 
 | 场景 | 命令 |
 | --- | --- |
 | 自动识别当前正式赛或 VP 的 A 题（无需填比赛编号） | `submit a.cpp`（文件名非题号时用 `submit -p A sol.cpp`） |
 | 用 GNU C++23 提交当前场次的 A 题 | `submit a.cpp -l cpp23` |
-| 题库第 13 题 | `submit 13 a.cpp` 或 `submit 13.cpp`（或 `submit --practice -p 13 a.cpp`） |
-| 用 GNU C++23 提交题库第 13 题 | `submit 13 a.cpp -l cpp23` |
 | 离线核对目标、语言与文件大小 | `submit --dry-run a.cpp` |
 | 指定正式赛的 A 题 | `submit --contest 18 a.cpp`（或 `submit --contest 18 -p A sol.cpp`） |
 | 指定已开始的 VP 的 A 题 | `submit --vp 17 a.cpp`（或 `submit --vp 17 -p A sol.cpp`） |
 | 绑定正式赛或 VP | `submit bind contest 18` 或 `submit bind vp 17` |
-| 绑定后临时提交题库 | `submit --practice -p 13 a.cpp` 或 `submit --practice 13.cpp` |
 | 解除绑定 | `submit unbind` |
 | 查看登录、绑定和最近的提交 | `submit status` |
 | 离开电脑前退出 | `submit logout` |

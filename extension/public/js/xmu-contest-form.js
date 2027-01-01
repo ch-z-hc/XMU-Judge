@@ -401,10 +401,10 @@ function initProblemOrder(select) {
             row.dataset.label = label;
             row.querySelector('[data-letter]').textContent = label;
             if (row.dataset.state === 'new') {
-                row.querySelector('[data-title]').textContent = item.dataset.name ? item.dataset.name + '　#' + item.value : item.text;
+                row.querySelector('[data-title]').textContent = item.dataset.name || item.text;
             }
             for (const button of row.querySelectorAll('button[data-dir]')) {
-                button.setAttribute('aria-label', button.title + ' #' + item.value);
+                button.setAttribute('aria-label', button.title + ' ' + label + ' 题');
                 button.disabled = (button.dataset.dir === '-1' && index === 0) ||
                     (button.dataset.dir === '1' && index === selected.length - 1);
             }

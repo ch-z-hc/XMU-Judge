@@ -5,7 +5,7 @@
 {% block content %}
     {% set verdicts = {'correct':'AC', 'wrong-answer':'WA', 'timelimit':'TLE', 'run-error':'RE',
         'compiler-error':'CE', 'memory-limit':'MLE', 'output-limit':'OLE'} %}
-    {% set params = {cid:event.cid, pid:cp.probid} %}
+    {% set params = {cid:event.cid, label:cp.shortname} %}
     <div class="xmu-code xmu-source xmu-history-source{{ not modal ? ' container-md my-4' }}">
         {% if not modal %}
             <h1 class="h5 mb-3">{{ cp.shortname }}. {{ cp.problem.name }}</h1>
@@ -29,7 +29,7 @@
                     <dd>
                         {% set detailUrl = detailCid is null
                             ? path('xmu_submission', {submitId: selected.source_id})
-                            : path('xmu_problemset_submission', {pid: cp.probid, submitId: selected.source_id, history: detailCid}) %}
+                            : path('xmu_submission', {submitId: selected.source_id, history: detailCid}) %}
                         <a href="{{ detailUrl }}"
                            target="_blank" rel="noopener" aria-current="true" title="查看评测 #{{ selected.source_id }}">#{{ selected.source_id }}</a>
                     </dd>

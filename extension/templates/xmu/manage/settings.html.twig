@@ -4,7 +4,7 @@
 {% block extrahead %}
     {{ parent() }}
     <link rel="stylesheet" href="{{ asset('css/xmu-data-confirm.css') }}{{ '?' in asset('css/xmu-data-confirm.css') ? '&amp;' : '?' }}data=3">
-    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=10"></script>
+    <script defer src="{{ asset('js/xmu-contest-form.js') }}{{ '?' in asset('js/xmu-contest-form.js') ? '&amp;' : '?' }}order=11"></script>
 {% endblock %}
 {% block content %}
 {% set action = id ? path('xmu_manage_edit', {id:id}) : path('xmu_manage_add') %}
@@ -140,13 +140,13 @@
         {% set item = allProblems|first %}
         <label class="xmu-only-option">
           <input type="checkbox" id="xmu-only-problem" name="problems[]" value="{{ item.probid }}"{{ item.probid in selectedPids ? ' checked' }}>
-          <span>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
+          <span>{% if item.private %}#{{ item.probid }}. {% endif %}{{ item.name }}{{ item.private ? '（私有）' : '' }}</span>
         </label>
       {% elseif allProblems %}
         <label for="search_problems" class="visually-hidden">搜索题库</label>
         <select multiple id="search_problems" name="problems[]" aria-labelledby="draft-list-heading">
           {% for item in allProblems %}
-            <option value="{{ item.probid }}" data-name="{{ item.name }}"{% if savedLabels[item.probid] is defined %} data-label="{{ savedLabels[item.probid] }}"{% endif %}{% if item.probid in selectedPids %} selected{% endif %}>#{{ item.probid }}. {{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
+            <option value="{{ item.probid }}" data-name="{{ item.name }}"{% if savedLabels[item.probid] is defined %} data-label="{{ savedLabels[item.probid] }}"{% endif %}{% if item.probid in selectedPids %} selected{% endif %}>{% if item.private %}#{{ item.probid }}. {% endif %}{{ item.name }}{{ item.private ? '（私有）' : '' }}</option>
           {% endfor %}
         </select>
       {% endif %}

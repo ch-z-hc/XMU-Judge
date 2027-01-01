@@ -35,7 +35,7 @@ $db = DriverManager::getConnection([
     'user' => $dbUser,
 ]);
 
-foreach (['role', 'team_category', 'team', 'user', 'userrole', 'contest', 'problem', 'xmu_problem_author',
+foreach (['role', 'team_category', 'team', 'user', 'userrole', 'contest', 'problem', 'contestproblem', 'xmu_problem_author',
           'xmu_problem_deleted', 'xmu_qoj_job', 'xmu_qoj_worker', 'xmu_qoj_web'] as $table) {
     $db->executeStatement("CREATE TEMPORARY TABLE test_qoj_schema_$table LIKE $table");
     $db->executeStatement("CREATE TEMPORARY TABLE $table LIKE test_qoj_schema_$table");
@@ -393,6 +393,12 @@ $result = static function () use ($jobs, $twig, $done): array {
     return [$row[1], $row[2], array_column($params['jobs'], 'probid', 'id')[$done]];
 };
 [$before, $linked, $visible] = $result();
+$db->insert('contestproblem', ['cid' => 33, 'probid' => 27, 'shortname' => 'K', 'lazy_eval_results' => 0]);
+[$assigned, $bound, $number] = $result();
+expect($number === null && $assigned !== $before && str_contains($bound, '已加入比赛') && !str_contains($bound, '/p/27'),
+    '组题后导入记录应保留状态，停止提供私题编号和链接');
+$db->delete('contestproblem', ['probid' => 27]);
+expect($result() === [$before, $linked, $visible], '退出最后一场比赛后导入记录应恢复私题入口');
 $db->insert('xmu_problem_deleted', ['probid' => 27]);
 [$after, $deleted, $hidden] = $result();
 expect($visible === 27 && str_contains($linked, '查看 #27'), '已导入的私有题缺少查看入口');

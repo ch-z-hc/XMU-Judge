@@ -1,5 +1,5 @@
 {% extends is_granted('ROLE_TEAM') and app.user and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}{% if isNew %}新建题目{% else %}编辑题目 #{{ problem.probid }}{% endif %}{% endblock %}
+{% block title %}{% if isNew %}新建题目{% else %}编辑题目 {{ xmu_problem_label(problem, contestId|default(null)) }}{% endif %}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
