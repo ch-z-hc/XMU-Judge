@@ -3,7 +3,7 @@
 {% block extrahead %}
     {{ parent() }}
     {% include 'xmu/partials/loj_head.html.twig' %}
-    <meta name="description" content="安装 XMU Judge 命令行提交工具，了解如何补题、出题和验题。">
+    <meta name="description" content="安装 XMU Judge 命令行提交工具，了解如何出题和验题。">
     <link rel="stylesheet" href="{{ asset('css/xmu-guide.css') }}{{ '?' in asset('css/xmu-guide.css') ? '&amp;' : '?' }}guide=11">
 {% endblock %}
 {% block messages %}{% endblock %}
@@ -41,17 +41,10 @@
       </div>
     </section>
 
-    <section class="guide-section" aria-labelledby="guide-practice-title">
-      <header class="guide-head">
-        <h2 id="guide-practice-title" class="guide-title">赛后补题</h2>
-        <p class="guide-subtitle">在「题库」看榜、虚拟参赛，或点比赛名选题，用 Submit 补题。右上角「补题情况」可查进度，原榜不变。</p>
-      </header>
-    </section>
-
     <section class="guide-section" aria-labelledby="guide-build-title">
       <header class="guide-head">
         <h2 id="guide-build-title" class="guide-title">出题与验题</h2>
-        <p class="guide-subtitle">用个人账号在「题库 → 我的题目」中出题。新题默认私有，多人出题时将编号交给管理员组题。</p>
+        <p class="guide-subtitle">用个人账号在「题库」中添加题目。新题默认为私有。</p>
       </header>
 
       <ol class="guide-steps">

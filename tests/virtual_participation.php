@@ -189,17 +189,13 @@ $tWrongGroup = $makeTeam(107, 'TeamAccount', $catTeam);
 $uFresh = $makeUser(206, $tFresh);
 
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) === null, '未报名且无正式赛进行时应允许虚拟参赛');
-$actions = static fn(Team $team) => $virtual->archiveActions([50 => $contest], $team);
-assertOk($actions($tFresh) === [50 => 'start'] && !$actions($tOfficial) && !$actions($tWrongGroup),
-    '题库只为未正式参赛的同组账号提供虚拟参赛');
 $officialError = $virtual->eligibilityError($contest, $tOfficial, $now);
 assertOk($virtual->officialContestIds(101, [50]) === [50 => true] && str_contains((string)$officialError, '已报名'),
     '已报名正式赛的账号即使没有提交也不能再虚拟参赛');
 assertOk(str_contains((string)$virtual->eligibilityError($contest, $tWrongGroup, $now), '个人赛'), '组别不符的账号不能虚拟参赛');
 
 // 选手打开确认框后，评委可能暂停提交。即使原实体未刷新，创建事务也不能开启空场。
-$checkClosed = static function (string $case) use ($practice, $virtual, $contest, $tFresh, $uFresh, $now, $actions): void {
-    assertOk(!$actions($tFresh), "$case 时题库不显示开赛入口");
+$checkClosed = static function (string $case) use ($practice, $virtual, $contest, $tFresh, $uFresh, $now): void {
     assertOk($practice->available($contest) && !$practice->submittableProblems([50]), "$case 时保留题面但没有开赛入口");
     $error = $virtual->eligibilityError($contest, $tFresh, $now);
     assertOk(str_contains((string)$error, '暂无可提交'), "$case 时应说明无法提交");
@@ -245,7 +241,6 @@ $conn->insert('contest', [
     'enabled' => 1, 'starttime_enabled' => 1, 'public' => 1, 'open_to_all_teams' => 0,
 ]);
 assertOk(str_contains((string)$virtual->eligibilityError($contest, $tFresh, $now), '正式比赛正在进行'), '正式比赛期间不能发起虚拟参赛');
-assertOk(!$actions($tFresh), '进行中的正式赛应隐藏题库的开赛入口');
 $conn->executeStatement('DELETE FROM contest WHERE cid = 99');
 
 // 预约确认时，原赛可能只更改开赛时间、暂停倒计时或撤回解冻，结束时间不变。
@@ -264,7 +259,6 @@ foreach ([['starttime' => $cStart + 600], ['starttime_enabled' => 0], ['freezeti
 
 // 预约未来虚拟赛并测试取消功能
 $vpFutureBooked = $virtual->create($contest, $uFresh, $now + 600, $now);
-assertOk($actions($tFresh) === [50 => 'upcoming'], '题库应显示已有预约');
 assertOk($vpFutureBooked['starttime'] > $now, '应支持预约未来时间开始虚拟参赛');
 assertOk($virtual->eligibilityError($contest, $tFresh, $now) !== null, '重复预约应被拒绝');
 $teamEvent = (new Contest())->addTeamCategory($another->find(TeamCategory::class, 7));
@@ -272,7 +266,6 @@ assertOk($virtual->categoryError($teamEvent, $tWrongGroup) === null
     && $virtual->categoryError($teamEvent, $tFresh) !== null, '团队赛仅队伍账号组别匹配');
 assertOk($virtual->categoryError($contest, $tFresh) === null, '已预约的同组个人仍匹配本场组别');
 $tFresh->setCategory($catTeam);
-assertOk($actions($tFresh) === [50 => 'reservation'], '改组后只显示查看预约入口');
 assertOk($virtual->categoryError($contest, $tFresh) !== null && $virtual->find(50, 106, $now) !== null,
     '预约后改组不能参赛，已有预约仍可查到');
 assertOk(!$virtual->cancel(50, 107, $now) && $virtual->cancel(50, 106, $now), '只有原队伍可在开赛前取消预约');
@@ -356,10 +349,6 @@ $conn->delete('xmu_roster', ['teamid' => 107]);
 $conn->delete('user', ['userid' => 206]);
 assertOk($virtual->cancel(50, 106, $now), '未开始的预约应保留且可取消');
 $immediate = $virtual->create($contest, $uFresh, null, $now);
-assertOk($actions($tFresh) === [50 => 'live'], '虚拟赛进行中应提供继续参赛和回放榜单入口');
-$tFresh->setCategory($catTeam);
-assertOk($actions($tFresh) === [50 => 'watch'], '改组后允许查看原虚拟赛');
-$tFresh->setCategory($catSolo);
 assertOk($immediate['starttime'] === $now && !$virtual->cancel(50, 106, $now), '只有立即开始按当前时刻开赛');
 $conn->delete('xmu_virtual_participation', ['vpid' => $immediate['vpid']]);
 
@@ -400,8 +389,6 @@ $conflict = static function (callable $action): void {
     }
 };
 $solo = $book(120);
-assertOk($virtual->archiveActions([50 => $contest, 51 => $teamRace], $actors[123]->getTeam()) === [51 => 'conflict'],
-    '队员参赛期间，题库只在同组比赛显示时间冲突');
 $conflict(fn() => $book(123));
 $conflict(fn() => $reg->register(52, 123));
 $peer = $book(121);

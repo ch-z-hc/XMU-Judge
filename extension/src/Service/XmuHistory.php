@@ -108,35 +108,13 @@ final class XmuHistory
                        d.language COLLATE utf8mb4_unicode_ci AS lang_name,
                        c.starttime + s.rel_time AS submittime, u.teamid,
                        COALESCE(u.username, RIGHT(h.student_number, 4)) COLLATE utf8mb4_bin AS team_name,
-                       s.result, s.cid AS history_cid, NULL AS login_name, s.cid
+                       s.result, s.cid AS history_cid, NULL AS login_name
                   FROM xmu_history_submission s
                   JOIN xmu_history_detail d ON d.cid = s.cid AND d.source_id = s.source_id
                   JOIN contest c ON c.cid = s.cid
                   JOIN contestproblem cp ON cp.cid = s.cid AND cp.probid = s.probid AND cp.allow_submit = 1
                   " . self::PLAYER . "
                  WHERE s.cid IN ($cids)";
-    }
-
-    /** 与原榜一样按赛时记录统计，历史赛不要求已有源码或测试点详情。 */
-    public function progress(array $archive): array
-    {
-        $ids = $this->readableIds($archive);
-        if (!$ids) {
-            return [];
-        }
-        $rows = $this->db->iterateAssociative(
-            "SELECT s.cid, s.probid, MAX(s.result = 'correct') AS solved
-               FROM xmu_history_submission s JOIN contest c ON c.cid = s.cid
-               " . self::PLAYER . "
-              WHERE u.userid = ? AND s.cid IN (?) AND s.rel_time >= 0 AND s.rel_time < c.endtime - c.starttime
-              GROUP BY s.cid, s.probid",
-            [$this->security->getUser()->getUserid(), $ids], [1 => ArrayParameterType::INTEGER]
-        );
-        $result = [];
-        foreach ($rows as $row) {
-            $result[$row['cid']][$row['probid']] = (bool)$row['solved'];
-        }
-        return $result;
     }
 
     /** 返回当前用户在历史赛中匹配的槽位号，未匹配或当前不可读历史记录时返回 null。 */

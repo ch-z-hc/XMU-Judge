@@ -325,6 +325,7 @@ kbd { background: var(--slate-3); color: var(--slate-12); }
 .score_correct.score_first { background: var(--green-11); color: var(--xmu-white); }
 .score_incorrect { background: var(--red-4); color: var(--red-12); }
 .score_pending { background: var(--blue-5); color: var(--blue-12); }
+.score_upsolved { background: var(--violet-4); color: var(--violet-12); }
 .scoreboard .score_cell a:hover > div, .xmu-grid > :is(a, button):hover { outline: 0.5px solid currentColor; outline-offset: -1px; }
 .gold-medal { color: var(--amber-9); }
 .silver-medal { color: var(--slate-9); }

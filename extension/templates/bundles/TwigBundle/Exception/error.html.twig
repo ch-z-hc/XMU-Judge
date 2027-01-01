@@ -32,11 +32,7 @@
       <div class="xmu-error-actions">
         {% if is_granted('IS_AUTHENTICATED_FULLY') %}
           <a class="ui small primary button" href="{{ path('xmu_contests') }}">返回比赛列表</a>
-          {% if is_granted('ROLE_JURY') or is_granted('ROLE_ADMIN') %}
-            <a class="ui small button" href="{{ path('xmu_problemset') }}">题库</a>
-          {% elseif is_granted('ROLE_TEAM') %}
-            <a class="ui small button" href="{{ path('xmu_tracker') }}">补题情况</a>
-          {% endif %}
+          <a class="ui small button" href="{{ path('xmu_problemset') }}">浏览题库</a>
         {% else %}
           <a class="ui small primary button" href="{{ path('xmu_home') }}">返回首页</a>
           <a class="ui small button" href="{{ path('login') }}">登录</a>

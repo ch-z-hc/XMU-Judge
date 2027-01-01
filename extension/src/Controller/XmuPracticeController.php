@@ -40,35 +40,7 @@ final class XmuPracticeController extends AbstractController
     #[Route('/public/practice', name: 'xmu_after', methods: ['GET'])]
     public function archive(): Response
     {
-        return $this->redirectToRoute('xmu_problemset');
-    }
-
-    #[IsGranted('ROLE_TEAM')]
-    #[Route('/public/tracker', name: 'xmu_tracker', methods: ['GET'])]
-    public function tracker(Request $request): Response
-    {
-        $state = $request->attributes->get('xmu');
-        if (!$state) {
-            throw $this->createAccessDeniedException();
-        }
-        $teamId = $state['teamId'];
-        $playing = [];
-        $live = null;
-        foreach ($this->registration->running($teamId) as $slot) {
-            if ($slot['teamid'] !== $teamId) {
-                continue;
-            }
-            if ($slot['mode'] === 'vp') {
-                $playing[$slot['cid']] = true;
-            } else {
-                $live = $slot['cid'];
-            }
-        }
-        $archive = $live === null ? $this->practice->archive($state['category']) : [];
-        $contests = $this->practice->progress($archive, $teamId, $this->history->progress($archive));
-        $response = $this->render('xmu/tracker.html.twig', compact('contests', 'playing', 'live'));
-        $response->headers->set('Cache-Control', 'private, no-store');
-        return $response;
+        return $this->redirectToRoute('xmu_contests');
     }
 
     #[Route('/public/practice/{cid<\d+>}/problem/{pid<\d+>}', name: 'xmu_after_statement', methods: ['GET'])]
@@ -84,27 +56,11 @@ final class XmuPracticeController extends AbstractController
             return $cp->getProblem()->getProblemStatementStreamedResponse();
         }
 
-        $view = [
+        return $this->render('xmu/statement.html.twig', [
             'cp' => $cp,
             'statement' => XmuProblemViewController::prepareStatement($cp->getProblem()),
             'rawUrl' => $this->generateUrl('xmu_after_statement', ['cid' => $cid, 'pid' => $pid, 'raw' => 1]),
             'listUrl' => $this->generateUrl('xmu_after_view', ['cid' => $cid]),
-        ];
-        if ($request->query->getBoolean('statement')) {
-            return $this->render('xmu/statement.html.twig', $view);
-        }
-        $teamId = $this->teamId($contest, $request);
-        $state = $request->attributes->get('xmu');
-        $registeredLiveCid = $teamId ? ($this->registration->registeredLiveContestIds($teamId)[0] ?? null) : null;
-        $canSubmit = $teamId && !$registeredLiveCid && $state['canSubmit'] && $contest->getAllowSubmit();
-        return $this->render('xmu/problem_view.html.twig', $view + $this->practice->problemData($contest) + [
-            'archived' => true, 'teamView' => (bool)$state, 'event' => $contest, 'contest' => $contest,
-            'current_contest' => $contest, 'problems' => $problems, 'registeredLiveCid' => $registeredLiveCid,
-            'problemRoute' => 'xmu_after_statement', 'attachmentRoute' => 'xmu_after_attachment',
-            'samplesUrl' => $this->generateUrl('xmu_after_samples', ['cid' => $cid, 'pid' => $pid]),
-            'submitUrl' => $canSubmit && $cp->getAllowJudge()
-                ? $this->generateUrl('xmu_after_form', ['cid' => $cid, 'pid' => $pid]) : null,
-            'submission_languages' => $canSubmit ? $this->practice->submissionLanguages($problems) : [],
         ]);
     }
 
@@ -152,7 +108,7 @@ final class XmuPracticeController extends AbstractController
             && ($isAdmin || !$this->practice->hasLiveContest())) {
             foreach ($this->practice->acceptedByProblem($problems, $teamId) as $problemId => $submissions) {
                 foreach ($submissions as $id => $entry) {
-                    $data['xmuCodes'][$entry['teamid']][$problemId] ??= $id;
+                    $data['xmuCodes'][$entry['teamid']][$problemId][(int)$entry['practice']] ??= $id;
                 }
             }
         }

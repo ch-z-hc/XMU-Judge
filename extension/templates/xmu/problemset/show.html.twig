@@ -1,5 +1,5 @@
 {% extends teamView ? 'team/base.html.twig' : 'public/base.html.twig' %}
-{% block title %}{% if not meta.public %}#{{ problem.probid }}. {% endif %}{{ problem.name }}{% endblock %}
+{% block title %}#{{ problem.probid }}. {{ problem.name }}{% endblock %}
 {% block messages %}{% endblock %}
 {% block extrahead %}
     {{ parent() }}
@@ -24,7 +24,7 @@
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     <header class="xmu-problem-heading">
-      <h1 class="ui header">{{ block('title') }}
+      <h1 class="ui header">#{{ problem.probid }}. {{ problem.name }}
         <span class="xmu-problem-labels">
           {% if not meta.public %}<span class="ui tiny label">私有</span>{% endif %}
           {% set builds = xmu_build_states([problem.probid], meta.public ? [problem.probid] : []) %}
@@ -48,9 +48,7 @@
     </header>
     <div class="xmu-problem-actions">
       <div>
-        {% if practiceUrl %}
-          <a class="ui small primary button" href="{{ practiceUrl }}"><i class="send icon" aria-hidden="true"></i>去原比赛补题</a>
-        {% elseif canSubmit %}
+        {% if canSubmit %}
           <a class="ui small primary button" href="#submit_code"><i class="send icon" aria-hidden="true"></i>提交</a>
         {% elseif needsProfile and not liveContestLocked|default(false) and meta.sourceContest %}
           <a class="ui small primary button" href="{{ path('xmu_profile') }}" data-ajax-modal data-xmu-complete-profile aria-haspopup="dialog">完善资料后提交</a>
@@ -123,8 +121,8 @@
     {% if privateSubmit and privateReason %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">{{ privateReason }}</div></div></div>
     {% elseif liveContestLocked|default(false) and meta.sourceContest %}
-      <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">已报名的比赛正在进行，暂时不能补题。</div></div></div>
-    {% elseif not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and not practiceUrl and meta.sourceContest %}
+      <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">你已报名正在进行的比赛，比赛过程中不能在题库提交代码。</div></div></div>
+    {% elseif not (canEdit and missingData) and loggedIn and not needsProfile and not canSubmit and meta.sourceContest %}
       <div class="row"><div class="column"><div class="xmu-judge-notice" role="status">当前账号不能提交本题，请检查账号组别和比赛的提交设置。</div></div></div>
     {% endif %}
     <div class="row" data-xmu-ybtoj-section-host>
@@ -136,9 +134,9 @@
               {{ statement.html|raw }}
             </div>
           {% elseif statement.mode == 'html-sandbox' %}
-            <iframe class="xmu-statement-frame" sandbox referrerpolicy="no-referrer" title="{{ block('title') }}" srcdoc="{{ statement.srcdoc }}"></iframe>
+            <iframe class="xmu-statement-frame" sandbox referrerpolicy="no-referrer" title="#{{ problem.probid }}. {{ problem.name }}" srcdoc="{{ statement.srcdoc }}"></iframe>
           {% elseif statement.mode == 'pdf' %}
-            <iframe class="xmu-pdf-frame" title="{{ block('title') }}" src="{{ rawUrl }}"></iframe>
+            <iframe class="xmu-pdf-frame" title="#{{ problem.probid }}. {{ problem.name }}" src="{{ rawUrl }}"></iframe>
           {% elseif statement.mode == 'txt' %}
             <pre class="xmu-statement-txt">{{ "\n" }}{{ statement.text }}</pre>
           {% else %}

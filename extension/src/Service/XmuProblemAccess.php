@@ -141,9 +141,9 @@ final class XmuProblemAccess
         return $this->trialMode($pid, $uid) !== null;
     }
 
-    public function publicProblemIds(array $pids, ?array $archive = null): array
+    public function publicProblemIds(array $pids): array
     {
-        $cids = array_keys($archive ?? $this->practice->archive());
+        $cids = array_keys($this->practice->archive());
         return $cids ? $this->db->fetchFirstColumn(
             'SELECT DISTINCT probid FROM contestproblem WHERE allow_submit = 1 AND cid IN (?) AND probid IN (?)',
             [$cids, $pids], [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER]

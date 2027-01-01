@@ -5,50 +5,6 @@
 .xmu-problemset-page .xmu-problem-table-wrap:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 2px; }
 .xmu-problemset-page .xmu-problem-table-wrap :is(th, td).left { min-width: 6rem; }
 .xmu-problemset-page .xmu-problem-table-wrap > .ui.table { margin: 0; }
-.xmu-problemset-page .xmu-archive-table tr { position: relative; }
-.xmu-problemset-page .xmu-archive-table :is(td, th).left { overflow-wrap: anywhere; }
-.xmu-problemset-page .xmu-archive-table.ui.table td.left { padding-block: 0 !important; }
-.xmu-problemset-page .xmu-archive-table :is(td, th):not(.left) { width: 10rem; white-space: nowrap; }
-.xmu-archive-table a.xmu-problem-link::after { content: ""; position: absolute; inset: 0; }
-.xmu-archive-table tbody tr:hover { background: var(--slate-2); }
-.xmu-archive-list .archive-meta { display: none; }
-.xmu-problemset-page .xmu-archive-list.ui.table td:last-child { padding-block: 0 !important; }
-.xmu-archive-actions {
-    position: relative;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 0 1rem;
-}
-.xmu-archive-actions > a, .xmu-archive-actions > button, .xmu-archive-actions summary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding-inline: 0;
-    min-height: 42px;
-}
-.xmu-archive-actions .xmu-contest-conflict { white-space: normal; width: 6rem; }
-@media (min-width: 768px) and (max-width: 1023.98px) {
-    .xmu-problemset-page .xmu-archive-list :is(th, td).archive-info:not(.left) { width: 1%; }
-}
-@media (max-width: 767.98px) {
-    .xmu-archive-list .archive-info { display: none; }
-    .xmu-archive-list .xmu-problem-link { min-height: 0; padding-bottom: .2rem; }
-    .xmu-archive-list .archive-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0 .65rem;
-        padding-bottom: .7rem;
-        color: var(--slate-11);
-        font-size: var(--xmu-small);
-        white-space: nowrap;
-    }
-    .xmu-problemset-page .xmu-archive-table :is(td, th):not(.left) { width: 1%; }
-}
-@media (max-width: 359.98px) {
-    .xmu-archive-actions { flex-direction: column; }
-    .xmu-archive-actions > a { min-width: 4em; }
-}
 @media (min-width: 768px) {
     .xmu-problemset-page:has([data-xmu-prob-pager]:not([hidden])) .xmu-problem-table-wrap {
         min-height: var(--xmu-table-slot, calc(43px + 15 * 44px));

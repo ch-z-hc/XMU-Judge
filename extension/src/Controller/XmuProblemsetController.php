@@ -6,7 +6,7 @@ use App\Entity\{Contest, Problem, ProblemAttachment, Team, User};
 use App\EventListener\XmuSubmissionAccessListener;
 use App\Form\Type\ProblemUploadType;
 use App\Service\{ConfigurationService, DOMJudgeService, XmuBuildFiles, XmuBuildJobs, XmuContestDraft, XmuContestRegistration, XmuHistory, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor, XmuStatementHtml, XmuStatementLint};
-use App\Service\{XmuAssistConfig, XmuAssistJobs, XmuPrivateSubmissions, XmuTrialException, XmuVirtualService};
+use App\Service\{XmuAssistConfig, XmuAssistJobs, XmuPrivateSubmissions, XmuTrialException};
 use App\Utils\Utils;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Doctrine\ORM\EntityManagerInterface;
@@ -146,7 +146,7 @@ final class XmuProblemsetController extends AbstractController
             }
             $pids = array_values(array_unique($pids));
         }
-        return [$pids, $publicMeta, $authored, $archive, $entries];
+        return [$pids, $publicMeta, $authored, $archive];
     }
 
     /** @param array<int, Contest> $archive 已解冻、包含该题的公开比赛，按开赛时间倒序 */
@@ -308,69 +308,23 @@ final class XmuProblemsetController extends AbstractController
     }
 
     #[Route('/public/p', name: 'xmu_problemset', methods: ['GET'])]
-    public function index(Request $request, XmuVirtualService $virtual): Response
-    {
-        $identity = $request->attributes->get('xmu');
-        $manager = $this->isAdmin();
-        $team = $identity && !$manager ? $this->dj->getUser()?->getTeam() : null;
-        $archive = $this->practice->archive();
-        // 列表只取各场公开题数。打开比赛后再按该场的题号读取题目。
-        $counts = $archive ? $this->db->fetchAllKeyValue(
-            'SELECT cid, COUNT(*) FROM contestproblem WHERE allow_submit = 1 AND cid IN (?) GROUP BY cid',
-            [array_keys($archive)], [ArrayParameterType::INTEGER]
-        ) : [];
-        $contests = array_intersect_key($archive, $counts);
-        $frozen = [];
-        if ($team) {
-            // 赛后仍在封榜展示期时，仅为已报名的同组队伍保留原榜入口。
-            $teamId = $team->getTeamid();
-            $pending = array_filter($this->dj->getCurrentContests($teamId), fn(Contest $c) =>
-                $c->getFreezetime() !== null && $c->getFreezeData()->stopped()
-                && !$c->getFreezeData()->showFinal() && $this->practice->matchesCategory($c, $team));
-            $frozen = array_intersect_key($pending, $this->registration->registeredContestIds($teamId, array_keys($pending)));
-        }
-        $response = $this->render('xmu/problemset/archive.html.twig', [
-            'teamView' => (bool)$identity,
-            'contests' => $frozen + $contests, 'counts' => $counts, 'frozen' => $frozen,
-            'actions' => $team ? $virtual->archiveActions($contests, $team) : [],
-            'needsProfile' => !empty($identity['needsProfile']),
-            'canManage' => $this->soloUid($request) !== null, 'manager' => $manager,
-        ]);
-        $response->headers->set('Cache-Control', 'private, no-store');
-        return $response;
-    }
-
-    #[Route('/public/p/contest/{cid<\d+>}', name: 'xmu_problemset_contest', methods: ['GET'])]
-    public function contest(Request $request, int $cid): Response
-    {
-        $contest = $this->practice->contest($cid);
-        $problems = $this->practice->problems($contest);
-        if (!$problems) {
-            throw $this->createNotFoundException();
-        }
-        $state = $request->attributes->get('xmu');
-        $virtual = $state && $this->registration->isCurrent($state['teamId'], 'vp', $cid, Utils::now());
-        return $this->render('xmu/problemset/contest.html.twig', [
-            'teamView' => (bool)$state, 'contest' => $contest, 'problems' => $problems, 'virtual' => $virtual,
-        ]);
-    }
-
-    #[Route('/public/p/manage', name: 'xmu_problemset_library', methods: ['GET'])]
-    public function library(Request $request): Response
+    public function index(Request $request): Response
     {
         $uid = $this->soloUid($request);
-        if ($uid === null) {
-            return $this->redirectToRoute('xmu_problemset');
-        }
-        $manager = $this->isAdmin();
-        // 选用别人的题目不会改变出题人。评委仍可在全站题目中查找、验题和组题。
+        $team = $request->attributes->get('xmu') ? $this->dj->getUser()?->getTeam() : null;
+        $archive = $this->practice->archive();
+
+        // 与 problemAccess 一致。每道题只保留一行，题库列表无需加载整份题目和来源信息。
         $from = ' FROM problem p
-                  LEFT JOIN xmu_problem_author owned ON owned.probid = p.probid AND owned.userid = ?
+                  LEFT JOIN (SELECT DISTINCT probid FROM contestproblem WHERE allow_submit = 1 AND cid IN (?)) pub
+                         ON pub.probid = p.probid
+                  LEFT JOIN (' . XmuProblemAccess::AUTHORED . ') owned ON owned.probid = p.probid
                   WHERE NOT EXISTS (SELECT 1 FROM xmu_problem_deleted d WHERE d.probid = p.probid)'
-                . ($manager ? '' : ' AND owned.probid IS NOT NULL');
-        $params = [$uid];
+                . ($this->isGranted('ROLE_JURY') ? '' : ' AND (pub.probid IS NOT NULL OR owned.probid IS NOT NULL)');
+        $params = [array_keys($archive), $uid, $uid];
+        $types = [ArrayParameterType::INTEGER];
         $counts = $this->db->fetchAssociative(
-            'SELECT COUNT(*) AS total, COUNT(owned.probid) AS mine' . $from, $params
+            'SELECT COUNT(*) AS total, COUNT(owned.probid) AS mine' . $from, $params, $types
         );
         $totalCount = (int)$counts['total'];
         $mineCount = (int)$counts['mine'];
@@ -397,7 +351,7 @@ final class XmuProblemsetController extends AbstractController
                 $from .= " AND LOCATE(BINARY LOWER(?), BINARY CONCAT('#', p.probid, ' ', LOWER(p.name))) > 0";
                 $params[] = $searchQuery;
             }
-            $filteredCount = (int)$this->db->fetchOne('SELECT COUNT(*)' . $from, $params);
+            $filteredCount = (int)$this->db->fetchOne('SELECT COUNT(*)' . $from, $params, $types);
         }
 
         $pageSize = self::PROBLEMSET_PAGE_SIZE;
@@ -405,27 +359,23 @@ final class XmuProblemsetController extends AbstractController
         $page = max(1, min($pageCount, $requestedPage));
         $offset = ($page - 1) * $pageSize;
         $problems = $filteredCount ? $this->db->fetchAllAssociative(
-            'SELECT p.probid, p.name, owned.probid IS NOT NULL AS mine'
+            'SELECT p.probid, p.name, pub.probid IS NOT NULL AS is_public, owned.probid IS NOT NULL AS mine'
                 . $from . " ORDER BY p.probid LIMIT $pageSize OFFSET $offset",
-            $params
+            $params, $types
         ) : [];
-        $pids = array_column($problems, 'probid');
-        $archive = $pids ? $this->practice->archive() : [];
-        $public = array_flip($this->access->publicProblemIds($pids, $archive));
-        $stats = $manager ? $this->submissionStats($pids, $archive, null) : [];
+        $stats = $this->submissionStats(array_column($problems, 'probid'), $archive, $team?->getTeamid());
         foreach ($problems as $i => $problem) {
-            $problems[$i]['is_public'] = isset($public[$problem['probid']]);
-            $problems[$i] += $stats[$problem['probid']] ?? [];
+            $problems[$i] += $stats[$problem['probid']];
         }
 
         $template = $request->isXmlHttpRequest() ? 'xmu/problemset/results.html.twig' : 'xmu/problemset/index.html.twig';
         $response = $this->render($template, [
             'problems' => $problems,
             'totalCount' => $totalCount,
-            'teamView' => !$manager,
-            'canAdd' => true,
+            'teamView' => $team !== null,
+            'canAdd' => $uid !== null,
             'mineCount' => $mineCount,
-            'manager' => $manager,
+            'showStatus' => $team !== null,
             'page' => $page,
             'pageCount' => $pageCount,
             'pageSize' => $pageSize,
@@ -473,14 +423,6 @@ final class XmuProblemsetController extends AbstractController
             }
         }
 
-        // 旧版 submit 按全站题号读取表单。浏览器从原场补题，两种入口沿用相同的提交权限。
-        $practiceUrl = null;
-        if ($canSubmit && !$isAdmin && !str_starts_with((string)$request->headers->get('User-Agent'), 'XMUOJ-Submit/')) {
-            $practiceUrl = $this->generateUrl($meta['statementType'] ? 'xmu_after_statement' : 'xmu_after_form',
-                ['cid' => $sourceContest->getCid(), 'pid' => $pid]);
-            $canSubmit = false;
-            $languages = [];
-        }
         $privateSubmit = !$meta['public'] && $private && $user instanceof User && $user->getEnabled()
             && $this->isGranted('IS_AUTHENTICATED_FULLY') && !$this->isGranted('IS_IMPERSONATOR')
             && $private->allowed($pid, $user->getUserid());
@@ -521,7 +463,6 @@ final class XmuProblemsetController extends AbstractController
             'statement' => XmuProblemViewController::prepareStatement($problem),
             'rawUrl' => $this->generateUrl('xmu_problemset_show', ['pid' => $pid, 'raw' => 1]),
             'canSubmit' => $canSubmit,
-            'practiceUrl' => $practiceUrl,
             'privateSubmit' => $privateSubmit,
             'privateLimit' => $privateSubmit ? $private->limit() : 0,
             'privateReason' => $privateReason,
@@ -548,7 +489,7 @@ final class XmuProblemsetController extends AbstractController
     #[Route('/public/submissions', name: 'xmu_submissions', methods: ['GET'])]
     public function submissions(Request $request): Response
     {
-        [$visiblePids, , , $archive, $entries] = $this->problemAccess($request, records: true);
+        [$visiblePids, , , $archive] = $this->problemAccess($request, records: true);
         $state = $request->attributes->get('xmu');
         $user = $this->getUser();
         $isAdmin = $this->isAdmin();
@@ -556,8 +497,6 @@ final class XmuProblemsetController extends AbstractController
         [$scope, $params, $liveRestricted, $liveCids] = $this->submissionScope($team?->getTeamid());
         $inRegisteredLiveContest = $liveCids !== [];
 
-        $filterProblem = trim((string)$request->query->get('problem', ''));
-        // 兼容原题目页和书签的精确查询，页面只回显有权查看的题名。
         $filterPid = trim((string)$request->query->get('problem_id', ''));
         $invalidPid = $filterPid !== '' && !preg_match('/^#?[0-9]+$/D', $filterPid);
         $practiceId = $inRegisteredLiveContest ? 0 : max(0, $request->query->getInt('practice'));
@@ -587,13 +526,12 @@ final class XmuProblemsetController extends AbstractController
                 $where[] = 's.probid IN (' . implode(',', array_map('intval', $visiblePids)) . ')';
             }
             if ($practiceId > 0) {
-                $where[] = 's.cid = ? AND EXISTS (SELECT 1 FROM xmu_upsolve u WHERE u.submitid = s.submitid)
-                            AND NOT EXISTS (SELECT 1 FROM xmu_virtual_submission vs WHERE vs.submitid = s.submitid)';
+                $where[] = 's.cid = ? AND EXISTS (SELECT 1 FROM xmu_upsolve u WHERE u.submitid = s.submitid)';
                 $params[] = $practiceId;
             }
             $records = 'SELECT s.submitid, s.probid, s.langid, l.name AS lang_name,
                                s.submittime, s.teamid, COALESCE(t.display_name, t.name) AS team_name,
-                               j.result, NULL AS history_cid, t.name AS login_name, s.cid
+                               j.result, NULL AS history_cid, t.name AS login_name
                           FROM submission s
                           JOIN contest c ON c.cid = s.cid
                           JOIN language l ON l.langid = s.langid
@@ -618,10 +556,6 @@ final class XmuProblemsetController extends AbstractController
                 $filters[] = 'r.probid = ?';
                 $params[] = (int)ltrim($filterPid, '#');
             }
-            if ($filterProblem !== '') {
-                $filters[] = 'LOCATE(BINARY LOWER(?), BINARY LOWER(p.name)) > 0';
-                $params[] = $filterProblem;
-            }
             if ($filterLang !== '') {
                 $filters[] = 'r.langid = ?';
                 $params[] = $filterLang;
@@ -641,7 +575,7 @@ final class XmuProblemsetController extends AbstractController
             if ($count > 0) {
                 $pageCount = (int)ceil($count / $pageSize);
                 $page = max(1, min($pageCount, $request->query->getInt('page', 1)));
-                $sql = 'SELECT r.*, p.name AS prob_name, p.problemstatement_type,
+                $sql = 'SELECT r.*, p.name AS prob_name,
                         EXISTS (SELECT 1 FROM xmu_problem_deleted d WHERE d.probid = p.probid) AS problem_deleted' . $from
                      . ' ORDER BY r.submittime DESC, r.submitid DESC, r.history_cid DESC'
                      . ' LIMIT ' . $pageSize . ' OFFSET ' . (($page - 1) * $pageSize);
@@ -651,8 +585,6 @@ final class XmuProblemsetController extends AbstractController
                 foreach ($items as &$item) {
                     $plainCid = $plainCids[$item['probid']][$item['submitid']] ?? null;
                     $item['detail_cid'] = $plainCid === (int)$item['history_cid'] ? null : $item['history_cid'];
-                    $item['shortname'] = $entries[$item['cid']][$item['probid']] ?? null;
-                    $item['archived'] = $item['problemstatement_type'] && $item['shortname'] !== null;
                 }
                 unset($item);
             }
@@ -674,13 +606,12 @@ final class XmuProblemsetController extends AbstractController
             'form' => [
                 'mine' => (!$liveRestricted && $mine) ? 1 : null,
                 'practice' => $practiceId ?: null,
-                'problem_id' => $filterPid !== '' ? $filterPid : null,
-                'problem' => $filterProblem,
+                'problem_id' => $filterPid,
                 'submitter' => $filterSubmitter,
                 'language' => $filterLang,
                 'status' => $filterStatus,
             ],
-            'isFiltered' => $practiceId > 0 || $filterPid !== '' || $filterProblem !== '' || $filterLang !== '' || $filterStatus !== ''
+            'isFiltered' => $practiceId > 0 || $filterPid !== '' || $filterLang !== '' || $filterStatus !== ''
                 || (!$liveRestricted && ($mine || $filterSubmitter !== '')),
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
@@ -789,7 +720,6 @@ final class XmuProblemsetController extends AbstractController
             'teamView' => $this->getUser()?->getTeam() !== null,
             'submission' => [
                 'submitid' => $submitId, 'probid' => $pid, 'practice_id' => $cid, 'problem_deleted' => $deleted,
-                'cid' => $cid, 'shortname' => $cp->getShortname(), 'archived' => (bool)$cp->getProblem()->getProblemstatementType(),
                 'name' => $cp->getProblem()->getName(), 'team_name' => $data['name'], 'teamid' => $row['teamid'],
                 'langid' => $row['language'], 'lang_name' => $row['language'],
                 'result' => $row['result'],
@@ -848,13 +778,13 @@ final class XmuProblemsetController extends AbstractController
             }
         }
 
-        [$visible, $publicMeta, , , $entries] = $this->problemAccess($request, $pid, records: true);
+        [$visible, $publicMeta] = $this->problemAccess($request, $pid, records: true);
         if (!$visible && $liveCids === []) {
             throw $this->createNotFoundException();
         }
         $poll = $request->query->getBoolean('status_only');
         $fields = $poll ? 'j.result' : 's.submitid, s.teamid, s.langid, l.name AS lang_name, s.submittime,
-            j.judgingid, j.result, j.output_compile, p.name, p.problemstatement_type, s.cid, s.probid, COALESCE(t.display_name, t.name) AS team_name,
+            j.judgingid, j.result, j.output_compile, p.name, s.probid, COALESCE(t.display_name, t.name) AS team_name,
             IF(u.submitid IS NULL, NULL, s.cid) AS practice_id';
         $joins = $poll
             ? ' JOIN contest c ON c.cid = s.cid'
@@ -884,8 +814,6 @@ final class XmuProblemsetController extends AbstractController
         if ($poll) {
             return $this->json(['result' => $row['result']])->setPrivate()->setMaxAge(0);
         }
-        $row['shortname'] = $entries[$row['cid']][$pid] ?? null;
-        $row['archived'] = $row['problemstatement_type'] && $row['shortname'] !== null;
         if (isset($row['output_compile']) && is_resource($row['output_compile'])) {
             $row['output_compile'] = stream_get_contents($row['output_compile']) ?: '';
         }
@@ -1890,6 +1818,6 @@ final class XmuProblemsetController extends AbstractController
             $this->em->flush();
         });
         $this->addFlash('success', '已从题库删除。');
-        return $this->redirectToRoute('xmu_problemset_library');
+        return $this->redirectToRoute('xmu_problemset');
     }
 }

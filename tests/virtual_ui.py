@@ -262,14 +262,14 @@ def check_board_refresh(page):
 def start_virtual(page, root, cid):
     """仅在调用者指定的隔离场次中验证确认后立即计时。"""
     path = f'/team/virtual/{cid}'
-    assert page.goto(root + '/p').ok
+    assert page.goto(root + '/contests').ok
     form = page.locator(f'form[action="{path}/start"]')
     assert form.get_attribute('method').lower() == 'post'
     assert not page.locator('a[href$="/setup"], [name=start_mode], [name=start_time]').count()
-    assert page.request.get(root + path + '/setup').url == root + '/p'
+    assert page.request.get(root + path + '/setup').url == root + '/contests'
     assert page.request.post(root + path + '/start', form={'_token': 'invalid'}).status == 403
     token = form.locator('[name=_token]').input_value()
-    assert page.request.post(root + path + '/start', form={'_token': token}).url == root + '/p'
+    assert page.request.post(root + path + '/start', form={'_token': token}).url == root + '/contests'
     trigger = page.locator(f'[commandfor="virtual-confirm-{cid}"]')
     dialog = page.locator(f'#virtual-confirm-{cid}')
     assert trigger.is_visible() and not dialog.is_visible()
@@ -299,7 +299,7 @@ def start_virtual(page, root, cid):
     trigger.click()
     dialog.get_by_role('button', name='取消').press('Enter')
     assert not dialog.is_visible() and trigger.evaluate('e => e === document.activeElement')
-    assert page.request.get(root + path + '/setup').url == root + '/p'
+    assert page.request.get(root + path + '/setup').url == root + '/contests'
     trigger.click()
     with page.expect_response(root + path + '/start') as response:
         dialog.get_by_role('button', name='开始', exact=True).press('Enter')
@@ -315,26 +315,19 @@ def start_virtual(page, root, cid):
 def check_virtual(page, root):
     """测试账号需有可提交的虚拟赛，示例赛至少含两道带题面的题目。"""
     initial_size = page.viewport_size
-    assert page.goto(root + '/p').ok
+    assert page.goto(root + '/contests').ok
     entry = page.get_by_role('link', name='进入虚拟赛', exact=True)
     assert entry.count() == 1
     contest = entry.get_attribute('href')
     assert contest.startswith('/team/virtual/') and contest.rsplit('/', 1)[1].isdigit()
-    # 场次题单和榜单必须使用虚拟赛时钟，不能把选手带到普通补题或原终榜。
-    row = page.locator('.xmu-archive-list tbody tr').filter(has=entry)
-    assert row.locator('.xmu-archive-actions a').first.get_attribute('href') == contest + '/board'
-    title = row.locator('a.xmu-problem-link')
-    library = '/p/contest/' + contest.rsplit('/', 1)[1]
-    assert title.get_attribute('href') == library
+    # 比赛名和右侧入口应回到同一场，不能把选手带到普通补题。
+    title = page.locator('[data-xmu-contest-row]').filter(has=entry).locator('td:nth-child(2) a')
+    assert title.get_attribute('href') == contest
     title.press('Enter')
-    page.wait_for_url(root + library)
-    assert not page.locator('main a[href^="/practice/"]').count()
-    assert page.locator('main a.xmu-problem-link').first.get_attribute('href').startswith(contest + '/problem/')
-    page.get_by_role('link', name='榜单', exact=True).click()
-    page.wait_for_url(root + contest + '/board')
+    page.wait_for_url(root + contest)
     assert page.locator('#menuDefault a[data-ajax-modal]').get_attribute('href') == contest + '/submit'
     page.get_by_role('link', name='Back', exact=True).click()
-    page.wait_for_url(root + '/p')
+    page.wait_for_url(root + '/contests')
     entry.press('Enter')
     page.wait_for_url(root + contest)
     menu = page.locator('#menuDefault')
@@ -352,11 +345,8 @@ def check_virtual(page, root):
         assert 'XMU' in header.locator('.navbar-brand').inner_text() and '虚拟赛' not in header.inner_text()
         assert not current.locator('.xmu-vp-badge, [data-current-contest], #menuDefault[data-update-url]').count()
         assert nav.locator('.nav-link.active').inner_text().strip() == active
-        # 从榜单打开题面后，顶栏和题面上的 Submit 都应预选当前题。
-        path = urlsplit(current.url).path
-        submit = path.replace('/problem/', '/submit/') if '/problem/' in path else contest + '/submit'
-        assert nav.locator('a[data-ajax-modal]').get_attribute('href') == submit
-        assert nav.get_by_role('link', name='Back').get_attribute('href') == '/p'
+        assert nav.locator('a[data-ajax-modal]').get_attribute('href') == contest + '/submit'
+        assert nav.get_by_role('link', name='Back').get_attribute('href') == '/contests'
         assert timer.is_visible() and ':' in timer.inner_text()
         assert current.locator('[data-progress-bar] [role=progressbar]').count() == 1
 
@@ -585,7 +575,7 @@ def check_virtual(page, root):
     page.wait_for_url(root + contest)
     check_nav('Problemset')
     menu.get_by_role('link', name='Back').click()
-    page.wait_for_url(root + '/p')
+    page.wait_for_url(root + '/contests')
     if initial_size:
         page.set_viewport_size(initial_size)
 

@@ -54,6 +54,8 @@
     </thead>
     <tbody>
     {% for id, entry in entries %}
+      {% set vpInfo = virtualStates[id]|default(null) %}
+      {% set isOfficialEnded = officialEnded[id] is defined %}
       {% if juryList %}
         {% set c = entry %}
         {% set group = c.division|default('') %}
@@ -74,17 +76,25 @@
         {% elseif c.freezeData.showFrozen and not c.freezeData.showFinal %}
           {% set stage = 'frozen' %}
         {% else %}
-          {% set stage = 'live' %}
+          {% set stage = c.freezeData.stopped ? 'finished' : 'live' %}
         {% endif %}
-        {% set url = path(accountGroup == group ? 'team_problems' : 'public_problems', {cid:id}) %}
+        {% if entry.frozenBoard|default(false) %}
+          {% set stage = 'frozen' %}
+          {% set url = path('team_scoreboard', {cid:id}) %}
+        {% elseif archive[id] is defined %}
+          {% set resumeVirtual = participant and vpInfo and vpInfo.state == 'live' and not isOfficialEnded %}
+          {% set url = path(resumeVirtual ? 'xmu_virtual_view' : 'xmu_after_view', {cid:id}) %}
+        {% else %}
+          {% set url = path(accountGroup == group ? 'team_problems' : 'public_problems', {cid:id}) %}
+        {% endif %}
       {% endif %}
       {% set contestTitle = include('xmu/partials/contest_name.html.twig', {contest:c, group:group}, with_context = false) %}
       {% set label = xmu_divisions[group]|default(c.open_to_all_teams|default(false) ? '不限' : '其他') %}
       {% set isRegistered = registered is defined and registered[id] is defined %}
-      {% set registrationOpen = participant and entry.draft is not defined %}
+      {% set registrationOpen = participant and entry.draft is not defined and not c.freezeData.stopped %}
       {% set mismatched = registrationOpen and accountGroup != group %}
-      {% set canEnter = juryList or entry.draft is defined or isAdmin|default(false)
-          or (isRegistered and registrationOpen and not mismatched) %}
+      {% set canEnter = juryList or entry.draft is defined or archive[id] is defined or isAdmin|default(false)
+          or (isRegistered and ((registrationOpen and not mismatched) or entry.frozenBoard|default(false))) %}
       <tr data-xmu-contest-row data-xmu-division="{{ group }}">
         <td>{{ label }}</td>
         <td>
@@ -120,19 +130,61 @@
           <td>{% if time %}<time datetime="{{ time|printtime('c') }}">{{ time|printtime('Y-m-d H:i:s') }}</time>{% else %}待定{% endif %}</td>
         {% endfor %}
         {% if participant %}
-          {% set canRegister = registrationOpen and not isRegistered and not mismatched %}
-          {% set conflict = canRegister ? registrationConflicts[id]|default(null) : null %}
+          {% set canStart = entry.draft is not defined and stage == 'finished' and archive[id] is defined
+              and not entry.submissionsClosed|default(false) and not hasLiveContest|default(false)
+              and accountGroup == group and not isOfficialEnded and not vpInfo %}
+          {% set conflict = canStart ? virtualConflicts[id]|default(null)
+              : (registrationOpen and not isRegistered and accountGroup == group ? registrationConflicts[id]|default(null) : null) %}
           <td class="xmu-contest-action-cell">
             {% if conflict %}
               <details class="xmu-contest-conflict">
                 <summary>时间冲突</summary>
                 <span>{{ conflict }}</span>
               </details>
-            {% elseif canRegister %}
+            {% elseif registrationOpen and not isRegistered and accountGroup == group %}
               <form method="post" action="{{ path('xmu_contest_register', {cid: id}) }}" class="xmu-contest-register-form">
                 <input type="hidden" name="_token" value="{{ csrf_token('contest-register-' ~ id) }}">
                 <button type="submit" class="ui mini blue button">报名</button>
               </form>
+            {% elseif entry.draft is not defined and stage == 'finished' and archive[id] is defined %}
+              {% if vpInfo and vpInfo.state == 'upcoming' and isOfficialEnded %}
+                <a href="{{ path('xmu_virtual_view', {cid: id}) }}">查看预约</a>
+              {% elseif vpInfo and vpInfo.state in ['upcoming', 'live'] and not isOfficialEnded %}
+                <a href="{{ path('xmu_virtual_view', {cid: id}) }}">{{ vpInfo.state == 'upcoming'
+                    ? (accountGroup == group ? '等待虚拟赛' : '查看预约')
+                    : (accountGroup == group ? '进入虚拟赛' : '查看虚拟赛') }}</a>
+              {% elseif canStart and needsProfile|default(false) %}
+                <a href="{{ path('xmu_profile') }}" data-ajax-modal data-xmu-complete-profile aria-haspopup="dialog">完善资料</a>
+              {% elseif canStart %}
+                {% set seconds = max(60, (c.endtime - c.starttime)|round(0, 'ceil')) %}
+                {% set hours = seconds // 3600 %}
+                {% set minutes = (seconds % 3600) // 60 %}
+                <button type="button" class="xmu-virtual-open" aria-haspopup="dialog"
+                        commandfor="virtual-confirm-{{ id }}" command="show-modal"
+                        aria-label="虚拟参赛，{{ contestTitle }}">虚拟参赛</button>
+                <dialog id="virtual-confirm-{{ id }}" class="xmu-virtual-confirm" closedby="any"
+                        aria-labelledby="virtual-title-{{ id }}" aria-describedby="virtual-info-{{ id }}">
+                  <form method="post" action="{{ path('xmu_virtual_start', {cid: id}) }}" class="xmu-virtual-start-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('virtual-start-' ~ id) }}">
+                    <h2 id="virtual-title-{{ id }}" tabindex="-1" autofocus><span class="visually-hidden">开始虚拟参赛，</span>{{ contestTitle }}</h2>
+                    <div class="xmu-virtual-body">
+                      <div id="virtual-info-{{ id }}">
+                        <dl>
+                          <div><dt>赛制</dt><dd>ICPC</dd></div>
+                          <div><dt>时长</dt><dd>{{ '%d:%02d'|format(hours, minutes) }}{% if seconds % 60 %}{{ ':%02d'|format(seconds % 60) }}{% endif %}</dd></div>
+                        </dl>
+                        <p>开始虚拟参赛后立即计时。</p>
+                      </div>
+                      <div class="xmu-virtual-actions">
+                        <button type="submit" formmethod="dialog" class="xmu-virtual-cancel">取消</button>
+                        <button type="submit" name="confirm" value="1" class="xmu-virtual-start">开始</button>
+                      </div>
+                    </div>
+                  </form>
+                </dialog>
+              {% elseif vpInfo and vpInfo.state == 'finished' %}
+                <a href="{{ path('xmu_virtual_view', {cid: id, tab: 'records'}) }}" title="查看虚拟参赛记录">已虚拟参赛</a>
+              {% endif %}
             {% endif %}
           </td>
         {% endif %}
@@ -144,7 +196,7 @@
   <div class="ui placeholder segment">
     <div class="ui icon header">
       <i class="calendar icon" aria-hidden="true"></i>
-      {{ selected != 'all' ? '没有匹配的比赛' : (juryList ? '暂无比赛' : '暂无进行中或即将开始的比赛') }}
+      {{ selected == 'all' ? '暂无比赛' : '没有匹配的比赛' }}
     </div>
     {% if selected != 'all' %}
       <a class="ui small button" href="{{ path('jury_index') }}">清空筛选</a>
@@ -154,9 +206,6 @@
         新建比赛
       </a>
       {% if juryList %}<a href="{{ path('jury_import_export', {_fragment:'contests'}) }}">导入比赛</a>{% endif %}
-    {% endif %}
-    {% if not juryList %}
-      <a class="ui small button" href="{{ path('xmu_problemset') }}">查看历届比赛</a>
     {% endif %}
   </div>
 {% endif %}

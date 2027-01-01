@@ -1,4 +1,0 @@
-<nav class="xmu-segmented" aria-label="题库分区">
-  <a href="{{ path('xmu_problemset') }}"{% if not library %} aria-current="page"{% endif %}>历届比赛</a>
-  <a href="{{ path('xmu_problemset_library') }}"{% if library %} aria-current="page"{% endif %}>{{ manager ? '题目管理' : '我的题目' }}</a>
-</nav>

@@ -9,7 +9,7 @@ use Doctrine\DBAL\Connection;
 
 final class XmuContestRegistration
 {
-    public const LIVE_PROBLEMSET_SUBMIT_DENIED = '已报名的比赛正在进行，暂时不能补题。';
+    public const LIVE_PROBLEMSET_SUBMIT_DENIED = '你已报名正在进行的比赛，比赛过程中不能在题库提交代码。';
 
     // v 是待检查的场次和队伍。预约后补录正式身份时，保留原记录，排期和榜单均不再计入虚拟参赛。
     // 历史个人赛按完整学号匹配同场名单，不依赖提交记录或源码。
@@ -94,7 +94,7 @@ final class XmuContestRegistration
     }
 
     public const CONFLICT = '你或队员已有时间重叠的比赛或虚拟参赛。';
-    public const CHANGED = '参赛状态已改变，请重新确认当前场次。';
+    public const CHANGED = '参赛状态已改变，请返回比赛列表确认当前场次。';
 
     /**
      * 报名与预约先锁参赛队伍，再按相同顺序锁定个人账号。队伍不同但有共同队员的请求也会串行。

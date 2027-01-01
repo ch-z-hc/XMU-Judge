@@ -31,10 +31,10 @@
                 {% set params = archived ? {cid:contest.cid, pid:id} : {cid:contest.cid, probId:id} %}
                 {% set numsamples = item.interactiveProblem ? 0 : samples[id]|default(0) %}
                 {% set viewUrl = item.problemstatementType ? (archived
-                    ? path(problem_statement_path, params|merge({statement:1}))
+                    ? path(problem_statement_path, vp is defined ? params|merge({statement:1}) : params)
                     : path(problem_statement_path == 'team_problem_statement' ? 'xmu_team_problem' : 'xmu_public_problem',
                         {cid:contest.cid, pid:id, statement:1})) : null %}
-                <div class="col" id="problem-{{ id }}">
+                <div class="col">
                     <div class="card">
                         <div class="card-body">
                             <h2 class="card-title">

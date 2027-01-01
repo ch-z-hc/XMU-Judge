@@ -2,16 +2,6 @@
 let xmuPageState;
 // 赛内导航只在登录后显示，没有赛外的账号菜单。离开和恢复时必须识别同一批页面。
 const xmuSessionPage = '.xmu-dj-header, .xmu-navigation .xmu-account, #loginform';
-// 赛外页面不启用赛内转场。返回列表或场次题单时，在旧页面退出前取消快照。
-window.addEventListener('pageswap', event => {
-    if (!event.viewTransition || !event.activation?.entry?.url) return;
-    const back = document.querySelector('a[data-xmu-contest-back]');
-    if (!back) return;
-    const target = new URL(event.activation.entry.url);
-    if (target.origin === back.origin && (target.pathname === back.pathname || target.pathname.startsWith(back.pathname + '/'))) {
-        event.viewTransition.skipTransition();
-    }
-});
 window.addEventListener('pageshow', event => {
     const page = document.querySelector(xmuSessionPage);
     if (!page) return;
