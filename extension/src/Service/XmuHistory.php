@@ -159,7 +159,7 @@ final class XmuHistory
     /**
      * 读取当前用户在历史赛中的赛时提交记录（按提交时间倒序）。
      *
-     * @return list<array{source_id:int, probid:int, shortname:string, prob_name:string, rel_time:int, result:string, langid:string, language:string}>
+     * @return list<array{source_id:int, probid:int, shortname:string, prob_name:string, rel_time:int, result:string, langid:string, language:string, has_source:bool}>
      */
     public function userSubmissions(Contest $contest, User $user): array
     {
@@ -168,7 +168,8 @@ final class XmuHistory
         }
         $rows = $this->db->fetchAllAssociative(
             'SELECT s.source_id, s.probid, cp.shortname, p.name AS prob_name,
-                    s.rel_time, s.result, ' . self::LANGID_SQL . ' AS langid, d.language
+                    s.rel_time, s.result, ' . self::LANGID_SQL . ' AS langid, d.language,
+                    OCTET_LENGTH(d.sourcecode) > 0 AS has_source
                FROM xmu_history_submission s
                JOIN xmu_history_detail d ON d.cid = s.cid AND d.source_id = s.source_id
                JOIN contestproblem cp ON cp.cid = s.cid AND cp.probid = s.probid AND cp.allow_submit = 1
@@ -189,6 +190,7 @@ final class XmuHistory
             'result' => (string)$r['result'],
             'langid' => (string)$r['langid'],
             'language' => (string)$r['language'],
+            'has_source' => (bool)$r['has_source'],
         ], $rows);
     }
 

@@ -1098,15 +1098,28 @@ $views->addFunction(new \Twig\TwigFunction('is_granted', static fn(array $ctx, s
 foreach (['printtime', 'printSize', 'problemBadge', 'xmu_contest_label', 'printTimeRelative', 'printResult'] as $filter) {
     $views->addFilter(new \Twig\TwigFilter($filter, static fn() => 'test'));
 }
-$historyList = $views->render('xmu/partials/history_submission_list.html.twig', [
+$historyView = 'xmu/partials/history_submission_list.html.twig';
+$historyData = [
     'contest' => $practice->contest(4), 'problems' => $entries, 'allowDownload' => true,
     'historySubmissions' => [[
         'source_id' => 101, 'probid' => 11, 'shortname' => 'A', 'prob_name' => 'A',
-        'rel_time' => 120, 'result' => 'correct', 'langid' => 'cpp', 'language' => 'C++',
+        'rel_time' => 120, 'result' => 'correct', 'langid' => 'cpp', 'language' => 'C++', 'has_source' => true,
     ]],
-]);
+];
+$historyList = $views->render($historyView, $historyData);
 expect(substr_count($historyList, 'data-ajax-modal href="/xmu_after_history_home"') === 4,
     'Home 历史提交的时间、题号、语言和判定都应打开原生详情，不能转到榜单代码或同号本机提交');
+expect(str_contains($historyList, 'class="btn btn-light" href="/xmu_after_history_home?download=1"')
+    && str_contains($historyList, 'fa fa-file-archive'), '有源码的历史记录应提供与本机提交相同的 ZIP 下载按钮');
+$historyData['historySubmissions'][0]['has_source'] = false;
+$noCode = $views->render($historyView, $historyData);
+expect(!str_contains($noCode, 'download=1') && substr_count($noCode, '<td') === substr_count($historyList, '<td'),
+    '缺少源码时保留下载列且不显示按钮');
+$historyData['historySubmissions'][0]['has_source'] = true;
+$historyData['allowDownload'] = false;
+$disabled = $views->render($historyView, $historyData);
+expect(!str_contains($disabled, 'download=1') && substr_count($disabled, '<td') + 1 === substr_count($historyList, '<td'),
+    '关闭下载时与原生列表一起移除下载列');
 $kernel = new class implements HttpKernelInterface {
     public function handle(Request $request, int $type = self::MAIN_REQUEST, bool $catch = true): Response
     {

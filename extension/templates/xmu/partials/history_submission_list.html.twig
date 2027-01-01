@@ -23,6 +23,14 @@
             </a>
         </td>
         {% if contest.getRuntimeAsScoreTiebreaker() %}<td>-</td>{% endif %}
-        {% if allowDownload %}<td></td>{% endif %}
+        {% if allowDownload %}
+            <td>
+                {% if submission.has_source %}
+                    <a title="Download submission ZIP" aria-label="download submission zip" class="btn btn-light" href="{{ link }}?download=1">
+                        <i class="fa fa-file-archive"></i>
+                    </a>
+                {% endif %}
+            </td>
+        {% endif %}
     </tr>
 {%- endfor %}

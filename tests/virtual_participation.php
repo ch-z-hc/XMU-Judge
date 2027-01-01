@@ -822,7 +822,7 @@ $security = new class extends \Symfony\Bundle\SecurityBundle\Security {
 $history = new \App\Service\XmuHistory($conn, $security, $practice);
 foreach ([1, 2, 3, 4] as $id) {
     $conn->insert('xmu_history_detail', [
-        'cid' => 50, 'source_id' => $id, 'language' => 'C++', 'sourcecode' => "<demo> $id",
+        'cid' => 50, 'source_id' => $id, 'language' => 'C++', 'sourcecode' => $id === 3 ? '' : "<demo> $id",
         'score' => $id === 2 ? 100 : 0, 'tests' => $id === 2 ? '[{"verdict":"AC","time":1,"memory":320}]' : '[]',
     ]);
 }
@@ -862,6 +862,7 @@ $hidden = $history->submission($contest, 501, 2);
 assertOk($hidden['name'] === '0071' && $hidden['selected']['teamid'] === null
     && !array_key_exists('student_number', $hidden['selected']), '历史详情不能为未匹配选手生成主页链接');
 $conn->update('user', ['enabled' => 1], ['userid' => 207]);
+assertOk($history->userSubmissions($contest, $security->user) === [], 'Home 不列出同队其他账号的历史提交');
 foreach ([false, true] as $download) {
     try {
         $history->homeSubmission($contest, 501, 2, $download);
@@ -870,6 +871,9 @@ foreach ([false, true] as $download) {
     }
 }
 $security->user = $makeUser(207, $makeTeam(102, 'PastVirtual', $catSolo));
+$homeRows = $history->userSubmissions($contest, $security->user);
+assertOk(array_column($homeRows, 'has_source', 'source_id') === [4 => true, 3 => false, 2 => true, 1 => true]
+    && array_column($homeRows, 'sourcecode') === [], 'Home 历史列表标记每次提交是否有源码，保留空源码记录且不返回源码');
 $home = $history->homeSubmission($contest, 501, 2, false);
 assertOk($home['language'] === 'C++' && $home['result'] === 'correct' && (int)$home['rel_time'] === 461
     && (int)$home['source_size'] === strlen('<demo> 2') && !array_key_exists('sourcecode', $home)
