@@ -353,7 +353,7 @@ final class XmuVirtualController extends AbstractController
             throw $this->createAccessDeniedException('虚拟参赛尚未开始，无法提交代码。');
         }
         if ($now >= $vp['endtime']) {
-            throw $this->createAccessDeniedException('本场虚拟参赛已结束，请前往题库进行补题。');
+            throw $this->createAccessDeniedException('本场虚拟参赛已结束，请回到原比赛补题。');
         }
         if (isset($state['participationError'])) {
             throw $this->createAccessDeniedException($state['participationError']);

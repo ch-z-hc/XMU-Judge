@@ -99,6 +99,8 @@
                 <td data-label="题目">
                   {% if item.problem_deleted %}
                     #{{ item.probid }}. {{ item.prob_name }}
+                  {% elseif item.archived %}
+                    <a href="{{ path('xmu_after_statement', {cid:item.cid, pid:item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
                   {% else %}
                     <a href="{{ path('xmu_problemset_show', {pid: item.probid}) }}">#{{ item.probid }}. {{ item.prob_name }}</a>
                   {% endif %}

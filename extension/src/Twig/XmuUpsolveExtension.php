@@ -2,7 +2,7 @@
 
 namespace App\Twig;
 
-use App\Entity\{Contest, User};
+use App\Entity\User;
 use App\Service\{ConfigurationService, XmuBuildJobs, XmuContestCheck, XmuJudgeStatus, XmuProblemAccess};
 use Symfony\Bundle\SecurityBundle\Security;
 use Twig\Extension\AbstractExtension;
@@ -22,7 +22,6 @@ final class XmuUpsolveExtension extends AbstractExtension
     public function getFunctions(): array
     {
         return [
-            new TwigFunction('xmu_upsolves', $this->upsolves(...)),
             new TwigFunction('xmu_judge_notice', $this->judge->notice(...)),
             new TwigFunction('xmu_language_labels', $this->judge->languageLabels(...)),
             new TwigFunction('xmu_contest_check', $this->check->inspect(...)),
@@ -53,11 +52,5 @@ final class XmuUpsolveExtension extends AbstractExtension
             && $this->security->isGranted('IS_AUTHENTICATED_FULLY')
             && !$this->security->isGranted('IS_IMPERSONATOR')
             && isset($this->access->trialActors([$user->getUserid()])[$user->getUserid()]);
-    }
-
-    /** @return array<int, array<int, string>> 补题仅在题库展示，DOMjudge 榜单不混入补题标记。 */
-    public function upsolves(Contest $contest): array
-    {
-        return [];
     }
 }

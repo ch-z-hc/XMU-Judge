@@ -116,7 +116,7 @@ TWIG,
     or ((routeName starts with 'team_' or routeName == 'xmu_team_problem') and routeName != 'team_team' and current_team_contest|default(false))
     or (routeName in ['public_index', 'public_problems', 'public_submissions', 'xmu_public_problem'] and current_public_contest|default(false))
 ) %}
-<html{% if contestLayout %} data-xmu-contest{% endif %} lang="{{ (status_code is defined or routeName starts with 'jury_' or routeName starts with 'analysis_' or routeName starts with 'xmu_problemset' or routeName starts with 'xmu_manage_' or routeName starts with 'xmu_virtual_' or routeName in ['login','register','xmu_register','xmu_register_team','xmu_password_reset','xmu_change_email','xmu_sessions','xmu_teams','xmu_home','xmu_contests','xmu_submissions','xmu_submission','xmu_after_code','xmu_after_history','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_members','public_team','team_team']) ? 'zh-CN' : 'en' }}">
+<html{% if contestLayout %} data-xmu-contest{% endif %} lang="{{ (status_code is defined or routeName starts with 'jury_' or routeName starts with 'analysis_' or routeName starts with 'xmu_problemset' or routeName starts with 'xmu_manage_' or routeName starts with 'xmu_virtual_' or routeName in ['login','register','xmu_register','xmu_register_team','xmu_password_reset','xmu_change_email','xmu_sessions','xmu_teams','xmu_home','xmu_contests','xmu_tracker','xmu_submissions','xmu_submission','xmu_after_code','xmu_after_history','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_members','public_team','team_team']) ? 'zh-CN' : 'en' }}">
 TWIG,
         "{% for file in customAssetFiles('css') %}" => <<<'TWIG'
 {% set styles = customAssetFiles('css') %}
@@ -530,7 +530,6 @@ TWIG,
     {% set showAffiliationLogos = false %}
 {% endif %}
 {% set xmuHome = xmuBoard and not public and limitToTeams is not null and submissions is defined %}
-{% set xmuUpsolves = xmuBoard and vp is not defined and showTeamSubmissions and (not xmuArchive|default(false) or xmuHome) ? xmu_upsolves(contest) : {} %}
 {% set xmuSolo = xmuBoard and (contest.teamCategories|first).externalid|default('') == 'xmu-solo' %}
 {% set xmuImages = xmu_images(scores|map(score => score.team.teamid)) %}
 {% set showFlags = scores is not empty %}
@@ -547,10 +546,8 @@ TWIG,
         "path('team_team', {teamId: score.team.teamid})" =>
             "score.team.teamid < 0 ? null : path(xmuArchive|default(false) ? 'public_team' : 'team_team', {teamId: score.team.teamid})",
         "{% if numSubmissions != '0' %}" => <<<'TWIG'
-{% set upsolvedAt = matrixItem.isCorrect ? null : xmuUpsolves[score.team.teamid][problem.probid]|default(null) %}
-                        {% set historyId = historyLinks[score.team.teamid][problem.probid]|default(null) %}
-                        {% set codeId = historyId ?? (matrixItem.isCorrect or upsolvedAt is not null
-                            ? xmuCodes[score.team.teamid][problem.probid][matrixItem.isCorrect ? 0 : 1]|default(null) : null) %}
+{% set historyId = historyLinks[score.team.teamid][problem.probid]|default(null) %}
+                        {% set codeId = historyId ?? (matrixItem.isCorrect ? xmuCodes[score.team.teamid][problem.probid]|default(null) : null) %}
                         {% if xmuHome %}
                             {% set link = '#xmu-submissions' %}
                             {% set extra = 'data-xmu-attempts="' ~ problem.probid ~ '"' %}
@@ -558,14 +555,7 @@ TWIG,
                             {% set link = path(historyId ? 'xmu_after_history' : 'xmu_after_code', {cid:contest.cid, pid:problem.probid, submitId:codeId}) %}
                             {% set extra = 'data-ajax-modal data-xmu-code aria-label="查看提交 #' ~ codeId ~ ' 的代码"' %}
                         {% endif %}
-                        {% if upsolvedAt is not null %}
-                            {% set upsolveLabel = '于 ' ~ (upsolvedAt|printtime('Y-m-d H:i:s')) ~ ' 补题通过' ~ (numSubmissions != '0' ? '，赛时提交 ' ~ numSubmissions ~ ' 次' : '') %}
-                            {% if xmuHome or codeId %}<a href="{{ link }}" {{ extra|raw }}>{% endif %}
-                            <div class="score_upsolved" role="img" title="{{ upsolveLabel }}" aria-label="{{ upsolveLabel }}">
-                                <i class="fas fa-check" aria-hidden="true"></i>
-                            </div>
-                            {% if xmuHome or codeId %}</a>{% endif %}
-                        {% elseif numSubmissions != '0' %}
+                        {% if numSubmissions != '0' %}
 TWIG,
         $nameHeading => '{% if juryBoard %}<th scope="col" colspan="{{ teamColspan }}">选手或队伍</th>{% elseif xmuBoard %}<th class="xmu-name-col" scope="col" colspan="{{ teamColspan }}">{{ xmuSolo ? "name" : "team" }}</th>{% else %}' . $nameHeading . '{% endif %}',
         '>rank</th>' => '>{{ juryBoard ? "排名" : "rank" }}</th>',

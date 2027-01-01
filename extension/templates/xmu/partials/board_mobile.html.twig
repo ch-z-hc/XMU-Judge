@@ -2,7 +2,6 @@
 <span class="xmu-grid" id="{{ grid }}" style="--problem-count: {{ problems|length }}">
     {% for problem in problems %}
         {% set item = scoreboard.matrix[score.team.teamid][problem.probid] %}
-        {% set upsolvedAt = item.isCorrect ? null : xmuUpsolves[score.team.teamid][problem.probid]|default(null) %}
         {% set status = 'score_neutral' %}
         {% set description = 'Untried' %}
         {% if item.isCorrect %}
@@ -15,10 +14,6 @@
             {% set description = runtime
                 ? (first ? 'Fastest solve in ' : 'Solved in ') ~ time
                 : (first ? 'First solve at ' : 'Solved at ') ~ time %}
-        {% elseif upsolvedAt is not null %}
-            {% set status = 'score_upsolved' %}
-            {% set attempts = item.numSubmissions ~ (showPending and item.numSubmissionsPending > 0 ? ' + ' ~ item.numSubmissionsPending : '') %}
-            {% set description = '于 ' ~ (upsolvedAt|printtime('Y-m-d H:i:s')) ~ ' 补题通过' ~ (attempts != '0' ? '，赛时提交 ' ~ attempts ~ ' 次' : '') %}
         {% elseif showPending and item.numSubmissionsPending > 0 %}
             {% set status = 'score_pending' %}
             {% set description = item.numSubmissionsPending ~ ' pending' %}
@@ -26,12 +21,9 @@
             {% set status = 'score_incorrect' %}
             {% set description = 'Rejected' %}
         {% endif %}
-        {% set label = upsolvedAt is not null
-            ? problem.shortname ~ ' 题' ~ description
-            : 'Problem ' ~ problem.shortname ~ ', ' ~ description %}
+        {% set label = 'Problem ' ~ problem.shortname ~ ', ' ~ description %}
         {% set historyId = historyLinks[score.team.teamid][problem.probid]|default(null) %}
-        {% set codeId = historyId ?? (item.isCorrect or upsolvedAt is not null
-            ? xmuCodes[score.team.teamid][problem.probid][item.isCorrect ? 0 : 1]|default(null) : null) %}
+        {% set codeId = historyId ?? (item.isCorrect ? xmuCodes[score.team.teamid][problem.probid]|default(null) : null) %}
         {% if status == 'score_neutral' %}
             <span class="{{ status }}" aria-label="{{ label }}">{{ problem.shortname }}</span>
         {% elseif xmuHome %}
@@ -40,7 +32,7 @@
         {% elseif codeId %}
             <a class="{{ status }}" data-ajax-modal data-xmu-code title="{{ label }}" aria-label="查看提交 #{{ codeId }} 的代码（{{ label }}）"
                href="{{ path(historyId ? 'xmu_after_history' : 'xmu_after_code', {cid:contest.cid, pid:problem.probid, submitId:codeId}) }}">{{ problem.shortname }}</a>
-        {% elseif public and upsolvedAt is null %}
+        {% elseif public %}
             <button class="{{ status }}" type="button" title="{{ label }}" aria-label="{{ label }}"
                     data-submissions-url="{{ static ? path('public_submissions_data') : path('public_submissions_data_cell', {teamId: score.team.externalid, problemId: problem.externalId}) }}"
                     data-team-id="{{ score.team.externalid }}" data-problem-id="{{ problem.externalId }}">{{ problem.shortname }}</button>
@@ -51,7 +43,7 @@
                     aria-controls="{{ details }}" aria-expanded="false">{{ problem.shortname }}</button>
             <span id="{{ details }}" class="collapse xmu-attempts" data-bs-parent="#{{ grid }}">
                 {{ label }}
-                {% if upsolvedAt is null and item.numSubmissions %}
+                {% if item.numSubmissions %}
                     <span class="ms-2 text-nowrap">{{ item.numSubmissions }} {{ item.numSubmissions == 1 ? 'try' : 'tries' }}</span>
                 {% endif %}
             </span>

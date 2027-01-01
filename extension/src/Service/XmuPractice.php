@@ -250,6 +250,70 @@ final class XmuPractice
     }
 
     /**
+     * 按原场统计本人进度。同题跨场互不影响，改期后也按提交标记区分补题和虚拟参赛。
+     * @param array<int, Contest> $archive 当前组别已结束、已解冻的公开比赛
+     * @param array<int, array<int, bool>> $history 本人历史赛的尝试和通过记录
+     */
+    public function progress(array $archive, int $teamId, array $history): array
+    {
+        if (!$archive) {
+            return [];
+        }
+        $verified = $this->config->get('verification_required') ? ' AND j.verified = 1' : '';
+        $ids = array_keys($archive);
+        $rows = $this->em->getConnection()->iterateAssociative(
+            "SELECT cp.cid, cp.probid, cp.shortname, p.name, p.problemstatement_type,
+                    r.official, r.virtual_ac, r.practice, r.pending, r.attempts
+               FROM contestproblem cp JOIN problem p ON p.probid = cp.probid
+               LEFT JOIN (
+                   SELECT s.cid, s.probid, COUNT(*) AS attempts,
+                          MAX(j.result = 'correct' AND u.submitid IS NULL AND vs.submitid IS NULL) AS official,
+                          MAX(j.result = 'correct' AND vs.submitid IS NOT NULL) AS virtual_ac,
+                          MAX(j.result = 'correct' AND u.submitid IS NOT NULL AND vs.submitid IS NULL) AS practice,
+                          MAX(j.result IS NULL OR j.result = '') AS pending
+                     FROM submission s JOIN contest c ON c.cid = s.cid
+                     LEFT JOIN judging j ON j.submitid = s.submitid AND j.valid = 1 $verified
+                     LEFT JOIN xmu_upsolve u ON u.submitid = s.submitid
+                     LEFT JOIN xmu_virtual_submission vs ON vs.submitid = s.submitid
+                    WHERE s.valid = 1 AND s.teamid = ? AND s.cid IN (?)
+                      AND (u.submitid IS NOT NULL OR (s.submittime >= c.starttime AND s.submittime < c.endtime))
+                    GROUP BY s.cid, s.probid
+               ) r ON r.cid = cp.cid AND r.probid = cp.probid
+              WHERE cp.allow_submit = 1 AND cp.cid IN (?)",
+            [$teamId, $ids, $ids], [1 => ArrayParameterType::INTEGER, 2 => ArrayParameterType::INTEGER]
+        );
+        $byContest = [];
+        foreach ($rows as $row) {
+            $cid = (int)$row['cid'];
+            $pid = (int)$row['probid'];
+            $past = $history[$cid][$pid] ?? null;
+            $byContest[$cid][$pid] = [
+                'label' => $row['shortname'], 'name' => $row['name'], 'statement' => (bool)$row['problemstatement_type'],
+                'status' => match (true) {
+                    $past === true || $row['official'] => 'official',
+                    (bool)$row['virtual_ac'] => 'virtual',
+                    (bool)$row['practice'] => 'practice',
+                    (bool)$row['pending'] => 'pending',
+                    $past !== null || $row['attempts'] => 'tried',
+                    default => 'untried',
+                },
+            ];
+        }
+        $result = [];
+        foreach ($archive as $cid => $contest) {
+            $problems = $byContest[$cid] ?? [];
+            if (!$problems) {
+                continue;
+            }
+            uasort($problems, static fn(array $a, array $b) => strnatcmp($a['label'], $b['label']));
+            $solved = count(array_filter($problems,
+                static fn(array $p) => in_array($p['status'], ['official', 'virtual', 'practice'], true)));
+            $result[$cid] = compact('contest', 'problems', 'solved');
+        }
+        return $result;
+    }
+
+    /**
      * 批量核对可提交的题目。归档可读和提交开放分别判断，开赛事务也重新查询当前设置。
      * @param list<int> $cids 已检查可见性的比赛
      * @return array<int, array<int, true>> cid => [probid => true]
@@ -427,8 +491,7 @@ final class XmuPractice
         $ids = array_map(static fn(ContestProblem $cp) => $cp->getProbid(), $eligible);
         $verified = $this->config->get('verification_required') ? ' AND j.verified = 1' : '';
         $rows = $this->em->getConnection()->iterateAssociative(
-            "SELECT s.probid, s.submitid, s.teamid, s.submittime, COALESCE(t.display_name, t.name) AS name, l.name AS language,
-                    u.submitid IS NOT NULL AS practice
+            "SELECT s.probid, s.submitid, s.teamid, s.submittime, COALESCE(t.display_name, t.name) AS name, l.name AS language
                FROM submission s JOIN contest c ON c.cid = s.cid JOIN team t ON t.teamid = s.teamid
                JOIN contestteamcategory cc ON cc.cid = c.cid AND cc.categoryid = t.categoryid
                JOIN team_category g ON g.categoryid = t.categoryid

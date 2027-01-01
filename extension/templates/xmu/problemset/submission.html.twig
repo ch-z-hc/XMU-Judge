@@ -49,6 +49,8 @@
       <h1>
         {% if submission.problem_deleted|default(false) %}
           #{{ submission.probid }}. {{ submission.name }}
+        {% elseif submission.archived|default(false) %}
+          <a href="{{ path('xmu_after_statement', {cid:submission.cid, pid:submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
         {% else %}
           <a href="{{ path('xmu_problemset_show', {pid: submission.probid}) }}">#{{ submission.probid }}. {{ submission.name }}</a>
         {% endif %}

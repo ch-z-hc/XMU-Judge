@@ -21,7 +21,6 @@
 }
 .xmu-board td:has(.submcorrect) > a > br { display: none; }
 .xmu-board td.score_cell > a > div,
-.xmu-board td.score_cell > .score_upsolved,
 .xmu-board td.score_cell > .score_pending {
     display: inline-flex;
     flex-direction: column;
@@ -80,7 +79,6 @@
 
 /* 发放气球的评委同样使用公开榜的题格布局，只在赛内恢复 DOMjudge 题格样式。 */
 html[data-xmu-contest] {
-    .score_upsolved { background: #e4dcff; color: #3b0764; }
     .xmu-board td.score_cell > a > div,
     .xmu-grid > :not(.xmu-attempts) { transition: filter .12s ease; }
     .xmu-board td.score_cell > a:hover > div,

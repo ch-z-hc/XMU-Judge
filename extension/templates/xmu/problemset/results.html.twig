@@ -1,39 +1,30 @@
 {% set pageParams = {q: searchQuery != '' ? searchQuery : null, mine: mineOnly ? 1 : null}|filter(v => v is not null) %}
 <div data-xmu-prob-results data-page="{{ page }}">
   {% if totalCount > 0 %}
-    {% set jury = is_granted('ROLE_JURY') %}
     <div class="xmu-problem-table-wrap" tabindex="0" role="region" aria-label="题目列表">
       <table class="ui unstackable very basic center aligned table"{{ filteredCount == 0 ? ' hidden' }}>
         <thead>
           <tr>
-            {% if showStatus %}<th class="one wide">状态</th>{% endif %}
             <th class="one wide">编号</th>
             <th class="left aligned">题目名称</th>
             <th class="one wide" scope="col">验题</th>
-            <th class="one wide">通过</th>
-            <th class="one wide">提交</th>
+            {% if manager %}
+              <th class="one wide">通过</th>
+              <th class="one wide">提交</th>
+            {% endif %}
           </tr>
         </thead>
         <tbody>
         {% set builds = xmu_build_states(problems|column('probid'), problems|filter(p => p.is_public)|column('probid')) %}
         {% for p in problems %}
           <tr data-xmu-prob-row="{{ p.probid }}" data-xmu-mine="{{ p.mine ? '1' : '0' }}">
-            {% if showStatus %}
-              <td>
-                {% if p.userStatus == 'ac' %}
-                  <span class="status accepted" role="img" title="已通过" aria-label="已通过"><i class="checkmark icon" aria-hidden="true"></i></span>
-                {% elseif p.userStatus == 'pending' %}
-                  <span class="status waiting" role="img" title="待评测" aria-label="待评测"><i class="hourglass half icon" aria-hidden="true"></i></span>
-                {% elseif p.userStatus == 'tried' %}
-                  <span class="status wrong_answer" role="img" title="未通过" aria-label="未通过"><i class="remove icon" aria-hidden="true"></i></span>
-                {% endif %}
-              </td>
-            {% endif %}
             <td><b>{{ p.probid }}</b></td>
             <td class="left aligned">
               <a class="xmu-problem-link" href="{{ path('xmu_problemset_show', {pid:p.probid}) }}">{{ p.name }}
-                {% if not p.is_public and (p.mine or jury) %}
+                {% if not p.is_public %}
                   <span class="xmu-problem-labels"><span class="ui tiny label">私有</span></span>
+                {% elseif not manager %}
+                  <span class="xmu-problem-labels"><span class="ui tiny label">已公开</span></span>
                 {% endif %}
               </a>
             </td>
@@ -45,8 +36,10 @@
                 <i class="checkmark icon" aria-hidden="true"></i>
               </span>
             </td>
-            <td>{{ p.acCount }}</td>
-            <td>{{ p.subCount }}</td>
+            {% if manager %}
+              <td>{{ p.acCount }}</td>
+              <td>{{ p.subCount }}</td>
+            {% endif %}
           </tr>
         {% endfor %}
         </tbody>

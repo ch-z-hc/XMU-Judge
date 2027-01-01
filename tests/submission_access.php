@@ -741,6 +741,12 @@ try {
     $db->insert('user', ['userid' => 101, 'username' => 'test-owner', 'name' => 'Owner', 'teamid' => 10, 'enabled' => 1]);
     $db->insert('xmu_person', ['userid' => 101, 'student_number' => 'test001', 'college' => '测试学院',
         'full_name' => '测试选手', 'gender' => '其他']);
+    $archive = $practice->archive('xmu-solo');
+    $past = $history->progress($archive);
+    expect($past[4][11] && $past[5][11], '补题情况应匹配本人两场历史赛的通过记录');
+    $progress = $practice->progress($archive, 10, $past);
+    expect($progress[5]['problems'][11]['status'] === 'official' && $progress[5]['solved'] === 1,
+        '历史赛通过应计入对应场次，和本站同题同号的提交分开');
     $psCtrl->submissionDetail($reqDetail, 11, 101);
     $ownSize = $rendered['params']['sourceSize'];
     expect($ownSize > 0 && count($rendered['params']['files']) === 1, '启用下载时本人应能查看源码');
@@ -772,12 +778,54 @@ foreach (['A_%' => [10], 'Alp' => [10], 'B_ta' => [], '%' => [10]] as $text => $
 }
 $db->update('team', ['display_name' => 'Alpha'], ['teamid' => 10]);
 
-// 同一道归档题另用于私有赛和进行中的比赛，题库应与未筛选的评测列表保持一致。
-$checkStats = static function (int $total, int $accepted, string $status) use ($psCtrl, $reqDetail, &$rendered): void {
-    $req = Request::create('/public/p?q=%2311');
+// 个人题库只列本人创建的题，精确搜索、翻页和局部刷新均不能扩大范围。
+$db->beginTransaction();
+try {
+    $req = Request::create('/public/p?mine=0');
     $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
     $psCtrl->index($req);
-    $row = $rendered['params']['problems'][0];
+    expect($rendered['params']['totalCount'] === 0, '做过公开题不会将它加入个人题库');
+    $db->insert('xmu_problem_author', ['probid' => 11, 'userid' => 101]);
+    $db->insert('xmu_problem_author', ['probid' => 25, 'userid' => 102]);
+    $psCtrl->index($req);
+    $page = $rendered['params'];
+    expect($page['totalCount'] === 1 && $page['mineCount'] === 1 && $page['problems'][0]['probid'] === 11
+        && $page['problems'][0]['is_public'], '本人的题公开后仍留在个人题库');
+    $req->query->replace(['q' => '#25', 'mine' => '0', 'page' => '999']);
+    $req->headers->set('X-Requested-With', 'XMLHttpRequest');
+    $psCtrl->index($req);
+    expect(!$rendered['params']['problems'] && $rendered['params']['filteredCount'] === 0, '不能搜到别人的私有题');
+} finally {
+    $db->rollBack();
+}
+
+// 题目复用、赛程调整或重新评测时，按场次保留有效的赛时结果。
+$db->beginTransaction();
+try {
+    $archive = $practice->archive('xmu-solo');
+    expect(!$history->progress($archive), '未关联的历史成绩不能计入当前账号');
+    $status = static fn(int $cid, int $team = 10) =>
+        $practice->progress($archive, $team, [])[$cid]['problems'][11]['status'];
+    expect($status(4) === 'official' && $status(4, 20) === 'tried' && $status(5) === 'untried',
+        '不同队伍、不同场次分别统计');
+    $db->insert('xmu_upsolve', ['submitid' => 101]);
+    expect($status(4) === 'practice', '改期后落在赛时的补题仍应归为赛后通过');
+    $config->verify = true;
+    $db->update('judging', ['verified' => 0], ['submitid' => 101]);
+    expect($status(4) === 'pending', '待审核不能提前显示通过');
+    $db->update('judging', ['verified' => 1], ['submitid' => 101]);
+    $db->insert('xmu_virtual_submission', ['submitid' => 101, 'vpid' => 1, 'cid' => 4, 'teamid' => 10, 'rel_time' => 30]);
+    expect($status(4) === 'virtual', '虚拟赛提交也有补题标记，只计为虚拟赛通过');
+    $db->update('submission', ['valid' => 0], ['submitid' => 101]);
+    expect($status(4) === 'untried', '无效提交不计入进度');
+} finally {
+    $config->verify = false;
+    $db->rollBack();
+}
+
+// 同一道归档题另用于私有赛和进行中的比赛，题目统计应与未筛选的评测列表保持一致。
+$checkStats = static function (int $total, int $accepted, string $status) use ($psRef, $psCtrl, $practice, $reqDetail, &$rendered): void {
+    $row = $psRef->getMethod('submissionStats')->invoke($psCtrl, [11], $practice->archive(), 10)[11];
     $req = Request::create('/public/submissions?problem_id=11');
     $req->attributes->set('xmu', $reqDetail->attributes->get('xmu'));
     $psCtrl->submissions($req);

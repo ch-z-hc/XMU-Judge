@@ -17,7 +17,7 @@
 {% set inProblemset = route starts with 'xmu_problemset' %}
 {% set submissionTab = route in ['xmu_submissions', 'xmu_problemset_submission'] %}
 {% set problemTab = inProblemset and not submissionTab %}
-{% set inContest = signedIn and activeContest and not managing and not inProblemset and route not in ['xmu_home','xmu_contests','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_teams','xmu_register_team','xmu_submissions','public_team','team_team'] %}
+{% set inContest = signedIn and activeContest and not managing and not inProblemset and route not in ['xmu_home','xmu_contests','xmu_tracker','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_teams','xmu_register_team','xmu_submissions','public_team','team_team'] %}
 {% set started = inContest and (virtual ? stage != 'upcoming' : activeContest.freezeData.started) %}
 {% set finished = inContest and (virtual ? stage == 'finished' : activeContest.freezeData.stopped) %}
 {% set section = tab|default(route in ['team_problems','public_problems','team_submit','xmu_after_statement','xmu_team_problem','xmu_public_problem'] ? 'upsolve' :
@@ -172,7 +172,7 @@
                         </a>
                     {% elseif started or jury %}
                         <a class="nav-link" data-ajax-modal data-ajax-modal-after="initSubmitModal" aria-haspopup="dialog"
-                           href="{{ official ? path('team_submit', {cid:cid, teamId:member.teamid|default(0)}) : path(submitRoute, {cid:cid}) }}">
+                           href="{{ official ? path('team_submit', {cid:cid, teamId:member.teamid|default(0)}) : submitUrl|default(path(submitRoute, {cid:cid})) }}">
                             <span class="btn btn-success btn-sm"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Submit</span>
                         </a>
                     {% else %}
@@ -218,9 +218,11 @@
             <a class="item{{ contestTab ? ' active' }}" href="{{ path('xmu_contests') }}"{% if contestTab %} aria-current="page"{% endif %}>
                 <i class="calendar icon" aria-hidden="true"></i> 比赛
             </a>
-            <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>
-                <i class="list icon" aria-hidden="true"></i> 题库
-            </a>
+            {% if jury or is_granted('ROLE_ADMIN') or identity.category|default('') == 'xmu-solo' %}
+                <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>
+                    <i class="list icon" aria-hidden="true"></i> 题库
+                </a>
+            {% endif %}
             <a class="item{{ submissionTab ? ' active' }}" href="{{ path('xmu_submissions') }}"{% if submissionTab %} aria-current="page"{% endif %}>
                 <i class="tasks icon" aria-hidden="true"></i> 评测
             </a>
@@ -244,7 +246,7 @@
             {% if signedIn %}
                 {% set canManageTeams = identity and identity.category == 'xmu-solo' and app.user.roleList == ['team'] %}
                 {% set invitations = canManageTeams ? xmu_invite_count(identity.userId) : 0 %}
-                <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_change_email', 'xmu_sessions', 'xmu_assist_settings'] ? ' active' }}">
+                <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_tracker', 'xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_change_email', 'xmu_sessions', 'xmu_assist_settings'] ? ' active' }}">
                     <summary>
                         <span class="visually-hidden">账号菜单，</span>
                         <span class="xmu-account-name">{{ member ? member.effectiveName : app.user.username }}</span>
@@ -252,6 +254,9 @@
                         <i class="dropdown icon" aria-hidden="true"></i>
                     </summary>
                     <div class="menu">
+                        {% if identity %}
+                            <a class="item{{ route == 'xmu_tracker' ? ' active' }}" href="{{ path('xmu_tracker') }}"{% if route == 'xmu_tracker' %} aria-current="page"{% endif %}><i class="tasks icon" aria-hidden="true"></i>补题情况</a>
+                        {% endif %}
                         {% if canManageTeams %}
                             <a class="item{{ route == 'xmu_teams' ? ' active' }}" href="{{ path('xmu_teams') }}"{% if route == 'xmu_teams' %} aria-current="page"{% endif %}><i class="users icon" aria-hidden="true"></i>我的队伍{% if invitations %}（{{ invitations }}）{% endif %}</a>
                         {% endif %}
