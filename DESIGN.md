@@ -13,7 +13,7 @@
 
 ## 赛外页面
 
-首页、比赛列表、题库、评测、积分榜、赛季成绩、指南和个人资料共用中文导航。入口模板为 `extension/templates/xmu/navigation.html.twig`，页面通过 `xmu/partials/loj_head.html.twig` 加载本地资源。赛外布局沿用 YbtOJ / SYZOJ 的菜单、表格和表单样式。
+首页、比赛列表、我的题库、补题情况、评测、积分榜、赛季成绩、指南和个人资料共用中文导航。入口模板为 `extension/templates/xmu/navigation.html.twig`，页面通过 `xmu/partials/loj_head.html.twig` 加载本地资源。赛外布局沿用 YbtOJ / SYZOJ 的菜单、表格和表单样式。
 
 - 访客导航显示首页品牌、赛季成绩、指南、注册和登录。关闭个人注册时隐藏注册按钮。登录后显示比赛、评测和积分榜。「我的题库」只列本人创建或导入、尚未加入比赛的私题。评委和管理员从「题目管理」查看待选私题。
 - 个人和队伍账号从右上角「补题情况」或首页「日常练习」进入[补题情况](extension/templates/xmu/tracker.html.twig)。每场一行，题号配合符号和底色显示状态，窄屏下题格换行。点击场名进入题单，点击题号定位到原场题卡。正在虚拟参赛的场次回到虚拟赛。

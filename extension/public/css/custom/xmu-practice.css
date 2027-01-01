@@ -162,6 +162,7 @@ section.xmu-source:not(.ui.segment, .xmu-history-source) pre {
     font-size: .9em;
 }
 .xmu-submissions .xmu-subject { margin-left: .4rem; }
+.problem-list > .col[id^="problem-"] { scroll-margin-top: 4.5rem; }
 .problem-list .card { transition: border-color .15s ease, box-shadow .15s ease; }
 .problem-list .card:hover { border-color: #adb5bd; box-shadow: 0 2px 8px rgba(0, 0, 0, .05); }
 .problem-list .card-subtitle { font-variant-numeric: tabular-nums; }

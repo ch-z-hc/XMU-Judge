@@ -117,6 +117,20 @@ def check_submit_sources(form):
         } finally { window.confirm = original; }
     }""")
     assert picker.evaluate('input => input.files[0].name') == 'Main.' + ext
+    if language.locator('option[value=java]').count():
+        assert language.locator('option[value=java]').get_attribute('data-entry') == '1'
+        language.select_option('java')
+        entry.fill('Solution')
+        assert form.evaluate("""f => {
+            const original = window.confirm;
+            let question;
+            window.confirm = text => { question = text; return false; };
+            try {
+                return !f.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true})) &&
+                    question?.includes('Main source file: Solution.java');
+            } finally { window.confirm = original; }
+        }""")
+        assert picker.evaluate('input => input.files[0].name') == 'Solution.java'
     form.locator('[for=xmu-file-mode]').click()
     assert picker.is_visible() and paste.is_disabled()
     assert picker.evaluate('input => input.files[0].name') == 'original.kt'

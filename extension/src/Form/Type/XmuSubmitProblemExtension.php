@@ -8,10 +8,9 @@ use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\ChoiceList\View\ChoiceView;
 use Symfony\Component\Form\{AbstractTypeExtension, FormBuilderInterface, FormEvent, FormEvents, FormInterface, FormView};
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\OptionsResolver\{Options, OptionsResolver};
 use Symfony\Component\Validator\Constraints\NotNull;
 
-// 正式赛仍用 DOMjudge 的表单、提交控制器和评测流程。选项及令牌都绑定本场。
+// 正式赛仍用 DOMjudge 的表单、提交控制器和评测流程。CSRF 令牌由 XmuSubmitExtension 统一绑定用户、队伍和本场。
 final class XmuSubmitProblemExtension extends AbstractTypeExtension
 {
     public function __construct(
@@ -23,14 +22,6 @@ final class XmuSubmitProblemExtension extends AbstractTypeExtension
     public static function getExtendedTypes(): iterable
     {
         return [SubmitProblemType::class];
-    }
-
-    public function configureOptions(OptionsResolver $resolver): void
-    {
-        $resolver->setDefault('csrf_token_id', function (Options $options): string {
-            $team = $this->dj->getUser()?->getTeamId();
-            return sprintf('team_submit_%d_%d', $team, $this->dj->getCurrentContest($team)?->getCid());
-        });
     }
 
     public function buildView(FormView $view, FormInterface $form, array $options): void

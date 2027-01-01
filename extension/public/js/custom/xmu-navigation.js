@@ -438,7 +438,9 @@ document.addEventListener('submit', event => {
     const language = form.querySelector('#submit_problem_language');
     const ext = language.selectedOptions[0]?.dataset.ext;
     const limit = Number(paste.dataset.xmuPaste);
-    const source = new File([paste.value], 'Main.' + ext, {type: 'text/plain'});
+    const entry = form.querySelector('#submit_problem_entry_point')?.value.trim() || '';
+    const base = language.value === 'java' && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(entry) ? entry : 'Main';
+    const source = new File([paste.value], base + '.' + ext, {type: 'text/plain'});
     let error = '';
     if (!ext) error = '请选择编程语言。';
     else if (!paste.value.trim()) error = '请输入代码。';

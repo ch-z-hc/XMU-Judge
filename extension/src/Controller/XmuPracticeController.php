@@ -76,7 +76,8 @@ final class XmuPracticeController extends AbstractController
     public function statement(Request $request, int $cid, string $label): Response
     {
         $contest = $this->practice->contest($cid);
-        $cp = XmuPractice::byLabel($this->practice->problems($contest), $label);
+        $problems = $this->practice->problems($contest);
+        $cp = XmuPractice::byLabel($problems, $label);
         if (!$cp->getProblem()->getProblemstatementType()) {
             throw $this->createNotFoundException();
         }
@@ -239,7 +240,8 @@ final class XmuPracticeController extends AbstractController
         if (!$this->teamId($contest, $request) || ($download && !$allowDownload)) {
             throw $this->createNotFoundException();
         }
-        $cp = XmuPractice::byLabel($this->practice->problems($contest), $label);
+        $problems = $this->practice->problems($contest);
+        $cp = XmuPractice::byLabel($problems, $label);
         $row = $this->history->homeSubmission($contest, $cp->getProbid(), $submitId, $download);
         if ($download) {
             if ($row['sourcecode'] === '') {
@@ -273,6 +275,8 @@ final class XmuPracticeController extends AbstractController
             'xmuHistoryDownload' => $this->generateUrl('xmu_after_history_home', [
                 'cid' => $cid, 'label' => $label, 'submitId' => $submitId, 'download' => 1,
             ]),
+            'submission_languages' => $request->isXmlHttpRequest() ? []
+                : $this->practice->submissionLanguages($problems),
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
@@ -310,7 +314,8 @@ final class XmuPracticeController extends AbstractController
     public function history(int $cid, string $label, int $submitId): Response
     {
         $contest = $this->practice->contest($cid);
-        $cp = XmuPractice::byLabel($this->practice->problems($contest), $label);
+        $problems = $this->practice->problems($contest);
+        $cp = XmuPractice::byLabel($problems, $label);
         $pid = $cp->getProbid();
         $data = $this->history->submission($contest, $pid, $submitId);
         $plainCid = $this->history->uniqueSubmissionCids([$submitId])[$pid][$submitId] ?? null;
@@ -336,7 +341,8 @@ final class XmuPracticeController extends AbstractController
         if (!$teamId || empty($state['canSubmit']) || !$contest->getAllowSubmit()) {
             throw $this->createAccessDeniedException();
         }
-        $cp = XmuPractice::byLabel($this->practice->problems($contest), $label);
+        $problems = $this->practice->problems($contest);
+        $cp = XmuPractice::byLabel($problems, $label);
         $submissions = $this->practice->acceptedByProblem([$cp], $teamId)[$cp->getProbid()] ?? [];
         $selected = $submissions[$submitId] ?? throw $this->createNotFoundException();
         $files = $this->db->fetchAllAssociative(
@@ -384,7 +390,11 @@ final class XmuPracticeController extends AbstractController
         }
         $data = $this->practice->submissionData($contest, $teamId, $submitId, sourceOnly: true, includeUpsolves: !$live);
         if (!$live) {
-            $data += ['event' => $contest, 'tab' => 'records'];
+            $data += [
+                'event' => $contest, 'tab' => 'records',
+                'submission_languages' => $request->isXmlHttpRequest() ? []
+                    : $this->practice->submissionLanguages($this->practice->problems($contest)),
+            ];
         }
         return $this->render($request->isXmlHttpRequest() ? 'team/submission_modal.html.twig' : 'team/submission.html.twig', $data);
     }
@@ -412,6 +422,10 @@ final class XmuPracticeController extends AbstractController
         }
         $data = $this->practice->submissionData($contest, $teamId, $submitId, includeUpsolves: true);
         return $this->render($request->isXmlHttpRequest() ? 'team/submission_modal.html.twig' : 'team/submission.html.twig',
-            $data + ['event' => $contest, 'tab' => 'records']);
+            $data + [
+                'event' => $contest, 'tab' => 'records',
+                'submission_languages' => $request->isXmlHttpRequest() ? []
+                    : $this->practice->submissionLanguages($this->practice->problems($contest)),
+            ]);
     }
 }

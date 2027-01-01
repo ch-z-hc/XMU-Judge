@@ -26,7 +26,10 @@ final class XmuSubmitExtension extends AbstractTypeExtension
             'class' => Language::class,
             'choices' => XmuPractice::contestLanguages($languages),
             'choice_label' => static fn(Language $lang) => XmuPractice::SUBMIT_LANGUAGES[$lang->getLangid()],
-            'choice_attr' => static fn(Language $lang) => ['data-ext' => $lang->getExtensions()[0] ?? 'txt'],
+            'choice_attr' => static fn(Language $lang) => [
+                'data-ext' => $lang->getExtensions()[0] ?? 'txt',
+                'data-entry' => $lang->getRequireEntryPoint() ? '1' : '0',
+            ],
             'placeholder' => 'Select a language',
             'data' => $options['selected_language'] ?? null,
         ]);

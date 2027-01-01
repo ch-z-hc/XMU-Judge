@@ -9,6 +9,7 @@
     padding: 0;
 }
 .xmu-tracker header { justify-content: space-between; }
+.xmu-tracker ul { list-style: none; }
 .xmu-tracker header .ui.header { margin: 0; }
 .xmu-tracker li { gap: .35rem; color: var(--slate-11); font-size: var(--xmu-small); }
 .xmu-tracker .ui.table { table-layout: fixed; }
@@ -45,7 +46,7 @@
 .xmu-tracker [data-status="tried"] { background: var(--red-3); --tracker-ink: var(--red-12); }
 .xmu-tracker [data-status="pending"] { background: var(--amber-3); --tracker-ink: var(--amber-12); }
 .xmu-tracker .tracker-grid a:hover { outline: 0.5px solid currentColor; outline-offset: -1px; }
-.xmu-tracker a:focus-visible { outline: 2px solid var(--blue-11); outline-offset: 1px; }
+.xmu-tracker :is(a, .tracker-grid a):focus-visible { outline: 2px solid var(--blue-11); outline-offset: 1px; }
 @media (max-width: 991px) {
     .xmu-tracker .ui.table thead { display: none; }
     .xmu-tracker .ui.table tbody tr {

@@ -1109,6 +1109,8 @@ $historyData = [
 $historyList = $views->render($historyView, $historyData);
 expect(substr_count($historyList, 'data-ajax-modal href="/xmu_after_history_home"') === 4,
     'Home 历史提交的时间、题号、语言和判定都应打开原生详情，不能转到榜单代码或同号本机提交');
+expect(!str_contains($historyList, '<strong>test</strong>'),
+    'Home 历史提交的题号徽章应与原生提交表保持一致，不额外包一层 strong');
 expect(str_contains($historyList, 'class="btn btn-light" href="/xmu_after_history_home?download=1"')
     && str_contains($historyList, 'fa fa-file-archive'), '有源码的历史记录应提供与本机提交相同的 ZIP 下载按钮');
 $historyData['historySubmissions'][0]['has_source'] = false;
@@ -1120,6 +1122,27 @@ $historyData['allowDownload'] = false;
 $disabled = $views->render($historyView, $historyData);
 expect(!str_contains($disabled, 'download=1') && substr_count($disabled, '<td') + 1 === substr_count($historyList, '<td'),
     '关闭下载时与原生列表一起移除下载列');
+expect(str_contains($views->render('xmu/partials/browser_tab.html.twig', ['pageTitle' => '编辑题目 ']), '<title>编辑题目</title>'),
+    '浏览器标签标题应去掉尾随空格');
+$navTemplate = file_get_contents($webapp . '/templates/xmu/navigation.html.twig');
+expect(str_contains($navTemplate, "'xmu_after_history_home'"),
+    '直接打开历史提交详情页时导航应保持归档赛视图');
+$submitListTemplate = file_get_contents($webapp . '/templates/xmu/team/partials/submission_list.html.twig');
+expect(str_contains($submitListTemplate, "not is_granted('ROLE_JURY') and not is_granted('ROLE_ADMIN')"),
+    '管理员或评委在 Home 打开提交弹窗应沿用原生 team_submission 路由');
+$submitDj = new class($teamA, $practice->contest(4)) extends DOMJudgeService {
+    public function __construct(private readonly User $u, private readonly Contest $c) {}
+    public function getUser(): ?User { return $this->u; }
+    public function getCurrentContest(?int $teamId = null, bool $onlyPublic = false): ?Contest { return $this->c; }
+};
+$submitExt = new \App\Form\Extension\XmuSubmitExtension($submitDj);
+$submitOptions = new \Symfony\Component\OptionsResolver\OptionsResolver();
+$submitExt->configureOptions($submitOptions);
+$submitProblemExt = new \App\Form\Type\XmuSubmitProblemExtension($submitDj, $practice, new RequestStack());
+$submitProblemExt->configureOptions($submitOptions);
+$resolvedSubmitOptions = $submitOptions->resolve();
+expect($resolvedSubmitOptions['csrf_token_id'] === 'xmu_submit_101_10_4',
+    'XmuSubmitProblemExtension 不应覆盖 XmuSubmitExtension 绑定用户、队伍和场次的 csrf_token_id');
 $kernel = new class implements HttpKernelInterface {
     public function handle(Request $request, int $type = self::MAIN_REQUEST, bool $catch = true): Response
     {

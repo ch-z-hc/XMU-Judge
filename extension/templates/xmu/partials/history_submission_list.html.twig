@@ -9,11 +9,11 @@
         </td>
         <td class="probid">
             <a data-ajax-modal href="{{ link }}" title="{{ submission.prob_name }}" data-problem-name="{{ submission.prob_name }}">
-                <strong>{{- problems[submission.probid] is defined ? (problems[submission.probid] | problemBadge) : submission.shortname -}}</strong>
+                {%- if problems[submission.probid] is defined %}{{ problems[submission.probid] | problemBadge }}{% else %}<strong>{{ submission.shortname }}</strong>{% endif -%}
             </a>
         </td>
         <td class="langid">
-            <a data-ajax-modal href="{{ link }}" title="{{ submission.lang_name ?? submission.language }}">
+            <a data-ajax-modal href="{{ link }}" title="{{ submission.language }}">
                 {{ submission.langid ?? submission.language }}
             </a>
         </td>
@@ -22,7 +22,9 @@
                 {{- submission.result|default('')|printResult -}}
             </a>
         </td>
-        {% if contest.getRuntimeAsScoreTiebreaker() %}<td>-</td>{% endif %}
+        {% if contest.getRuntimeAsScoreTiebreaker() %}
+            <td><a data-ajax-modal href="{{ link }}">-</a></td>
+        {% endif %}
         {% if allowDownload %}
             <td>
                 {% if submission.has_source %}

@@ -4,7 +4,7 @@
 {% set jury = is_granted('ROLE_JURY') %}
 {% set signedIn = is_granted('IS_AUTHENTICATED_FULLY') %}
 {% set juryArea = juryArea|default(false) %}
-{% set training = route in ['xmu_after_view','xmu_after_statement','xmu_after_form','xmu_after_submission','xmu_after_clarification','xmu_after_code','xmu_after_history','xmu_team_source'] and event is defined %}
+{% set training = route in ['xmu_after_view','xmu_after_statement','xmu_after_form','xmu_after_submission','xmu_after_clarification','xmu_after_code','xmu_after_history','xmu_after_history_home','xmu_team_source'] and event is defined %}
 {% if training %}{% set activeContest = event %}{% endif %}
 {% set virtual = vp is defined %}
 {% if virtual %}

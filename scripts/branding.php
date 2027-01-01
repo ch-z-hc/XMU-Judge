@@ -237,23 +237,26 @@ TWIG,
         'filebase.replace(/[^a-zA-Z0-9]/,' => 'filebase.replace(/[^a-zA-Z0-9]/g,',
         // Kotlin 只给数字开头的合法文件名补下划线，保留已有的下划线。
         'filebase.charAt(0).match(/^[a-zA-Z]$/)' => 'filebase.charAt(0).match(/^[a-zA-Z_]$/)',
-        // 换文件、切换语言或恢复页面时同步入口，保留同一语言下手填的主类。
+        // 换文件、切换语言或恢复页面时同步入口，保留同一语言下手填的主类，并限定在当前表单内避免与淡出弹窗冲突。
         <<<'JS'
 function maybeShowEntryPoint(filename) {
         var langid = $('#submit_problem_language').val();
         if (langid === "") {
             return;
         }
+        var $entryPoint = $('[data-entry-point]');
 JS => <<<'JS'
 window.addEventListener('pageshow', () => maybeShowEntryPoint());
-    function maybeShowEntryPoint() {
-        const entry = document.getElementById('submit_problem_entry_point');
+    function maybeShowEntryPoint(form) {
+        form = form || [...document.querySelectorAll('form[name=submit_problem]')].at(-1);
+        const entry = form?.querySelector('#submit_problem_entry_point');
         if (!entry) return;
-        const language = document.getElementById('submit_problem_language');
+        const language = form.querySelector('#submit_problem_language');
         const langid = language.value;
-        const filename = document.getElementById('xmu-paste-mode')?.checked
+        const filename = form.querySelector('#xmu-paste-mode')?.checked
             ? 'Main.' + language.selectedOptions[0]?.dataset.ext
-            : document.getElementById('submit_problem_code').files[0]?.name;
+            : form.querySelector('#submit_problem_code').files[0]?.name;
+        var $entryPoint = $(form.querySelector('[data-entry-point]'));
 JS,
         'if (entryPointDescription && filename) {' => <<<'JS'
 const keepEntry = entryPointDescription && entry.value && entry.value !== entry.dataset.detected &&
@@ -267,9 +270,21 @@ JS,
         }
         entry.dataset.detected = entry.value;
 JS,
+        <<<'JS'
+        var processFile = function () {
+            var filename = $('#submit_problem_code').val();
+JS => <<<'JS'
+        var processFile = function (form) {
+            form = form || [...document.querySelectorAll('form[name=submit_problem]')].at(-1);
+            var filename = form?.querySelector('#submit_problem_code')?.value;
+JS,
+        "var language = document.getElementById('submit_problem_language');" =>
+            "var language = form.querySelector('#submit_problem_language');",
         "                if (language.value !== '') return;\n\n" => '',
         'var langid = getMainExtension(lcParts[0]);' => 'var langid = language.value || getMainExtension(lcParts[0]);',
         "                maybeShowEntryPoint(filename);\n\n" => '',
+        "var problem = document.getElementById('submit_problem_problem');" =>
+            "var problem = form.querySelector('#submit_problem_problem');",
         // 换文件时只重新识别上次自动填入的选项，不改题卡预选和手动选择。
         "\$body.on('change', '#submit_problem_code', processFile);" => <<<'JS'
 $body.on('input', '#submit_problem_problem, #submit_problem_language, #submit_problem_entry_point', function () {
@@ -280,10 +295,34 @@ $body.on('input', '#submit_problem_problem, #submit_problem_language, #submit_pr
             const fields = [...this.form.querySelectorAll('#submit_problem_problem, #submit_problem_language')];
             const automatic = fields.filter(field => !field.value || field.value === field.dataset.detected);
             for (const field of automatic) field.value = '';
-            processFile();
+            processFile(this.form);
             for (const field of automatic) field.dataset.detected = field.value;
+            maybeShowEntryPoint(this.form);
+        });
+JS,
+        <<<'JS'
+        $body.on('change', '#submit_problem_language', function () {
             maybeShowEntryPoint();
         });
+JS => <<<'JS'
+        $body.on('change', '#submit_problem_language', function () {
+            maybeShowEntryPoint(this.form);
+        });
+JS,
+        'var langelt = document.getElementById("submit_problem_language");' =>
+            'var langelt = this.querySelector("#submit_problem_language");',
+        'var fileelt = document.getElementById("submit_problem_code");' =>
+            'var fileelt = this.querySelector("#submit_problem_code");',
+        'var probelt = document.getElementById("submit_problem_problem");' =>
+            'var probelt = this.querySelector("#submit_problem_problem");',
+        <<<'JS'
+        window.initSubmitModal = function ($elem) {
+            $('[data-entry-point]').hide();
+        };
+JS => <<<'JS'
+        window.initSubmitModal = function ($elem) {
+            ($elem?.find('[data-entry-point]') ?? $('[data-entry-point]')).hide();
+        };
 JS,
     ],
     'public/partials/submission_list_template' => [
@@ -316,7 +355,7 @@ TWIG,
         '<tr class="{{ classes }}">' =>
             '<tr id="s{{ submission.submitid }}" data-problem="{{ xmu_submit_label(submission.contestProblem.shortname, app.request) }}" class="{{ classes }}">',
         "{% set link = path('team_submission', {submitId: submission.submitid}) %}" => <<<'TWIG'
-{% set link = path(submission.valid ? 'xmu_submission' : 'team_submission', {submitId:submission.submitid}) %}
+{% set link = path(submission.valid and not is_granted('ROLE_JURY') and not is_granted('ROLE_ADMIN') ? 'xmu_submission' : 'team_submission', {submitId:submission.submitid}) %}
 TWIG,
         '{{ submission.submittime | printtime(null, submission.contest) }}' =>
             "{% include 'xmu/partials/submission_time.html.twig' with {contest:submission.contest, submittedAt:submission.submittime, relativeTime:relativeTimes[submission.submitid] ?? null, inList:true} only %}",
