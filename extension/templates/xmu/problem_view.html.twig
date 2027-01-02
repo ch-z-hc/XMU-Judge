@@ -10,8 +10,17 @@
 {% for p in problemList %}
     {% if p.probid == cp.probid %}{% set currentIndex = loop.index0 %}{% endif %}
 {% endfor %}
-{% set prevProblem = currentIndex > 0 ? problemList[currentIndex - 1] : null %}
-{% set nextProblem = currentIndex + 1 < problemList|length ? problemList[currentIndex + 1] : null %}
+{% set prevProblem = null %}
+{% set nextProblem = null %}
+{% for p in problemList %}
+    {% if p.problem.problemstatementType %}
+        {% if loop.index0 < currentIndex %}
+            {% set prevProblem = p %}
+        {% elseif loop.index0 > currentIndex and nextProblem is null %}
+            {% set nextProblem = p %}
+        {% endif %}
+    {% endif %}
+{% endfor %}
 
 {% block title %}{{ cp.shortname }}. {{ item.name }}{% endblock %}
 
@@ -66,6 +75,11 @@
                 {% endif %}
             </div>
             <div class="d-flex flex-wrap gap-2">
+                {% if statement.mode == 'pdf' and rawUrl|default(null) %}
+                    <a class="btn btn-outline-secondary btn-sm" href="{{ rawUrl }}" target="_blank" rel="noopener">
+                        <i class="fas fa-file-pdf" aria-hidden="true"></i> PDF 原文件
+                    </a>
+                {% endif %}
                 {% if hasSamples %}
                     <a class="btn btn-secondary btn-sm" href="{{ samplesUrl }}"><i class="fas fa-file-archive" aria-hidden="true"></i> {{ isPreview ? '样例' : 'samples' }}</a>
                 {% endif %}

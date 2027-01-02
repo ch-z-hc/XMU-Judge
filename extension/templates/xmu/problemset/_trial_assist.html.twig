@@ -14,6 +14,10 @@
     <div id="assist-result"></div>
     <p id="assist-notice" hidden></p>
     <div id="assist-error" role="alert" hidden></div>
+    <details id="assist-changes" hidden>
+      <summary></summary>
+      <div id="assist-diffs"></div>
+    </details>
     <div class="assist-buttons">
       <label id="assist-verification" hidden>
         <input id="assist-confirmed" type="checkbox" autocomplete="off" disabled>
@@ -25,15 +29,11 @@
       <button id="assist-restart" type="button" class="ui small basic button" hidden>生成修订稿</button>
       <button id="assist-accept" type="button" class="ui small primary button" aria-describedby="assist-notice" hidden disabled>采纳到草稿</button>
     </div>
-    <details id="assist-changes" hidden>
-      <summary></summary>
-      <div id="assist-diffs"></div>
-    </details>
   </div>
 </section>
 <p id="trial-review-warning" role="status" hidden></p>
 
-<dialog class="xmu-data-confirm" id="assist-confirm" aria-labelledby="assist-confirm-title" aria-describedby="assist-disclosure">
+<dialog class="xmu-data-confirm" id="assist-confirm" closedby="any" aria-labelledby="assist-confirm-title" aria-describedby="assist-disclosure">
   <h2 id="assist-confirm-title">AI 检查并验题？</h2>
   <div id="assist-api-bar" class="assist-api-bar" hidden>
     <span id="assist-api-summary"></span>
@@ -51,7 +51,7 @@
   </form>
 </dialog>
 
-<dialog class="xmu-data-confirm assist-settings-dialog" id="assist-settings-dialog" aria-labelledby="assist-settings-title">
+<dialog class="xmu-data-confirm assist-settings-dialog" id="assist-settings-dialog" closedby="any" aria-labelledby="assist-settings-title">
   <header class="assist-settings-head">
     <h2 id="assist-settings-title">AI 接口设置</h2>
     <button type="button" class="assist-dialog-close" id="assist-settings-close" aria-label="关闭">×</button>

@@ -78,11 +78,7 @@
         const next = template.content.firstElementChild;
         template.remove();
         if (!current || !next) return {ok: true, active};
-        if (!force && next.dataset.version !== current.dataset.version) {
-            progressNotice.textContent = 'QOJ 账号状态已变化，请刷新页面。';
-            return {ok: false, active};
-        }
-        if (force || current.dataset.state !== next.dataset.state || current.dataset.checked !== next.dataset.checked) {
+        if (force || current.dataset.version !== next.dataset.version || current.dataset.state !== next.dataset.state || current.dataset.checked !== next.dataset.checked) {
             const focused = current.contains(document.activeElement);
             if (current.dataset.version !== next.dataset.version) anonymous = false;
             const choice = next.querySelector(anonymous ? 'input[value=""]' : 'input:not([value=""])');
@@ -215,17 +211,24 @@
         desktop.replaceChildren();
         dialog.close();
     }
+    const retryLogin = dialog?.querySelector('[data-window-retry]');
     function disconnected(win) {
         if (currentWindow !== win || win.finishing) return;
         clearInterval(win.timer);
         confirmLogin.disabled = true;
-        output.textContent = '连接已断开，请重试';
+        if (retryLogin) retryLogin.hidden = false;
+        output.textContent = '连接已断开，可点击「重新连接」重试';
     }
+    retryLogin?.addEventListener('click', () => {
+        closeWindow(true);
+        openWindow();
+    });
     async function openWindow() {
         if (currentWindow) return;
         const win = currentWindow = {};
         confirmLogin.disabled = true;
         cancelLogin.disabled = false;
+        if (retryLogin) retryLogin.hidden = true;
         output.textContent = '正在连接…';
         dialog.showModal();
         try {

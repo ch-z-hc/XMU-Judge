@@ -13,7 +13,11 @@
             <div>
                 <label class="form-label" for="xmu-student">学号</label>
                 <input class="form-control" id="xmu-student" name="student_number" required maxlength="32"
-                       value="{{ personal.student_number|default('') }}" autocomplete="off">
+                       value="{{ personal.student_number|default('') }}" autocomplete="off"
+                       {% if studentNumberLocked|default(false) %}readonly aria-describedby="xmu-student-lock"{% endif %}>
+                {% if studentNumberLocked|default(false) %}
+                    <div id="xmu-student-lock" class="form-text">比赛或虚拟参赛进行中，暂不可修改学号。</div>
+                {% endif %}
             </div>
             <div>
                 <label class="form-label" for="xmu-grade">入学年份</label>

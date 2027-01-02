@@ -16,12 +16,13 @@
     $owner = Join-Path $bin '.xmu-submit'
     foreach ($command in @(Get-Command submit -All -ErrorAction SilentlyContinue)) {
         if ($command.CommandType -ne 'Application' -or $command.Path -ne $target) {
-            throw 'Another submit command already exists. No changes made.'
+            $conflict = if ($command.Path) { $command.Path } else { $command.Name }
+            throw "Another submit command already exists ($conflict). No changes made."
         }
     }
     foreach ($path in @($base, $bin, $target, $owner)) {
         if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw 'Unexpected link in the installation path.'
+            throw "Unexpected link in the installation path ($path)."
         }
     }
     if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $owner)) {

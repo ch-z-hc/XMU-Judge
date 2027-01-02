@@ -41,7 +41,8 @@
             <span><i class="mail outline icon" aria-hidden="true"></i>{{ invitation.username }} 邀请你加入 <strong>{{ invitation.name }}</strong></span>
             <div>
               <button class="ui mini primary button" name="action" value="accept">接受</button>
-              <button class="ui mini button" name="action" value="decline">拒绝</button>
+              <button class="ui mini button" name="action" value="decline"
+                      onclick="return confirm('确定拒绝加入「{{ invitation.name|e('js') }}」的邀请吗？')">拒绝</button>
             </div>
           </form>
         {% endfor %}
@@ -52,7 +53,7 @@
         <thead>
           <tr>
             <th scope="col">队名</th>
-            <th scope="col">账户名</th>
+            <th scope="col">队伍账号</th>
             <th scope="col">人数</th>
             <th scope="col">成员</th>
           </tr>

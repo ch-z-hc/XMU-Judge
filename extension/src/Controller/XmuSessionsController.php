@@ -27,6 +27,7 @@ final class XmuSessionsController extends AbstractController
             }
             // 等 Symfony 保存当前会话、释放行锁后再删除，避免两台设备同时操作时互相等待。
             $request->attributes->set('_xmu_revoke_device', $target);
+            $this->addFlash('success', $target === 'others' ? '已退出其他设备的登录。' : '已退出该设备的登录。');
             return $this->redirectToRoute('xmu_sessions', [], Response::HTTP_SEE_OTHER);
         }
         return $this->render('xmu/sessions.html.twig', ['devices' => $sessions->active($request, $user)]);

@@ -253,7 +253,18 @@ final class XmuVirtualController extends AbstractController
         [, $team, $state, $contest] = $this->participation($request, $cid);
         $vp = $this->virtual->find($cid, $team->getTeamid());
         $now = Utils::now();
-        if (!$vp || $now < $vp['starttime']) {
+        if (!$vp) {
+            if ($this->practice->available($contest)) {
+                $this->addFlash('info', '本次虚拟参赛没有提交，已自动结束，已切换为赛后查看题面。');
+                return $this->redirectToRoute('xmu_after_statement', [
+                    'cid' => $cid,
+                    'label' => $label,
+                    ...($request->query->getBoolean('raw') ? ['raw' => 1] : []),
+                ], Response::HTTP_SEE_OTHER);
+            }
+            throw $this->createAccessDeniedException('虚拟参赛不存在或已结束，请返回比赛列表查看。');
+        }
+        if ($now < $vp['starttime']) {
             throw $this->createAccessDeniedException('虚拟参赛尚未开始，暂不能查看题面。');
         }
         if ($now < $vp['endtime'] && $state['official']) {

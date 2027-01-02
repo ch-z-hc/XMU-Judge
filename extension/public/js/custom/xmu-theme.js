@@ -19,9 +19,6 @@
         if (document.hidden) return;
         const badges = [...document.querySelectorAll(selector)];
         if (!badges.length) return;
-        for (const el of badges) {
-            if (el.dataset.state === 'verified' || el.dataset.state === 'applied') el.hidden = true;
-        }
         const url = new URL(badges[0].dataset.buildUrl, location.href);
         if (url.origin !== location.origin) return;
         buildRequest = new AbortController();

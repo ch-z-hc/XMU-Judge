@@ -13,7 +13,10 @@
     {% if personal %}
       <header class="xmu-submission-heading">
         <h1><a href="{{ path('xmu_problemset_show', {pid:problem.probid}) }}">#{{ problem.probid }}. {{ problem.name }}</a></h1>
-        <strong>我的提交</strong>
+        <div class="xmu-page-actions">
+          <strong>我的提交</strong>
+          <a class="ui small basic button" href="{{ path('xmu_problemset_show', {pid:problem.probid}) }}">返回题目</a>
+        </div>
       </header>
     {% else %}
     <h1 class="visually-hidden">{{ block('title') }}</h1>
@@ -28,14 +31,14 @@
         <input name="submitter" type="text" placeholder="提交者" aria-label="提交者" title="选手或队伍" value="{{ form.submitter }}">
       {% endif %}
       {% if languages is not empty %}
-        <select name="language" aria-label="语言">
+        <select name="language" aria-label="语言" onchange="this.form.submit()">
           <option value="">全部语言</option>
           {% for lang in languages %}
             <option value="{{ lang.langid }}" {{ form.language == lang.langid ? 'selected' }}>{{ lang.name }}</option>
           {% endfor %}
         </select>
       {% endif %}
-      <select name="status" aria-label="状态">
+      <select name="status" aria-label="状态" onchange="this.form.submit()">
         <option value="">全部状态</option>
         {% for key, status in xmu_verdicts|merge({pending: {label: 'Pending'}}) %}
           {% if key != 'no-output' %}
@@ -79,7 +82,7 @@
             {% set detailUrl = personal ? path('xmu_problemset_private_submission', {pid:problem.probid, submitId:item.submitid})
               : path('xmu_submission', {submitId:item.submitid, history:item.detail_cid}) %}
             {% set number = (personal ? '#P' : '#') ~ item.submitid %}
-            {% set st = item.result ? (xmu_verdicts[item.result]|default({cls: 'unknown', label: item.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
+            {% set st = item.result == '未完成' ? {cls: 'runtime_error', label: '未完成', icon: 'exclamation triangle'} : (item.result ? (xmu_verdicts[item.result]|default({cls: 'unknown', label: item.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'}) %}
             {% set canView = isAdmin|default(false) or not liveRestricted|default(false) or (myTeamId and myTeamId == item.teamid) %}
             <tr>
               <td data-label="编号">

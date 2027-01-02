@@ -62,7 +62,7 @@
                   <button type="submit" name="account_version" value="{{ account.version }}" class="ui mini button">用当前账号重试</button>
                 {% endif %}
                 {% if original %}
-                  <button type="submit" class="ui mini button">{{ busy ? '取消' : '重试' }}</button>
+                  <button type="submit" class="ui mini button"{% if busy %} onclick="return confirm('确定取消该导入任务吗？已进行的进度将不会保留。')"{% endif %}>{{ busy ? '取消' : '重试' }}</button>
                 {% endif %}
               </form>
             {% else %}

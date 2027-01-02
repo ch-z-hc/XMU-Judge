@@ -181,7 +181,7 @@
                         </a>
                     {% endif %}
                 {% elseif teamActions and identity and identity.needsProfile %}
-                    <a class="nav-link" href="{{ path('xmu_profile') }}" data-ajax-modal aria-haspopup="dialog">
+                    <a class="nav-link" href="{{ path('xmu_profile') }}" data-ajax-modal data-xmu-complete-profile aria-haspopup="dialog">
                         <span class="btn btn-warning btn-sm">完善资料</span>
                     </a>
                 {% endif %}
@@ -283,6 +283,8 @@
                             <a class="item{{ route in ['xmu_profile', 'xmu_change_email'] ? ' active' }}" href="{{ path('xmu_profile') }}"{% if route == 'xmu_profile' %} aria-current="page"{% else %} data-ajax-modal aria-haspopup="dialog"{% endif %}><i class="edit icon" aria-hidden="true"></i>修改资料</a>
                         {% endif %}
                         <a class="item{{ route == 'xmu_sessions' ? ' active' }}" href="{{ path('xmu_sessions') }}"{% if route == 'xmu_sessions' %} aria-current="page"{% endif %}><i class="desktop icon" aria-hidden="true"></i>登录管理</a>
+                        {% set feedbackRoute = is_granted('ROLE_ADMIN') ? 'jury_xmu_feedback' : 'xmu_feedback' %}
+                        <a class="item{{ route in ['xmu_feedback', 'jury_xmu_feedback'] ? ' active' }}" href="{{ path(feedbackRoute) }}"{% if route in ['xmu_feedback', 'jury_xmu_feedback'] %} aria-current="page"{% endif %}><i class="comment outline icon" aria-hidden="true"></i>Bug 反馈</a>
 
                         {% if juryArea %}
                             {% if member %}<a class="item" href="{{ path('team_index') }}"><i class="user icon" aria-hidden="true"></i>参赛端</a>{% endif %}

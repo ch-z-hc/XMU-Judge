@@ -1,6 +1,6 @@
 {% set firstApply = firstApply|default(false) %}
 {% set replacing = not firstApply and originalSamples + originalTests > 0 %}
-<dialog id="{{ dialogId }}" class="xmu-data-confirm" aria-labelledby="{{ dialogId }}-title">
+<dialog id="{{ dialogId }}" class="xmu-data-confirm" closedby="any" aria-labelledby="{{ dialogId }}-title">
   {% if firstApply %}
   <h2 id="{{ dialogId }}-title">应用到题目？</h2>
   <p>新增 <strong data-new-tests></strong> 个正式点，公开样例共 <strong data-new-samples></strong> 组。</p>
@@ -24,6 +24,6 @@
   {% if confirmNote|default(null) %}<p data-sample-note>{{ confirmNote }}</p>{% endif %}
   <form method="dialog">
     <button class="ui small basic button" value="cancel" autofocus>取消</button>
-    <button class="ui small primary button" value="apply">{{ replacing ? '确认替换' : '确认应用' }}</button>
+    <button class="ui small {{ replacing ? 'red' : 'primary' }} button" value="apply">{{ replacing ? '确认替换' : '确认应用' }}</button>
   </form>
 </dialog>

@@ -19,13 +19,16 @@
 
     function selectedFiles() {
         const files = [...file.files];
-        const zip = files.some(f => /\.zip$/i.test(f.name));
-        kind.hidden = !files.length || zip;
-        hint.textContent = zip ? 'ZIP 将替换全部数据，解压后最多 32 MiB。样例放入 sample，正式点放入 secret。' : defaultHint;
+        const hasZip = files.some(f => /\.zip$/i.test(f.name));
+        const zipOnly = hasZip && files.length === 1;
+        kind.hidden = !files.length || hasZip;
+        hint.textContent = zipOnly ? 'ZIP 将替换全部数据，解压后最多 32 MiB。样例放入 sample，正式点放入 secret。' : defaultHint;
         form.elements.file_count.value = files.length;
         const limit = Number(file.dataset.limit);
         let message = '';
-        if (files.length > limit) {
+        if (hasZip && files.length > 1) {
+            message = 'ZIP 数据包须单独上传，请不要与其他测试点文件同时选择。';
+        } else if (files.length > limit) {
             message = `一次最多选择 ${limit} 个文件，更多数据请分批追加。`;
         } else if (files.some(f => f.size > 8 * 1024 * 1024)) {
             message = '每个文件不能超过 8 MiB。';
@@ -34,7 +37,8 @@
         }
         error.textContent = message;
         error.hidden = !message;
-        return !message;
+        button.disabled = !files.length || Boolean(message);
+        return files.length > 0 && !message;
     }
 
     function showUpload(data) {
@@ -75,11 +79,11 @@
     function busy(value) {
         form.querySelectorAll('button, input:not([type=hidden])').forEach(control => control.disabled = value);
         button.textContent = value ? '正在核对…' : '核对数据';
+        if (!value) button.disabled = !file.files.length || !error.hidden;
         updateSelection();
     }
 
     file.addEventListener('change', () => {
-        form.elements.data_kind.value = 'secret';
         selectedFiles();
     });
     form.addEventListener('submit', async event => {

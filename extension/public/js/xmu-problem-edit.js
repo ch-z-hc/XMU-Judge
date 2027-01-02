@@ -38,8 +38,26 @@
     if (unsaved) changed();
     panel.addEventListener('input', changed);
     form.addEventListener('submit', event => {
+        if (submitting) {
+            event.preventDefault();
+            return;
+        }
         sync();
-        submitting = !event.defaultPrevented;
+        if (event.defaultPrevented) return;
+        submitting = true;
+        const submitter = event.submitter || form.querySelector('button[type=submit]');
+        if (submitter) {
+            submitter.dataset.originalLabel ??= submitter.textContent;
+            submitter.disabled = true;
+            submitter.textContent = '正在保存…';
+        }
+    });
+    window.addEventListener('pageshow', () => {
+        submitting = false;
+        for (const btn of form.querySelectorAll('button[type=submit]')) {
+            btn.disabled = false;
+            if (btn.dataset.originalLabel) btn.textContent = btn.dataset.originalLabel;
+        }
     });
 
     // 原生文本框既是无脚本入口，也是编辑器加载期间的输入区。

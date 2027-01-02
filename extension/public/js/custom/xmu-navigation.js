@@ -330,8 +330,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             const modal = document.querySelector('.modal.show');
-            if (modal) modal.addEventListener('hidden.bs.modal', () => location.reload(), {once:true});
-            else location.reload();
+            const editing = () => {
+                const active = document.activeElement;
+                if (active && active.matches('textarea, input[type="text"], input[type="file"], [contenteditable]')) return true;
+                return Array.from(document.querySelectorAll('form textarea, form input[type="file"]')).some(el =>
+                    el.type === 'file' ? el.files?.length > 0 : el.value.trim() !== ''
+                );
+            };
+            if (modal) {
+                modal.addEventListener('hidden.bs.modal', () => location.reload(), {once:true});
+            } else if (editing()) {
+                // 不打断正在填写的独立提交/答疑表单，在顶部提示用户手动刷新。
+                if (!document.getElementById('xmu-phase-notice')) {
+                    const bar = document.createElement('div');
+                    bar.id = 'xmu-phase-notice';
+                    bar.className = 'alert alert-info text-center mb-0 py-2 rounded-0';
+                    bar.setAttribute('role', 'status');
+                    bar.innerHTML = '比赛阶段已更新，当前编辑内容已保留。 <button type="button" class="btn btn-sm btn-primary ms-2">立即刷新</button>';
+                    bar.querySelector('button').addEventListener('click', () => location.reload());
+                    document.querySelector('header.xmu-navigation')?.after(bar);
+                }
+            } else {
+                location.reload();
+            }
         };
         refresh();
     }

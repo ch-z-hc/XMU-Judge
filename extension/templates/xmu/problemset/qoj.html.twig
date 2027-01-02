@@ -16,7 +16,7 @@
       <a class="ui small basic button" href="{{ path('xmu_problemset') }}">返回题库</a>
     </header>
     {% include 'xmu/partials/flashes.html.twig' %}
-    <dialog id="qoj-confirm" class="xmu-data-confirm" aria-labelledby="qoj-confirm-title" aria-describedby="qoj-confirm-info">
+    <dialog id="qoj-confirm" class="xmu-data-confirm" closedby="any" aria-labelledby="qoj-confirm-title" aria-describedby="qoj-confirm-info">
       <h2 id="qoj-confirm-title">确认导入？</h2>
       <p id="qoj-confirm-info">将本次导入的题面和样例发给 OpenAI，使用本站 Codex 额度。</p>
       <form method="dialog">
@@ -29,6 +29,7 @@
         <h2 class="ui small header" id="qoj-window-title">QOJ 登录</h2>
         <span id="qoj-window-text" role="status"></span>
         <button type="button" class="ui small basic button" data-window-cancel>取消</button>
+        <button type="button" class="ui small basic button" data-window-retry hidden>重新连接</button>
         <button type="button" class="ui small primary button" data-window-finish disabled>完成</button>
       </div>
       <div id="qoj-desktop" role="group" aria-label="QOJ 登录窗口"></div>
@@ -39,11 +40,11 @@
       <div class="field">
         <label for="qoj-sources">题号或链接</label>
         <textarea id="qoj-sources" name="sources" rows="3" maxlength="4096" spellcheck="false" required
-                  placeholder="输入 QOJ 题号或链接，每行一项">{{ sources }}</textarea>
+                  placeholder="输入 QOJ 题号、题目链接或已结束的比赛链接（每行一项，单次最多 30 项）">{{ sources }}</textarea>
       </div>
       <div class="field" id="qoj-offline" hidden>
         <div class="qoj-file-head">
-          <label for="qoj-file">本地文件</label>
+          <label for="qoj-file">本地文件（单题 HTML / JSON，最大 1 MiB）</label>
           <a class="qoj-example" href="{{ path('xmu_problemset_qoj', {example: 1}) }}" download>JSON 示例</a>
         </div>
         <input type="file" name="statement" id="qoj-file" accept=".json,.html,.htm" autocomplete="off" disabled>

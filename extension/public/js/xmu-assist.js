@@ -786,7 +786,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             text(modelStatus, live ? `已同步 ${live.length} 个模型` : '');
             renderModelList('');
         }
-        apiClear.hidden = !config.hasKey;
+        apiClear.hidden = !(config.hasKey && config.provider === id);
+        if (!apiClear.hidden) apiClear.textContent = `清除 ${meta?.label || '已保存'} 密钥`;
         text(apiError, '');
         renderProviderSidebar();
     }
@@ -838,7 +839,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             body.set('api_key', apiKey.value.trim());
         }
         savingConfig = true;
+        const prevSaveText = settingsSave.textContent;
         settingsSave.disabled = true;
+        settingsSave.textContent = '保存中…';
         apiClear.disabled = true;
         text(apiError, '');
         try {
@@ -858,11 +861,14 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         } finally {
             savingConfig = false;
             settingsSave.disabled = false;
+            settingsSave.textContent = prevSaveText;
             apiClear.disabled = false;
         }
     }
     async function clearApiConfig() {
         if (savingConfig || !configUrl) return;
+        const label = providerMeta(config.provider)?.label || '已保存';
+        if (!window.confirm(`确定清除 ${label} 的已保存密钥及配置吗？密钥清除后无法找回。`)) return;
         const body = new FormData();
         body.set('_token', configToken);
         body.set('action', 'clear');
@@ -882,6 +888,7 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
                 : (config.canCodex ? 'codex' : (config.providers?.[0]?.id || 'openai'));
             selectProvider(preferred);
             renderApiSummary();
+            text(modelStatus, '已清除已保存密钥');
         } catch {
             text(apiError, '暂时无法清除已保存密钥，请稍后重试。');
         } finally {
@@ -911,7 +918,10 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         settingsDialog.showModal();
     }
     settingsClose.onclick = () => settingsDialog.close('cancel');
-    apiUrl.oninput = updateUrlResetVisibility;
+    apiUrl.oninput = () => {
+        if (activeProvider === 'custom') fetchedModels.delete('custom');
+        updateUrlResetVisibility();
+    };
     apiUrlReset.onclick = () => {
         const def = providerMeta(activeProvider)?.defaultBaseUrl || '';
         apiUrl.value = def;
@@ -1206,8 +1216,10 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             text(modelStatus, live ? `已同步 ${live.length} 个模型` : '');
             renderModelList('');
         }
-        apiClear.hidden = !config.hasKey;
+        apiClear.hidden = !(config.hasKey && config.provider === id);
+        if (!apiClear.hidden) apiClear.textContent = `清除 ${meta?.label || '已保存'} 密钥`;
         text(apiError, '');
+        text(saveStatus, '');
         renderProviderSidebar();
     }
     async function postConfig(body) {
@@ -1263,7 +1275,9 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             body.set('api_key', apiKey.value.trim());
         }
         saving = true;
+        const prevSaveText = settingsSave.textContent;
         settingsSave.disabled = true;
+        settingsSave.textContent = '保存中…';
         apiClear.disabled = true;
         text(apiError, '');
         text(saveStatus, '');
@@ -1274,7 +1288,8 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             apiKey.value = '';
             resetKeyVisibility();
             updateUrlResetVisibility();
-            apiClear.hidden = !config.hasKey;
+            apiClear.hidden = !(config.hasKey && config.provider === activeProvider);
+            if (!apiClear.hidden) apiClear.textContent = `清除 ${providerMeta(activeProvider)?.label || '已保存'} 密钥`;
             renderProviderSidebar();
             text(saveStatus, '已保存');
         } catch {
@@ -1282,11 +1297,14 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
         } finally {
             saving = false;
             settingsSave.disabled = false;
+            settingsSave.textContent = prevSaveText;
             apiClear.disabled = false;
         }
     });
     apiClear.onclick = async () => {
         if (saving || !configUrl) return;
+        const label = providerMeta(config.provider)?.label || '已保存';
+        if (!window.confirm(`确定清除 ${label} 的已保存密钥及配置吗？密钥清除后无法找回。`)) return;
         const body = new FormData();
         body.set('_token', configToken);
         body.set('action', 'clear');
@@ -1311,12 +1329,21 @@ window.xmuTrialAssist = (root, {collect, serialize, restore, version, dirty, loc
             apiClear.disabled = false;
         }
     };
-    apiUrl.oninput = updateUrlResetVisibility;
-    apiUrlReset.onclick = () => {
-        apiUrl.value = providerMeta(activeProvider)?.defaultBaseUrl || '';
+    apiUrl.oninput = () => {
+        if (activeProvider === 'custom') fetchedModels.delete('custom');
+        text(saveStatus, '');
         updateUrlResetVisibility();
     };
-    apiModel.oninput = () => renderModelList(apiModel.value);
+    apiUrlReset.onclick = () => {
+        apiUrl.value = providerMeta(activeProvider)?.defaultBaseUrl || '';
+        text(saveStatus, '');
+        updateUrlResetVisibility();
+    };
+    apiModel.oninput = () => {
+        text(saveStatus, '');
+        renderModelList(apiModel.value);
+    };
+    apiKey.oninput = () => text(saveStatus, '');
     apiEye.onclick = () => {
         const show = apiKey.type === 'password';
         apiKey.type = show ? 'text' : 'password';

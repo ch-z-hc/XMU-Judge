@@ -46,7 +46,7 @@
   {% if role == 'generator' %}
     <div id="trial-params">
       <label for="trial-seeds">生成参数</label>
-      <textarea rows="3" id="trial-seeds" spellcheck="false" autocomplete="off"></textarea>
+      <textarea rows="3" id="trial-seeds" spellcheck="false" autocomplete="off" placeholder="每行一组参数（按空白拆分作命令行参数，同时写入标准输入），如：1 100"></textarea>
     </div>
   {% endif %}
 </details>
@@ -255,7 +255,7 @@
                 {% else %}data-reason="{{ agentDisabledReason|default('暂时无法验题。') }}"{% endif %}>开始验题</button>
       </div>
     </div>
-    <dialog id="trial-append-confirm" class="xmu-data-confirm" aria-labelledby="trial-append-title">
+    <dialog id="trial-append-confirm" class="xmu-data-confirm" closedby="any" aria-labelledby="trial-append-title">
       <h2 id="trial-append-title">追加 <span id="trial-append-count"></span> 个正式点？</h2>
       <p>正式点 <strong id="trial-append-before">{{ tests }}</strong> → <strong id="trial-append-after"></strong>，<span>原数据和判题规则不变。</span></p>
       {% include 'xmu/partials/problem_impact.html.twig' with {impact:impact} only %}

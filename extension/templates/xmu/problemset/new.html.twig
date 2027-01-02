@@ -17,9 +17,9 @@
       {{ form_errors(importForm) }}
       <input type="hidden" name="create_mode" value="zip">
       <div class="field">
-        <label for="{{ importForm.archive.vars.id }}">DOMjudge 通过制题包（ZIP，最大 8 MB）</label>
+        <label for="{{ importForm.archive.vars.id }}">标准题包（ZIP，最大 8 MiB）</label>
         {{ form_widget(importForm.archive, {attr:{accept:'.zip,application/zip', autocomplete:'off', 'aria-describedby':'import-scope'}}) }}
-        <p id="import-scope" class="xmu-author-hint">不导入程序。标程和错解需在比赛中另行验题。</p>
+        <p id="import-scope" class="xmu-author-hint">仅导入题面与测试数据，导入后可在题库内进行验题。</p>
         {{ form_errors(importForm.archive) }}
       </div>
       <div class="xmu-page-actions">

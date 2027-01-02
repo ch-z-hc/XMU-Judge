@@ -1294,7 +1294,7 @@
         for (const pair of source.manual ?? []) add('manual', pair);
         if (source.validator?.code || (source.validator && source.validator.lang !== 'cpp')) add('validator', source.validator);
         for (const program of source.trials ?? []) add('trial', program);
-        src('solution').open = false;
+        src('solution').open = !(source.solution?.code?.trim());
         src('generator').open = false;
         get('inputs').open = false;
         numberBlocks();
@@ -1402,9 +1402,7 @@
                 || status.verification?.state !== before.verification?.state) location.reload();
         } catch {
             if (!idle()) return;
-            conflict = true;
-            controls();
-            error('暂时无法核对验题结果，请刷新后重试。');
+            error('暂时无法核对验题状态，可稍后切换标签或刷新页面重试。');
         }
     });
     renderLint(job.initialLint ?? job.report?.lint ?? []);

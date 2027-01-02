@@ -29,6 +29,7 @@
                 <input type="file" name="image" class="visually-hidden" tabindex="-1" aria-label="更换榜单图片" accept="image/jpeg,image/png,image/webp">
             </label>
             <button type="submit" class="btn btn-sm btn-primary" data-save hidden>保存图片</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-cancel-image hidden>取消</button>
             <noscript>
                 <button type="submit" class="btn btn-sm btn-primary">保存图片</button>
                 {% if custom %}<button type="submit" class="btn btn-sm btn-link" name="remove" value="1">恢复默认</button>{% endif %}

@@ -32,8 +32,13 @@ final class XmuProblemViewController extends AbstractController
     public function teamProblem(Request $request, int $cid, string $label): Response
     {
         $team = $this->dj->getUser()?->getTeam();
-        $contest = $this->dj->getCurrentContest($team?->getTeamid());
-        if (!$contest || $contest->getCid() !== $cid) {
+        $contests = $this->dj->getCurrentContests($team?->getTeamid());
+        $contest = $contests[$cid] ?? null;
+        if (!$contest) {
+            $fallback = $this->dj->getContest($cid);
+            if ($fallback && $this->practice->available($fallback)) {
+                return $this->redirectToRoute('xmu_after_statement', ['cid' => $cid, 'label' => $label], Response::HTTP_SEE_OTHER);
+            }
             throw $this->createNotFoundException();
         }
         return $this->renderLive($request, $contest, $label, true);
@@ -42,8 +47,13 @@ final class XmuProblemViewController extends AbstractController
     #[Route('/public/contest/{cid<\d+>}/problem/{label}', name: 'xmu_public_problem', methods: ['GET'])]
     public function publicProblem(Request $request, int $cid, string $label): Response
     {
-        $contest = $this->dj->getCurrentContest(onlyPublic: true);
-        if (!$contest || $contest->getCid() !== $cid) {
+        $contests = $this->dj->getCurrentContests(onlyPublic: true);
+        $contest = $contests[$cid] ?? null;
+        if (!$contest) {
+            $fallback = $this->dj->getContest($cid);
+            if ($fallback && $this->practice->available($fallback)) {
+                return $this->redirectToRoute('xmu_after_statement', ['cid' => $cid, 'label' => $label], Response::HTTP_SEE_OTHER);
+            }
             throw $this->createNotFoundException();
         }
         return $this->renderLive($request, $contest, $label, false);

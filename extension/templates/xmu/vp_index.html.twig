@@ -65,21 +65,34 @@ document.addEventListener('DOMContentLoaded', function () {
   const label = menu.querySelector('[data-vp-filter-label]');
   const buttons = [...menu.querySelectorAll('[data-vp-filter]')];
   const rows = [...document.querySelectorAll('[data-vp-row]')];
+  const apply = function (val, pushUrl) {
+    const target = buttons.find(b => b.dataset.vpFilter === val) || buttons[0];
+    if (!target) return;
+    const chosen = target.dataset.vpFilter;
+    if (label) label.textContent = target.dataset.vpFilterText;
+    for (const b of buttons) {
+      const active = b === target;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    for (const row of rows) {
+      row.hidden = chosen !== 'all' && row.dataset.vpSeries !== chosen;
+    }
+    if (pushUrl) {
+      try {
+        const url = new URL(location.href);
+        if (chosen === 'all') url.searchParams.delete('series');
+        else url.searchParams.set('series', chosen);
+        history.replaceState(history.state, '', url);
+      } catch { /* ignore */ }
+    }
+    menu.open = false;
+  };
   for (const btn of buttons) {
-    btn.addEventListener('click', function () {
-      const val = btn.dataset.vpFilter;
-      if (label) label.textContent = btn.dataset.vpFilterText;
-      for (const b of buttons) {
-        const active = b === btn;
-        b.classList.toggle('active', active);
-        b.setAttribute('aria-pressed', active ? 'true' : 'false');
-      }
-      for (const row of rows) {
-        row.hidden = val !== 'all' && row.dataset.vpSeries !== val;
-      }
-      menu.open = false;
-    });
+    btn.addEventListener('click', function () { apply(btn.dataset.vpFilter, true); });
   }
+  const initial = new URLSearchParams(location.search).get('series');
+  if (initial) apply(initial, false);
 });
 </script>
 {% endblock %}

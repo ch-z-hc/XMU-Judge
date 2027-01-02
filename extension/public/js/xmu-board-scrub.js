@@ -257,7 +257,7 @@ function mountPlayButton(initialPlaying, onToggle) {
     btn.innerHTML = playing
       ? '<i class="fas fa-pause" aria-hidden="true"></i>'
       : '<i class="fas fa-play" aria-hidden="true"></i>';
-    btn.title = playing ? '暂停滚榜' : '自动滚榜';
+    btn.title = playing ? '暂停回放' : '自动回放';
     btn.setAttribute('aria-label', btn.title);
     btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
   };
@@ -393,7 +393,7 @@ function initSchoolReplay(barEl) {
   const boardContainer = document.querySelector('[data-ajax-refresh-target]');
   if (!replayUrl || !boardContainer) return;
 
-  const originalHtml = boardContainer.innerHTML;
+  const originalHtml = boardContainer._xmuFinalHtml || boardContainer.innerHTML;
   const avatars = new Map();
   for (const tr of boardContainer.querySelectorAll('table.desktop-scoreboard tbody tr[data-team-id]')) {
     const td = tr.querySelector('td.scoreaf');
@@ -451,6 +451,9 @@ function initSchoolReplay(barEl) {
 
   function renderAt(t, force = false) {
     pendingTime = Math.max(0, Math.min(duration, Math.round(t)));
+    if (pendingTime < duration && typeof boardContainer._xmuFinishResolve === 'function') {
+      boardContainer._xmuFinishResolve();
+    }
     updateClockText(pendingTime);
     if (pendingTime >= duration) {
       if (lastKey !== 'final') {
@@ -486,7 +489,16 @@ function initSchoolReplay(barEl) {
           : '<br/>';
         boardContainer.innerHTML = (headerClone ? headerClone.outerHTML : '') + freezeBanner + tablesHtml;
       })
-      .catch(() => {});
+      .catch(() => {
+        loading = null;
+        if (!boardContainer.querySelector('.xmu-replay-error')) {
+          const alert = document.createElement('div');
+          alert.className = 'alert alert-warning mt-2 xmu-replay-error';
+          alert.setAttribute('role', 'alert');
+          alert.textContent = '载入榜单回放数据失败，请稍后重试。';
+          boardContainer.prepend(alert);
+        }
+      });
   }
 
   const scrubber = attachScrubber(barEl, duration, freezeAt, duration, {
@@ -567,9 +579,12 @@ function initSrkVp(rootEl) {
   const pagerEl = document.getElementById('xmu-vp-pager');
   const filterForm = document.getElementById('xmu-vp-filter-form');
   const affilSelect = document.getElementById('scoreboard-filter-affil');
+  const affilSearch = document.getElementById('xmu-vp-affil-search');
   const catSelect = document.getElementById('scoreboard-filter-category');
   const filterText = document.getElementById('xmu-vp-filter-text');
   const clearBtn = document.getElementById('xmu-vp-clear');
+  const resetBtn = document.getElementById('xmu-vp-reset');
+  const storageKey = `xmu.vp.state.${slug}`;
   const formatButtons = [...document.querySelectorAll('[data-vp-format]')];
   const formatBadge = document.getElementById('xmu-vp-format-badge');
   const formatLabel = document.getElementById('xmu-vp-format-label');
@@ -674,6 +689,31 @@ function initSrkVp(rootEl) {
     }
   }
 
+  function saveState() {
+    if (!contest) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({
+        t: currentT,
+        playing,
+        savedAt: Date.now(),
+        format,
+        schools: [...selectedSchools],
+        cats: [...selectedCats],
+      }));
+    } catch { /* 存储不可用时仅在内存中保留 */ }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
   function applyFilters() {
     selectedSchools = new Set([...(affilSelect?.selectedOptions || [])].map((o) => o.value));
     selectedCats = new Set([...(catSelect?.selectedOptions || [])].map((o) => o.value));
@@ -684,6 +724,7 @@ function initSrkVp(rootEl) {
       filterText.textContent = active.length ? `Filtered (${active.join(', ')})` : 'Filter';
     }
     page = 0;
+    saveState();
     renderView();
   }
 
@@ -692,6 +733,7 @@ function initSrkVp(rootEl) {
     clearInterval(playTimer);
     playTimer = 0;
     playBtn?.setPlaying(false);
+    saveState();
   }
 
   function startPlayback(fromSec) {
@@ -703,6 +745,7 @@ function initSrkVp(rootEl) {
     playBtn?.setPlaying(true);
     scrubber?.setTime(startFrom);
     renderAt(startFrom, true);
+    saveState();
     clearInterval(playTimer);
     playTimer = setInterval(() => {
       if (!playing || !contest) return;
@@ -719,9 +762,27 @@ function initSrkVp(rootEl) {
       if (next === format) return;
       format = next;
       syncFormatUi();
+      try {
+        const url = new URL(location.href);
+        url.searchParams.set('format', format);
+        history.replaceState(history.state, '', url);
+      } catch { /* ignore */ }
+      saveState();
       renderAt(currentT, true);
     });
   }
+  affilSearch?.addEventListener('input', () => {
+    const q = affilSearch.value.trim().toLowerCase();
+    for (const opt of affilSelect?.options || []) {
+      opt.hidden = Boolean(q) && !opt.textContent.toLowerCase().includes(q) && !opt.selected;
+    }
+  });
+  resetBtn?.addEventListener('click', () => {
+    if (!contest) return;
+    try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
+    startPlayback(0);
+  });
+  window.addEventListener('pagehide', saveState);
   filterForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     applyFilters();
@@ -758,18 +819,45 @@ function initSrkVp(rootEl) {
       const fm2 = document.getElementById('xmu-vp-freeze-mins-2');
       if (fm1) fm1.textContent = String(freezeMins);
       if (fm2) fm2.textContent = String(freezeMins);
+      const restored = loadState();
+      const explicitFormat = new URLSearchParams(location.search).has('format');
+      if (!explicitFormat && restored && (restored.format === 'icpc' || restored.format === 'ccpc')) {
+        format = restored.format;
+        syncFormatUi();
+      }
       if (affilSelect) {
         const schools = [...new Set(contest.teams.map((t) => t.school).filter(Boolean))]
-          .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+          .sort((a, b) => {
+            if (a === '厦门大学') return -1;
+            if (b === '厦门大学') return 1;
+            return a.localeCompare(b, 'zh-CN');
+          });
+        const savedSchools = new Set(Array.isArray(restored?.schools) ? restored.schools : []);
         for (const s of schools) {
           const opt = document.createElement('option');
           opt.value = s;
           opt.textContent = s;
+          if (savedSchools.has(s)) opt.selected = true;
           affilSelect.appendChild(opt);
         }
       }
+      if (catSelect && Array.isArray(restored?.cats)) {
+        const savedCats = new Set(restored.cats);
+        for (const opt of catSelect.options) {
+          if (savedCats.has(opt.value)) opt.selected = true;
+        }
+      }
+      let initialT = 0;
+      let shouldPlay = true;
+      if (restored && typeof restored.t === 'number' && Number.isFinite(restored.t)) {
+        const delta = restored.playing && typeof restored.savedAt === 'number'
+          ? Math.max(0, (Date.now() - restored.savedAt) / 1000) * REPLAY_SPEED
+          : 0;
+        initialT = Math.max(0, Math.min(contest.duration, Math.floor(restored.t + delta)));
+        shouldPlay = Boolean(restored.playing) && initialT < contest.duration;
+      }
       if (barEl) {
-        scrubber = attachScrubber(barEl, contest.duration, contest.freezeAt, 0, {
+        scrubber = attachScrubber(barEl, contest.duration, contest.freezeAt, initialT, {
           onPreview: (t) => {
             if (playing) {
               playAnchorSec = t;
@@ -783,10 +871,20 @@ function initSrkVp(rootEl) {
               playAnchorMs = Date.now();
             }
             renderAt(t);
+            saveState();
           },
         });
       }
-      startPlayback(0);
+      if (selectedSchools.size === 0 && selectedCats.size === 0 && (restored?.schools?.length || restored?.cats?.length)) {
+        applyFilters();
+      }
+      if (shouldPlay) {
+        startPlayback(initialT);
+      } else {
+        stopPlayback();
+        scrubber?.setTime(initialT);
+        renderAt(initialT, true);
+      }
     })
     .catch((err) => {
       stopPlayback();

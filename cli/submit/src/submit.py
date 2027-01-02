@@ -30,7 +30,8 @@ LIFETIME = 6 * 3600
 MAX_SOURCE = 8 * 1024 * 1024
 MAX_PAGE = 16 * 1024 * 1024
 LANGUAGES = {"cpp": "cpp", "cc": "cpp", "cxx": "cpp", "c++": "cpp", "c": "c",
-             "py": "py3", "python": "py3", "python3": "py3", "java": "java"}
+             "py": "py3", "python": "py3", "python3": "py3", "java": "java",
+             "kt": "kt", "kotlin": "kt"}
 RESULTS = {"correct": "Accepted", "wrong-answer": "Wrong Answer",
            "timelimit": "Time Limit Exceeded", "compiler-error": "Compile Error",
            "run-error": "Runtime Error", "memory-limit": "Memory Limit Exceeded",
@@ -587,19 +588,34 @@ def show_result(client, submission, wait=0):
     print(f"#{sid}  {SITE}/submission/{sid}", flush=True)
     if wait is None:
         return
-    deadline = time.monotonic() + wait
+    start = time.monotonic()
+    deadline = start + wait
+    tty = sys.stderr.isatty()
+    shown = False
+    def clear_progress():
+        nonlocal shown
+        if shown:
+            print("\r\x1b[2K", end="", file=sys.stderr, flush=True)
+            shown = False
     while True:
         try:
             result = verdict(client, *submission)
         except Error as exc:
+            clear_progress()
             print(f"已提交，暂时无法查询结果。{exc}", file=sys.stderr)
             return
         if result:
+            clear_progress()
             print(result)
             return
         if time.monotonic() >= deadline:
+            clear_progress()
             print("评测中，可用 submit status 查看。")
             return
+        if tty:
+            elapsed = int(time.monotonic() - start)
+            print(f"\r评测中…（已等待 {elapsed} 秒）", end="", file=sys.stderr, flush=True)
+            shown = True
         time.sleep(2)
 
 
@@ -643,7 +659,7 @@ def parse(argv):
     targets.add_argument("--practice", action="store_true", help="指定题库，忽略绑定")
     parser.add_argument("-p", "--problem", dest="problem_opt", action="append",
                         metavar="题号或字母", help="指定题号或题目字母")
-    parser.add_argument("-l", "--lang", metavar="语言", help="语言编号，如 cpp、cpp23、py3、c、java")
+    parser.add_argument("-l", "--lang", metavar="语言", help="语言编号，如 cpp、cpp23、py3、c、java、kt")
     parser.add_argument("-e", "--entry", metavar="入口", help="程序入口，Java 默认文件名去掉扩展名")
     parser.add_argument("--dry-run", action="store_true", help="离线核对目标和文件，不登录或上传")
     parser.add_argument("--no-wait", action="store_true", help="获取提交编号后立即返回")
@@ -664,8 +680,10 @@ def source(args, binding):
     if problems and not problems[0].strip():
         raise Error("题号不能为空。要从文件名推断题号，请省略题号参数。")
     path = Path(args.file)
-    if not path.is_file() or not re.fullmatch(r"[A-Za-z0-9_][a-zA-Z0-9+_.-]*", path.name):
-        raise Error("请指定存在的源文件，文件名使用英文字母、数字、点、下划线或加减号。")
+    if not path.is_file():
+        raise Error(f"找不到源文件：{args.file}")
+    if not re.fullmatch(r"[A-Za-z0-9_][a-zA-Z0-9+_.-]*", path.name):
+        raise Error(f"文件名请只使用英文字母、数字、点、下划线或加减号：{path.name}")
     with path.open("rb") as f:
         data = f.read(MAX_SOURCE + 1)
     if not data.strip() or b"\0" in data or len(data) > MAX_SOURCE:
@@ -719,10 +737,13 @@ def run(cmd, args, store):
             print("仅离线检查，未上传。")
             return 0
     if cmd == "login" or not valid:
-        if state:
+        had_state = bool(state)
+        if had_state:
             store.clear()
         if cmd in ("status", "unbind"):
-            raise Expired()
+            if had_state:
+                raise Expired()
+            raise Error("当前未登录，请执行 submit login 后再试。")
         client = Client()
         username = client.login(args.username if cmd == "login" else None)
         state = dict(site=SITE, start=time.time(), username=username)

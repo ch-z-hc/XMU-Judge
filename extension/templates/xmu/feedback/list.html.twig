@@ -13,7 +13,7 @@
 {% endfor %}
 {% if page > 1 or more %}
     <div class="pages">
-        {% if page > 1 %}<a href="{{ path(route, {page: page - 1}) }}">上一页</a>{% endif %}
-        {% if more %}<a href="{{ path(route, {page: page + 1}) }}">下一页</a>{% endif %}
+        {% if page > 1 %}<a href="{{ path(route, {id: id ?: null, page: page - 1 > 1 ? page - 1 : null}) }}">上一页</a>{% endif %}
+        {% if more %}<a href="{{ path(route, {id: id ?: null, page: page + 1}) }}">下一页</a>{% endif %}
     </div>
 {% endif %}

@@ -12,20 +12,29 @@
 {% endblock %}
 
 {% block body %}
+{% set safeMessage = exception.message is defined and exception.message and (is_granted('ROLE_JURY') or exception.message matches '/[\\x{4e00}-\\x{9fff}]/u') ? exception.message : null %}
 <main class="ui main container xmu-error-page" lang="zh-CN">
   <div class="padding">
     <div class="ui placeholder segment">
       <h1 class="ui icon header"><i class="lock icon" aria-hidden="true"></i>{{ status_code }} 无权访问</h1>
-      {% if is_granted('ROLE_JURY') and exception.message is defined and exception.message %}
-        <p class="xmu-error-detail">{{ exception.message }}</p>
+      {% if safeMessage %}
+        <p class="xmu-error-detail">{{ safeMessage }}</p>
+      {% else %}
+        <p class="xmu-error-detail">当前账号没有访问该页面的权限，请核对账号身份或入口后再试。</p>
       {% endif %}
       <div class="xmu-error-actions">
         {% if is_granted('IS_AUTHENTICATED_FULLY') %}
           <a class="ui small primary button" href="{{ path('xmu_contests') }}">返回比赛列表</a>
+          {% if is_granted('ROLE_JURY') or is_granted('ROLE_ADMIN') %}
+            <a class="ui small button" href="{{ path('xmu_problemset') }}">题目管理</a>
+          {% elseif is_granted('ROLE_TEAM') %}
+            <a class="ui small button" href="{{ path('xmu_tracker') }}">补题情况</a>
+          {% endif %}
         {% else %}
           <a class="ui small primary button" href="{{ path('xmu_home') }}">返回首页</a>
           <a class="ui small button" href="{{ path('login') }}">登录</a>
         {% endif %}
+        <button type="button" class="ui small basic button" onclick="history.back()">返回上一页</button>
       </div>
     </div>
   </div>

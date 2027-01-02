@@ -19,15 +19,17 @@ final class XmuQojJobs
         }
         $items = preg_split('/[\s,，、]+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY);
         $keys = [];
-        foreach ($items ?: [] as $item) {
-            if (preg_match('~\A#?([1-9]\d{0,7})\z~', $item, $m)) {
+        foreach ($items ?: [] as $index => $item) {
+            $normalized = preg_replace('/[?#].*$/', '', $item);
+            if (preg_match('~\A#?([1-9]\d{0,7})\z~', $normalized, $m)) {
                 $keys['problem/' . $m[1]] = true;
-            } elseif (preg_match('~\Ahttps://qoj\.ac/(?:contest/[1-9]\d{0,7}/)?problem/([1-9]\d{0,7})(?:/statement/[a-zA-Z_]+)?/?\z~', $item, $m)) {
+            } elseif (preg_match('~\A(?:https?://)?qoj\.ac/(?:contest/[1-9]\d{0,7}/)?problem/([1-9]\d{0,7})(?:/statement/[a-zA-Z_]+)?/?\z~i', $normalized, $m)) {
                 $keys['problem/' . $m[1]] = true;
-            } elseif (preg_match('~\Ahttps://qoj\.ac/contest/([1-9]\d{0,7})/?\z~', $item, $m)) {
+            } elseif (preg_match('~\A(?:https?://)?qoj\.ac/contest/([1-9]\d{0,7})/?\z~i', $normalized, $m)) {
                 $keys['contest/' . $m[1]] = true;
             } else {
-                throw new DomainException('请填写 QOJ 题号、题目链接或已结束的比赛链接。');
+                $lineNo = $index + 1;
+                throw new DomainException("第 {$lineNo} 项「{$item}」格式无效，请填写 QOJ 题号、题目链接或已结束的比赛链接。");
             }
         }
         if (!$keys || count($keys) > 30) {

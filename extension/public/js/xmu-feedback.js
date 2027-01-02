@@ -291,6 +291,7 @@
         text.addEventListener('compositionend', () => composing = false);
         text.addEventListener('keydown', e => {
             if (e.key !== 'Enter' || e.shiftKey || e.isComposing || composing || e.keyCode === 229) return;
+            if (narrow.matches || window.matchMedia('(pointer: coarse)').matches) return;
             e.preventDefault();
             if (!e.repeat && !send.disabled) form.requestSubmit();
         });

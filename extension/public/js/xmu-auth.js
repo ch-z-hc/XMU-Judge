@@ -38,17 +38,27 @@
         const field = registration.closest('.field');
         const error = document.getElementById('username-error');
         let timer, request;
-        const showTaken = taken => {
-            field.classList.toggle('error', taken);
-            if (taken) registration.setAttribute('aria-invalid', 'true');
+        const showError = message => {
+            const invalid = Boolean(message);
+            field.classList.toggle('error', invalid);
+            if (invalid) registration.setAttribute('aria-invalid', 'true');
             else registration.removeAttribute('aria-invalid');
-            error.textContent = taken ? registration.dataset.taken : '';
+            error.textContent = message || '';
         };
-        const check = async () => {
+        const validFormat = username => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{2,31}$/.test(username);
+        const formatHint = '用户名需为 3–32 位字母、数字、下划线、点或短横线，且不能以点或短横线开头。';
+        const check = async (showFormat = false) => {
             clearTimeout(timer);
             timer = null;
             const username = registration.value.trim();
-            if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{2,31}$/.test(username)) return;
+            if (!username) {
+                showError('');
+                return;
+            }
+            if (!validFormat(username)) {
+                if (showFormat) showError(formatHint);
+                return;
+            }
             const controller = new AbortController();
             request = controller;
             try {
@@ -59,7 +69,7 @@
                 if (!response.ok) return;
                 const {taken} = await response.json();
                 if (!controller.signal.aborted && username === registration.value.trim()) {
-                    showTaken(taken === true);
+                    showError(taken === true ? registration.dataset.taken : '');
                 }
             } catch {
                 // 网络异常时仍可提交，注册事务会再次校验。
@@ -68,20 +78,42 @@
         const schedule = event => {
             clearTimeout(timer);
             request?.abort();
-            showTaken(false);
+            showError('');
             timer = event.isComposing ? null : setTimeout(check, 300);
         };
         registration.addEventListener('input', schedule);
         registration.addEventListener('compositionend', schedule);
         registration.addEventListener('blur', () => {
-            if (timer) check();
+            check(true);
         });
         registration.form.addEventListener('submit', event => {
+            const username = registration.value.trim();
+            if (username && !validFormat(username)) {
+                showError(formatHint);
+                event.preventDefault();
+                registration.focus();
+                return;
+            }
             if (registration.getAttribute('aria-invalid') === 'true') {
                 event.preventDefault();
                 registration.focus();
             }
         });
+    }
+
+    const passwordInput = document.querySelector('main input[name="password"]');
+    const confirmInput = document.querySelector('main input[name="confirm_password"]');
+    if (passwordInput && confirmInput && passwordInput.form === confirmInput.form) {
+        const syncMatch = () => {
+            if (confirmInput.value && passwordInput.value !== confirmInput.value) {
+                confirmInput.setCustomValidity('两次输入的密码不一致。');
+            } else {
+                confirmInput.setCustomValidity('');
+            }
+        };
+        passwordInput.addEventListener('input', syncMatch);
+        confirmInput.addEventListener('input', syncMatch);
+        syncMatch();
     }
 
     for (const field of document.querySelectorAll('main input[type="password"]')) {
@@ -126,9 +158,11 @@
             const parts = address.value.trim().split('@');
             if (parts.length === 2) {
                 address.value = parts[0];
-                if (event?.data === '@' && !parts[1]) {
-                    domain.focus();
-                    domain.select();
+                if (!parts[1]) {
+                    if (event?.type === 'input') {
+                        domain.focus();
+                        domain.select();
+                    }
                 } else domain.value = parts[1];
             }
             if (event?.target === domain) domain.value = domain.value.replace(/^@(?=[^@]*$)/, '');

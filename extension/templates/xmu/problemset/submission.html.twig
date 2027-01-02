@@ -11,7 +11,7 @@
 {% endblock %}
 {% block content %}
 {% set personal = privateSubmit|default(false) %}
-{% set st = submission.result ? (xmu_verdicts[submission.result]|default({cls: 'unknown', label: submission.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'} %}
+{% set st = submission.result == '未完成' ? {cls: 'runtime_error', label: '未完成', icon: 'exclamation triangle'} : (submission.result ? (xmu_verdicts[submission.result]|default({cls: 'unknown', label: submission.result, icon: 'question'})) : {cls: 'waiting', label: 'Pending', icon: 'hourglass half'}) %}
 <main class="ui main container xmu-submission-list xmu-submission-detail">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
@@ -19,8 +19,18 @@
       {% if not personal %}{% include 'xmu/partials/judge_notice.html.twig' %}{% endif %}
       <script>
         (() => {
-          const interval = {{ personal ? 2000 : 15000 }};
-          let timer, busy = false;
+          const steps = {{ personal ? '[2000, 2000, 3000, 5000]' : '[3000, 5000, 8000, 12000]' }};
+          let step = 0, timer, busy = false, readyToReload = false;
+          const finishReload = () => {
+            if (window.getSelection?.().toString()) {
+              readyToReload = true;
+              return;
+            }
+            location.reload();
+          };
+          document.addEventListener('selectionchange', () => {
+            if (readyToReload && !window.getSelection?.().toString()) location.reload();
+          });
           async function poll() {
             clearTimeout(timer);
             if (busy || document.hidden || !navigator.onLine) return;
@@ -29,7 +39,7 @@
               const response = await fetch('?status_only=1', {cache: 'no-store'});
               if (response.redirected || response.status === 403 || response.status === 404) return;
               if (response.ok && (await response.json()).result) {
-                location.reload();
+                finishReload();
                 return;
               }
             } catch {
@@ -37,9 +47,11 @@
             } finally {
               busy = false;
             }
-            timer = setTimeout(poll, interval);
+            const delay = steps[Math.min(step, steps.length - 1)];
+            step++;
+            timer = setTimeout(poll, delay);
           }
-          timer = setTimeout(poll, interval);
+          timer = setTimeout(poll, steps[0]);
           document.addEventListener('visibilitychange', poll);
           window.addEventListener('online', poll);
         })();

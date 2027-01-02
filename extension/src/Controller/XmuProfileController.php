@@ -118,9 +118,12 @@ final class XmuProfileController extends AbstractController
         $personal = $state['category'] === 'xmu-solo' ? $db->fetchAssociative(
             'SELECT student_number, grade, college, full_name, gender FROM xmu_person WHERE userid = ?', [$state['userId']]
         ) : null;
+        $studentNumberLocked = $personal && ($personal['student_number'] ?? '') !== ''
+            && (bool)(new XmuContestRegistration($db))->running($id);
         $view = $request->isXmlHttpRequest() ? 'xmu/profile_modal.html.twig' : 'xmu/profile.html.twig';
         return $this->render($view, [
             'team' => $team, 'state' => $state, 'personal' => $personal, 'genders' => XmuPersonalData::GENDERS,
+            'studentNumberLocked' => $studentNumberLocked,
             'canEditImage' => true,
             'maxImageBytes' => XmuTeamImage::MAX_BYTES,
         ])->setPrivate()->setCache(['no_store' => true]);

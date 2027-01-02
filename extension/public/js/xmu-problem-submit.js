@@ -33,8 +33,38 @@
             ? size.toLocaleString('en-US') + ' B' : Number((size / 1024).toFixed(2)) + ' KiB';
         if (!status.hidden) message('');
     }
-    file.addEventListener('change', updateSize);
+    const extLanguage = {
+        cpp: 'cpp23', cc: 'cpp23', cxx: 'cpp23', c: 'c', java: 'java', py: 'py3', kt: 'kt',
+    };
+    file.addEventListener('change', () => {
+        const picked = file.files[0];
+        if (picked && language.options) {
+            const match = /\.([a-zA-Z0-9]+)$/.exec(picked.name);
+            const ext = match?.[1].toLowerCase();
+            const wanted = ext ? extLanguage[ext] : null;
+            const candidate = wanted
+                ? Array.from(language.options).find(o => o.value === wanted || (wanted === 'cpp23' && o.value === 'cpp'))
+                : null;
+            if (candidate && language.value !== candidate.value) {
+                language.value = candidate.value;
+                chooseLanguage();
+            }
+            if (entry.required && !entry.value.trim()) {
+                const stem = picked.name.replace(/\.[^.]+$/, '');
+                if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(stem)) {
+                    entry.value = language.value === 'kt' ? stem + 'Kt' : stem;
+                }
+            }
+        }
+        updateSize();
+    });
     code.addEventListener('input', updateSize);
+    code.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.isComposing) {
+            event.preventDefault();
+            form.requestSubmit();
+        }
+    });
     updateSize();
 
     function chooseLanguage() {
@@ -117,6 +147,11 @@
                 syncCode();
                 updateSize();
             });
+            if (window.monaco?.KeyMod && window.monaco?.KeyCode) {
+                editor.addCommand(window.monaco.KeyMod.CtrlCmd | window.monaco.KeyCode.Enter, () => {
+                    form.requestSubmit();
+                });
+            }
             window.editor = editor;
             code.hidden = true;
         } catch {

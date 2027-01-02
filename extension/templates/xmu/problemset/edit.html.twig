@@ -84,11 +84,11 @@
           <label for="title">题目名称
             <input id="title" type="text" name="title" maxlength="120" value="{{ fields.title }}" required>
           </label>
-          <label for="time_limit">时间限制（ms）
+          <label for="time_limit">时间限制（ms）{% if not isNew and impact.locked %} <small class="xmu-author-hint">（比赛已锁定）</small>{% endif %}
             <input id="time_limit" type="number" name="time_limit" min="10" max="60000" step="1"
                    value="{{ fields.time_limit ?? 1000 }}" {{ not isNew and impact.locked ? 'readonly' : 'required' }}>
           </label>
-          <label for="memory_limit">内存限制（MiB）
+          <label for="memory_limit">内存限制（MiB）{% if not isNew and impact.locked %} <small class="xmu-author-hint">（比赛已锁定）</small>{% endif %}
             <input id="memory_limit" type="number" name="memory_limit" min="1" max="2048" step="1"
                    value="{{ fields.memory_limit ?? 256 }}" {{ not isNew and impact.locked ? 'readonly' : 'required' }}>
           </label>

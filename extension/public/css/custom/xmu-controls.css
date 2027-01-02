@@ -71,17 +71,21 @@
 .ui.main .ui.button:not(.basic, .primary, .blue, .positive, .green, .negative, .red, .orange, .inverted) {
     color: var(--slate-12);
     background: var(--slate-3);
-    &:hover { background: var(--slate-4); }
-    &:active { background: var(--slate-5); }
+    &:hover:not(:disabled, .disabled) { background: var(--slate-4); }
+    &:active:not(:disabled, .disabled) { background: var(--slate-5); }
 }
 .ui.main .ui.button:is(.primary, .blue, .positive, .green, .negative, .red):not(.basic, .inverted) {
     background: var(--xmu-primary);
     color: var(--xmu-white);
-    &:is(:hover, :active) { background: var(--xmu-primary-hover); }
+    &:is(:hover, :active):not(:disabled, .disabled) { background: var(--xmu-primary-hover); }
     &:is(.positive, .green) { background: var(--green-11); }
-    &:is(.positive, .green):hover { background: var(--green-12); }
+    &:is(.positive, .green):hover:not(:disabled, .disabled) { background: var(--green-12); }
     &:is(.negative, .red) { background: var(--red-11); }
-    &:is(.negative, .red):hover { background: var(--red-12); }
+    &:is(.negative, .red):hover:not(:disabled, .disabled) { background: var(--red-12); }
+}
+.ui.main .ui.button:is(:disabled, .disabled) {
+    opacity: .45 !important;
+    cursor: not-allowed;
 }
 .ui.main .ui.basic.button {
     font-weight: 500;
@@ -276,6 +280,8 @@
 }
 @media (pointer: coarse) {
     .ui.main .xmu-picker { min-height: 44px; }
+    .ui.main .xmu-page-heading > .ui.button,
+    .ui.main .xmu-page-actions .ui.button { min-height: 44px; }
     .xmu-segmented > :is(a, button, label) { min-height: 38px; }
 }
 

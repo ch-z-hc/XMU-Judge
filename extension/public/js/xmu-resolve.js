@@ -61,11 +61,19 @@
     skip.textContent = '跳过滚榜';
     const waiting = new Set(order.filter(id => scores[id].pending.length));
     const sortKey = id => waiting.has(id) ? scores[id].before : scores[id].after;
-    let timer;
+    let timer, finished = false, userScrolled = false;
+    const markUserScroll = () => { userScrolled = true; };
+    window.addEventListener('wheel', markUserScroll, {passive: true, once: true});
+    window.addEventListener('touchmove', markUserScroll, {passive: true, once: true});
     function finish() {
+        if (finished) return;
+        finished = true;
         clearTimeout(timer);
-        for (const {original, body} of views) body.replaceWith(original);
+        for (const {original, body} of views) {
+            if (body.isConnected) body.replaceWith(original);
+        }
         skip.remove();
+        delete board._xmuFinishResolve;
     }
 
     function draw(animateFlip = false) {
@@ -107,7 +115,7 @@
             for (const {rows} of views) {
                 const row = rows.get(next)[waiting.size ? 'frozen' : 'final'][0];
                 if (row.offsetHeight) {
-                    row.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+                    if (!userScrolled) row.scrollIntoView({block: 'nearest', behavior: 'smooth'});
                     row.animate(
                         [{backgroundColor: flash}, {backgroundColor: 'transparent'}],
                         {duration: 680, easing: 'cubic-bezier(0.22, 1, 0.36, 1)'}
@@ -118,6 +126,8 @@
     }
 
     try { sessionStorage.setItem(key, '1'); } catch { return; }
+    board._xmuFinalHtml = board.innerHTML;
+    board._xmuFinishResolve = finish;
     skip.addEventListener('click', finish);
     clock.after(skip);
     for (const {original, body} of views) original.replaceWith(body);

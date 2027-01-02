@@ -80,7 +80,11 @@
         <h2 id="season-title">历届参赛记录</h2>
       {% elseif member %}
         <h1 id="season-title">历届参赛记录 <span>{{ member }}</span></h1>
-        <a class="ui basic small button" href="{{ path('xmu_seasons', {year: year}) }}">返回 {{ year }}–{{ (year + 1)|slice(-2) }} 赛季</a>
+        {% if hasExplicitYear|default(false) %}
+          <a class="ui basic small button" href="{{ path('xmu_seasons', {year: year}) }}">返回 {{ year }}–{{ (year + 1)|slice(-2) }} 赛季</a>
+        {% else %}
+          <a class="ui basic small button season-back" href="{{ path('xmu_seasons') }}"><i class="angle left icon" aria-hidden="true"></i>全部赛季</a>
+        {% endif %}
       {% else %}
         <h1 id="season-title">{{ block('title') }}</h1>
         <a class="ui basic small button season-back" href="{{ path('xmu_seasons') }}"><i class="angle left icon" aria-hidden="true"></i>全部赛季</a>

@@ -38,6 +38,8 @@
               {% if retryAfter is not null %}
                 <button id="send-code" class="ui basic primary button" type="submit" form="resend-code" name="mail_action" value="resend"
                         data-sent="1" data-retry-after="{{ retryAfter }}">重新发送</button>
+              {% else %}
+                <a class="ui basic button" href="{{ path('xmu_change_email') }}">重新验证并发送</a>
               {% endif %}
             </div>
             <p class="xmu-code-status" role="status">请查收新邮箱中的验证码，10 分钟内有效。</p>

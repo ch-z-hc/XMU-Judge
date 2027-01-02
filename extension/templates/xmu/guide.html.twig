@@ -8,6 +8,9 @@
 {% endblock %}
 {% block messages %}{% endblock %}
 {% block content %}
+{% set signedIn = is_granted('IS_AUTHENTICATED_FULLY') %}
+{% set identity = app.request.attributes.get('xmu') %}
+{% set canAuthor = is_granted('ROLE_JURY') or is_granted('ROLE_ADMIN') or identity.category|default('') == 'xmu-solo' %}
 <main class="ui main container xmu-guide">
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
@@ -39,26 +42,28 @@
           </div>
         </div>
       </div>
+      <p class="guide-subtitle" style="margin-top:.75rem;">常用命令：<code>submit a.cpp</code> 提交当前场次 A 题，<code>submit -p A sol.cpp</code> 指定题号，<code>submit status</code> 查看状态，离开机房前执行 <code>submit logout</code>。</p>
     </section>
 
     <section class="guide-section" aria-labelledby="guide-vp-title">
       <header class="guide-head">
         <h2 id="guide-vp-title" class="guide-title">虚拟参赛与榜单回放</h2>
-        <p class="guide-subtitle">校内已结束比赛在「比赛」页点「虚拟参赛」即时计时；终榜支持拖动顶部进度条回放，点击右上角时钟旁按钮按 1x 自动滚榜或暂停。顶栏「区域赛」收录 ICPC / CCPC 历史榜单，点进即按 1x 开始回放，可在顶栏切换 ICPC 与 CCPC 赛制。</p>
+        <p class="guide-subtitle">校内已结束比赛在{% if signedIn %}<a href="{{ path('xmu_contests') }}">「比赛」</a>{% else %}「比赛」{% endif %}页点「虚拟参赛」即时计时；终榜支持拖动顶部进度条回放，点击右上角时钟旁按钮按 1x 自动回放或暂停。顶栏{% if signedIn %}<a href="{{ path('xmu_vp_index') }}">「区域赛」</a>{% else %}「区域赛」{% endif %}收录 ICPC / CCPC 历史榜单，点进即按 1x 开始回放，可在顶栏切换 ICPC 与 CCPC 赛制。</p>
       </header>
     </section>
 
     <section class="guide-section" aria-labelledby="guide-practice-title">
       <header class="guide-head">
         <h2 id="guide-practice-title" class="guide-title">赛后补题</h2>
-        <p class="guide-subtitle">从「比赛」进入原比赛提交。右上角「补题情况」记录进度。</p>
+        <p class="guide-subtitle">从{% if signedIn %}<a href="{{ path('xmu_contests') }}">「比赛」</a>{% else %}「比赛」{% endif %}进入原比赛提交。右上角{% if signedIn and identity %}<a href="{{ path('xmu_tracker') }}">「补题情况」</a>{% else %}「补题情况」{% endif %}记录进度。</p>
       </header>
     </section>
 
+    {% if not signedIn or canAuthor %}
     <section class="guide-section" aria-labelledby="guide-build-title">
       <header class="guide-head">
-        <h2 id="guide-build-title" class="guide-title">出题与验题</h2>
-        <p class="guide-subtitle">在「我的题库」创建私题，将题号交给管理员组题。入赛后只用场内题号。</p>
+        <h2 id="guide-build-title" class="guide-title">出题与验题{% if not signedIn %}（个人账号）{% endif %}</h2>
+        <p class="guide-subtitle">在{% if signedIn and canAuthor %}<a href="{{ path('xmu_problemset') }}">「我的题库」</a>{% else %}「我的题库」{% endif %}创建私题，将题号交给管理员组题。入赛后只用场内题号。</p>
       </header>
 
       <ol class="guide-steps">
@@ -92,6 +97,7 @@
         </li>
       </ol>
     </section>
+    {% endif %}
   </div>
 </main>
 <script>

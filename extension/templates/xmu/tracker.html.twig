@@ -31,6 +31,12 @@
               <li><span class="tracker-key" data-status="{{ key }}" aria-hidden="true">{% if state[1] %}<i class="{{ state[1] }} icon"></i>{% endif %}</span>{{ state[0] }}</li>
             {% endif %}
           {% endfor %}
+          <li>
+            <label class="xmu-only-option" style="min-height:auto;gap:.35rem;font-size:var(--xmu-small);">
+              <input type="checkbox" id="xmu-tracker-unsolved">
+              <span>仅看未补完</span>
+            </label>
+          </li>
         </ul>
       </header>
       <table class="ui very basic unstackable table" aria-label="各场比赛补题情况">
@@ -41,9 +47,10 @@
           {% for cid, row in contests %}
             {% set virtual = playing[cid] is defined %}
             {% set url = path(virtual ? 'xmu_virtual_view' : 'xmu_after_view', {cid:cid}) %}
-            <tr>
+            <tr data-tracker-complete="{{ row.solved >= row.problems|length ? '1' : '0' }}">
               <th scope="row">
                 <a href="{{ url }}">{% include 'xmu/partials/contest_name.html.twig' with {contest:row.contest} only %}</a>
+                {% if virtual %}<span class="ui mini green basic label">虚拟赛中</span>{% endif %}
                 <time>{{ row.contest.starttime|printtime('Y-m-d') }}</time>
               </th>
               <td class="tracker-count">{{ row.solved }} / {{ row.problems|length }}</td>
@@ -63,6 +70,13 @@
           {% endfor %}
         </tbody>
       </table>
+      <script>
+        document.getElementById('xmu-tracker-unsolved')?.addEventListener('change', function () {
+          for (const row of document.querySelectorAll('tr[data-tracker-complete="1"]')) {
+            row.hidden = this.checked;
+          }
+        });
+      </script>
     {% endif %}
   </div>
 </main>

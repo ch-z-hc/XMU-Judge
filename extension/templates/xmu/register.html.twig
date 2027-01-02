@@ -38,7 +38,7 @@
               <label for="reg-username">{{ team ? '队伍账号' : '用户名' }}</label>
               <input id="reg-username" name="username" value="{{ values.username|default('') }}" required minlength="3" maxlength="32"
                      autocomplete="username" spellcheck="false" autocapitalize="none" aria-describedby="username-error"
-                     {% if team %}placeholder="3–32 位，如 xmu_01"{% endif %}
+                     placeholder="3–32 位，如 xmu_01"
                      data-check="{{ path('xmu_username_check') }}" data-taken="{{ takenMessage }}"{% if taken %} aria-invalid="true"{% endif %}>
               <div id="username-error" class="username-error" aria-live="polite">{{ taken ? takenMessage }}</div>
             </div>
@@ -61,11 +61,11 @@
             <div class="field">
               <label for="reg-password">{{ team ? '队伍密码' : '密码' }}</label>
               <input type="password" id="reg-password" name="password" required minlength="{{ minimum }}" maxlength="72"
-                     autocomplete="new-password" placeholder="至少 {{ minimum }} 个字符">
+                     autocomplete="new-password" placeholder="{{ team ? '至少 ' ~ minimum ~ ' 个字符，不可与个人密码相同' : '至少 ' ~ minimum ~ ' 个字符' }}">
             </div>
             <div class="field">
               <label for="confirm-password">确认密码</label>
-              <input type="password" id="confirm-password" name="confirm_password" required minlength="{{ minimum }}" maxlength="72" autocomplete="new-password">
+              <input type="password" id="confirm-password" name="confirm_password" required minlength="{{ minimum }}" maxlength="72" autocomplete="new-password" placeholder="再次输入密码">
             </div>
           </div>
           {% if team %}
@@ -76,7 +76,7 @@
                   <div class="field">
                     <label class="visually-hidden" for="{{ key }}">{{ label }}的个人用户名</label>
                     <input id="{{ key }}" name="{{ key }}" maxlength="255" autocomplete="off" autocapitalize="none"
-                           spellcheck="false" value="{{ values[key]|default('') }}">
+                           spellcheck="false" placeholder="{{ label }}的个人用户名" value="{{ values[key]|default('') }}">
                   </div>
                 {% endfor %}
               </div>

@@ -13,6 +13,7 @@
 {% endblock %}
 
 {% block body %}
+{% set safeMessage = exception.message is defined and exception.message and (is_granted('ROLE_JURY') or (status_code in [400, 401, 403, 404, 405, 409, 429] and exception.message matches '/[\\x{4e00}-\\x{9fff}]/u')) ? exception.message : null %}
 <main class="ui main container xmu-error-page" lang="zh-CN">
   <div class="padding">
     <div class="ui placeholder segment">
@@ -20,10 +21,14 @@
         <i class="{{ status_code == 404 ? 'search' : 'warning sign' }} icon" aria-hidden="true"></i>
         {{ status_code }} {{ block('title') }}
       </h1>
-      {% if is_granted('ROLE_JURY') and exception.message is defined and exception.message %}
-        <p class="xmu-error-detail">{{ exception.message }}</p>
+      {% if safeMessage %}
+        <p class="xmu-error-detail">{{ safeMessage }}</p>
       {% elseif status_code == 400 %}
         <p class="xmu-error-detail">请检查请求参数后重试。</p>
+      {% elseif status_code == 404 %}
+        <p class="xmu-error-detail">请检查链接地址是否正确，或从导航重新进入。</p>
+      {% elseif status_code == 405 %}
+        <p class="xmu-error-detail">当前请求方式不受支持，请从页面入口重新操作。</p>
       {% elseif status_code == 409 %}
         <p class="xmu-error-detail">请刷新页面，核对当前状态后再试。</p>
       {% elseif status_code >= 500 or status_code == 429 %}
@@ -40,6 +45,11 @@
         {% else %}
           <a class="ui small primary button" href="{{ path('xmu_home') }}">返回首页</a>
           <a class="ui small button" href="{{ path('login') }}">登录</a>
+        {% endif %}
+        {% if status_code in [409, 429] or status_code >= 500 %}
+          <button type="button" class="ui small basic button" onclick="location.reload()">刷新重试</button>
+        {% else %}
+          <button type="button" class="ui small basic button" onclick="history.back()">返回上一页</button>
         {% endif %}
       </div>
     </div>

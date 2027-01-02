@@ -145,7 +145,7 @@ html[data-xmu-contest] {
     background: #0a58ca;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
     transform: translate(-50%, -50%);
-    opacity: 0;
+    opacity: 0.65;
     transition: opacity 100ms ease;
     pointer-events: none;
     z-index: 3;
@@ -172,14 +172,15 @@ html[data-xmu-contest] {
     color: #495057;
 }
 
-/* 顶栏时钟旁的极简播放/暂停图标按钮，保持 DOMjudge 深色导航栏一致观感。 */
+/* 顶栏时钟旁的极简播放/暂停图标按钮，适配深浅色导航栏。 */
 .xmu-replay-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.78);
+    color: currentColor;
+    opacity: 0.78;
     padding: 0 0.25rem;
     margin-right: 0.25rem;
     line-height: 1;
@@ -187,7 +188,7 @@ html[data-xmu-contest] {
 }
 .xmu-replay-toggle:hover,
 .xmu-replay-toggle:focus-visible {
-    color: #ffffff;
+    opacity: 1;
 }
 .xmu-replay-toggle:focus-visible {
     outline: 2px solid #0d6efd;

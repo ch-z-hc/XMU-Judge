@@ -312,7 +312,7 @@ function initProblemOrder(select) {
     const list = picker.querySelector('ol');
     const template = picker.querySelector('template');
     const slots = new Map(Array.from(list.children, row => [row.dataset.value, row]));
-    const options = Array.from(select.options, item => ({item, text: item.text.toLowerCase()}));
+    const options = Array.from(select.options, item => ({item, text: ('#' + item.value + ' ' + item.value + ' ' + item.text).toLowerCase()}));
     const indexed = new Map(options.map(({item}) => [item.value, item]));
     const saved = select.form.elements.namedItem('saved_problems')?.value.split(',').filter(Boolean) ?? [];
     const batch = 40;

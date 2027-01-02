@@ -7,11 +7,12 @@
         <input class="visually-hidden" type="radio" name="account_version" value="" form="qoj-add" autocomplete="off"{{ anonymous ? ' checked' }}>
         匿名导入
       </label>
-      <label title="{{ account.hint }} 有效至 {{ account.expires_at|slice(0,16) }}">
+      <label title="有效至 {{ account.expires_at|slice(0,16) }}">
         <input class="visually-hidden" type="radio" name="account_version" value="{{ account.version }}" form="qoj-add" autocomplete="off"{{ not anonymous ? ' checked' }}>
-        使用 QOJ 账号
+        使用 QOJ 账号{% if account.hint %}（{{ account.hint }}）{% endif %}
       </label>
     </div>
+    <small class="qoj-account-status">有效至 {{ account.expires_at|slice(5,11) }}</small>
     <button type="button" class="qoj-link qoj-unlink" data-window-unlink>解绑</button>
   {% elseif account %}
     <span class="qoj-account-status" role="status">验证已过期</span>

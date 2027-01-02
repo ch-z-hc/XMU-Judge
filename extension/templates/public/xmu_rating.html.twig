@@ -64,6 +64,9 @@
         </div>
       </div>
     {% else %}
+    {% if directory %}
+      <p class="small text-muted mt-3 mb-0">本赛季暂无已结算的个人积分赛，以下按选手列表展示。</p>
+    {% endif %}
     <div class="table-responsive mt-3">
         <table class="table xmu-ranking align-middle text-end text-nowrap{{ stages|length > 1 ? ' xmu-multi' }}">
             {% if single %}
@@ -84,7 +87,7 @@
                     {% elseif stages %}
                         <th class="d-none d-lg-table-cell">参赛场次</th><th class="d-none d-lg-table-cell">单场最高分</th>
                         {% for stage in stages %}
-                            <th scope="col" class="d-none d-lg-table-cell"><a href="{{ path('xmu_after_view', {cid:stage.cid,tab:'board'}) }}" aria-label="{{ stage.name|xmu_contest_label }}，{{ stage.date }}">{{ stage.date }}</a></th>
+                            <th scope="col" class="d-none d-lg-table-cell"><a href="{{ path('xmu_after_view', {cid:stage.cid,tab:'board'}) }}" title="{{ stage.name|xmu_contest_label }}（{{ stage.date }}）" aria-label="{{ stage.name|xmu_contest_label }}，{{ stage.date }}">{{ stage.date }}</a></th>
                         {% endfor %}
                     {% endif %}
                 </tr>
@@ -141,6 +144,9 @@
                 {% if rated %}
                 <tr class="collapse" id="detail-{{ row.id }}">
                     <td colspan="{{ single ? 7 : 5 + stages|length }}" class="table-light p-1">
+                        <div class="d-flex justify-content-end px-2 py-1 small">
+                            <a href="{{ path('public_team', {teamId: row.id}) }}" data-ajax-modal>查看{{ type == 'solo' ? '选手' : '队伍' }}资料</a>
+                        </div>
                         <table class="table table-sm text-end mb-0 xmu-stage-detail" aria-label="{{ row.name }} 的单场成绩">
                             <thead><tr>
                                 <th class="text-start">比赛</th><th>名次</th><th>解题数</th><th>罚时</th>

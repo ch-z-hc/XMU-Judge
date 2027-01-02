@@ -2,6 +2,14 @@
 {% block title %}{{ stage == 'upcoming' ? '等待开赛' : {problems:'题单', board:'榜单', records:'提交记录'}[tab] }}{% endblock %}
 
 {% block content %}
+    {% if stage == 'finished' %}
+        <div class="container mt-3">
+            <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0" role="status">
+                <span>本场虚拟参赛已结束，如需继续提交请前往原比赛补题。</span>
+                <a class="btn btn-sm btn-primary" href="{{ path('xmu_after_view', {cid: contest.cid}) }}">前往原比赛补题</a>
+            </div>
+        </div>
+    {% endif %}
     {% if tab == 'problems' %}
         {% include 'xmu/partials/contest_problems.html.twig' with {
             xmuArchive: true,

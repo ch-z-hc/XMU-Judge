@@ -71,33 +71,40 @@
         The scoreboard was frozen with <span id="xmu-vp-freeze-mins">60</span> minutes remaining - solutions submitted in the last <span id="xmu-vp-freeze-mins-2">60</span> minutes of the contest are still shown as pending.
     </div>
 
-    <div class="dropdown">
-        <button class="btn btn-outline-secondary btn-sm m-2 dropdown-toggle" data-bs-toggle="dropdown"
-                data-bs-auto-close="outside" aria-haspopup="true" aria-expanded="false" id="filter-toggle">
-            <i class="fas fa-filter" aria-hidden="true"></i>
-            <span id="xmu-vp-filter-text">Filter</span>
-        </button>
-        <div class="dropdown-menu" aria-labelledby="filter-toggle">
-            <form id="xmu-vp-filter-form">
-                <div class="filterbox">
-                    <div class="row mb-3">
-                        <div class="col">
-                            <label for="scoreboard-filter-affil">Affiliations</label>
-                            <select id="scoreboard-filter-affil" class="form-control me-2" multiple size="8" name="affiliations[]"></select>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="dropdown">
+            <button class="btn btn-outline-secondary btn-sm m-2 dropdown-toggle" data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside" aria-haspopup="true" aria-expanded="false" id="filter-toggle">
+                <i class="fas fa-filter" aria-hidden="true"></i>
+                <span id="xmu-vp-filter-text">Filter</span>
+            </button>
+            <div class="dropdown-menu" aria-labelledby="filter-toggle">
+                <form id="xmu-vp-filter-form">
+                    <div class="filterbox">
+                        <div class="row mb-3">
+                            <div class="col">
+                                <label for="scoreboard-filter-affil">Affiliations</label>
+                                <input type="search" id="xmu-vp-affil-search" class="form-control form-control-sm mb-1"
+                                       placeholder="搜索高校…" aria-label="搜索高校">
+                                <select id="scoreboard-filter-affil" class="form-control me-2" multiple size="8" name="affiliations[]"></select>
+                            </div>
+                            <div class="col">
+                                <label for="scoreboard-filter-category">Categories</label>
+                                <select id="scoreboard-filter-category" class="form-control me-2" multiple size="8" name="categories[]">
+                                    <option value="official">Official</option>
+                                    <option value="guest">Guest</option>
+                                </select>
+                            </div>
                         </div>
-                        <div class="col">
-                            <label for="scoreboard-filter-category">Categories</label>
-                            <select id="scoreboard-filter-category" class="form-control me-2" multiple size="8" name="categories[]">
-                                <option value="official">Official</option>
-                                <option value="guest">Guest</option>
-                            </select>
-                        </div>
+                        <input type="submit" class="btn btn-primary btn-sm align-top" name="filter" value="filter"/>
+                        <input type="button" id="xmu-vp-clear" class="btn btn-secondary btn-sm align-top" name="clear" value="clear"/>
                     </div>
-                    <input type="submit" class="btn btn-primary btn-sm align-top" name="filter" value="filter"/>
-                    <input type="button" id="xmu-vp-clear" class="btn btn-secondary btn-sm align-top" name="clear" value="clear"/>
-                </div>
-            </form>
+                </form>
+            </div>
         </div>
+        <button type="button" id="xmu-vp-reset" class="btn btn-outline-secondary btn-sm" title="从 00:00:00 重新开始">
+            <i class="fas fa-undo" aria-hidden="true"></i> 重置进度
+        </button>
     </div>
 
     <div id="xmu-vp-board">
