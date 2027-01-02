@@ -890,6 +890,8 @@ body:has(> .xmu-loj-header) .ui.main.container:is(.xmu-rating, .xmu-season-index
     .xmu-rating-nav { view-transition-name: xmu-rating-nav; }
 }
 .xmu-rating-nav {
+    position: relative;
+    z-index: 40;
     display: grid;
     grid-template-columns: 1fr auto auto;
     column-gap: 1.6rem;

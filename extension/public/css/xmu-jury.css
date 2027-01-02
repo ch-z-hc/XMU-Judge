@@ -32,6 +32,8 @@ body:has(> .xmu-loj-header) .ui.main.container.xjury-shell {
 
 /* 评委导航与赛外菜单共用蓝色下划线。 */
 .xjury-bar {
+    position: relative;
+    z-index: 40;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
