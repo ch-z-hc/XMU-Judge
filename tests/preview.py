@@ -835,10 +835,29 @@ def check_authored_problems(page, root):
 
     for width in [320, 360, 390, 430, 767, 768, 1440]:
         page.set_viewport_size({'width': width, 'height': 844})
-        assert page.evaluate("""() => [...document.querySelectorAll('#menuDefault .ui.container > a')].every(a => {
-            const r = a.getBoundingClientRect();
-            return r.left >= 0 && r.right <= document.documentElement.clientWidth && r.height > 0;
-        })"""), width
+        assert page.evaluate("""() => {
+            const cw = document.documentElement.clientWidth;
+            const container = document.querySelector('#menuDefault .ui.container');
+            const cRect = container.getBoundingClientRect();
+            const links = [...container.querySelectorAll(':scope > a')];
+            if (!links.every(a => {
+                const r = a.getBoundingClientRect();
+                return r.left >= 0 && r.right <= cw && r.height > 0;
+            })) return false;
+            const tabs = [...container.querySelectorAll(':scope > a.item:not(.header)')];
+            if (window.innerWidth < 768 && tabs.length) {
+                const rects = tabs.map(a => {
+                    const r = a.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(a);
+                    const tr = range.getBoundingClientRect();
+                    return {l: r.left, r: r.right, t: r.top, padL: tr.left - r.left, padR: r.right - tr.right};
+                });
+                return rects.every(x => Math.abs(x.t - rects[0].t) <= 1 && x.padL >= 4 && x.padR >= 4) &&
+                    Math.abs(rects[0].l - cRect.left) <= 1 && Math.abs(rects.at(-1).r - cRect.right) <= 1;
+            }
+            return true;
+        }"""), width
         assert first.evaluate('a => a.offsetHeight >= 42 && a.offsetWidth >= a.parentElement.clientWidth - 24'), width
         assert page.locator('.xmu-problem-tools').evaluate("""bar => {
             const controls = [...bar.querySelectorAll('input[type=search], summary, .form-switch')];
