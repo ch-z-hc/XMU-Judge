@@ -12,7 +12,7 @@
 ## 功能
 
 - 个人赛和团队赛均支持 ICPC 与 CCPC 赛制及虚拟参赛。赛后补题不改变排名，终榜支持拖动顶部进度条与播放/暂停回放。
-- 收录 17 场 ICPC / CCPC 区域赛 SRK 榜单（`/vp`），沿用 DOMjudge 赛内榜单与回放体验。
+- 合并原 [XCPC-VP](https://github.com/ch-z-hc/XCPC-VP) 功能，收录 17 场 ICPC / CCPC 区域赛 SRK 榜单（`/vp`），沿用 DOMjudge 赛内榜单与 1x 回放体验（原始 SRK 数据来自 RankLand，许可见 `extension/public/data/vp/LICENSE`，AGPL-3.0）。
 - 在网页或[命令行](cli/submit/README.md)提交代码，按权限查看评测详情、下载测试点。
 - 个人账号可自建私有题或[从 QOJ 导入](docs/qoj.md)，用标程和错解[验题与对拍](docs/problem-building.md)。AI 补全程序和数据需逐次确认、复测并人工核对，草稿判题器由管理员审核启用。
 - 管理员和评委可发布训练赛，支持赛前检查与赛后滚榜。

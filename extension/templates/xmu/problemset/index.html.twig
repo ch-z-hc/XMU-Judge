@@ -10,7 +10,8 @@
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     <h1 class="visually-hidden">{{ block('title') }}</h1>
-    {% if totalCount or canAdd %}
+    {% set canAssist = xmu_can_assist() %}
+    {% if totalCount or canAdd or canAssist %}
       <div class="xmu-problem-tools">
         {% if totalCount %}
           {% include 'xmu/partials/list_search.html.twig' with {placeholder:'题号或题目名称', label:'搜索题目', value: searchQuery} only %}
@@ -21,16 +22,23 @@
             我的题目
           </label>
         {% endif %}
-        {% if canAdd %}
+        {% if canAdd or canAssist %}
           <div class="xmu-new-problem">
-            <details class="ui dropdown xmu-action-menu">
-              <summary class="ui primary labeled icon mini button"><i class="plus icon" aria-hidden="true"></i> 添加题目</summary>
-              <div class="menu">
-                <a class="item" href="{{ path('xmu_problemset_new') }}"><i class="file icon" aria-hidden="true"></i> 新建题目</a>
-                <a class="item" href="{{ path('xmu_problemset_new', {mode: 'zip'}) }}"><i class="upload icon" aria-hidden="true"></i> 导入题面和数据</a>
-                <a class="item" href="{{ path('xmu_problemset_qoj') }}"><i class="download icon" aria-hidden="true"></i> 从 QOJ 导入</a>
-              </div>
-            </details>
+            {% if canAssist %}
+              <a class="ui mini basic labeled icon button" href="{{ path('xmu_assist_settings') }}" data-assist-settings>
+                <i class="sliders horizontal icon" aria-hidden="true"></i> AI 接口
+              </a>
+            {% endif %}
+            {% if canAdd %}
+              <details class="ui dropdown xmu-action-menu">
+                <summary class="ui primary labeled icon mini button"><i class="plus icon" aria-hidden="true"></i> 添加题目</summary>
+                <div class="menu">
+                  <a class="item" href="{{ path('xmu_problemset_new') }}"><i class="file icon" aria-hidden="true"></i> 新建题目</a>
+                  <a class="item" href="{{ path('xmu_problemset_new', {mode: 'zip'}) }}"><i class="upload icon" aria-hidden="true"></i> 导入题面和数据</a>
+                  <a class="item" href="{{ path('xmu_problemset_qoj') }}"><i class="download icon" aria-hidden="true"></i> 从 QOJ 导入</a>
+                </div>
+              </details>
+            {% endif %}
           </div>
         {% endif %}
       </div>

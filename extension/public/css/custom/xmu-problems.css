@@ -61,6 +61,12 @@
         background-image: none;
     }
 }
+.xmu-problem-tools .xmu-new-problem {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-left: auto;
+}
 @media (max-width: 767.98px) {
     .xmu-problem-tools .ui.search.xmu-list-search { flex: 1 1 11rem; }
 }
