@@ -638,6 +638,9 @@ def check(page, root, username=None, password=None):
                 const year = select.getBoundingClientRect();
                 const rules = document.querySelector('.xmu-rules summary').getBoundingClientRect();
                 const tabs = document.querySelector('.xmu-rating-nav nav').getBoundingClientRect();
+                if (window.innerWidth < 576) {
+                    return tabs.bottom <= year.top + 1 && Math.abs(year.top - rules.top) < 1 && year.right <= rules.left;
+                }
                 return Math.abs(tabs.top - year.top) < 1 && Math.abs(year.top - rules.top) < 1 &&
                     tabs.right <= year.left && year.right <= rules.left;
             }'''), width

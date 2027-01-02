@@ -194,5 +194,9 @@ html[data-xmu-contest] {
     outline-offset: 2px;
     border-radius: 3px;
 }
+@media (max-width: 767.98px), (pointer: coarse) {
+    .xmu-replay-toggle { min-width: 36px; min-height: 36px; padding: 0; margin-right: 0; }
+    .progress[data-xmu-scrub]::before { inset: -12px 0; }
+}
 
 #timeleft, #contesttimer { font-variant-numeric: tabular-nums; }

@@ -72,7 +72,7 @@
 }
 @media (max-width: 419.98px) {
     .xmu-problem-tools { gap: .5rem; }
-    .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button { padding-inline: .8rem !important; }
+    .ui.main .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button:not(.right) { padding-inline: .8rem !important; }
     .xmu-problem-tools .xmu-new-problem .ui.labeled.icon.button > i.icon { display: none; }
 }
 @media (max-width: 359.98px) {

@@ -57,7 +57,7 @@
 }
 @media (max-width: 419.98px) {
     .xmu-dj-header .navbar-text { font-size: .75rem; }
-    .xmu-dj-header .navbar-text > :first-child { display: none; }
+    .xmu-dj-header .navbar-text > span:has(.fa-clock) { display: none; }
     .xmu-dj-header .navbar-brand { margin-inline-end: .5rem; font-size: 1rem; }
 }
 /* 长题名、队名和附件名可在各自的区域内换行。 */
