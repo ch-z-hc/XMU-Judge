@@ -69,7 +69,7 @@ print(f"Python 语法检查通过（{checked} 个文件）。")
 
 if command -v node >/dev/null 2>&1; then
     while IFS= read -r -d '' file; do
-        if [[ "$file" == "extension/public/js/xmu-submission.js" ]]; then
+        if [[ "$file" == "extension/public/js/xmu-submission.js" || "$file" == "extension/public/js/xmu-vp-engine.js" || "$file" == "extension/public/js/xmu-board-scrub.js" ]]; then
             node --input-type=module --check < "$file"
         else
             node --check "$file"
@@ -78,7 +78,7 @@ if command -v node >/dev/null 2>&1; then
     for file in scripts/*.cjs extension/resources/qoj/connector/*.js; do
         node --check "$file"
     done
-    node --test tests/contest_labels.mjs
+    node --test tests/contest_labels.mjs tests/vp_engine.mjs
     echo "JavaScript 语法与单元测试通过。"
 else
     echo "跳过 JS 检查（当前环境未安装 node）。"
@@ -134,6 +134,7 @@ section "第 2 层：DOMjudge 9.0.2 类库离线测试与模板锚点契约"
 "${PHP_CMD[@]}" tests/virtual_participation.php "$WEBAPP" --offline
 "${PHP_CMD[@]}" tests/problem_download.php "$WEBAPP"
 "${PHP_CMD[@]}" tests/images.php "$WEBAPP"
+"${PHP_CMD[@]}" tests/ccpc_format.php "$WEBAPP"
 
 # 只在临时副本上验证 API 和模板适配，保持运行目录不变。
 if [[ -d "$WEBAPP/templates" ]]; then

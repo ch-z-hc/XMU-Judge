@@ -4,6 +4,7 @@ namespace App\Twig;
 
 use App\Form\Extension\XmuContestChoiceExtension;
 use App\Form\Extension\XmuParticipationExtension;
+use App\Service\XmuContestFormat;
 use Doctrine\DBAL\{ArrayParameterType, Connection};
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Twig\Extension\AbstractExtension;
@@ -66,7 +67,13 @@ final class XmuJuryExtension extends AbstractExtension
         return [
             new TwigFunction('xmu_jury_schedule', $this->schedule(...)),
             new TwigFunction('xmu_jury_people', $this->people(...)),
+            new TwigFunction('xmu_contest_format', $this->contestFormat(...)),
         ];
+    }
+
+    public function contestFormat(int $cid): string
+    {
+        return (new XmuContestFormat($this->db))->get($cid);
     }
 
     /** 每个账号一行，尚未绑定账号的参赛者也单独保留。 */

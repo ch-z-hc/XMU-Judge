@@ -1,5 +1,5 @@
-.xmu-season-index > .padding { max-width: 52rem; margin-inline: auto; }
-.xmu-season-index .xmu-season-summary { margin-top: 0; }
+.xmu-season-index .xmu-season-summary { margin-top: 0; max-width: 52rem; margin-inline: auto; }
+.xmu-season-index:has(.xmu-rating-nav) .xmu-season-summary { max-width: none; }
 .xmu-season-summary {
     margin-top: 1.05rem;
     width: 100%;

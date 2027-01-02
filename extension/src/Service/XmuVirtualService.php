@@ -274,7 +274,7 @@ final class XmuVirtualService
     }
 
     // 题卡和榜单走同一条回放时间轴。非历史赛的终榜从原生缓存读取正式队成绩。
-    private function replayEvents(
+    public function replayEvents(
         Contest $contest, array $teams, array $stars, ?float $elapsedLimit, float $now, bool $history, bool $includeOfficial = true
     ): iterable {
         $cid = $contest->getCid();

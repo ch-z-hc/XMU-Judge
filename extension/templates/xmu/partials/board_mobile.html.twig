@@ -1,6 +1,9 @@
 {% set grid = 'xmu-grid-' ~ score.team.teamid %}
-<span class="xmu-grid" id="{{ grid }}" style="--problem-count: {{ problems|length }}">
-    {% for problem in problems %}
+{% set mobileProblems = (xmuCcpc|default(null) and xmuCcpc.rowOrder[score.team.teamid] is defined) ? xmuCcpc.rowOrder[score.team.teamid] : problems %}
+<span class="xmu-grid" id="{{ grid }}" style="--problem-count: {{ mobileProblems|length }}">
+    {% for problem in mobileProblems %}
+        {% set isAnon = xmuCcpc|default(null) and loop.index0 >= xmuCcpc.visibleCount %}
+        {% set displayShort = isAnon ? (loop.index0 == xmuCcpc.visibleCount ? '?' : '?' ~ (loop.index0 - xmuCcpc.visibleCount + 1)) : problem.shortname %}
         {% set item = scoreboard.matrix[score.team.teamid][problem.probid] %}
         {% set status = 'score_neutral' %}
         {% set description = 'Untried' %}
@@ -21,10 +24,12 @@
             {% set status = 'score_incorrect' %}
             {% set description = 'Rejected' %}
         {% endif %}
-        {% set label = 'Problem ' ~ problem.shortname ~ ', ' ~ description %}
-        {% set historyId = historyLinks[score.team.teamid][problem.probid]|default(null) %}
-        {% set codeId = historyId ?? (item.isCorrect ? xmuCodes[score.team.teamid][problem.probid]|default(null) : null) %}
-        {% if status == 'score_neutral' %}
+        {% set label = (isAnon ? '未揭晓题目' : 'Problem ' ~ problem.shortname) ~ ', ' ~ description %}
+        {% set historyId = isAnon ? null : historyLinks[score.team.teamid][problem.probid]|default(null) %}
+        {% set codeId = isAnon ? null : (historyId ?? (item.isCorrect ? xmuCodes[score.team.teamid][problem.probid]|default(null) : null)) %}
+        {% if isAnon %}
+            <span class="{{ status }}" title="{{ label }}" aria-label="{{ label }}">{{ displayShort }}</span>
+        {% elseif status == 'score_neutral' %}
             <span class="{{ status }}" aria-label="{{ label }}">{{ problem.shortname }}</span>
         {% elseif xmuHome %}
             <button class="{{ status }}" type="button" title="{{ label }}" aria-label="{{ label }}"

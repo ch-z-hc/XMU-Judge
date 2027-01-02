@@ -13,6 +13,7 @@
     {% include 'xmu/partials/contest_list.html.twig' with {
       juryList: false,
       entries: entries,
+      formats: formats|default({}),
       accountGroup: accountGroup,
       needsProfile: needsProfile,
       archive: archive,

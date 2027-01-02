@@ -1,0 +1,133 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ item.label }}{% endblock %}
+{% block menu %}
+<header class="xmu-navigation xmu-dj-header">
+<nav aria-label="Contest navigation" class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+  <div class="container-fluid">
+    <a class="navbar-brand hidden-sm-down" href="{{ path('xmu_vp_show', {slug: item.id}) }}">
+        {% include 'xmu/partials/xmu_brand.html.twig' %}
+    </a>
+    <button class="navbar-toggler order-1" type="button" data-bs-toggle="collapse" data-bs-target="#menuDefault"
+            aria-controls="menuDefault" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse order-last order-lg-0" id="menuDefault">
+        <ul class="navbar-nav me-auto">
+            <li class="nav-item">
+                <a class="nav-link active" aria-current="page" href="{{ path('xmu_vp_show', {slug: item.id}) }}">
+                    <i class="fas fa-list-ol" aria-hidden="true"></i> Scoreboard
+                </a>
+            </li>
+            <li class="nav-item dropdown">
+                <a class="nav-link dropdown-toggle" href="#" id="xmu-vp-format-menu" role="button"
+                   data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fas fa-sliders-h" aria-hidden="true"></i> <span id="xmu-vp-format-label">{{ format|upper }}</span>
+                </a>
+                <ul class="dropdown-menu" aria-labelledby="xmu-vp-format-menu">
+                    <li><button type="button" class="dropdown-item{{ format == 'icpc' ? ' active' }}" data-vp-format="icpc">ICPC</button></li>
+                    <li><button type="button" class="dropdown-item{{ format == 'ccpc' ? ' active' }}" data-vp-format="ccpc">CCPC</button></li>
+                </ul>
+            </li>
+        </ul>
+        <a class="btn btn-info btn-sm me-2" data-xmu-contest-back href="{{ path('xmu_vp_index') }}">
+            <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
+        </a>
+    </div>
+    <div class="navbar-text" style="white-space:nowrap;">
+        <span style="padding-left: 10px;"><i class="fas fa-clock" aria-hidden="true"></i></span>
+        <span id="timeleft">00:00:00</span>
+    </div>
+  </div>
+</nav>
+</header>
+<div class="progress" style="margin-top:-9px; height: 10px;" data-progress-bar data-xmu-scrub="1">
+    <div class="progress-bar" role="progressbar" style="width: 0%;"
+         aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="xmu-vp-app" class="mt-3"
+     data-slug="{{ item.id }}"
+     data-srk-url="{{ asset('data/vp/' ~ item.file) }}"
+     data-format="{{ format }}"
+     data-reference-reveal="{{ referenceReveal|json_encode|e('html_attr') }}">
+
+    <div class="card">
+        <div class="card-header" style="font-family: Roboto, sans-serif;">
+            <div class="row">
+                <div class="col-md-6 col-12">
+                    <span style="font-weight: bold;">{{ item.label }}</span>
+                    <span id="xmu-vp-format-badge" class="badge bg-secondary ms-2 align-middle"{{ format != 'ccpc' ? ' hidden' }}>CCPC</span>
+                </div>
+                <div class="col-md-6 col-12 text-md-end text-start">
+                    <span id="contesttimer">00:00:00</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="xmu-vp-freeze-notice" class="alert alert-warning mt-2" role="alert" style="font-size: 80%;" hidden>
+        The scoreboard was frozen with <span id="xmu-vp-freeze-mins">60</span> minutes remaining - solutions submitted in the last <span id="xmu-vp-freeze-mins-2">60</span> minutes of the contest are still shown as pending.
+    </div>
+
+    <div class="dropdown">
+        <button class="btn btn-outline-secondary btn-sm m-2 dropdown-toggle" data-bs-toggle="dropdown"
+                data-bs-auto-close="outside" aria-haspopup="true" aria-expanded="false" id="filter-toggle">
+            <i class="fas fa-filter" aria-hidden="true"></i>
+            <span id="xmu-vp-filter-text">Filter</span>
+        </button>
+        <div class="dropdown-menu" aria-labelledby="filter-toggle">
+            <form id="xmu-vp-filter-form">
+                <div class="filterbox">
+                    <div class="row mb-3">
+                        <div class="col">
+                            <label for="scoreboard-filter-affil">Affiliations</label>
+                            <select id="scoreboard-filter-affil" class="form-control me-2" multiple size="8" name="affiliations[]"></select>
+                        </div>
+                        <div class="col">
+                            <label for="scoreboard-filter-category">Categories</label>
+                            <select id="scoreboard-filter-category" class="form-control me-2" multiple size="8" name="categories[]">
+                                <option value="official">Official</option>
+                                <option value="guest">Guest</option>
+                            </select>
+                        </div>
+                    </div>
+                    <input type="submit" class="btn btn-primary btn-sm align-top" name="filter" value="filter"/>
+                    <input type="button" id="xmu-vp-clear" class="btn btn-secondary btn-sm align-top" name="clear" value="clear"/>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="xmu-vp-board">
+        <p class="nodata">Loading scoreboard…</p>
+    </div>
+
+    <div id="xmu-vp-pager" class="xmu-vp-pager" hidden>
+        <span data-vp-range></span>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-vp-prev>Prev</button>
+            <span data-vp-page></span>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-vp-next>Next</button>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-center gap-3 mt-4">
+        <table id="cell_legend" class="scoreboard scorelegend">
+            <thead><tr><th scope="col">Cell colours</th></tr></thead>
+            <tbody>
+                <tr class="score_first"><td>Solved first</td></tr>
+                <tr class="score_correct"><td>Solved</td></tr>
+                <tr class="score_incorrect"><td>Tried, incorrect</td></tr>
+                <tr class="score_pending"><td>Tried, pending</td></tr>
+                <tr class="score_neutral"><td>Untried</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extrafooter %}
+<script type="module" src="{{ asset('js/xmu-board-scrub.js') }}?v=4"></script>
+{% endblock %}

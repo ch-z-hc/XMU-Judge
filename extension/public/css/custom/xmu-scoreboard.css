@@ -1,13 +1,11 @@
 .scoreboard { font-variant-numeric: tabular-nums; }
 .scoreboard .scoreheader th { padding-left: .45rem; padding-right: .45rem; }
-/* 横向滚动容器内的表头相对表格定位，沿用导航栏偏移量会盖住首行。 */
+/* 保留原生 DOMjudge 单一页面竖向滚动，仅在宽表超出视口时横向滚动，不产生双竖向滚动条。 */
 .table-responsive-xl:has(> .desktop-scoreboard.xmu-board) {
-    max-height: calc(100vh - 5rem);
-    max-height: calc(100dvh - 5rem);
-    overflow: auto;
-    scroll-padding-top: 3rem;
+    overflow-x: auto;
+    overflow-y: clip;
 }
-.table-responsive-xl .xmu-board .scoreheader th { top: 0 !important; }
+.table-responsive-xl .xmu-board .scoreheader th { position: static !important; }
 .desktop-scoreboard.xmu-board .scoretn .forceWidth { min-width: 10ch; }
 .scoreboard:not(.xmu-board) td:has(.submcorrect) { white-space: nowrap; padding-left: .35rem; padding-right: .35rem; }
 /* 与有判定的题格同宽，给链接与空列留出相同间距。 */
@@ -94,3 +92,107 @@ html[data-xmu-contest] {
     .xmu-grid > :not(.xmu-attempts) { border: 1px solid #ced4da; }
     .xmu-attempts { color: #495057; background: #f8f9fa; }
 }
+
+/* CCPC 匿名题列：沿用 DOMjudge 题徽与榜单边框，中性灰徽章配合左侧分隔线区分已揭晓与未揭晓题。 */
+.xmu-board .xmu-ccpc-badge {
+    background: #e9ecef;
+    color: #495057;
+    border: 1px dashed #adb5bd;
+    min-width: 28px;
+    font-weight: 600;
+}
+.xmu-board .xmu-ccpc-divider {
+    border-left: 2px solid #ced4da !important;
+}
+.xmu-board th.xmu-ccpc-anon,
+.xmu-board td.xmu-ccpc-anon {
+    background-color: rgba(248, 249, 250, 0.55);
+}
+
+/* DOMjudge 赛后顶部可拖动进度条：贴合原生进度条位置与外观，无多余悬浮气泡，拖动时直接联动右上角原生时钟。 */
+.progress[data-xmu-scrub] {
+    position: relative;
+    overflow: visible;
+    border-radius: 0;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    background-color: #e9ecef;
+}
+.progress[data-xmu-scrub]::before {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+}
+.progress[data-xmu-scrub] .progress-bar {
+    transition: none;
+    border-radius: 0;
+}
+.progress[data-xmu-scrub] .xmu-scrub-freeze {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(13, 110, 253, 0.14);
+    pointer-events: none;
+}
+.progress[data-xmu-scrub] .xmu-scrub-thumb {
+    position: absolute;
+    top: 50%;
+    width: 4px;
+    height: 14px;
+    border-radius: 2px;
+    background: #0a58ca;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    transition: opacity 100ms ease;
+    pointer-events: none;
+    z-index: 3;
+}
+.progress[data-xmu-scrub]:is(:hover, :focus-visible, .is-dragging) .xmu-scrub-thumb {
+    opacity: 1;
+}
+.progress[data-xmu-scrub].is-dragging {
+    cursor: grabbing;
+}
+.progress[data-xmu-scrub]:focus-visible {
+    outline: 2px solid #0d6efd;
+    outline-offset: 1px;
+}
+.xmu-vp-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0.75rem auto 1.25rem;
+    max-width: 100%;
+    font-size: 0.875rem;
+    color: #495057;
+}
+
+/* 顶栏时钟旁的极简播放/暂停图标按钮，保持 DOMjudge 深色导航栏一致观感。 */
+.xmu-replay-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.78);
+    padding: 0 0.25rem;
+    margin-right: 0.25rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.xmu-replay-toggle:hover,
+.xmu-replay-toggle:focus-visible {
+    color: #ffffff;
+}
+.xmu-replay-toggle:focus-visible {
+    outline: 2px solid #0d6efd;
+    outline-offset: 2px;
+    border-radius: 3px;
+}
+
+#timeleft, #contesttimer { font-variant-numeric: tabular-nums; }

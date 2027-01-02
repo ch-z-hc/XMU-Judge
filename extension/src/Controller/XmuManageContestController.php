@@ -4,7 +4,7 @@ namespace App\Controller;
 
 use App\Entity\{Contest, ContestProblem, Problem};
 use App\Form\Type\{ContestType, ProblemUploadType};
-use App\Service\{XmuContestCheck, XmuContestDraft, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor};
+use App\Service\{XmuContestCheck, XmuContestDraft, XmuContestFormat, XmuPractice, XmuProblemAccess, XmuProblemArchive, XmuProblemEditor};
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
@@ -394,7 +394,7 @@ final class XmuManageContestController extends AbstractController
                 $conflict = false;
                 // 沿用 Jury 的类型、组别和原生校验。未授权的字段不参与映射，额外提交会触发表单错误。
                 $form = $this->createForm(ContestType::class, $contest);
-                foreach (array_diff(array_keys($form->all()), ['name', 'teamCategories', 'starttimeString', 'save']) as $key) {
+                foreach (array_diff(array_keys($form->all()), ['name', 'teamCategories', 'xmuFormat', 'starttimeString', 'save']) as $key) {
                     $form->remove($key);
                 }
                 $form->add('duration', NumberType::class, [
@@ -435,6 +435,9 @@ final class XmuManageContestController extends AbstractController
                         $this->em->flush();
                         if (!$id) {
                             $db->insert('xmu_contest_author', ['userid' => $uid, 'cid' => $contest->getCid()]);
+                        }
+                        if ($form->has('xmuFormat')) {
+                            (new XmuContestFormat($db))->set($contest->getCid(), (string)$form->get('xmuFormat')->getData());
                         }
                         $selectedIds = array_values(array_unique(array_map('intval', $request->request->all('problems'))));
                         // 仅修改比赛设置或发布时，保留评委设定的题号和气球颜色。

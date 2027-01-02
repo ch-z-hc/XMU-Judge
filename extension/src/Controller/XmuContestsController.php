@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\{Contest, User};
-use App\Service\{DOMJudgeService, XmuContestCheck, XmuContestRegistration, XmuPractice, XmuVirtualService};
+use App\Service\{DOMJudgeService, XmuContestCheck, XmuContestFormat, XmuContestRegistration, XmuPractice, XmuVirtualService};
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -122,8 +122,11 @@ final class XmuContestsController extends AbstractController
             }
         }
 
+        $allEntries = array_intersect_key($events, $current) + $drafts + array_intersect_key($events, $ended);
+        $formats = (new XmuContestFormat($db))->map(array_keys($allEntries));
         $response = $this->render('xmu/contests.html.twig', [
-            'entries' => array_intersect_key($events, $current) + $drafts + array_intersect_key($events, $ended),
+            'entries' => $allEntries,
+            'formats' => $formats,
             'archive' => $archive,
             'teamView' => $team !== null,
             'accountGroup' => $accountGroup,

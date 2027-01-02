@@ -10,6 +10,15 @@
   <div class="padding">
     {% include 'xmu/partials/flashes.html.twig' %}
     <h1 id="season-title" class="visually-hidden">赛季成绩</h1>
+    {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+      <div class="xmu-rating-nav">
+        <nav aria-label="排名视图">
+          <a href="{{ path('xmu_rating', {type: 'solo'}) }}">个人榜</a>
+          <a href="{{ path('xmu_rating', {type: 'team'}) }}">团队榜</a>
+          <a href="{{ path('xmu_seasons') }}" aria-current="page">赛季成绩</a>
+        </nav>
+      </div>
+    {% endif %}
     {% if seasons %}
       {% include 'xmu/partials/season_summary.html.twig' with {seasons:seasons, heading:'season-title'} only %}
     {% else %}

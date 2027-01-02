@@ -96,6 +96,7 @@
                 </div>
             {% endif %}
         {% endif %}
+        <div><dt>赛制</dt><dd>{{ xmu_contest_format(contest.cid)|upper }}</dd></div>
         {% if contest.finalizetime and (contest.b or contest.medalsEnabled) %}
             <div><dt>追加铜牌数</dt><dd>{{ contest.b|default(0) }}</dd></div>
         {% endif %}

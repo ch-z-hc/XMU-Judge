@@ -9,7 +9,7 @@ use App\Service\{ConfigurationService, DOMJudgeService, XmuContestRegistration, 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\{Request, Response};
+use Symfony\Component\HttpFoundation\{JsonResponse, Request, Response};
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use ZipArchive;
@@ -92,6 +92,23 @@ final class XmuPracticeController extends AbstractController
         ]);
     }
 
+    #[Route('/public/practice/{cid<\d+>}/replay-data', name: 'xmu_after_replay_data', methods: ['GET'])]
+    public function replayData(Request $request, int $cid): JsonResponse
+    {
+        $contest = $this->practice->contest($cid);
+        $teamId = $this->teamId($contest, $request);
+        $user = $this->getUser();
+        $viewerId = $teamId;
+        if ($viewerId && $user instanceof User) {
+            $slot = $this->history->userSlot($contest, $user);
+            if ($slot !== null) {
+                $viewerId = -$slot;
+            }
+        }
+        $payload = $this->boards->getReplayData($contest, $this->virtual, $viewerId);
+        return new JsonResponse($payload, 200, ['Cache-Control' => 'private, no-store']);
+    }
+
     #[Route('/public/practice/{cid<\d+>}/{tab<upsolve|board|records>}', name: 'xmu_after_view', methods: ['GET'])]
     public function view(Request $request, int $cid, string $tab = 'upsolve'): Response
     {
@@ -113,6 +130,7 @@ final class XmuPracticeController extends AbstractController
         $user = $this->getUser();
         if ($tab === 'board') {
             $data += $this->boards->getPracticeTwigData($contest, $this->virtual, $teamId);
+            $data['xmuReplayUrl'] = $this->generateUrl('xmu_after_replay_data', ['cid' => $cid]);
             if (!empty($data['xmuHistory'])) {
                 $data['historyLinks'] = $this->history->links($contest);
                 if ($teamId && $user instanceof User && !isset($data['scoreboard']->getScores()[$teamId])) {

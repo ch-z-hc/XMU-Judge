@@ -15,6 +15,13 @@ if ! php bin/console doctrine:query:sql "$history_schema" | grep -q 'xmu_history
     echo '请先按 MIGRATION.md 执行 scripts/contest_registration.sql 和 scripts/virtual_participation.sql。' >&2
     exit 1
 fi
+srk_vp_schema="SELECT 'xmu_srk_vp_ready' AS status FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_name IN ('xmu_contest_format', 'xmu_srk_vp')
+    HAVING COUNT(*) = 2"
+if ! php bin/console doctrine:query:sql "$srk_vp_schema" | grep -q 'xmu_srk_vp_ready'; then
+    echo '请先按 MIGRATION.md 执行 scripts/srk_vp.sql。' >&2
+    exit 1
+fi
 deleted_schema="SELECT 'xmu_problem_deleted_ready' AS status FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'xmu_problem_deleted'
       AND ((column_name = 'probid' AND column_key = 'PRI')

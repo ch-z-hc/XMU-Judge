@@ -4,11 +4,12 @@ namespace App\Form\Extension;
 
 use App\Entity\Contest;
 use App\Form\Type\ContestType;
+use App\Service\XmuContestFormat;
 use App\Utils\Utils;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Form\AbstractTypeExtension;
-use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
+use Symfony\Component\Form\Extension\Core\Type\{CheckboxType, ChoiceType};
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormEvent;
@@ -21,6 +22,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 final class XmuRatedContestExtension extends AbstractTypeExtension implements EventSubscriberInterface
 {
     private const PENDING = '_xmu_rated_contest';
+    private const PENDING_FORMAT = '_xmu_contest_format';
 
     public function __construct(
         private readonly Connection $db,
@@ -53,6 +55,9 @@ final class XmuRatedContestExtension extends AbstractTypeExtension implements Ev
         $locked = $originalStart <= Utils::now();
         $declared = $contest?->getCid() === null ? null : $this->declaredAt($contest->getCid());
         $rated = $declared !== null;
+        $currentFormat = $contest?->getCid() === null
+            ? XmuContestFormat::ICPC
+            : (new XmuContestFormat($this->db))->get($contest->getCid());
         $builder->add('xmuRated', CheckboxType::class, [
             'label' => '计入赛季积分',
             'help' => $locked ? '已到开赛时间，不能更改。' : null,
@@ -62,10 +67,27 @@ final class XmuRatedContestExtension extends AbstractTypeExtension implements Ev
             'data' => $rated,
             'disabled' => $locked,
         ]);
+        $builder->add('xmuFormat', ChoiceType::class, [
+            'label' => '赛制',
+            'choices' => ['ICPC' => XmuContestFormat::ICPC, 'CCPC' => XmuContestFormat::CCPC],
+            'mapped' => false,
+            'required' => true,
+            'priority' => 9,
+            'data' => $currentFormat,
+        ]);
 
-        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($originalStart, $rated, $declared) {
+        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($originalStart, $rated, $declared, $currentFormat) {
             $form = $event->getForm();
-            if (!$form->has('xmuRated') || !$form->isValid()) {
+            if (!$form->isValid()) {
+                return;
+            }
+            if ($form->has('xmuFormat')) {
+                $chosenFormat = XmuContestFormat::normalize((string)$form->get('xmuFormat')->getData());
+                if ($chosenFormat !== $currentFormat || $form->getData()->getCid() === null) {
+                    $this->requests->getCurrentRequest()?->attributes->set(self::PENDING_FORMAT, [$form, $chosenFormat]);
+                }
+            }
+            if (!$form->has('xmuRated')) {
                 return;
             }
             $newStart = $form->getData()->getStarttime(false);
@@ -95,8 +117,20 @@ final class XmuRatedContestExtension extends AbstractTypeExtension implements Ev
         // 原控制器在表单验证后还要检查时区，并在新增比赛时分两次保存。
         $request = $event->getRequest();
         $response = $event->getResponse();
+        if (!$event->isMainRequest() || $response->getStatusCode() !== 302) {
+            return;
+        }
+        $pendingFormat = $request->attributes->get(self::PENDING_FORMAT);
+        if ($pendingFormat) {
+            [$fmtForm, $chosenFormat] = $pendingFormat;
+            $fmtCid = $fmtForm->getData()->getCid();
+            if ($fmtCid && $fmtForm->isValid()
+                && $response->headers->get('Location') === $this->urls->generate('jury_contest', ['contestId' => $fmtCid])) {
+                (new XmuContestFormat($this->db))->set($fmtCid, $chosenFormat);
+            }
+        }
         $pending = $request->attributes->get(self::PENDING);
-        if (!$event->isMainRequest() || !$pending || $response->getStatusCode() !== 302) {
+        if (!$pending) {
             return;
         }
         [$form, $deadline] = $pending;

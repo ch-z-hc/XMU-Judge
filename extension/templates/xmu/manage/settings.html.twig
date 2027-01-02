@@ -84,6 +84,23 @@
         {{ form_errors(form.teamCategories) }}
         {% do form.teamCategories.setRendered() %}
       </div>
+      {% if form.xmuFormat is defined %}
+        <div class="inline fields" role="radiogroup" aria-labelledby="xmu-format-label">
+          <span class="xmu-field-label" id="xmu-format-label">赛制</span>
+          {% set fmt = form.xmuFormat.vars %}
+          {% for choice in fmt.choices %}
+            <div class="field">
+              <div class="ui radio checkbox">
+                <input type="radio" name="{{ fmt.full_name }}" value="{{ choice.value }}" id="fmt-{{ choice.value }}" required
+                       {% if fmt.value == choice.value %}checked{% endif %}>
+                <label for="fmt-{{ choice.value }}">{{ choice.label }}</label>
+              </div>
+            </div>
+          {% endfor %}
+          {{ form_errors(form.xmuFormat) }}
+          {% do form.xmuFormat.setRendered() %}
+        </div>
+      {% endif %}
 
       <div class="xmu-schedule-fields">
         <div class="field">

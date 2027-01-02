@@ -1,0 +1,104 @@
+{
+  "ccpc2026xiamen": {
+    "duration": 18000,
+    "teamCount": 326,
+    "problemCount": 13,
+    "startDate": "2026-11-22"
+  },
+  "ccpc2026jingzhou": {
+    "duration": 18000,
+    "teamCount": 323,
+    "problemCount": 14,
+    "startDate": "2026-11-15"
+  },
+  "icpc2026nanchang": {
+    "duration": 18000,
+    "teamCount": 417,
+    "problemCount": 13,
+    "startDate": "2026-12-20"
+  },
+  "icpc2026shanghai": {
+    "duration": 18000,
+    "teamCount": 390,
+    "problemCount": 13,
+    "startDate": "2026-12-06"
+  },
+  "icpc2026shenyang": {
+    "duration": 18000,
+    "teamCount": 416,
+    "problemCount": 13,
+    "startDate": "2026-11-15"
+  },
+  "icpc2026nanjing": {
+    "duration": 18000,
+    "teamCount": 374,
+    "problemCount": 13,
+    "startDate": "2026-11-08"
+  },
+  "ccpc2026leshan": {
+    "duration": 18000,
+    "teamCount": 348,
+    "problemCount": 13,
+    "startDate": "2026-11-08"
+  },
+  "icpc2026wuhan": {
+    "duration": 18000,
+    "teamCount": 438,
+    "problemCount": 13,
+    "startDate": "2026-11-01"
+  },
+  "ccpc2026ladies": {
+    "duration": 18000,
+    "teamCount": 233,
+    "problemCount": 12,
+    "startDate": "2026-11-01"
+  },
+  "icpc2026chengdu": {
+    "duration": 18000,
+    "teamCount": 328,
+    "problemCount": 13,
+    "startDate": "2026-10-25"
+  },
+  "icpc2026xi_an": {
+    "duration": 18000,
+    "teamCount": 418,
+    "problemCount": 13,
+    "startDate": "2026-10-18"
+  },
+  "ccpc2026changchun": {
+    "duration": 18000,
+    "teamCount": 337,
+    "problemCount": 13,
+    "startDate": "2026-10-18"
+  },
+  "ccpc2026preliminary": {
+    "duration": 18000,
+    "teamCount": 2170,
+    "problemCount": 14,
+    "startDate": "2026-09-19"
+  },
+  "icpc2026preliminary-2": {
+    "duration": 18000,
+    "teamCount": 2622,
+    "problemCount": 12,
+    "startDate": "2026-09-12"
+  },
+  "icpc2026preliminary-1": {
+    "duration": 18000,
+    "teamCount": 2535,
+    "problemCount": 14,
+    "startDate": "2026-09-06"
+  },
+  "ccpc2025final": {
+    "duration": 18000,
+    "teamCount": 138,
+    "problemCount": 13,
+    "startDate": "2026-04-26"
+  },
+  "icpc2025ecfinal": {
+    "duration": 18000,
+    "teamCount": 306,
+    "problemCount": 12,
+    "startDate": "2026-02-02"
+  }
+}

@@ -33,9 +33,12 @@ mariadb -u xmu_admin -p domjudge < scripts/build.sql
 mariadb -u xmu_admin -p domjudge < scripts/private_submission.sql
 mariadb -u xmu_admin -p domjudge < scripts/assist.sql
 mariadb -u xmu_admin -p domjudge < scripts/qoj.sql
+mariadb -u xmu_admin -p domjudge < scripts/srk_vp.sql
 mariadb -u xmu_admin -p domjudge < scripts/divisions.sql
 mariadb -u xmu_admin -p domjudge < scripts/display.sql
 ```
+
+`srk_vp.sql` 创建校内赛制表 `xmu_contest_format`（支持 ICPC / CCPC 赛制）。
 
 `contest_registration.sql` 创建比赛报名表 `xmu_contest_registration`。迁移时保留已有报名记录，并核对比赛和参赛者的对应关系。
 

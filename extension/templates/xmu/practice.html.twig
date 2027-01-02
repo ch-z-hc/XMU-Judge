@@ -38,4 +38,5 @@
 {% block extrafooter %}
     {{ parent() }}
     {% if tab in ['board', 'records'] %}<script>pinScoreheader();</script>{% endif %}
+    {% if tab == 'board' and xmuReplayUrl is defined %}<script type="module" src="{{ asset('js/xmu-board-scrub.js') }}?v=4"></script>{% endif %}
 {% endblock %}

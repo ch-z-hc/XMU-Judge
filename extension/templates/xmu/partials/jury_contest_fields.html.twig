@@ -6,6 +6,7 @@
     {{ form_row(form.name, {label:'比赛名称', help:''}) }}
     {{ form_row(form.shortname, {label:'比赛简称', help:''}) }}
     {{ form_row(form.teamCategories) }}
+    {{ form_row(form.xmuFormat, {label:'赛制', help:'CCPC 赛制在封榜前按通过队数逐步揭晓题号。'}) }}
     {{ form_row(form.languages, {label:'允许提交的语言', help:'留空使用全部已启用语言。'}) }}
   </div>
   <div class="row row-cols-2 row-cols-lg-4 align-items-center">

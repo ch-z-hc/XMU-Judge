@@ -23,3 +23,7 @@
         </form>
     {% endif %}
 {% endblock %}
+{% block extrafooter %}
+    {{ parent() }}
+    {% if stage == 'finished' and tab == 'board' and xmuReplayUrl is defined %}<script type="module" src="{{ asset('js/xmu-board-scrub.js') }}?v=4"></script>{% endif %}
+{% endblock %}

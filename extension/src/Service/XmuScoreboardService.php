@@ -8,6 +8,7 @@ use App\Utils\Scoreboard\{Filter, Scoreboard};
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
+use Symfony\Component\HttpFoundation\{Request, Response};
 
 #[AsDecorator(decorates: ScoreboardService::class)]
 final class XmuScoreboardService extends ScoreboardService
@@ -18,8 +19,140 @@ final class XmuScoreboardService extends ScoreboardService
         ConfigurationService $config,
         LoggerInterface $logger,
         private readonly XmuContestRegistration $registration,
+        private readonly ?XmuContestFormat $formats = null,
     ) {
         parent::__construct($em, $dj, $config, $logger);
+    }
+
+    public function getScoreboardTwigData(
+        ?Request $request,
+        ?Response $response,
+        string $refreshUrl,
+        bool $jury,
+        bool $public,
+        bool $static,
+        ?Contest $contest = null,
+        ?Scoreboard $scoreboard = null,
+        bool $forceUnfrozen = false,
+    ): array {
+        $data = parent::getScoreboardTwigData(
+            $request, $response, $refreshUrl, $jury, $public, $static, $contest, $scoreboard, $forceUnfrozen
+        );
+        $active = $contest ?? $data['current_contest'] ?? null;
+        $board = $scoreboard ?? $data['scoreboard'] ?? null;
+        $format = $active instanceof Contest && $active->getCid() !== null && $this->formats !== null
+            ? $this->formats->get($active->getCid())
+            : XmuContestFormat::ICPC;
+        $data['xmuContestFormat'] = $format;
+        $data['xmuCcpc'] = XmuContestFormat::ccpcLayout(
+            $board instanceof Scoreboard ? $board : null,
+            $active instanceof Contest ? $active : null,
+            $format,
+            $jury
+        );
+        return $data;
+    }
+
+    /**
+     * 为已结束的校内比赛生成精简的榜单回放数据，供顶部进度条实时拖动重算。
+     *
+     * @return array<string, mixed>
+     */
+    public function getReplayData(Contest $contest, XmuVirtualService $virtual, ?int $viewerTeamId = null, ?float $now = null): array
+    {
+        $now ??= Utils::now();
+        $stars = $virtual->starredTeams($contest->getCid(), $now);
+        $historicalTeams = $virtual->historicalTeams($contest);
+        $history = (bool)$historicalTeams;
+        [$teams, $stars] = $this->replayTeams($contest, $historicalTeams, $stars);
+
+        $duration = max(1, (int)round((float)$contest->getEndtime() - (float)$contest->getStarttime()));
+        $freeze = $contest->getFreezetime();
+        $freezeAt = $freeze === null
+            ? $duration
+            : max(0, min($duration, (int)round((float)$freeze - (float)$contest->getStarttime())));
+
+        $problems = [];
+        $probIndex = [];
+        foreach (array_values($this->getProblems($contest)) as $i => $cp) {
+            $probIndex[$cp->getProbid()] = $i;
+            $problems[] = [
+                'alias' => $cp->getShortname(),
+                'title' => $cp->getProblem()->getName(),
+                'color' => $cp->getColor() ?: '#ffffff',
+            ];
+        }
+
+        $teamList = [];
+        $teamIndex = [];
+        $idx = 0;
+        foreach ($teams as $tid => $team) {
+            $teamIndex[$tid] = $idx++;
+            $teamList[] = [
+                'id' => (string)$tid,
+                'name' => $team->getEffectiveName(),
+                'school' => $team->getAffiliation()?->getName() ?? '',
+                'official' => !isset($stars[$tid]),
+                'own' => $viewerTeamId !== null && $tid === $viewerTeamId,
+            ];
+        }
+
+        $penalty = $history ? XmuVirtualService::HISTORY_PENALTY : (int)$this->config->get('penalty_time');
+        $compilePenalty = $history || (bool)$this->config->get('compile_penalty');
+        $scoreInSeconds = (bool)$this->config->get('score_in_seconds');
+        $verificationRequired = (bool)$this->config->get('verification_required');
+        $start = (float)$contest->getStarttime();
+        $hasPauses = !$history && !$contest->getRemovedIntervals()->isEmpty();
+        $initialTime = $hasPauses ? $contest->getContestTime($start) : 0.0;
+
+        $events = [];
+        foreach ($virtual->replayEvents($contest, $teams, $stars, null, $now, $history, true) as $sub) {
+            $tid = (int)$sub['teamid'];
+            $pid = (int)$sub['probid'];
+            if (!isset($teamIndex[$tid], $probIndex[$pid])) {
+                continue;
+            }
+            $result = $sub['result'];
+            if (!$result || ($verificationRequired && !$sub['verified'])) {
+                continue;
+            }
+            if ($result === 'compiler-error' && !$compilePenalty) {
+                continue;
+            }
+            $time = (float)$sub['rel_time'];
+            if ($hasPauses && !isset($stars[$tid])) {
+                $time = max(0.0, $contest->getContestTime($start + $time) - $initialTime);
+            }
+            $code = match ($result) {
+                'correct' => 'AC',
+                'compiler-error' => 'CE',
+                'timelimit' => 'TLE',
+                'memory-limit' => 'MLE',
+                'run-error' => 'RE',
+                'output-limit' => 'OLE',
+                default => 'WA',
+            };
+            $events[] = [$teamIndex[$tid], $probIndex[$pid], round($time, 3), $code];
+        }
+
+        $format = $contest->getCid() !== null && $this->formats !== null
+            ? $this->formats->get($contest->getCid())
+            : XmuContestFormat::ICPC;
+
+        return [
+            'title' => $contest->getName(),
+            'duration' => $duration,
+            'freezeAt' => $freezeAt,
+            'format' => $format,
+            'penalty' => $penalty * 60,
+            'compilePenalty' => $compilePenalty,
+            'scoreInSeconds' => $scoreInSeconds,
+            'solo' => $contest->getTeamCategories()->count() === 1
+                && $contest->getTeamCategories()->first()->getExternalid() === 'xmu-solo',
+            'problems' => $problems,
+            'teams' => $teamList,
+            'events' => $events,
+        ];
     }
 
     /**

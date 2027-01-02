@@ -1,0 +1,162 @@
+[
+  {
+    "id": "ccpc2026xiamen",
+    "label": "CCPC 2026 厦门站",
+    "format": "CCPC26",
+    "referenceReveal": {
+      "count": 50,
+      "ratio": 0.2,
+      "rounding": "floor",
+      "denominator": "all",
+      "includeOfficialOnly": false
+    },
+    "file": "ccpc2026xiamen.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/117909606474412032/ccpc2026xiamen.srk.json",
+    "sha256": "2e99b8e72d9ed1474afee2156feaad5187669a505fd445d8fc855551ca498f54",
+    "source": "https://rl.algoux.cn/ranklist/ccpc2026xiamen"
+  },
+  {
+    "id": "ccpc2026jingzhou",
+    "label": "CCPC 2026 荆州站",
+    "format": "CCPC26",
+    "file": "ccpc2026jingzhou.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/115429582852816896/ccpc2026jingzhou.srk.json",
+    "sha256": "8a097d795d16bf05ffb541b17235997929e592d45d68850be74b55bc079b448c",
+    "source": "https://rl.algoux.cn/ranklist/ccpc2026jingzhou"
+  },
+  {
+    "id": "icpc2026nanchang",
+    "label": "ICPC 2026 南昌站",
+    "format": "ICPC",
+    "file": "icpc2026nanchang.srk.json",
+    "url": "https://raw.githubusercontent.com/algoux/srk-collection/a9f7b7fcc0492cc33210ba9d0bd5785943694eae/official/icpc/icpc2026/icpc2026nanchang.srk.json",
+    "sha256": "9cfa648c88ab768ce97f0414832880cc877c4261ec03b66bbf6277a05e0f4cab",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026nanchang"
+  },
+  {
+    "id": "icpc2026shanghai",
+    "label": "ICPC 2026 上海站",
+    "format": "ICPC",
+    "file": "icpc2026shanghai.srk.json",
+    "url": "https://raw.githubusercontent.com/algoux/srk-collection/d10d4e4e02e56099b0f775e0ddaa7c51f4f9768a/official/icpc/icpc2026/icpc2026shanghai.srk.json",
+    "sha256": "121c57197291827f3b656f796ef92d50d01d15f3f3c5ad7566da0c4437fa57b7",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026shanghai"
+  },
+  {
+    "id": "icpc2026shenyang",
+    "label": "ICPC 2026 沈阳站",
+    "format": "ICPC",
+    "file": "icpc2026shenyang.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/115828904606003200/icpc2026shenyang.srk.json",
+    "sha256": "fc96436c1211250c298d8a802fa4ab67407f335cfb8004ee8fc9cec5643323b6",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026shenyang"
+  },
+  {
+    "id": "icpc2026nanjing",
+    "label": "ICPC 2026 南京站",
+    "format": "ICPC",
+    "file": "icpc2026nanjing.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/112952226863071232/icpc2026nanjing.srk.json",
+    "sha256": "77cc836a0ee981e1261ea71ab9130221e1754ff0f9bd1b9fa794be7f06516b6b",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026nanjing"
+  },
+  {
+    "id": "ccpc2026leshan",
+    "label": "CCPC 2026 乐山站",
+    "format": "CCPC26",
+    "file": "ccpc2026leshan.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/112852971716554752/ccpc2026leshan.srk.json",
+    "sha256": "76d2262a0bbe618fb370f5dab9cfa334fd2b2315cb86303e6a532279cfbd1f6c",
+    "source": "https://rl.algoux.cn/ranklist/ccpc2026leshan"
+  },
+  {
+    "id": "icpc2026wuhan",
+    "label": "ICPC 2026 武汉站",
+    "format": "ICPC",
+    "file": "icpc2026wuhan.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/114641838652219392/icpc2026wuhan.srk.json",
+    "sha256": "b326f52a5c5cfaf1836216603fb2866cf077d1acbff21dbfb65df0934706f1a6",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026wuhan"
+  },
+  {
+    "id": "ccpc2026ladies",
+    "label": "CCPC 2026 女生赛",
+    "format": "CCPC26",
+    "file": "ccpc2026ladies.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/111053017989709824/ccpc2026ladies.srk.json",
+    "sha256": "df8ae2969903903174120518d4c8d94e4b186863b6648b0fed83ff0cbad0443f",
+    "source": "https://rl.algoux.cn/ranklist/ccpc2026ladies"
+  },
+  {
+    "id": "icpc2026chengdu",
+    "label": "ICPC 2026 成都站",
+    "format": "ICPC",
+    "file": "icpc2026chengdu.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/111053019709370368/icpc2026chengdu.srk.json",
+    "sha256": "15033208ce82ed6c33cea4eb963b7616933354fa446c85b6e74e5bde16133ba0",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026chengdu"
+  },
+  {
+    "id": "icpc2026xi_an",
+    "label": "ICPC 2026 西安站",
+    "format": "ICPC",
+    "file": "icpc2026xi_an.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/108114672686886912/icpc2026xi_an.srk.json",
+    "sha256": "bbe2358cdf94d5f113d79d67fe02eaf5cfc471e4e24e5826f73018d8702ea3f9",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026xi_an"
+  },
+  {
+    "id": "ccpc2026changchun",
+    "label": "CCPC 2026 长春站",
+    "format": "CCPC26",
+    "file": "ccpc2026changchun.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/108114672452009984/ccpc2026changchun.srk.json",
+    "sha256": "38e74f10da924e7e50c8395dc14143f4a91b80c0b309065203bdad9d9540a587",
+    "source": "https://rl.algoux.cn/ranklist/ccpc2026changchun"
+  },
+  {
+    "id": "ccpc2026preliminary",
+    "label": "CCPC 2026 网络赛",
+    "format": "CCPC",
+    "file": "ccpc2026preliminary.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/98036356093149184/ccpc2026preliminary.srk.json",
+    "sha256": "d372c6030350ed9fb9f3a8a7eccc001029bfc51fc9ac5a83b21e834d4216bfa7",
+    "source": "https://rl.algoux.cn/ranklist/ccpc2026preliminary"
+  },
+  {
+    "id": "icpc2026preliminary-2",
+    "label": "ICPC 2026 网络赛第二场",
+    "format": "ICPC",
+    "file": "icpc2026preliminary-2.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/94656957834690560/icpc2026preliminary-2.srk.json",
+    "sha256": "a501dca75c4814277ed6a7b897db379b5ee4b3b1b560be4bc0c2cc8c84fb3fc9",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026preliminary-2"
+  },
+  {
+    "id": "icpc2026preliminary-1",
+    "label": "ICPC 2026 网络赛第一场",
+    "format": "ICPC",
+    "file": "icpc2026preliminary-1.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/94656957302009856/icpc2026preliminary-1.srk.json",
+    "sha256": "8ca3ddf111c255b352021678000f4bac0040aa3e3f2cd827fd2fdc260f0dbd0b",
+    "source": "https://rl.algoux.cn/ranklist/icpc2026preliminary-1"
+  },
+  {
+    "id": "ccpc2025final",
+    "label": "CCPC 第 11 届总决赛（2026）",
+    "format": "CCPC",
+    "file": "ccpc2025final.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/94030636754493440/ccpc2025final.srk.json",
+    "sha256": "4f67a1e1891aa6363aef2ca8335829ba5bbbd1d50118f6c413ef8ad9811492c1",
+    "source": "https://rl.algoux.cn/ranklist/ccpc2025final"
+  },
+  {
+    "id": "icpc2025ecfinal",
+    "label": "ICPC 第 50 届东亚区总决赛（2026）",
+    "format": "ICPC",
+    "file": "icpc2025ecfinal.srk.json",
+    "url": "https://cdn.algoux.cn/rankland/file/94031724719198208/icpc2025ecfinal.srk.json",
+    "sha256": "536a09b1c9f6cefead88bfcaba7fb966bd0e6d6eedb6ab89ab309976904f0618",
+    "source": "https://rl.algoux.cn/ranklist/icpc2025ecfinal"
+  }
+]

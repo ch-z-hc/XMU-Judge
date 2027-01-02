@@ -856,7 +856,10 @@ body:has(> .xmu-loj-header) { --xmu-focus-offset: 58px; }
     --xmu-line: var(--slate-6);
     --xmu-hover: var(--slate-2);
 }
-body:has(> .xmu-loj-header) .ui.main.container.xmu-rating { margin-top: 10px; }
+body:has(> .xmu-loj-header) .ui.main.container:is(.xmu-rating, .xmu-season-index, .xmu-seasons):has(.xmu-rating-nav) { margin-top: 10px; }
+@media (prefers-reduced-motion: no-preference) {
+    .xmu-rating-nav { view-transition-name: xmu-rating-nav; }
+}
 .xmu-rating-nav {
     display: grid;
     grid-template-columns: 1fr auto auto;

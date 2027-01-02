@@ -102,6 +102,9 @@
             <a href="{{ url }}"{% if juryList %} title="管理比赛"{% endif %}>
               {{ contestTitle }}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
+              {% if (formats[id]|default('icpc')) == 'ccpc' %}
+                <span class="ui mini basic label">CCPC</span>
+              {% endif %}
               {% if registrationOpen and isRegistered %}
                 <span class="ui mini green basic label">已报名</span>
               {% endif %}
@@ -110,6 +113,9 @@
             <span class="xmu-contest-locked">
               {{ contestTitle }}
               <span class="ui mini {{ stages[stage][1] }} label">{{ stages[stage][0] }}</span>
+              {% if (formats[id]|default('icpc')) == 'ccpc' %}
+                <span class="ui mini basic label">CCPC</span>
+              {% endif %}
               {% if isRegistered %}
                 <span class="ui mini green basic label">已报名</span>
               {% endif %}
@@ -170,7 +176,7 @@
                     <div class="xmu-virtual-body">
                       <div id="virtual-info-{{ id }}">
                         <dl>
-                          <div><dt>赛制</dt><dd>ICPC</dd></div>
+                          <div><dt>赛制</dt><dd>{{ (formats[id]|default('icpc'))|upper }}</dd></div>
                           <div><dt>时长</dt><dd>{{ '%d:%02d'|format(hours, minutes) }}{% if seconds % 60 %}{{ ':%02d'|format(seconds % 60) }}{% endif %}</dd></div>
                         </dl>
                         <p>开始虚拟参赛后立即计时。</p>

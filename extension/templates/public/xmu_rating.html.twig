@@ -14,10 +14,11 @@
     {% include 'xmu/partials/flashes.html.twig' %}
     <h1 class="visually-hidden">积分榜</h1>
     <div class="xmu-rating-nav">
-      <nav aria-label="积分榜组别">
+      <nav aria-label="排名视图">
         {% for mode, label in {solo:'个人榜', team:'团队榜'} %}
           <a{% if type == mode %} aria-current="page"{% endif %} href="{{ path('xmu_rating', {type:mode, year:year, contest:selectedContest ?: null}) }}">{{ label }}</a>
         {% endfor %}
+        <a href="{{ path('xmu_seasons') }}">赛季成绩</a>
       </nav>
       {% if years|length == 1 %}
         <span class="xmu-rating-year">{{ year }} 赛季</span>

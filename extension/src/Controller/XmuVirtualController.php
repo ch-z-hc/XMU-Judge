@@ -196,8 +196,11 @@ final class XmuVirtualController extends AbstractController
                     $contest, $this->virtual, $teamId, $stage === 'finished' ? null : $data['elapsed'], $now, $filter,
                     $data['duration']
                 );
-                if ($tab === 'board' && $stage === 'finished' && !empty($data['xmuHistory'])) {
-                    $data['historyLinks'] = $this->history->links($contest);
+                if ($tab === 'board' && $stage === 'finished') {
+                    $data['xmuReplayUrl'] = $this->generateUrl('xmu_after_replay_data', ['cid' => $cid]);
+                    if (!empty($data['xmuHistory'])) {
+                        $data['historyLinks'] = $this->history->links($contest);
+                    }
                 }
                 if ($tab === 'records') {
                     // 正式赛只在完整榜单高亮本队，Home 的单行概要不额外着色。

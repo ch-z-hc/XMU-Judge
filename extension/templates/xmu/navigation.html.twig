@@ -17,7 +17,7 @@
 {% set inProblemset = route starts with 'xmu_problemset' %}
 {% set submissionTab = route in ['xmu_submissions', 'xmu_submission'] %}
 {% set problemTab = inProblemset and not submissionTab %}
-{% set inContest = signedIn and activeContest and not managing and not inProblemset and route not in ['xmu_home','xmu_contests','xmu_tracker','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_teams','xmu_register_team','xmu_submissions','xmu_submission','public_team','team_team'] %}
+{% set inContest = signedIn and activeContest and not managing and not inProblemset and route not in ['xmu_home','xmu_contests','xmu_vp_index','xmu_vp_show','xmu_tracker','xmu_rating','xmu_seasons','xmu_guide','xmu_profile','xmu_teams','xmu_register_team','xmu_submissions','xmu_submission','public_team','team_team'] %}
 {% set started = inContest and (virtual ? stage != 'upcoming' : activeContest.freezeData.started) %}
 {% set finished = inContest and (virtual ? stage == 'finished' : activeContest.freezeData.stopped) %}
 {% set section = tab|default(route in ['team_problems','public_problems','team_submit','xmu_after_statement','xmu_team_problem','xmu_public_problem'] ? 'upsolve' :
@@ -200,7 +200,18 @@
   </div>
 </nav>
 </header>
-{% include 'partials/scoreboard_progress_bar.html.twig' with {margin: -9, contest: clock} %}
+{% if xmuReplayUrl is defined and xmuReplayUrl and finished and section == 'board' %}
+    {% set replayDuration = max(1, (activeContest.endtime - activeContest.starttime)|round(0, 'ceil')) %}
+    {% set replayFreeze = activeContest.freezetime ? max(0, min(replayDuration, (activeContest.freezetime - activeContest.starttime)|round(0, 'ceil'))) : replayDuration %}
+    <div class="progress" style="margin-top:-9px; height: 10px;" data-progress-bar data-xmu-scrub="1"
+         data-replay-url="{{ xmuReplayUrl }}" data-duration="{{ replayDuration }}"
+         data-freeze-at="{{ replayFreeze }}" data-format="{{ xmuContestFormat|default('icpc') }}">
+        <div class="progress-bar" role="progressbar" style="width: 100%;"
+             aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"></div>
+    </div>
+{% else %}
+    {% include 'partials/scoreboard_progress_bar.html.twig' with {margin: -9, contest: clock} %}
+{% endif %}
 
 {% else %}
 {# ==================== Exact YbtOJ / SYZOJ Fixed Menu (header.ejs) ==================== #}
@@ -215,8 +226,12 @@
         </a>
         {% if signedIn %}
             {% set contestTab = managing or route == 'xmu_contests' %}
+            {% set rankTab = route in ['xmu_rating', 'xmu_seasons'] %}
             <a class="item{{ contestTab ? ' active' }}" href="{{ path('xmu_contests') }}"{% if contestTab %} aria-current="page"{% endif %}>
                 <i class="calendar icon" aria-hidden="true"></i> 比赛
+            </a>
+            <a class="item{{ route == 'xmu_vp_index' ? ' active' }}" href="{{ path('xmu_vp_index') }}"{% if route == 'xmu_vp_index' %} aria-current="page"{% endif %}>
+                <i class="globe icon" aria-hidden="true"></i> 区域赛
             </a>
             {% if jury or is_granted('ROLE_ADMIN') or identity.category|default('') == 'xmu-solo' %}
                 <a class="item{{ problemTab ? ' active' }}" href="{{ path('xmu_problemset') }}"{% if problemTab %} aria-current="page"{% endif %}>
@@ -226,16 +241,17 @@
             <a class="item{{ submissionTab ? ' active' }}" href="{{ path('xmu_submissions') }}"{% if submissionTab %} aria-current="page"{% endif %}>
                 <i class="tasks icon" aria-hidden="true"></i> 评测
             </a>
-            <a class="item{{ route == 'xmu_rating' ? ' active' }}" href="{{ path('xmu_rating') }}"{% if route == 'xmu_rating' %} aria-current="page"{% endif %}>
-                <i class="signal icon" aria-hidden="true"></i> 积分榜
+            <a class="item{{ rankTab ? ' active' }}" href="{{ path('xmu_rating') }}"{% if rankTab %} aria-current="page"{% endif %}>
+                <i class="trophy icon" aria-hidden="true"></i> 排名
+            </a>
+        {% else %}
+            <a class="item{{ route == 'xmu_seasons' ? ' active' }}" href="{{ path('xmu_seasons') }}"{% if route == 'xmu_seasons' %} aria-current="page"{% endif %}>
+                <i class="trophy icon" aria-hidden="true"></i> 赛季成绩
+            </a>
+            <a class="item{{ route == 'xmu_guide' ? ' active' }}" href="{{ path('xmu_guide') }}"{% if route == 'xmu_guide' %} aria-current="page"{% endif %}>
+                <i class="book icon" aria-hidden="true"></i> 指南
             </a>
         {% endif %}
-        <a class="item{{ route == 'xmu_seasons' ? ' active' }}" href="{{ path('xmu_seasons') }}"{% if route == 'xmu_seasons' %} aria-current="page"{% endif %}>
-            <i class="trophy icon" aria-hidden="true"></i> 赛季成绩
-        </a>
-        <a class="item{{ route == 'xmu_guide' ? ' active' }}" href="{{ path('xmu_guide') }}"{% if route == 'xmu_guide' %} aria-current="page"{% endif %}>
-            <i class="book icon" aria-hidden="true"></i> 指南
-        </a>
         {% if jury or is_granted('ROLE_BALLOON') or is_granted('ROLE_CLARIFICATION_RW') %}
             <a class="item xmu-jury-link{{ juryArea ? ' active' }}" href="{{ path('jury_index') }}" title="评委后台"{% if juryArea %} aria-current="page"{% endif %}>
                 <i class="gavel icon" aria-hidden="true"></i> 评委后台
@@ -246,7 +262,7 @@
             {% if signedIn %}
                 {% set canManageTeams = identity and identity.category == 'xmu-solo' and app.user.roleList == ['team'] %}
                 {% set invitations = canManageTeams ? xmu_invite_count(identity.userId) : 0 %}
-                <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_tracker', 'xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_change_email', 'xmu_sessions', 'xmu_assist_settings'] ? ' active' }}">
+                <details class="ui dropdown item xmu-action-menu{{ route in ['xmu_tracker', 'xmu_teams', 'xmu_profile', 'xmu_register_team', 'xmu_change_email', 'xmu_sessions', 'xmu_assist_settings', 'xmu_guide'] ? ' active' }}">
                     <summary>
                         <span class="visually-hidden">账号菜单，</span>
                         <span class="xmu-account-name">{{ member ? member.effectiveName : app.user.username }}</span>
@@ -280,6 +296,7 @@
                             <button type="button" class="item d-none" id="keys_enable"><i class="keyboard icon" aria-hidden="true"></i>开启快捷键</button>
                             <button type="button" class="item d-none" id="keys_disable"><i class="keyboard icon" aria-hidden="true"></i>关闭快捷键</button>
                         {% endif %}
+                        <a class="item{{ route == 'xmu_guide' ? ' active' }}" href="{{ path('xmu_guide') }}"{% if route == 'xmu_guide' %} aria-current="page"{% endif %}><i class="book icon" aria-hidden="true"></i>指南</a>
                         <a class="item" href="{{ path('logout') }}"><i class="power icon" aria-hidden="true"></i>注销</a>
                     </div>
                 </details>

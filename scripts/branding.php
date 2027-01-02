@@ -112,7 +112,7 @@ TWIG,
 {% set routeName = app.request.attributes.get('_route')|default('') %}
 {# 赛内使用 DOMjudge 的 Bootstrap 样式。共享基础模板的个人资料、办赛和评委页面仍用赛外样式。 #}
 {% set contestLayout = status_code is not defined and (
-    routeName starts with 'xmu_virtual_' or routeName starts with 'xmu_after_' or routeName == 'xmu_team_source'
+    routeName starts with 'xmu_virtual_' or routeName starts with 'xmu_after_' or routeName == 'xmu_team_source' or routeName == 'xmu_vp_show'
     or ((routeName starts with 'team_' or routeName == 'xmu_team_problem') and routeName != 'team_team' and current_team_contest|default(false))
     or (routeName in ['public_index', 'public_problems', 'public_submissions', 'xmu_public_problem'] and current_public_contest|default(false))
 ) %}
@@ -507,7 +507,7 @@ TWIG,
         'was frozen with {{ current_contest.minutesRemaining }} minutes remaining.' =>
             '在比赛结束前 {{ current_contest.minutesRemaining }} 分钟封榜。',
         'Submissions after the freeze are indicated with a blue corner.' => '蓝色角标表示封榜后的提交。',
-        '{{ current_contest.name }}' => '{{ current_contest.name|xmu_contest_label }}',
+        '{{ current_contest.name }}' => '{{ current_contest.name|xmu_contest_label }}{% if xmuContestFormat|default("icpc") == "ccpc" %}<span class="badge bg-secondary ms-2 align-middle">CCPC</span>{% endif %}',
         '<div class="card" {% if refreshstop is defined %}data-ajax-refresh-stop="1"{% endif %}>' => <<<'TWIG'
     {% set xmuStandings = not jury and scoreboard is not null and not scoreboard.isScoring %}
     <div class="card" {% if refreshstop is defined %}data-ajax-refresh-stop="1"{% endif %}>
@@ -596,8 +596,8 @@ TWIG,
         "path('team_team', {teamId: score.team.teamid})" =>
             "score.team.teamid < 0 ? null : path(xmuArchive|default(false) ? 'public_team' : 'team_team', {teamId: score.team.teamid})",
         "{% if numSubmissions != '0' %}" => <<<'TWIG'
-{% set historyId = historyLinks[score.team.teamid][problem.probid]|default(null) %}
-                        {% set codeId = historyId ?? (matrixItem.isCorrect ? xmuCodes[score.team.teamid][problem.probid]|default(null) : null) %}
+{% set historyId = xmuAnonCell|default(false) ? null : historyLinks[score.team.teamid][problem.probid]|default(null) %}
+                        {% set codeId = xmuAnonCell|default(false) ? null : (historyId ?? (matrixItem.isCorrect ? xmuCodes[score.team.teamid][problem.probid]|default(null) : null)) %}
                         {% if xmuHome %}
                             {% set link = '#xmu-submissions' %}
                             {% set extra = 'data-xmu-attempts="' ~ problem.shortname|e('html_attr') ~ '"' %}
@@ -624,6 +624,34 @@ TWIG,
         ' title="rank"' => '{% if not xmuBoard and not juryBoard %} title="rank"{% endif %}',
         ' title="{{ score.team.effectiveName }}"' => '{% if not xmuBoard %} title="{{ score.team.effectiveName }}"{% endif %}',
         'title="problem {{ problem.problem.name }}"' => 'title="{{ problem.problem.name }}"',
+        "{% if showTeamSubmissions or jury %}\n            {% for problem in problems %}\n                {% set link = null %}" =>
+            "{% if showTeamSubmissions or jury %}\n            {% for problem in (xmuCcpc|default(null) ? xmuCcpc.visible : problems) %}\n                {% set link = null %}",
+        "{% endfor %}
+        {% endif %}
+    </tr>
+    </thead>" => <<<'TWIG'
+{% endfor %}
+            {% if xmuCcpc|default(null) %}
+                {% for hiddenProb in xmuCcpc.hidden %}
+                    <th scope="col" class="xmu-ccpc-anon{{ loop.first and xmuCcpc.visibleCount > 0 ? ' xmu-ccpc-divider' }}" title="未揭晓题目">
+                        <span class="badge problem-badge xmu-ccpc-badge">{{ loop.first ? '?' : '?' ~ loop.index }}</span>
+                    </th>
+                {% endfor %}
+            {% endif %}
+        {% endif %}
+    </tr>
+    </thead>
+TWIG,
+        "{% if showTeamSubmissions or jury %}
+                {% for problem in problems %}" => <<<'TWIG'
+{% if showTeamSubmissions or jury %}
+                {% set xmuRowProblems = (xmuCcpc|default(null) and xmuCcpc.rowOrder[score.team.teamid] is defined) ? xmuCcpc.rowOrder[score.team.teamid] : problems %}
+                {% for problem in xmuRowProblems %}
+                    {% set xmuAnonCell = xmuCcpc|default(null) and loop.index0 >= xmuCcpc.visibleCount %}
+                    {% set xmuAnonDivider = xmuAnonCell and loop.index0 == xmuCcpc.visibleCount and xmuCcpc.visibleCount > 0 %}
+TWIG,
+        '<td class="score_cell">' =>
+            '{% if xmuAnonCell|default(false) %}{% set link = null %}{% set extra = null %}{% endif %}<td class="score_cell{{ xmuAnonCell|default(false) ? " xmu-ccpc-anon" }}{{ xmuAnonDivider|default(false) ? " xmu-ccpc-divider" }}">',
         'title="# solved / penalty time"' => 'title="{{ juryBoard ? "通过题数 / 罚时" : "# solved / penalty time" }}"',
         'title="points"' => 'title="{{ juryBoard ? "分数" : "points" }}"',
         '<tr style="height: 32px;">' => '<tr {% if xmuBoard %}class="xmu-mobile-results"{% endif %} style="height: 32px;">{% if enable_ranking or not xmuBoard %}',
@@ -647,6 +675,18 @@ TWIG,
     'partials/scoreboard_summary' => [
         '<tr style="border-top: 2px solid black;">' =>
             '<tr {% if contestBoard %}style="border-top: 2px solid black;"{% else %}class="scoresummary"{% endif %}>',
+        '{% for problem in scoreboard.problems %}' =>
+            '{% for problem in (xmuCcpc|default(null) ? xmuCcpc.visible : scoreboard.problems) %}',
+        "            {% endfor %}
+        </tr>" => <<<'TWIG'
+            {% endfor %}
+            {% if xmuCcpc|default(null) %}
+                {% for hiddenProb in xmuCcpc.hidden %}
+                    <td class="xmu-ccpc-anon{{ loop.first and xmuCcpc.visibleCount > 0 ? ' xmu-ccpc-divider' }}"></td>
+                {% endfor %}
+            {% endif %}
+        </tr>
+TWIG,
         ' style="font-size:90%;"' => '{% if contestBoard %} style="font-size:90%;"{% endif %}',
         'title="first solved"' => 'title="{{ juryBoard ? "首次通过时间" : "first solved" }}"',
         'title="number of pending submissions"' => 'title="{{ juryBoard ? "待评测次数" : "number of pending submissions" }}"',

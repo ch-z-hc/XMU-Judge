@@ -1,0 +1,85 @@
+{% extends is_granted('ROLE_TEAM') and app.user.team ? 'team/base.html.twig' : 'public/base.html.twig' %}
+{% block title %}区域赛{% endblock %}
+{% block extrahead %}
+    {{ parent() }}
+    {% include 'xmu/partials/loj_head.html.twig' %}
+{% endblock %}
+{% block messages %}{% endblock %}
+{% block content %}
+<main class="ui main container xmu-contests">
+  <div class="padding">
+    <h1 class="visually-hidden">区域赛</h1>
+    {% include 'xmu/partials/flashes.html.twig' %}
+    {% if contests %}
+      <div class="ui mini">
+        <div class="inline fields xmu-contest-toolbar">
+          <details class="ui dropdown xmu-action-menu" id="select_category">
+            <summary class="ui small basic button">
+              <span data-vp-filter-label>全部赛制</span>
+              <i class="angle down icon" aria-hidden="true"></i>
+            </summary>
+            <div class="menu">
+              <button type="button" class="item active" aria-pressed="true" data-vp-filter="all" data-vp-filter-text="全部赛制">全部赛制</button>
+              <button type="button" class="item" aria-pressed="false" data-vp-filter="icpc" data-vp-filter-text="ICPC">ICPC</button>
+              <button type="button" class="item" aria-pressed="false" data-vp-filter="ccpc" data-vp-filter-text="CCPC">CCPC</button>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <table class="ui very basic center aligned table xmu-contest-table" aria-label="区域赛列表">
+        <thead>
+          <tr>
+            <th scope="col">赛制</th>
+            <th scope="col">比赛名称</th>
+            <th scope="col">开赛日期</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for slug, item in contests %}
+          {% set series = item.format starts with 'CCPC' ? 'ccpc' : 'icpc' %}
+          <tr data-vp-row data-vp-series="{{ series }}">
+            <td>{{ series|upper }}</td>
+            <td>
+              <a href="{{ path('xmu_vp_show', {slug: slug}) }}">{{ item.label }}</a>
+            </td>
+            <td>{{ item.startDate ?: '—' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="ui placeholder segment">
+        <div class="ui icon header">
+          <i class="globe icon" aria-hidden="true"></i>
+          暂无区域赛数据
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const menu = document.getElementById('select_category');
+  if (!menu) return;
+  const label = menu.querySelector('[data-vp-filter-label]');
+  const buttons = [...menu.querySelectorAll('[data-vp-filter]')];
+  const rows = [...document.querySelectorAll('[data-vp-row]')];
+  for (const btn of buttons) {
+    btn.addEventListener('click', function () {
+      const val = btn.dataset.vpFilter;
+      if (label) label.textContent = btn.dataset.vpFilterText;
+      for (const b of buttons) {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      for (const row of rows) {
+        row.hidden = val !== 'all' && row.dataset.vpSeries !== val;
+      }
+      menu.open = false;
+    });
+  }
+});
+</script>
+{% endblock %}
